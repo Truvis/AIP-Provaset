@@ -190,6 +190,17 @@ def test_a_first_batch_shows_the_size_of_each_list_and_stops_at_half_a_list(batc
     assert not result["approved"] and "MORE CHANGED THAN USUAL: Debian 12" in said
 
 
+def test_the_titles_of_one_system_are_no_damaged_list(batch, site, monkeypatch):
+    """Whoever wants Debian only has fewer titles than a batch with every list. The number that is expected holds for that one."""
+    from provaforge.bundles import sizes
+
+    edit(site, DEBIAN, lambda t: many(t, "bash", 200), OLD)
+    monkeypatch.setattr(sizes, "table", lambda: {"meta": {"entries": 100000, "packages": 0}, "rows/sles-15.7.jsonl.gz": {"entries": 9, "packages": 5}})
+    assert batch()["gate"] == "passed"
+    monkeypatch.setattr(sizes, "table", lambda: {"meta": {"entries": 100000, "packages": 0}, "rows/debian-12.jsonl.gz": {"entries": 9, "packages": 5}})
+    assert [x.split(":")[0] for x in batch()["stops"]] == ["meta"]
+
+
 def test_the_expected_sizes_name_every_list_that_is_made():
     """A system that is added needs its numbers, or half of its first list looks like a whole one."""
     from provaforge import config

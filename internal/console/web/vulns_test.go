@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -274,6 +275,11 @@ func TestAppliesOnThePage(t *testing.T) {
 			t.Errorf("%q is not said about bastion-02", x)
 		}
 	}
+	// On bastion-01 the file was read, and the setting is not in it. More rights change nothing there.
+	first, _, _ := strings.Cut(a.text(), "bastion-02")
+	if _, here, _ = strings.Cut(first, "Read on bastion-01"); !strings.Contains(here, "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config. What counts then is not known") || strings.Contains(here, "could not be opened") || strings.Contains(here, "setfacl") {
+		t.Errorf("bastion-01 says %q", here)
+	}
 	// 15: a condition that was not read says so, and is no "Yes".
 	d := v.vuln(key)
 	for _, h := range d.Hosts {
@@ -338,6 +344,7 @@ func TestAfterTheUpdate(t *testing.T) {
 		want []string
 	}{
 		{"some of several", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01", "app-02"), Gone: []core.VulnDone{gone("app-01")}, Still: []core.VulnMachine{still("app-02")}}, []string{"app-01 is fixed. Still 1:9.2p1-2 on app-02"}},
+		{"one of two is without a package", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01", "app-02"), Gone: []core.VulnDone{gone("app-01")}, Still: []core.VulnMachine{still("app-02"), {Machine: ref("log-01")[0], Part: core.FixStop}}}, []string{"Still the old version on app-02 and log-01"}},
 		{"not reached", core.FixUpdate, core.VulnScan{State: core.ScanCompletedWithErrors, At: day, On: ref("log-01"), NotRead: []core.VulnNotRead{{Machine: ref("log-01")[0], Kind: core.ErrorLogin}}}, []string{"log-01 was not scanned: the login was refused", "/settings/logins/refused/"}},
 		{"installed, and the old one runs", core.FixRestart, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("log-01"), Still: []core.VulnMachine{still("log-01")}}, []string{"The update is installed, the old version still runs"}},
 		{"all of them", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01"), Gone: []core.VulnDone{gone("app-01")}}, []string{"app-01 is fixed"}},
@@ -373,6 +380,21 @@ func TestAfterTheUpdate(t *testing.T) {
 	p.fix(demo.Now)
 	if len(p.Steps) != 3 || !p.Steps[0].Done || !p.Steps[1].Now || p.Steps[1].Command == nil || p.Steps[1].Command.Parts[0].Text != "sudo reboot" || !p.Steps[2].Again || p.Result == nil {
 		t.Errorf("%+v %+v", p.Steps, p.Result)
+	}
+}
+
+// What was read stays there when the next scan fails. It says since when, and why.
+func TestAMachineThatDoesNotAnswer(t *testing.T) {
+	day := time.Date(2026, 12, 25, 21, 0, 0, 0, time.UTC)
+	for trouble, want := range map[core.Trouble]string{core.TroubleNone: "", core.TroubleNoAnswer: "Not scanned since: no answer", core.TroubleLogin: "Not scanned since: login refused", core.TroubleOutdated: "UTC"} {
+		host := func(name string, t core.Trouble) core.VulnMachine {
+			return core.VulnMachine{Machine: core.MachineRef{ID: demo.ID("machine", name), Name: name}, ReadAt: day, Trouble: t}
+		}
+		p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Machines: 2}, Hosts: []core.VulnMachine{host("log-01", trouble), host("app-01", core.TroubleNone)}}}
+		p.applies(day.Add(time.Hour), listQuery{path: "/vulnerabilities/x"})
+		if got := p.Applies.Hosts[0].Not; !strings.HasSuffix(got, want) || want == "" && got != "" {
+			t.Errorf("%s: %q, want %q", trouble, got, want)
+		}
 	}
 }
 

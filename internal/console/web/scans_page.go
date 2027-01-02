@@ -69,7 +69,8 @@ type missedGroup struct {
 // all the same.
 type scanNews struct {
 	New, Fixed, Ruled            []newsLine
-	NNew, NFixed, NRuled         int
+	NNew, NFixed                 string
+	NRuled                       int
 	MoreNew, MoreFixed, MoreRule string
 	Waits                        string
 }
@@ -191,6 +192,14 @@ func (x *targetLine) read(t core.ScanTarget) {
 	switch {
 	case t.VersionState.Blind():
 		x.Pill, x.Why = "Not compared", core.VersionStateLabel(t.VersionState)
+		// What a detection of its own has found or closed there is known. A zero is not.
+		if t.Things != nil && t.Things.Severities.Total() > 0 {
+			scale := newScale(t.Things.Severities, "")
+			x.Scale = &scale
+		}
+		if t.Things != nil {
+			x.New, x.Fixed = aboveZero(t.Things.New), aboveZero(t.Things.Fixed)
+		}
 		return
 	case t.VersionState == core.VersionPartial:
 		x.Notes = append(x.Notes, "Not all compared")
@@ -500,6 +509,15 @@ var causeWords = map[core.Cause]string{core.CauseContent: "known since this cont
 // ruledWords say why something is gone that nobody has repaired.
 var ruledWords = map[core.Cause]string{core.CauseContent: "The content says now that it is not affected", core.CauseAccess: "Read for the first time. It is not affected"}
 
+// aboveZero is a number of a scan that could not compare everything: what it has seen counts,
+// and nobody reads a zero where nobody has looked.
+func aboveZero(n int) string {
+	if n > 0 {
+		return num(n)
+	}
+	return ""
+}
+
 func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x core.Scan, here listQuery, targets []core.ScanTarget) error {
 	// What nothing could be compared with has nothing new, and that is no good news. What
 	// waits for its maker is open too.
@@ -508,7 +526,7 @@ func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x 
 		compared += btoi(t.State == core.TargetCompleted && !t.VersionState.Blind())
 		waits = waits || t.Things != nil && t.Things.Waiting > 0
 	}
-	if page.Logins || compared == 0 {
+	if page.Logins {
 		return nil
 	}
 	news, err := s.opts.Services.Vulnerabilities.OfScan(ctx, r.Principal, x.ID)
@@ -516,13 +534,19 @@ func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x 
 		return err
 	}
 	if len(news.New)+len(news.Fixed)+len(news.RuledOut)+news.WaitsNew == 0 {
+		if compared == 0 {
+			return nil
+		}
 		if page.Calm = "Nothing new and nothing fixed"; compared < x.Machines {
 			page.Calm += " on " + count(compared, "machine", "machines")
 		}
 		page.Whole = compared == x.Machines && !waits
 		return nil
 	}
-	out := &scanNews{NNew: len(news.New), NFixed: len(news.Fixed), NRuled: len(news.RuledOut)}
+	out := &scanNews{NNew: num(len(news.New)), NFixed: num(len(news.Fixed)), NRuled: len(news.RuledOut)}
+	if compared == 0 {
+		out.NNew, out.NFixed = cmp.Or(aboveZero(len(news.New)), "not known"), cmp.Or(aboveZero(len(news.Fixed)), "not known")
+	}
 	all := here.q.Get("news") == "all"
 	lines := func(list []core.ScanNewsRow, say func(x core.ScanNewsRow) string) (out []newsLine, more string) {
 		if len(list) > newsOnPage+1 && !all {

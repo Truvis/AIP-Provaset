@@ -184,6 +184,11 @@ part_data() {
         run 0 scripts/get-version-data.sh --for debian
         says "this data is for tests"
         says "Debian 12"
+        # The button that the script names is on the page.
+        button=$(sed -n 's/.*at once with "\([^"]*\)" under Settings, Detection content.*/\1/p' "$OUT")
+        [ -n "$button" ] || bad "the script does not say how the console gets the data at once"
+        page /settings/content
+        is "the button \"$button\" under Settings, Detection content" "$(shown "($button)")" "$button"
         api POST /api/v1/content/pull >/dev/null
         is "files with rows" "$(api GET /api/v1/content | get info.bundles.0.path)" rows/debian-12.jsonl.gz
         scan_works

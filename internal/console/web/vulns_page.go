@@ -644,7 +644,7 @@ func (p *vulnPage) scanned(now time.Time) {
 	var still, gone, versions []string
 	for _, h := range x.Still {
 		still = append(still, core.Visible(h.Machine.Name, 60))
-		if v := core.Visible(h.Installed, 60); v != "" && !slices.Contains(versions, v) {
+		if v := core.Visible(h.Installed, 60); !slices.Contains(versions, v) { // "" where its package is gone
 			versions = append(versions, v)
 		}
 	}
@@ -653,7 +653,7 @@ func (p *vulnPage) scanned(now time.Time) {
 	}
 	res := &Result{Icon: "alert", Text: "Scanned " + atTime(now, x.At)}
 	old := "the old version"
-	if len(versions) == 1 {
+	if len(versions) == 1 && versions[0] != "" {
 		old = versions[0]
 	}
 	switch {
@@ -723,6 +723,16 @@ func atTime(now, t time.Time) string {
 	return clockOf(now, t, "2 January, 15:04")
 }
 
+// sinceThen says that a scan after the one that a page shows has failed, and why. What is
+// only old has no words of its own: the date says it.
+func sinceThen(t core.Trouble) string {
+	switch t {
+	case core.TroubleNone, core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleNotSetUp, core.TroubleRepaired:
+		return ""
+	}
+	return ". Not scanned since: " + lowerFirst(troubleWords(t))
+}
+
 // ---------- does it apply ----------
 
 func (p *vulnPage) applies(now time.Time, here listQuery) {
@@ -753,7 +763,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		case h.ReadAt.IsZero():
 			x.Not = "Never read"
 		case daysFrom(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone:
-			x.Not = "Read " + atTime(now, h.ReadAt)
+			x.Not = "Read " + atTime(now, h.ReadAt) + sinceThen(h.Trouble)
 		}
 		a.Hosts = append(a.Hosts, x)
 	}

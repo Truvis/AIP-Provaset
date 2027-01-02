@@ -443,21 +443,33 @@ func TestScanOfAMachineThatHidesSomething(t *testing.T) {
 	v.s.opts.Services.Scans = holdingScans{scans, []*model.Containers{docker, noOne}}
 	a := v.get(v.scanOf("nightly 25")+"?show=part").has(t, 200, "12 containers, not scanned", "containers not known")
 	v.checkPage(a)
-	v.s.opts.Services.Scans = blindScans{scans}
+	// What detections of their own have found stands there, with the word that the rest was not
+	// compared. Without a finding there is no row of zeros.
+	v.s.opts.Services.Scans = blindScans{Scans: scans}
 	a = v.get(v.scanOf("nightly 25")).has(t, 200, "Not compared", "No version data for this system")
-	if strings.Contains(a.Body, `class="scale"`) {
-		t.Error("a machine that could not be compared has numbers")
+	if seen := strings.Count(a.Body, `class="scale`); seen == 0 || seen > strings.Count(a.Body, `<span class="pill">Not compared</span>`) {
+		t.Errorf("%d machines with numbers", seen)
 	}
 	a.hasNot(t, "Nothing new", "nothing fixed") // no good news without a comparison
+	v.s.opts.Services.Scans = blindScans{Scans: scans, nothing: true}
+	if a = v.get(v.scanOf("nightly 25")).has(t, 200, "Not compared"); strings.Contains(a.Body, `class="scale`) {
+		t.Error("a machine that could not be compared has zeros")
+	}
 }
 
-// blindScans could compare nothing on any machine.
-type blindScans struct{ core.Scans }
+// blindScans could compare nothing with version data on any machine. With nothing, no detection
+// has found anything either.
+type blindScans struct {
+	core.Scans
+	nothing bool
+}
 
 func (s blindScans) Targets(ctx context.Context, p core.Principal, id string, states []core.TargetState, page core.Page) (core.List[core.ScanTarget], error) {
 	list, err := s.Scans.Targets(ctx, p, id, states, page)
 	for i := range list.Items {
-		list.Items[i].VersionState = core.VersionNone
+		if list.Items[i].VersionState = core.VersionNone; s.nothing {
+			list.Items[i].Things = &core.TargetThings{}
+		}
 	}
 	return list, err
 }

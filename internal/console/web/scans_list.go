@@ -401,8 +401,10 @@ func (s *Server) scanLine(ctx context.Context, r *Request, x core.Scan, plan str
 	} else if n := read - x.MachinesCompared; n > 0 {
 		line.Good, line.Not = false, num(n)+" not compared"
 	}
-	if x.Things != nil && x.MachinesCompared > 0 {
-		line.New, line.Fixed = num(x.Things.New), num(x.Things.Fixed)
+	if x.Things != nil {
+		if line.New, line.Fixed = num(x.Things.New), num(x.Things.Fixed); x.MachinesCompared == 0 { // but for what a detection of its own has seen
+			line.New, line.Fixed = aboveZero(x.Things.New), aboveZero(x.Things.Fixed)
+		}
 	}
 	if !x.StartedAt.IsZero() && read > 0 {
 		line.Took = tookWords(x.FinishedAt.Sub(x.StartedAt))

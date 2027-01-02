@@ -1,6 +1,10 @@
 package web
 
 import (
+	"context"
+	"html"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -49,6 +53,36 @@ func TestDashboard(t *testing.T) {
 	// An open scan, a word for somebody who may not start one.
 	v.as("l.costa")
 	v.get("/").has(t, 200, "Fix these first").hasNot(t, "New scan", "Make a report")
+}
+
+// What the last scan could not say is one line for each of two reasons. Each leads to a list of
+// these machines: "Not scanned, 1 more" led to an empty one when that machine was not compared.
+func TestWhatTheLastScanLeftOut(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	body := v.get("/").has(t, 200).Body
+	total := 0
+	for _, x := range []struct{ word, href string }{{"Not scanned", "/machines?checked=false"}, {"Not compared", "/machines?st=not_compared"}} {
+		more := 0
+		if m := regexp.MustCompile(regexp.QuoteMeta(`<a href="`+html.EscapeString(x.href)+`">`) + `(\d+) more</a>`).FindStringSubmatch(body); m != nil {
+			more, _ = strconv.Atoi(m[1])
+		}
+		shown := strings.Count(body, x.word+`</span><a href="/machines/`)
+		listed := regexp.MustCompile(`name="machine" value="`).FindAllString(v.get(x.href).has(t, 200).Body, -1)
+		if len(listed) != more+shown {
+			t.Errorf("%s: %d here and %d more, and the list has %d", x.word, shown, more, len(listed))
+		}
+		total += more + shown
+	}
+	if home, err := v.s.opts.Services.Vulnerabilities.Home(context.Background(), v.who); err != nil || home.MissingTotal != total {
+		t.Errorf("%d machines, and the service says %d, %v", total, home.MissingTotal, err)
+	}
+	// Three that could not be compared, one of them with its name, and no other that was not scanned.
+	off := core.HomeMachine{MachineState: core.MachineState{Machine: core.MachineRef{ID: demo.ID("machine", "a"), Name: "a"}, Trouble: core.TroubleNoAnswer}}
+	blind := core.HomeMachine{MachineState: core.MachineState{Machine: core.MachineRef{ID: demo.ID("machine", "b"), Name: "b"}, Versions: core.VersionNone}}
+	p := homePage{Home: core.Home{Missing: []core.HomeMachine{off, blind}, MissingTotal: 4, MissingFailed: 1}}
+	if p.scan(v.s, &Request{Now: demo.Now, Principal: v.who}); p.Scan.MissingMore != 0 || p.Scan.NotComparedMore != 2 {
+		t.Errorf("%+v", p.Scan)
+	}
 }
 
 // The first days: no machine, the first scan, and a server on which nothing can be fixed. No

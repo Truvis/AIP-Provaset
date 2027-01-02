@@ -23,12 +23,18 @@
 #   secrets    true when every secret field of the fixture has the marker
 #              PROVASET-LAB-MARKER. It must not be in any output.
 #
+# "incomplete_everywhere" is what the content itself cannot do on any machine. It
+# stands beside the "incomplete" of each fixture.
+#
 # How the results were derived: the rows are in lab/content/rows, the installed
 # versions in lab/observations/<fixture>/cmd/packages.stdout, the settings in
 # lab/fixtures/settings, and the rules in docs/SPEC.md sections 5 and 5.1. None
 # was copied from a scanner's output. Keep it that way.
 
 version: 1
+
+# lab/content has rows of distributions and none about other programs.
+incomplete_everywhere: [the content has no version data about programs and libraries that no distribution packages]
 
 detections:
   - CVE-2024-6387
@@ -120,7 +126,7 @@ fixtures:
         CVE-2024-6119: {openssl: "3.1.7-r0"}
       # busybox 1.36.1-r15 is above r2, openssl is 3.1.4-r5 itself, nginx 1.24.0-r16 above 1.20.1-r0
       not_affected: [CVE-2022-48174, CVE-2024-0727, CVE-2022-2274, CVE-2021-23017]
-      incomplete: ["alpine 3.19.1 has had no security fixes for everybody since 2025-11-01"]
+      incomplete: ["alpine 3.19.1 has had no security fixes for everybody since 2025-11-01", knows only flaws that an update repairs]
 
   rpm:
     verdicts:
@@ -189,7 +195,7 @@ fixtures:
       PROVASET-LAB-KMOD-TIPC:
         live: affected_exposure_unknown
         rootfs: affected_exposure_unknown
-        missing_facts: [kmod.tipc.loaded]
+        missing_facts: [kmod.tipc.loaded or kmod.tipc.builtin]   # a lab host whose kernel has no modules cannot say the first
         why: modprobe does not load it, but whether it was loaded before that nobody can say, offline because nothing runs and live because /lib/modules is not that of the running kernel
     rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that the other detections name is installed"}
     requested:

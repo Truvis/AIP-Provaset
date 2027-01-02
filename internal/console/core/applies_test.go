@@ -230,3 +230,42 @@ func TestTitleOfEachKind(t *testing.T) {
 		}
 	}
 }
+
+// A file that was read and does not have the setting is no file that could not be opened:
+// whoever gives the scanner more rights for it has worked for nothing. The answer stays open.
+func TestASettingThatIsNotInItsFile(t *testing.T) {
+	const file = "/etc/ssh/ssh_config"
+	det := &model.Detection{Summary: "Only with VerifyHostKeyDNS.", Exposure: &model.Condition{Expr: `kv["` + file + `"]["verifyhostkeydns"][0] == "yes"`, Description: "True when VerifyHostKeyDNS is on."}}
+	f := Finding{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Origin: OriginDetection, InstalledVersion: "1", Fix: Fix{Kind: FixUpdate, Package: "openssh"}}
+	r := &model.Finding{Verdict: f.Verdict, Basis: f.Basis, MissingFacts: []string{"kv." + file}, Evidence: []model.FactValue{{Path: "kv." + file + ".verifyhostkeydns", Value: false}}}
+	for _, x := range []struct {
+		name    string
+		missing []string
+		read    []model.FactValue
+		want    string
+		command bool
+	}{
+		{"read, and not in it", r.MissingFacts, r.Evidence, "VerifyHostKeyDNS is not set in " + file + ". What counts then is not known", false},
+		{"not read", r.MissingFacts, nil, file + " could not be opened", true},
+		{"one of two was not read", []string{"kv." + file, "kv./etc/ssh/other.x"}, r.Evidence, "/etc/ssh/other could not be opened", true},
+	} {
+		r.MissingFacts, r.Evidence = x.missing, x.read
+		list, all := ConditionsOf(f, r, det, "provaset")
+		a := Judge(list, all)
+		if a.Answer != AnswerNotChecked || a.Why != x.want || (list[1].Command != "") != x.command {
+			t.Errorf("%s: %s, %q, command %q", x.name, a.Answer, a.Why, list[1].Command)
+		}
+	}
+}
+
+// Who has installed the update and not restarted the program reads that, and not that a
+// version could not be compared.
+func TestWhatIsLeftIsTheReason(t *testing.T) {
+	for kind, want := range map[FixKind]string{FixRestart: "The update is installed, the old version still runs", FixStop: "The package is gone, and its program still runs", FixBuild: "The version could not be compared"} {
+		f := Finding{Verdict: model.VerdictVersionUnknown, Origin: OriginDetection, Fix: Fix{Kind: kind, Package: "openssh"}}
+		list, all := ConditionsOf(f, &model.Finding{Verdict: f.Verdict, Notes: []string{"openssh-client 3 and sshd are not the same"}}, nil, "")
+		if a := Judge(list, all); a.Answer != AnswerNotChecked || a.Why != want || list[0].Read == "" {
+			t.Errorf("%s: %s, %q, read %q", kind, a.Answer, a.Why, list[0].Read)
+		}
+	}
+}

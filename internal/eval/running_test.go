@@ -2,6 +2,7 @@ package eval
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"provaset/internal/model"
@@ -48,6 +49,10 @@ func TestFixedPackageAndWhatRuns(t *testing.T) {
 		got := mustEvaluate(t, det, facts, Options{})
 		if got.Verdict != c.want || c.note != "" && !hasNote(got, c.note) {
 			t.Errorf("%s: %s, notes %q", c.name, got.Verdict, got.Notes)
+		}
+		// What is left to do is the last part of the same update, and nothing of its own.
+		if restart := strings.Contains(c.note, "before the update"); restart != (got.Origin != nil && got.Origin.Row != nil && got.Origin.Row.ID == "debian-12") {
+			t.Errorf("%s: it is about %+v", c.name, got.Origin)
 		}
 		if !Decides(det, facts, Options{})["nginx"] {
 			t.Errorf("%s: the rows of a feed would decide", c.name)
@@ -122,6 +127,9 @@ func TestProcessWithoutItsPackage(t *testing.T) {
 		got := mustEvaluate(t, det, facts, Options{})
 		if got.Verdict != c.want || c.note != "" && !hasNote(got, c.note) {
 			t.Errorf("%s: %s, notes %q", c.name, got.Verdict, got.Notes)
+		}
+		if here := c.want == model.VerdictVersionUnknown && c.rows[0].ID == "debian-12"; here != (got.Origin != nil && got.Origin.Row != nil && got.Origin.Row.Package == "openssh") {
+			t.Errorf("%s: it is about %+v", c.name, got.Origin)
 		}
 		if n := len(Orphans(det, facts, Options{})); (n > 0) != (c.want == model.VerdictVersionUnknown) {
 			t.Errorf("%s: %d orphans", c.name, n)

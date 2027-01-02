@@ -339,6 +339,12 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		if why := WhyNotCompared(r); why != "" {
 			version.Read, version.Code, version.Short = strings.TrimSuffix(why, "."), false, "The version could not be compared"
 		}
+		switch f.Fix.Kind { // the reason is what is left to do, also where only one line of it stands
+		case FixRestart:
+			version.Short = "The update is installed, the old version still runs"
+		case FixStop:
+			version.Short = "The package is gone, and its program still runs"
+		}
 		return []AppliesCondition{version}, false
 	case model.VerdictPotential:
 		version.Needs = "The version has the flaw"
@@ -376,8 +382,11 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 			}
 		case ChainUnknown:
 			c.State, c.Code = ConditionNotRead, false
-			c.Read = NotReadText(l.Missing)
-			c.Command = commandToRead(l.Missing, account)
+			missing, notSet := l.unread()
+			if c.Read = NotReadText(missing); notSet != "" {
+				c.Read = Visible(asWritten(factName(notSet), det)+" is not set in "+factFile(notSet)+". What counts then is not known", 160)
+			}
+			c.Command = commandToRead(missing, account)
 		default:
 			c.State = ConditionThere
 		}
@@ -522,6 +531,27 @@ func NotReadText(missing []string) string {
 	}
 	first := max(0, slices.IndexFunc(missing, func(path string) bool { return factFile(path) != "" })) // the one that ReadCommand opens
 	return Visible(notRead(missing[first]), 160)
+}
+
+// unread are the missing facts of a link that nobody could read. The scanner names the file
+// of a setting as missing, too, when it has read the file and the setting is not in it: what
+// counts then depends on a default or on another place. Nothing has to be opened for that
+// one, and notSet names it when it is all that is missing.
+func (l ChainLink) unread() (missing []string, notSet string) {
+	for _, path := range l.Missing {
+		i := slices.IndexFunc(l.Reads, func(r ChainRead) bool {
+			return r.Value == "not set" && factFile(r.Path) != "" && (r.Path == path || strings.HasPrefix(r.Path, path+"."))
+		})
+		if i < 0 {
+			missing = append(missing, path)
+		} else if notSet == "" {
+			notSet = l.Reads[i].Path
+		}
+	}
+	if len(missing) > 0 {
+		notSet = ""
+	}
+	return missing, notSet
 }
 
 // notRead says in words that one fact could not be read.
