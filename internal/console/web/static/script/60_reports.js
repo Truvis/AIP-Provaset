@@ -14,7 +14,7 @@ PV.ready(() => {
         const doc = text && new DOMParser().parseFromString(text, 'text/html'), at = document.activeElement?.id;
         if (!doc || !$(parts[0], doc)) return desk()?.removeAttribute('aria-busy');
         icons(doc);
-        for (const p of parts) { const a = $(p), b = $(p, doc); if (a && b) a.replaceWith(document.importNode(b, true)); else if (a) a.remove(); else if (b) $(parts[0]).before(document.importNode(b, true)); }
+        for (const p of parts) { const a = $(p), b = $(p, doc); if (a && b) a.replaceWith(document.importNode(b, true)); else if (a) a.remove(); else if (b) $(parts[0]).closest('form').prepend(document.importNode(b, true)); }
         then?.(); if (at) document.getElementById(at)?.focus({ preventScroll: true });
       }, soon);
     };
@@ -23,10 +23,13 @@ PV.ready(() => {
   const f = $('form[data-report]');
   if (f) {
     const address = () => { const q = new URLSearchParams(new FormData(f)); q.delete('tab'); return '/reports?' + q; };
-    const show = refresh(() => live(address()), ['[data-desk]', '[data-cfg]', '[data-report]>.result', '[data-report]>[name=of]', '[data-report]>[name=was]'], () => $('[data-desk]'));
+    /* On a phone the kinds stand in a row that is wider than the window: the chosen one is in view. */
+    const row = $('.types', f), inView = () => { const c = $('.tcard:has(input:checked)', row); if (c && row.scrollWidth > row.clientWidth) row.scrollLeft += c.getBoundingClientRect().left - row.getBoundingClientRect().left - 16; };
+    inView();
+    const show = refresh(() => live(address()), ['[data-desk]', '[data-cfg]', '[data-report]>.result', '[data-report]>[name=of]', '[data-report]>[name=was]', '[data-report]>[name=from]'], () => $('[data-desk]'), inView);
     f.addEventListener('change', e => {
       if (e.target.name === 'tab') return;
-      if (e.target.name === 'type') $$('[data-report]>[name=for],[data-report]>[name=ans],[data-report]>[name=attacked]').forEach(x => { if (!/^(vulnerability|cve)$/.test(e.target.value)) x.remove(); });
+      if (e.target.name === 'type' && !/^(vulnerability|cve)$/.test(e.target.value)) $('[data-report]>[name=for]')?.remove();
       history.replaceState(null, '', address()); show();
     });
   }
@@ -38,8 +41,6 @@ PV.ready(() => {
       if (plan.action.endsWith('/reports/plans') && zone.value === 'UTC') { try { zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; name(); } catch { /* UTC stays */ } }
       zone.addEventListener('input', name);
     }
-    const see = $('.hint a', plan);
-    see?.addEventListener('click', () => { const q = new URLSearchParams(new FormData(plan)); for (const k of ['seen', 'name', 'when', 'at', 'zone', 'to', 'changed', 'attach']) q.delete(k); see.href = '/reports?' + q; });
   }
 
   const b = $('form[data-brand]');

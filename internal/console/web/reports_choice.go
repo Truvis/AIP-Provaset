@@ -2,9 +2,11 @@ package web
 
 import (
 	"cmp"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"provaset/internal/console/core"
@@ -17,10 +19,12 @@ import (
 //	type      one of the five, "vulnerability" or "cve", or "template:", "again:" and "plan:" with an id
 //	for       the key of a vulnerability, or a CVE
 //	on        the machines: "", "each" for one report for each owner, "owner:Web", "tag:edge",
-//	          "machine:<id>", or "same" for those of the base. "was" is what stood there before
+//	          "machine:<id>", or "same" for those of the base. "was" is what stood there before.
+//	          "from" is what a person chose before the page itself chose a machine, for a report
+//	          about one: the next kind goes back to that
 //	part      the contents, and "of" the type that the boxes belong to
 //	who       a person or a team, for a work list
-//	sev, ans  severities and answers, and attacked=1
+//	sev, ans  severities and answers, kind what somebody has to do, and attacked=1, late=1
 //	time      the time that a proof covers
 //	brand     the id of a brand
 //	file      the kind of file
@@ -40,8 +44,9 @@ type reportChoice struct {
 	Base, ID, Name string
 	// Own is the definition of the base, or that of the type when nobody has chosen anything.
 	Own core.ReportDefinition
-	// On is the value of the field about machines.
-	On string
+	// On is the value of the field about machines. From is set when nobody has chosen it: see
+	// above.
+	On, From string
 }
 
 // Value is the value of the field "type".
@@ -69,7 +74,7 @@ var severityFloors = []struct{ value, text string }{{"", "All"}, {"critical", "C
 
 // usualReport is what a type begins with.
 func (s *Server) usualReport(r *Request, t core.ReportType) (core.ReportDefinition, error) {
-	d := core.ReportDefinition{Type: t, Period: core.DefaultPeriod(t), Zone: "UTC", PageSize: core.PageA4, Sections: core.ReportUsual(t)}
+	d := core.ReportDefinition{Type: t, Period: core.DefaultPeriod(t), Zone: "UTC", Sections: core.ReportUsual(t)}
 	brands, err := s.allBrands(r)
 	if err != nil {
 		return d, err
@@ -154,6 +159,9 @@ func (s *Server) readChoice(r *Request, v url.Values) (c reportChoice, err error
 		}
 	}
 	c.Own = c.Def
+	if c.Def.Type == core.ReportMachine && v.Get("on") == v.Get("was") {
+		c.From = v.Get("from")
+	}
 	if c.On = scopeValue(c.Def.Scope); c.On == "" && c.Def.PerOwner && c.Def.Scope.All() {
 		c.On = "each"
 	}
@@ -162,6 +170,25 @@ func (s *Server) readChoice(r *Request, v url.Values) (c reportChoice, err error
 	}
 	err = s.applyChoice(r, v, &c)
 	return c, err
+}
+
+// fromAll is "from" for all machines, whose own value is empty.
+const fromAll = "all"
+
+// wayBack takes a machine away that the page has chosen, once the report is about something
+// else. What a person chose stays. It is for the page that shows a choice: what somebody sends
+// off is what the form has.
+func wayBack(v url.Values) url.Values {
+	from := v.Get("from")
+	if from == "" || v.Get("on") != v.Get("was") || v.Get("type") == string(core.ReportMachine) {
+		return v
+	}
+	v = maps.Clone(v)
+	delete(v, "from")
+	if v["on"] = []string{from}; from == fromAll {
+		v["on"] = []string{""}
+	}
+	return v
 }
 
 // scopeValue is a scope as the field has it, "" for all machines and for what the field has
@@ -248,6 +275,17 @@ func (s *Server) applyChoice(r *Request, v url.Values, c *reportChoice) error {
 		}
 		if v.Has("attacked") {
 			d.KEVOnly = v.Get("attacked") == "1"
+		}
+		if v.Has("late") {
+			d.LateOnly = v.Get("late") == "1"
+		}
+		if v.Has("kind") {
+			d.Kinds = nil
+			for _, x := range v["kind"] {
+				if x = strings.TrimSpace(x); x != "" {
+					d.Kinds = append(d.Kinds, core.VulnKind(x))
+				}
+			}
 		}
 	}
 	var files []core.ReportFormat
@@ -378,19 +416,26 @@ func (c reportChoice) query() url.Values {
 	} else {
 		v.Set("on", c.On)
 	}
+	if c.From != "" {
+		v.Set("was", c.On)
+		v.Set("from", c.From)
+	}
 	if d.Type == core.ReportWork {
 		v.Set("who", d.Person)
 	}
 	if filtered(d.Type) {
 		v.Set("sev", joined(d.Severities))
-		if len(d.Answers) > 0 {
-			v.Del("ans")
-			for _, a := range d.Answers {
-				v.Add("ans", string(a))
-			}
+		for _, a := range d.Answers {
+			v.Add("ans", string(a))
+		}
+		for _, k := range d.Kinds {
+			v.Add("kind", string(k))
 		}
 		if d.KEVOnly {
 			v.Set("attacked", "1")
+		}
+		if d.LateOnly {
+			v.Set("late", "1")
 		}
 	}
 	if t := timeValue(d.Period); d.Type == core.ReportProof && t != "" {
@@ -466,14 +511,9 @@ func (s *Server) nameChoice(r *Request, c *reportChoice) error {
 		if err != nil {
 			return err
 		}
-		for _, x := range list.People {
-			if x.ID == who {
-				names["who"] = cmp.Or(x.DisplayName, x.Name)
-			}
-		}
-		for _, x := range list.Teams {
-			if x.ID == who {
-				names["who"] = x.Name
+		for _, x := range whoNames(list) {
+			if x.Value == who {
+				names["who"] = x.Text
 			}
 		}
 		if names["who"] == "" {
@@ -499,17 +539,58 @@ func wrongChoice(err error, field, says string) error {
 	return err
 }
 
+// whoNames are the people and teams of a field, the teams first. Two with one name get what
+// tells them apart, as in a report.
+func whoNames(list core.Assignable) []Option {
+	same := map[string]int{}
+	for _, x := range list.Teams {
+		same[strings.ToLower(x.Name)]++
+	}
+	for _, x := range list.People {
+		same[strings.ToLower(cmp.Or(x.DisplayName, x.Name))]++
+	}
+	var out []Option
+	for _, x := range list.Teams {
+		o := Option{Value: x.ID, Text: core.Visible(x.Name, 60)}
+		if same[strings.ToLower(x.Name)] > 1 {
+			o.Text += " (team)"
+		}
+		out = append(out, o)
+	}
+	for _, x := range list.People {
+		name := cmp.Or(x.DisplayName, x.Name)
+		o := Option{Value: x.ID, Text: core.Visible(name, 60)}
+		if same[strings.ToLower(name)] > 1 && name != x.Name {
+			o.Text += " (" + core.Visible(x.Name, 40) + ")"
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
 // reportOfList begins a report with what somebody has filtered the list of vulnerabilities by:
-// the work list of one person, or the data of the rest.
+// the work list of one person, the proof for what is fixed, and the data of the rest. It is ""
+// for a filter that no report can have: one with other things in it than the list would be wrong.
 func reportOfList(f core.VulnFilter, q url.Values) string {
 	v := url.Values{}
+	if len(q["machine"])+len(q["owner"])+len(q["tag"]) > 1 || len(q["who"]) > 1 || f.Query != "" {
+		return ""
+	}
 	switch {
-	case len(q["machine"]) == 1:
+	case f.Machine != "":
 		v.Set("on", "machine:"+f.Machine)
-	case q.Get("owner") != "":
+	case f.Owner != "":
 		v.Set("on", "owner:"+f.Owner)
-	case q.Get("tag") != "":
+	case f.Tag != "":
 		v.Set("on", "tag:"+f.Tag)
+	}
+	if open := slices.Contains(f.Statuses, core.VulnOpen) && slices.Contains(f.Statuses, core.VulnInProgress) && len(f.Statuses) == 2; len(f.Statuses) > 0 && !open {
+		if len(f.Statuses) > 1 || f.Statuses[0] != core.VulnFixed || len(f.Severities)+len(f.Answers)+len(f.Kinds)+len(f.Who) > 0 || f.Attacked || f.Late {
+			return ""
+		}
+		v.Set("type", string(core.ReportProof))
+		v.Set("time", strconv.Itoa(core.VulnFixedDays))
+		return address("/reports", v)
 	}
 	if len(f.Severities) > 0 {
 		v.Set("sev", joined(f.Severities))
@@ -517,12 +598,18 @@ func reportOfList(f core.VulnFilter, q url.Values) string {
 	for _, a := range f.Answers {
 		v.Add("ans", string(a))
 	}
-	if slices.Contains(q["more"], "attacked") {
+	for _, k := range f.Kinds {
+		v.Add("kind", string(k))
+	}
+	if f.Attacked {
 		v.Set("attacked", "1")
 	}
-	if len(q["who"]) == 1 {
+	if f.Late {
+		v.Set("late", "1")
+	}
+	if len(f.Who) == 1 {
 		v.Set("type", string(core.ReportWork))
-		v.Set("who", q.Get("who"))
+		v.Set("who", f.Who[0])
 	} else if len(v) > 0 {
 		v.Set("type", string(core.ReportLists))
 	}

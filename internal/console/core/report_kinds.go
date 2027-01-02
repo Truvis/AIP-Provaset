@@ -66,6 +66,8 @@ const (
 	PartMachines = "machines"
 	PartAttacks  = "attacks"
 	PartLinks    = "links"
+	PartScans    = "scans"
+	PartChecks   = "checks"
 )
 
 // reportContents has the contents of each type in their order. The ones that are not there by
@@ -74,6 +76,7 @@ var reportContents = map[ReportType][]ReportSection{
 	ReportManagement: {
 		{PartTotals, "Severity totals"}, {PartTrend, "Trend, 12 weeks"}, {PartDecide, "Needs a decision"}, {PartFirst, "Fix these first"}, {PartApplies, "Does it apply here"},
 		{PartMissed, "Machines not scanned"}, {PartRisk, "Machines most at risk"}, {PartWho, "Who does what"}, {PartDates, "Due dates kept"}, {PartAccepted, "Accepted risks"},
+		{PartWaiting, "Waiting for the maker"},
 	},
 	ReportWork: {{PartTasks, "Tasks for each person"}, {PartSteps, "Steps and commands"}, {PartMissed, "Machines not scanned"}, {PartWaiting, "Waiting for the maker"}},
 	ReportMachine: {
@@ -83,17 +86,18 @@ var reportContents = map[ReportType][]ReportSection{
 	ReportProof: {{PartFixed, "Fixes with date and check"}, {PartBack, "Open again"}, {PartDates, "Due dates kept"}, {PartTrend, "Trend, 12 weeks"}, {PartMissed, "Machines not scanned"}, {PartOpen, "What is still open"}},
 	ReportLists: {
 		{PartOpen, "Vulnerabilities"}, {PartCVEs, "CVEs"}, {PartMachines, "Machines"}, {PartFixed, "Fixed in 90 days"}, {PartAccepted, "Accepted risks"}, {PartWaiting, "Waiting for the maker"},
+		{PartScans, "Scans"}, {PartChecks, "Checks"},
 	},
 	ReportThing: {{PartSteps, "The fix"}, {PartApplies, "Does it apply here"}, {PartCVEs, "CVEs"}},
 	ReportFlaw:  {{PartSteps, "What to do"}, {PartMachines, "Machines"}, {PartAttacks, "Attacks"}, {PartLinks, "Threat reports"}},
 }
 
 var reportExtra = map[ReportType][]string{
-	ReportManagement: {PartWho, PartDates, PartAccepted},
+	ReportManagement: {PartWho, PartDates, PartAccepted, PartWaiting},
 	ReportWork:       {PartWaiting},
 	ReportMachine:    {PartFixed, PartWaiting},
 	ReportProof:      {PartTrend, PartOpen},
-	ReportLists:      {PartFixed, PartAccepted, PartWaiting},
+	ReportLists:      {PartFixed, PartAccepted, PartScans, PartChecks},
 }
 
 // ReportUsual are the contents that a type has when nobody chooses.
@@ -157,6 +161,14 @@ func (d ReportDefinition) checkKind(p *Problems) {
 	}
 	if (len(d.Severities)+len(d.Answers) > 0 || d.KEVOnly) && (d.Type == ReportThing || d.Type == ReportFlaw) {
 		p.Addf("severities", "This report is about one thing and has no filter.")
+	}
+	for _, k := range d.Kinds {
+		if k != VulnUpdate && k != VulnSetting && k != VulnWaits {
+			p.Addf("kinds", "There is no kind %q.", Visible(string(k), 40))
+		}
+	}
+	if (len(d.Kinds) > 0 || d.LateOnly) && (d.Type == ReportThing || d.Type == ReportFlaw || d.Type == ReportProof) {
+		p.Addf("kinds", "This report has no filter about what is late or has to be done.")
 	}
 }
 
@@ -268,6 +280,10 @@ type ReportPreview struct {
 	Text   string       `json:"text,omitempty"`
 	// Says is the answer that the report opens with.
 	Says string `json:"says"`
+	// Owner and Of are set for one report for each owner: this is the one of Owner, and Of is how
+	// many there are.
+	Owner string `json:"owner,omitempty"`
+	Of    int    `json:"of,omitempty"`
 	// Logo is the picture of the brand, for the places in Sheet.Images.
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`

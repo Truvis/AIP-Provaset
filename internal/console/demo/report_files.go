@@ -31,6 +31,10 @@ func (s reports) Show(ctx context.Context, p core.Principal, def core.ReportDefi
 	return s.real().Show(ctx, p, def, format)
 }
 
+func (s reports) AllData(ctx context.Context, p core.Principal, format core.ReportFormat, out io.Writer) (core.ReportFile, error) {
+	return s.real().AllData(ctx, p, format, out)
+}
+
 func (s reports) ShowBrand(ctx context.Context, p core.Principal, in core.BrandInput) (core.ReportPreview, error) {
 	return s.real().ShowBrand(ctx, p, in)
 }
@@ -215,12 +219,19 @@ func (t *deskTx) CameBack(ctx context.Context, from, to time.Time) ([]core.CameB
 	return out, err
 }
 
-func (t *deskTx) KeptDates(ctx context.Context, f core.FindingFilter, since, before time.Time) (met, missed, passed int, err error) {
-	cells, _, err := t.OnTime(ctx, f, since, before)
-	for _, x := range cells {
-		met, missed, passed = met+x.Met, missed+x.Missed, passed+x.Passed
+func (t *deskTx) ClosedDates(ctx context.Context, q core.FindingFilter, since, before time.Time) ([]core.ClosedDates, error) {
+	w, done := t.open(ctx)
+	defer done()
+	q.States, q.ClosedSince, q.ClosedBefore = []core.FindingState{core.FindingResolved}, since, before
+	list, err := w.matching(q)
+	var out []core.ClosedDates
+	for _, f := range list {
+		if !f.DueAt.IsZero() {
+			late := f.ClosedAt.After(f.DueAt)
+			out = append(out, core.ClosedDates{Fix: f.Fix, Severity: f.Severity, Attacked: f.KEV, Met: btoi(!late), Missed: btoi(late)})
+		}
 	}
-	return met, missed, passed, err
+	return out, err
 }
 
 // world is the estate of a request, without its lock.

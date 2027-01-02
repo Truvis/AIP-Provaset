@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/frozen"
@@ -195,29 +196,72 @@ func TestWorkDates(t *testing.T) {
 	}
 }
 
-// TestQuartersOfTheConsole: the quarters of a report count as the console does everywhere else,
-// and what came back is what the history of the findings has.
-func TestQuartersOfTheConsole(t *testing.T) {
+// TestQuartersCountThings: a quarter counts each thing to fix once, as the pages do. What is
+// still open adds up to the number of late ones, and what scans have closed is what the
+// findings themselves say.
+func TestQuartersCountThings(t *testing.T) {
 	b := newBench(t, estate{machines: 30, days: 150, feed: 3})
 	dates := 0
-	b.view(t, func(r core.Reader) error {
-		for _, q := range core.LastQuarters(b.clock, 3) {
-			for _, f := range []core.FindingFilter{{}, {Machines: []string{b.machines[0].ID, b.machines[4].ID}}} {
-				cells, _, err := r.OnTime(ctx, f, q.From, q.End)
+	for _, scope := range []core.Scope{{}, {Machines: []string{b.machines[0].ID, b.machines[4].ID}}} {
+		def := core.ReportDefinition{Type: core.ReportManagement, Sections: []string{core.PartDates}, Scope: scope}
+		doc := b.document(t, b.make(t, def))
+		w, open := doc.Work, 0
+		if len(w.Quarters) == 0 {
+			t.Fatal("no quarter")
+		}
+		late := map[core.Fix]time.Time{}
+		all := whole(core.ReportLists, b)
+		all.Scope = scope
+		for _, r := range b.document(t, b.make(t, all)).Work.Rows {
+			if r.Late(b.clock) {
+				fix, err := core.ParseFixKey(r.Key)
 				if err != nil {
-					return err
+					t.Fatal(err)
 				}
-				var want [3]int
-				for _, c := range cells {
-					want[0], want[1], want[2] = want[0]+c.Met, want[1]+c.Missed, want[2]+c.Passed
-				}
-				met, missed, passed, err := r.KeptDates(ctx, f, q.From, q.End)
-				if err != nil || [3]int{met, missed, passed} != want {
-					t.Errorf("%s with %d machines: %d, %d, %d and %v, %v", q.Name, len(f.Machines), met, missed, passed, want, err)
-				}
-				dates += met + missed + passed
+				late[fix] = r.DueAt
 			}
 		}
+		for _, q := range w.Quarters {
+			open += q.Passed
+			closed := map[core.Fix][2]int{}
+			b.view(t, func(r core.Reader) error {
+				return each(ctx, func(p core.Page) (core.List[core.Finding], error) {
+					return r.Findings(ctx, core.FindingFilter{States: []core.FindingState{core.FindingResolved}, Machines: scope.Machines}, core.SortFindingClosed, core.Descending, p)
+				}, func(f core.Finding) error {
+					if f.DueAt.IsZero() || f.ClosedAt.Before(q.From) || !f.ClosedAt.Before(q.To) {
+						return nil
+					}
+					x := closed[f.Fix.Thing()]
+					x[btoi(f.ClosedAt.After(f.DueAt))]++
+					closed[f.Fix.Thing()] = x
+					return nil
+				})
+			})
+			met, missed := 0, 0
+			for fix, x := range closed {
+				if due, is := late[fix]; is && due.Before(q.To) {
+					continue
+				}
+				met, missed = met+btoi(x[1] == 0), missed+btoi(x[1] > 0)
+			}
+			if q.Met != met || q.Missed != missed {
+				t.Errorf("%s with %d machines: %d kept and %d late, want %d and %d", q.Name, len(scope.Machines), q.Met, q.Missed, met, missed)
+			}
+			dates += q.Dates()
+		}
+		if open != w.Numbers.Late || open != len(late) {
+			t.Errorf("%d are still open in the quarters, %d are late, %d in the list", open, w.Numbers.Late, len(late))
+		}
+	}
+	if dates == 0 {
+		t.Error("the sample has no due dates")
+	}
+}
+
+// TestCameBack: what came back is what the history of the findings has.
+func TestCameBack(t *testing.T) {
+	b := newBench(t, estate{machines: 30, days: 150, feed: 3})
+	b.view(t, func(r core.Reader) error {
 		from, to := b.clock.AddDate(0, 0, -150), b.clock
 		back, err := r.CameBack(ctx, from, to)
 		if err != nil {
@@ -232,9 +276,6 @@ func TestQuartersOfTheConsole(t *testing.T) {
 		}
 		return err
 	})
-	if dates == 0 {
-		t.Error("the sample has no due dates")
-	}
 }
 
 // TestWorkWithoutAttackData: when nobody knows what attackers use, no number says zero

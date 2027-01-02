@@ -106,7 +106,7 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 		}
 		add(true, name, columns, len(w.Rows), func(i int) []any {
 			r := w.Rows[i]
-			who := r.Care.Assignee.Label()
+			who := b.who(r.Care.Assignee)
 			row := []any{rating(r.Severity), r.Title, r.Do, r.Machines, names(r), cves(r), apply(r), r.Answer.Word(), r.Why, attacked(r.Attacked), r.Status.Label(), r.DueAt, late(r), r.FirstSeenAt}
 			if person {
 				row = append([]any{who}, row...)
@@ -198,7 +198,7 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 		case core.PartWho:
 			add(false, "Who does what", append([]string{"Person or team", "To fix", "In progress", "Late"}, rated...), len(w.People), func(i int) []any {
 				p := w.People[i]
-				name := p.Assignee.Label()
+				name := b.who(p.Assignee)
 				if p.Assignee.Nobody() {
 					name = "Nobody"
 				}
@@ -225,22 +225,32 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 				r := w.Waits[i]
 				return []any{rating(r.Severity), r.Title, r.CVEs.Total(), r.Applied(), r.Answer.Word(), r.Why, attacked(r.Attacked), r.Machines, names(r), r.FirstSeenAt}
 			})
+		case core.PartScans:
+			add(true, "Scans", []string{"Started", "Ended", "State", "Started by", "Machines", "Machines not scanned", "New CVEs on machines", "Closed CVEs on machines", "Content"}, len(w.Scans), func(i int) []any {
+				x := w.Scans[i]
+				var content any
+				if x.Content > 0 {
+					content = int(x.Content)
+				}
+				return []any{x.Start, x.End, core.ScanStateLabel(x.State), x.By, x.Machines, x.NotScanned, x.Opened, x.Closed, content}
+			})
+		case core.PartChecks:
+			add(true, "Checks", []string{"Check", "What it looks for", "Severity", "Used in attacks", "Software", "Systems", "Reads", "Machines that have it", "Reviewed by"}, len(w.Checks), func(i int) []any {
+				x := w.Checks[i]
+				return []any{x.ID, x.Title, rating(x.Severity), attacked(x.Attacked), strings.Join(x.Software, ", "), strings.Join(x.Systems, ", "), readsWord(x), x.Machines, strings.Join(x.Approved, ", ")}
+			})
 		case core.PartSoftware:
 			if x := w.Software; x != nil && x.Known {
-				add(true, "Software", []string{"Package", "Version", "Source", "A program of it runs"}, len(x.Packages), func(i int) []any {
+				add(true, "Software", []string{"Package", "Version", "Source", "In use"}, len(x.Packages), func(i int) []any {
 					p := x.Packages[i]
-					return []any{p.Name, p.Version, p.Source, yes(p.Used)}
+					return []any{p.Name, p.Version, p.Source, p.Use}
 				})
 			}
 		case core.PartServices:
-			if x := w.Software; x != nil && x.Services.Measured {
-				l := x.Services.Ports
-				add(true, "Services and ports", []string{"Port", "Protocol", "Program", "Package", "Addresses", "Who can reach it"}, len(l), func(i int) []any {
-					reach := "Everybody in the network"
-					if l[i].Local() {
-						reach = "Only the machine itself"
-					}
-					return []any{l[i].Port, l[i].Proto, l[i].Program, l[i].Package, strings.Join(l[i].Addresses, ", "), reach}
+			if x := w.Software; x != nil && x.Known && (x.PortsRead || len(x.Ports) > 0) {
+				add(true, "Services and ports", []string{"Port", "Protocol", "Program", "Package", "Version", "Addresses", "Who can reach it"}, len(x.Ports), func(i int) []any {
+					p := x.Ports[i]
+					return []any{p.Port, p.Proto, p.Program, p.Package, p.Version, strings.Join(p.Addresses, ", "), p.Reach}
 				})
 			}
 		case core.PartFixed:
@@ -251,10 +261,10 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 					rows = append(rows, at{i, k})
 				}
 			}
-			add(true, "Fixes", []string{"Severity", "What was fixed", "System", "Machine", "Version that the scan read", "How", "CVEs", "Fixed", "Machines still open"}, len(rows), func(i int) []any {
+			add(true, "Fixes", []string{"Severity", "What was fixed", "System", "Machine", "Version that the scan read", "How", "CVEs", "Fixed", "Machines still open", "Accepted or a false alarm on"}, len(rows), func(i int) []any {
 				x := w.Fixed[rows[i].thing]
 				on := x.On[rows[i].machine]
-				return []any{rating(x.Severity), x.Title, x.System, on.Machine.Name, on.Version, core.ResolutionLabel(on.Resolution), on.CVEs, on.At, x.Left}
+				return []any{rating(x.Severity), x.Title, x.System, on.Machine.Name, on.Version, core.ResolutionLabel(on.Resolution), on.CVEs, on.At, x.Left, x.Decided}
 			})
 		case core.PartBack:
 			if len(w.Back) > 0 {

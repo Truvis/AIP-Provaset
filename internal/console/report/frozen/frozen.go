@@ -35,6 +35,8 @@ type Document struct {
 	Handling string `json:"handling,omitempty"`
 	// Owner is set for a report about the findings of one owner.
 	Owner string `json:"owner,omitempty"`
+	// NoOwner is set for the one about what nobody owns.
+	NoOwner bool `json:"no_owner,omitempty"`
 	// Sections are the sections in their order, without the first and the
 	// last one, which are always there. Columns are the chosen columns of the
 	// list, none for all.

@@ -362,11 +362,12 @@ func (s *Service) PreviewSize(ctx context.Context, p core.Principal, def core.Re
 			return err
 		}
 		if def.PerOwner {
-			owners, err := ownersOf(ctx, r, def.Scope)
+			owners, err := ownersOf(ctx, r, def)
 			if err != nil {
 				return err
 			}
 			out.Reports = len(owners)
+			in.report.Definition.PerOwner = false // the numbers of all of them
 			out.Remarks = append(out.Remarks, "One report for each owner. The numbers here are for all of them together.")
 		}
 		if err := in.readLook(ctx, r); err != nil {

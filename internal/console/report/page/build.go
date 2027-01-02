@@ -55,8 +55,11 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if label := core.ReportTypeLabel(doc.Type); label != p.Title {
 		p.Subtitle = label + ". "
 	}
-	if doc.Owner != "" {
+	switch {
+	case doc.Owner != "":
 		p.Subtitle += "Findings of " + vis(doc.Owner, 100) + ". "
+	case doc.NoOwner:
+		p.Subtitle += "Findings that nobody owns. "
 	}
 	if doc.Period != nil {
 		p.Subtitle += b.span()
@@ -491,8 +494,11 @@ func (b *builder) scope() string {
 		out = strings.Join(parts, " or ")
 		out = upperFirst(out)
 	}
-	if b.doc.Owner != "" {
+	switch {
+	case b.doc.Owner != "":
 		out += ", findings of " + vis(b.doc.Owner, 100)
+	case b.doc.NoOwner:
+		out += ", findings that nobody owns"
 	}
 	if len(s.Verdicts) == 0 {
 		out += ", all verdicts"

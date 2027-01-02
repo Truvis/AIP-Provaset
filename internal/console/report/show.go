@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -112,7 +113,27 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 	if !slices.Contains(core.ReportFormatsOf(def), format) {
 		return out, core.Invalidf("format", "This kind of report has no file of this format.")
 	}
-	if err := s.store.View(ctx, func(r core.Reader) error { return checkReferences(ctx, r, def) }); err != nil {
+	one, label := core.Report{ID: core.NewID(), RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, ""
+	err := s.store.View(ctx, func(r core.Reader) error {
+		if err := checkReferences(ctx, r, def); err != nil {
+			return err
+		}
+		settings, err := readSettings(ctx, r)
+		if err != nil {
+			return err
+		}
+		def.PageSize = paperOf(def, settings, p.Kind == core.KindToken)
+		if one.Definition = def; def.PerOwner { // it shows the first one that will be made
+			owners, err := ownersFor(ctx, r, def)
+			if err != nil {
+				return err
+			}
+			one.Owner, out.Of = owners[0], len(owners)
+			label = one.OwnerLabel()
+		}
+		return nil
+	})
+	if err != nil {
 		return out, err
 	}
 	quick := showRows
@@ -122,11 +143,57 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 	case def.Type == core.ReportWork || format != core.FormatXLSX && format != core.FormatCSV:
 		quick = showTasks
 	}
-	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now, quick)
+	x, err := s.freeze(ctx, one, now, quick)
 	if err != nil {
 		return out, err
 	}
-	return s.picture(ctx, x.doc, format)
+	of := out.Of
+	if out, err = s.picture(ctx, x.doc, format); of > 0 {
+		out.Owner, out.Of = label, of
+	}
+	return out, err
+}
+
+// AllData writes the lists of the console. One at a time: a large console has many rows, and
+// whoever asks twice waits.
+func (s *Service) AllData(ctx context.Context, p core.Principal, format core.ReportFormat, w io.Writer) (core.ReportFile, error) {
+	var none core.ReportFile
+	if err := p.Require(core.RoleViewer); err != nil {
+		return none, err
+	}
+	if format != core.FormatXLSX && format != core.FormatCSV {
+		return none, core.Invalidf("format", "The lists are there as xlsx and csv.")
+	}
+	select {
+	case s.listing <- struct{}{}:
+		defer func() { <-s.listing }()
+	case <-ctx.Done():
+		return none, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(ctx, makeLimit)
+	defer cancel()
+	now := s.time()
+	def := core.ReportDefinition{Type: core.ReportLists, Title: core.ReportTypeLabel(core.ReportLists), Formats: []core.ReportFormat{format}}
+	r := core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}
+	x, err := s.freeze(ctx, r, now, 0)
+	if err != nil {
+		return none, err
+	}
+	file, err := s.renderWork(ctx, x.doc, format)
+	if err != nil {
+		return none, err
+	}
+	err = s.store.Update(ctx, func(tx core.Tx) error {
+		e := p.Entry(now, actionDownload, core.Object{Kind: "export", Name: def.Title})
+		e.Details = map[string]string{"format": string(format), "rows": fmt.Sprint(file.Rows)}
+		return tx.AddAudit(ctx, e)
+	})
+	if err != nil {
+		return none, err
+	}
+	file.Size = int64(len(file.Contents))
+	_, err = w.Write(file.Contents)
+	return file.ReportFile, err
 }
 
 // Picture draws a report as it would be now, without asking whether somebody may have it. The

@@ -976,6 +976,7 @@ type Reports interface {
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	AllData(ctx context.Context, p Principal, format ReportFormat, w io.Writer) (ReportFile, error)
 	ShowBrand(ctx context.Context, p Principal, in BrandInput) (ReportPreview, error)
 	SaveBrand(ctx context.Context, p Principal, in BrandInput) (Brand, error)
 	DeleteBrand(ctx context.Context, p Principal, id string) error
@@ -1445,7 +1446,7 @@ type VulnerabilityReader interface {
 	VulnFlaws(ctx context.Context, f FindingFilter, thing Fix) ([]VulnFlaw, error)
 	VulnHosts(ctx context.Context, f FindingFilter, thing Fix, limit, from int) ([]VulnMachine, error)
 	CameBack(ctx context.Context, from, to time.Time) ([]CameBack, error)
-	KeptDates(ctx context.Context, f FindingFilter, since, before time.Time) (met, missed, passed int, err error)
+	ClosedDates(ctx context.Context, f FindingFilter, since, before time.Time) ([]ClosedDates, error)
 	VulnClosedOn(ctx context.Context, thing Fix, since time.Time) ([]VulnClosed, error)
 	VulnClosedAll(ctx context.Context, f FindingFilter, since time.Time) ([]VulnClosed, error)
 	VulnComments(ctx context.Context, thing Fix, limit int) ([]Comment, error)

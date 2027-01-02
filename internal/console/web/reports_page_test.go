@@ -89,7 +89,7 @@ func (v *visitor) press(page answer, action, button string, fill url.Values) ans
 func TestReportShowsWhatWasChosen(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports").has(t, 200, "Management summary", "Work list", "One machine", "Proof of fixes", "All data", "Make PDF", "Send it regularly", "Keep as template")
-	a.shows(t, "16 vulnerabilities are open, none is critical", "Needs a decision", "Fix these first", "Machines not scanned")
+	a.shows(t, "16 vulnerabilities to fix, none is critical", "5 packages wait for an update, 2 of them used in attacks", "Needs a decision", "Fix these first", "Machines not scanned")
 	a.showsNot(t, "Who does what")
 	if !strings.Contains(a.Body, `<button class="btn nojs" type="submit">`) {
 		t.Error("without a script nothing shows the choice")
@@ -98,8 +98,8 @@ func TestReportShowsWhatWasChosen(t *testing.T) {
 	a.shows(t, "Who does what", "S. Iyer", "Nobody yet")
 	a.showsNot(t, "Fix these first", "Needs a decision")
 	// Another kind has its own contents again, and its own best file.
-	a = v.get("/reports?type=data&of=management&part=totals&file=pdf").has(t, 200, "Make Excel", "4 sheets", "CVEs", "Machines")
-	if n := strings.Count(a.Body, `name="part"`); n != 6 {
+	a = v.get("/reports?type=data&of=management&part=totals&file=pdf").has(t, 200, "Make Excel", "5 sheets", "CVEs", "Machines", "Waiting for the maker", "Scans", "Checks")
+	if n := strings.Count(a.Body, `name="part"`); n != 8 {
 		t.Errorf("All data has %d boxes", n)
 	}
 	v.get("/reports?type=data&of=data&part=open&file=csv").has(t, 200, "Make CSV", "1 file", "GNU C library is out of date")
@@ -288,7 +288,7 @@ func TestReportIsMade(t *testing.T) {
 	a.hasNot(t, "Make it again", "Keep for ever", "Delete")
 	v.post(to, url.Values{"action": {"delete"}}).has(t, 403)
 	v.post("/reports", form).has(t, 403)
-	v.get("/reports").has(t, 200, "Made before", "Lists as files").hasNot(t, "Make PDF", "Templates", "Sent regularly 5")
+	v.get("/reports").has(t, 200, "Made before", "All data").hasNot(t, "Make PDF", "Templates", "Sent regularly 5")
 	v.as("j.hale")
 	v.post(to, url.Values{"action": {"delete"}}).has(t, 200, "Deleted")
 	v.get(to).has(t, 404)
@@ -427,8 +427,7 @@ func TestReportPlans(t *testing.T) {
 	v.press(page, "/reports/plans", "", url.Values{"to": {board}}).has(t, 422, "Nothing was saved.", "Work list, Web")
 	v.press(page, "/reports/plans", "", url.Values{"name": {"Broken"}, "at": {"half past"}, "zone": {"Nowhere/Land"}}).has(t, 422, "Nothing was saved.")
 	id := "/reports/plans/" + x.ID
-	// The contents of a plan are chosen on the page Reports, and come back.
-	a = v.get(v.get(id).href(t, "/reports?")).has(t, 200, "Use it for the plan", "Sent regularly")
+	v.get("/reports?plan="+x.ID).has(t, 200, "Use it for the plan", "Sent regularly")
 	v.press(v.get(id), id+"/delete", "action=delete", nil).has(t, 200, "Deleted")
 	v.get(id).has(t, 404)
 
@@ -443,7 +442,7 @@ func TestReportBrands(t *testing.T) {
 	v.get("/settings/reports/brands").has(t, 200, "Fennmark", "New reports, 2 templates and 5 plans", "Oriel IT services").hasNot(t, "Mark of new reports")
 	id := "/settings/reports/brands/" + demo.ID("brand", "Fennmark")
 	a := v.get(id).has(t, 200, "First page")
-	a.shows(t, "Fennmark", "Prepared by Operations", "Fennmark Operations", "16 vulnerabilities are open")
+	a.shows(t, "Fennmark", "Prepared by Operations", "Fennmark Operations", "16 vulnerabilities to fix")
 	logo := v.get("/settings/reports/brands/logo/" + demo.ID("brand", "Fennmark"))
 	if logo.Status != 200 || logo.Header.Get("Content-Type") != "image/png" || !strings.HasPrefix(logo.Body, "\x89PNG") {
 		t.Errorf("the logo: %d %v", logo.Status, logo.Header)

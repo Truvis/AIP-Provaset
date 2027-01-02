@@ -353,7 +353,9 @@ func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*
 			}
 		}
 		if y.Ports = strings.Join(list, ", "); y.Ports != "" {
-			y.Reach, y.ReachIcon, _, _, _ = reachWords(model.ReachOf(prog.Ports), x.Internet == core.ReachYes, prog.Ports)
+			reach := core.PortRow{On: prog.Ports, Reach: core.PortReachOf(prog.Ports, x.Internet == core.ReachYes)}
+			y.Reach = reach.Words()
+			y.ReachIcon, _ = reachLooks(reach.Reach)
 		}
 		out.Runs = append(out.Runs, y)
 	}

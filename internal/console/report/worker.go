@@ -409,7 +409,7 @@ type frozenData struct {
 // quick is how many rows of each list a preview wants, 0 for all of them.
 func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time, quick int) (out frozenData, err error) {
 	in := input{report: r, compare: s.compare, maxFindings: s.maxFindings}
-	if in.content, err = s.readContent(ctx, r.Definition.Type.Counted()); err != nil {
+	if in.content, err = s.readContent(ctx, r.Definition.Type.Counted() && !slices.Contains(sectionsOf(r.Definition), core.PartChecks)); err != nil {
 		return out, err
 	}
 	if in.pastWeeks, err = s.weeksOf(ctx, r.Definition); err != nil {
@@ -498,7 +498,7 @@ func (s *Service) lastOfPlan(ctx context.Context, rd core.Reader, r core.Report)
 		return at, nil
 	}
 	err = each(ctx, func(p core.Page) (core.List[core.Report], error) { return rd.Reports(ctx, p) }, func(x core.Report) error {
-		if x.PlanID == r.PlanID && x.Owner == r.Owner && x.State == core.ReportReady && x.ID != r.ID {
+		if x.PlanID == r.PlanID && x.Owner == r.Owner && x.Definition.PerOwner == r.Definition.PerOwner && x.State == core.ReportReady && x.ID != r.ID {
 			if at = x.To; at.IsZero() {
 				at = x.AsOf
 			}
@@ -533,14 +533,23 @@ func (c *collector) nothingSince(at time.Time) (bool, error) {
 func readyNotice(r core.Report, doc *frozen.Document, plan core.ReportPlan) *core.Notice {
 	n := &core.Notice{Kind: core.NoticeReportReady, At: doc.AsOf, Subject: "The report " + quote(doc.Title) + " is ready", Path: "/reports/" + r.ID, ReportID: r.ID, Destinations: plan.Destinations}
 	kind := core.ReportTypeLabel(doc.Type)
-	if doc.Owner != "" {
-		kind += ", findings of " + core.Visible(doc.Owner, 100)
+	if who := r.OwnerLabel(); who != "" && doc.Work != nil {
+		kind += ", " + core.Visible(who, 100)
+	} else if who != "" {
+		kind += ", findings of " + core.Visible(who, 100)
 	}
 	m, f := doc.Machines, doc.Findings
 	n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), core.SomeMachines(m.Checked, m.Enabled()) + " checked",
 		fmt.Sprintf("%d open findings, %d of them exposed", f.Open, f.Exposed)}
 	if w := doc.Work; w != nil {
-		n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), core.SomeMachines(w.Scanned, w.Of()) + " scanned", fmt.Sprintf("%d to fix, %d of them critical", w.Numbers.ToFix, w.Numbers.Severities.Critical)}
+		n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), core.SomeMachines(w.Scanned, w.Of()) + " scanned"}
+		// A message with zeros about machines that nobody has read would be good news.
+		if w.Scanned > 0 || w.Numbers.ToFix+w.Numbers.Waiting > 0 {
+			n.Lines = append(n.Lines, fmt.Sprintf("%d to fix, %d of them critical", w.Numbers.ToFix, w.Numbers.Severities.Critical))
+		}
+		if x := w.Numbers; x.Waiting > 0 {
+			n.Lines = append(n.Lines, fmt.Sprintf("%s for the maker, %d of them critical", core.Plural(x.Waiting, "waits", "wait"), x.WaitingBy.Critical))
+		}
 	}
 	if plan.Name != "" {
 		n.Lines = append(n.Lines, "Made by the plan "+core.Visible(plan.Name, 100))

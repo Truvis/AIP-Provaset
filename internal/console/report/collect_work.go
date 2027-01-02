@@ -37,9 +37,12 @@ func (c *collector) things() *core.VulnService {
 	return core.NewVulnService(nil, nil, contentOfReport{c.content}, nil, nil, nil, func() time.Time { return c.now })
 }
 
+// wholeEstate reports whether the report is about every machine.
+func (c *collector) wholeEstate() bool { return c.def.Scope.All() && !c.single() }
+
 // machinesAsked are the ids for a question, nil when the report is about every machine.
 func (c *collector) machinesAsked() []string {
-	if c.def.Scope.All() && c.report.Owner == "" {
+	if c.wholeEstate() {
 		return nil
 	}
 	out := []string{}
@@ -56,7 +59,7 @@ func (c *collector) work() (err error) {
 	var machines []core.Machine
 	list := []frozen.Machine{}
 	for i, m := range c.doc.MachineList[:c.inScope] {
-		if c.report.Owner == "" || strings.EqualFold(m.Owner, c.report.Owner) {
+		if c.ofOwner(m.Owner) {
 			c.index[m.ID] = len(list)
 			machines, list = append(machines, c.machines[i]), append(list, m)
 		} else {
@@ -80,7 +83,7 @@ func (c *collector) work() (err error) {
 	slices.Sort(x.ApprovedBy)
 	c.doc.Findings.ByVerdict = []frozen.VerdictNumbers{}
 
-	w := &frozen.Work{Severities: c.def.Severities, Answers: c.def.Answers, Attacked: c.def.KEVOnly, Machines: []frozen.WorkMachine{}}
+	w := &frozen.Work{Severities: c.def.Severities, Answers: c.def.Answers, Attacked: c.def.KEVOnly, Late: c.def.LateOnly, Kinds: c.def.Kinds, Machines: []frozen.WorkMachine{}}
 	c.doc.Work = w
 	if err := c.workMachines(w); err != nil {
 		return err
@@ -94,7 +97,7 @@ func (c *collector) work() (err error) {
 		}
 	}
 	s, asked := c.things(), c.machinesAsked()
-	q := core.VulnReportQuery{Machines: asked, Severities: w.Severities, Answers: w.Answers, Attacked: w.Attacked, Who: c.def.Person, Key: c.def.Vulnerability, Most: c.quick}
+	q := core.VulnReportQuery{Machines: asked, Severities: w.Severities, Answers: w.Answers, Attacked: w.Attacked, Late: w.Late, Kinds: w.Kinds, Who: c.def.Person, Key: c.def.Vulnerability, Most: c.quick, MostWaits: c.quick}
 	q.Steps = c.has(core.PartSteps)
 	q.Why = c.has(core.PartOpen) || c.has(core.PartTasks) || c.has(core.PartWaiting)
 	q.Places = c.has(core.PartOpen) || c.has(core.PartTasks) || c.has(core.PartWaiting)
@@ -104,22 +107,31 @@ func (c *collector) work() (err error) {
 	if c.def.Type == core.ReportMachine {
 		q.Places = false
 	}
+	if !c.has(core.PartWaiting) && c.def.Type != core.ReportThing {
+		q.MostWaits = 1 // their number is enough
+	}
 	if c.def.Type == core.ReportThing {
-		q.Most, q.Steps, q.Why, q.Places = 0, true, true, true
+		q.Most, q.MostWaits, q.Steps, q.Why, q.Places = 0, 0, true, true, true
 	}
 	got, err := s.Report(c.ctx, c.r, q)
 	if err != nil {
 		return err
 	}
 	w.Numbers, w.ByAnswer, w.Rows, w.Total, w.WaitsTotal, w.WaitsFor, w.People, w.Free, w.Ended = got.Numbers, got.Answers, got.Rows, got.Total, got.WaitsTotal, got.WaitsFor, got.People, got.Free, got.Ended
+	w.WaitsAttacked = got.WaitsAttacked
+	policy, err := c.r.TargetPolicy(c.ctx)
+	if err != nil && core.AsError(err).Code != core.CodeNotFound {
+		return err
+	}
+	w.NoDates = (err != nil || policy.Off) && got.Dated == 0 // dates of before the rule was switched off still count
 	if got.First != nil {
 		w.LatestTitle, w.LatestDue = got.First.Title, got.First.DueAt
 	}
 	if c.has(core.PartWaiting) || c.def.Type == core.ReportThing {
 		w.Waits = got.Waits
 	}
-	w.Short = c.quick > 0 && c.def.Type != core.ReportManagement && (len(got.Rows) < got.Total || len(w.Waits) > 0 && len(w.Waits) < got.WaitsTotal)
-	if c.has(core.PartTrend) && c.def.Scope.All() && c.report.Owner == "" && !w.Filtered() {
+	w.Short = c.quick > 0 && (c.def.Type != core.ReportManagement && len(got.Rows) < got.Total || len(w.Waits) > 0 && len(w.Waits) < got.WaitsTotal)
+	if c.has(core.PartTrend) && c.wholeEstate() && !w.Filtered() {
 		if len(c.pastWeeks) > 0 { // the last point is now, and has the numbers of the report
 			w.Weeks = append(slices.Clone(c.pastWeeks), core.VulnWeek{Day: core.DayOf(c.now), Severities: w.Numbers.Severities})
 		}
@@ -131,11 +143,13 @@ func (c *collector) work() (err error) {
 		{c.def.Type == core.ReportThing, c.workThing},
 		{c.has(core.PartFixed) || c.def.Type == core.ReportProof, c.workFixed},
 		{c.has(core.PartBack), c.workBack},
-		{c.has(core.PartDates), c.workDates},
+		{c.has(core.PartDates), func(w *frozen.Work, s *core.VulnService, _ []string) error { return c.workDates(w, s, q, got.LateAt) }},
 		{c.has(core.PartAccepted) || c.has(core.PartDecide), c.workDecided},
-		{c.has(core.PartDecide), c.workAsked},
+		{c.has(core.PartDecide), func(w *frozen.Work, _ *core.VulnService, _ []string) error { return c.workAsked(w, got.Keys) }},
 		{c.has(core.PartCVEs), c.workCVEs},
 		{c.has(core.PartSoftware) || c.has(core.PartServices), c.workSoftware},
+		{c.has(core.PartScans), c.workScans},
+		{c.has(core.PartChecks), c.workChecks},
 	} {
 		if part.need {
 			if err := part.read(w, s, asked); err != nil {
@@ -289,25 +303,25 @@ func (c *collector) workBack(w *frozen.Work, _ *core.VulnService, _ []string) er
 }
 
 // workDates counts the due dates of the last quarters, as far back as somebody has looked.
-func (c *collector) workDates(w *frozen.Work, _ *core.VulnService, asked []string) error {
-	policy, err := c.r.TargetPolicy(c.ctx)
-	if err != nil && core.AsError(err).Code != core.CodeNotFound {
-		return err
-	}
-	w.NoDates = err != nil || policy.Off
+func (c *collector) workDates(w *frozen.Work, s *core.VulnService, q core.VulnReportQuery, late map[core.Fix]time.Time) error {
 	first, err := c.r.FirstScanDay(c.ctx)
 	if err != nil {
 		return err
 	}
-	for i, q := range core.LastQuarters(c.now, core.ReportQuarters) {
+	quarters := core.LastQuarters(c.now, core.ReportQuarters)
+	for i, q := range quarters {
 		if i > 0 && (first == "" || !first.Time().Before(q.End)) {
+			quarters = quarters[:i]
 			break
 		}
-		x := frozen.WorkQuarter{Name: q.Name, From: q.From, To: q.End}
-		if x.Met, x.Missed, x.Passed, err = c.r.KeptDates(c.ctx, core.FindingFilter{Machines: asked}, q.From, q.End); err != nil {
-			return err
-		}
-		w.NoDates = w.NoDates && x.Dates() == 0 // dates of before the rule was switched off still count
+	}
+	kept, err := s.Kept(c.ctx, c.r, q, late, quarters)
+	if err != nil {
+		return err
+	}
+	for i, q := range quarters {
+		x := frozen.WorkQuarter{Name: q.Name, From: q.From, To: q.End, Met: kept[i].Met, Missed: kept[i].Missed, Passed: kept[i].Passed}
+		w.NoDates = w.NoDates && x.Dates() == 0
 		w.Quarters = append(w.Quarters, x)
 	}
 	return nil
@@ -318,9 +332,11 @@ func (c *collector) workDecided(w *frozen.Work, s *core.VulnService, asked []str
 	return err
 }
 
-// workAsked lists the open questions whether a risk can be accepted. They are about a thing
-// on all of its machines, so a report about some machines has those of its own things.
-func (c *collector) workAsked(w *frozen.Work, _ *core.VulnService, _ []string) error {
+// workAsked lists the open questions whether a risk can be accepted. They are about a thing on
+// all of its machines. A report about some machines or with a filter has those of its own
+// things, and of all of them: a row that the report leaves out because its list is short can
+// have a question too.
+func (c *collector) workAsked(w *frozen.Work, own map[string]bool) error {
 	list, err := c.r.Requests(c.ctx, time.Time{})
 	if err != nil {
 		return err
@@ -329,12 +345,14 @@ func (c *collector) workAsked(w *frozen.Work, _ *core.VulnService, _ []string) e
 		if x.Kind != core.RequestAccept || !x.AnsweredAt.IsZero() {
 			continue
 		}
-		if !c.def.Scope.All() && !slices.ContainsFunc(w.Rows, func(r core.VulnRow) bool { return r.Key == x.FixKey }) {
-			continue
+		name, key := x.About, x.FixKey
+		if fix, err := core.ParseFixKey(x.FixKey); err == nil {
+			if key = fix.Thing().Key(); fix.Package != "" {
+				name = core.ProgramName(fix.Package)
+			}
 		}
-		name := x.About
-		if fix, err := core.ParseFixKey(x.FixKey); err == nil && fix.Package != "" {
-			name = core.ProgramName(fix.Package)
+		if (!c.wholeEstate() || w.Filtered()) && !own[key] {
+			continue
 		}
 		w.Asked = append(w.Asked, frozen.WorkAsked{About: name, By: x.By.Public(), At: x.At, Until: x.Until, Text: x.Text})
 	}
@@ -368,37 +386,94 @@ func (c *collector) workCVEs(w *frozen.Work, s *core.VulnService, asked []string
 	return nil
 }
 
+// workScans lists the scans, the newest first. A report about some machines has those in which
+// one of them was.
+func (c *collector) workScans(w *frozen.Work, _ *core.VulnService, asked []string) error {
+	about := asked
+	if asked == nil {
+		about = []string{""} // all of them at once
+	}
+	known := map[string]bool{}
+	var list []core.Scan
+	for _, id := range about {
+		n := 0
+		err := each(c.ctx, func(p core.Page) (core.List[core.Scan], error) {
+			if c.quick > 0 {
+				p.Limit = c.quick
+			}
+			return c.r.Scans(c.ctx, core.ScanFilter{Kind: core.KindScan, MachineID: id}, p)
+		}, func(x core.Scan) error {
+			if !known[x.ID] {
+				known[x.ID] = true
+				list = append(list, x)
+			}
+			if n++; c.quick > 0 && n >= c.quick {
+				w.Short = true
+				return errStop
+			}
+			return nil
+		})
+		if err != nil && err != errStop {
+			return err
+		}
+	}
+	slices.SortStableFunc(list, func(a, b core.Scan) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	for _, x := range list {
+		w.Scans = append(w.Scans, frozen.WorkScan{Start: x.StartedAt, End: x.FinishedAt, State: x.State, By: x.RequestedBy.Public(), Machines: x.Machines, NotScanned: x.MachinesFailed + x.MachinesSkipped, Opened: x.Opened, Closed: x.Closed, Content: x.ContentVersion})
+	}
+	return nil
+}
+
+func (c *collector) workChecks(w *frozen.Work, _ *core.VulnService, _ []string) error {
+	for _, d := range c.content.rows {
+		x := frozen.WorkCheck{ID: d.ID, Title: d.Title, Severity: d.Severity, Attacked: d.KEV || d.Attacks == core.AttackUsed, Software: d.Packages, Systems: d.Platforms, Settings: d.Conditions || d.Mitigations > 0, Machines: d.OpenFindings, Approved: slices.Clone(d.ReviewedBy)}
+		if d.ApprovedBy != "" && !slices.Contains(x.Approved, d.ApprovedBy) {
+			x.Approved = append(x.Approved, d.ApprovedBy)
+		}
+		w.Checks = append(w.Checks, x)
+	}
+	return nil
+}
+
 func (c *collector) workSoftware(w *frozen.Work, _ *core.VulnService, _ []string) error {
 	if len(c.doc.MachineList) != 1 {
 		return nil
 	}
-	id := c.doc.MachineList[0].ID
-	services, err := c.r.ServicesOf(c.ctx, id)
+	seen, err := c.r.ContentsOfMachine(c.ctx, c.doc.MachineList[0].ID)
 	if err != nil {
 		return err
 	}
-	inv, err := c.r.Inventory(c.ctx, id)
-	if err != nil {
-		return err
-	}
-	out := &frozen.WorkSoftware{Services: services, Packages: []frozen.WorkPackage{}, Known: inv != nil}
-	used := map[string]bool{}
-	for _, p := range services.Programs {
-		if p.Running != nil && *p.Running {
-			if p.Package != "" {
-				used[p.Package] = true
-			}
-			for _, n := range p.Names {
-				used[n] = true
-			}
-		}
-	}
-	if inv != nil {
-		for _, p := range inv.Packages {
-			out.Packages = append(out.Packages, frozen.WorkPackage{Name: p.Name, Version: p.Version, Source: p.Source, Used: used[p.Name] || p.Source != "" && used[p.Source]})
-		}
-	}
+	out := &frozen.WorkSoftware{Packages: []frozen.WorkPackage{}, Programs: []frozen.WorkProgram{}, Ports: []frozen.WorkPort{}}
 	w.Software = out
+	if seen == nil || !seen.Measured || seen.Inventory == nil {
+		return nil
+	}
+	inv := seen.Inventory
+	if out.Known, out.PortsRead = true, inv.PortsRead(); !inv.Complete {
+		out.Holes = inv.NotKnown
+	}
+	for _, p := range inv.Packages {
+		x := frozen.WorkPackage{Name: p.Name, Version: p.Version, Source: p.Source}
+		if p.InUse != "" {
+			x.Use = (&model.Use{State: model.UseNow, How: p.InUse}).Words()
+		}
+		out.Packages = append(out.Packages, x)
+	}
+	for _, p := range inv.Programs {
+		if p.Processes > 0 {
+			out.Programs = append(out.Programs, frozen.WorkProgram{Name: p.Name, Package: p.Package, Version: p.Version, Service: p.Unit, Old: p.Old})
+		}
+	}
+	for _, p := range core.PortRows(inv, c.machines[0].Internet == core.ReachYes) {
+		x := frozen.WorkPort{Port: p.Port, Proto: p.Proto, Reach: p.Words(), Who: p.Reach, Addresses: []string{}}
+		if p.Program != nil {
+			x.Program, x.Package, x.Version = p.Program.Name, p.Program.Package, p.Program.Version
+		}
+		for _, on := range p.On {
+			x.Addresses = append(x.Addresses, on.Address)
+		}
+		out.Ports = append(out.Ports, x)
+	}
 	return nil
 }
 

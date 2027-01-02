@@ -69,6 +69,7 @@ type Service struct {
 	log       *slog.Logger
 	wake      chan struct{}
 	compare   model.CompareFunc
+	listing   chan struct{} // see AllData
 	// looked is when the worker looked at the plans last, by the clock.
 	looked time.Time
 	// maxFindings is MaxFindings outside of tests.
@@ -77,7 +78,7 @@ type Service struct {
 
 // New makes the service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, vulns: o.Vulnerabilities, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.OfUpdates}
+	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, vulns: o.Vulnerabilities, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), listing: make(chan struct{}, 1), compare: vercmp.OfUpdates}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -213,20 +214,15 @@ func (s *Service) queue(ctx context.Context, tx core.Tx, p core.Principal, def c
 	owners := []string{""}
 	if def.PerOwner {
 		var err error
-		if owners, err = ownersOf(ctx, tx, def.Scope); err != nil {
+		if owners, err = ownersFor(ctx, tx, def); err != nil {
 			return nil, err
-		}
-		if len(owners) == 0 {
-			return nil, core.Invalidf("per_owner", "No machine and no open finding of the scope has an owner, so there is nobody to make a report for.")
-		}
-		if len(owners) > maxPerOwner {
-			return nil, core.Invalidf("per_owner", "The scope has %d owners. One run makes at most %d reports.", len(owners), maxPerOwner)
 		}
 	}
 	settings, err := readSettings(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
+	def.PageSize = paperOf(def, settings, trigger == core.TriggerAPI)
 	keep := s.retention
 	if settings.KeepDays > 0 {
 		keep = time.Duration(settings.KeepDays) * 24 * time.Hour
@@ -250,13 +246,47 @@ func (s *Service) queue(ctx context.Context, tx core.Tx, p core.Principal, def c
 	return out, nil
 }
 
-// ownersOf lists who owns a machine or an open finding of a scope.
-func ownersOf(ctx context.Context, r core.Reader, scope core.Scope) ([]string, error) {
-	c := &collector{ctx: ctx, r: r, def: core.ReportDefinition{Scope: scope}}
+// paperOf is the paper of a report. What an admin has chosen counts for all of them, also for a
+// template or a plan of before, but not for a program that names a paper itself.
+func paperOf(def core.ReportDefinition, settings core.ReportSettings, program bool) core.PageSize {
+	if settings.PageSize == "" || program && def.PageSize != "" {
+		return def.PageSize
+	}
+	return settings.PageSize
+}
+
+// Owners are those that one report for each owner is made for, "" for the one about the
+// machines that nobody owns. It comes last.
+func (s *Service) Owners(ctx context.Context, def core.ReportDefinition) ([]string, error) {
+	return get(ctx, s, func(r core.Reader) ([]string, error) { return ownersFor(ctx, r, def) })
+}
+
+func ownersFor(ctx context.Context, r core.Reader, def core.ReportDefinition) ([]string, error) {
+	owners, err := ownersOf(ctx, r, def)
+	switch n := len(owners); {
+	case err != nil:
+		return nil, err
+	case n == 0 || n == 1 && owners[0] == "":
+		return nil, core.Invalidf("per_owner", "None of these machines has an owner, so there is nobody to make a report for.")
+	case n > maxPerOwner:
+		return nil, core.Invalidf("per_owner", "These machines have %d owners. One run makes at most %d reports.", n, maxPerOwner)
+	}
+	return owners, nil
+}
+
+// ownersOf lists who owns a machine of a scope, and "" at the end when nobody owns one of them:
+// every machine is in one of the reports. A report of a type that counts findings is about the
+// findings of its owner, who can have one on a machine of somebody else.
+func ownersOf(ctx context.Context, r core.Reader, def core.ReportDefinition) ([]string, error) {
+	def.PerOwner = false // who is inside does not depend on it
+	c := &collector{ctx: ctx, r: r, def: def}
 	seen := map[string]bool{}
 	var out []string
+	free := false
 	add := func(name string) {
-		if key := strings.ToLower(name); name != "" && !seen[key] {
+		if key := strings.ToLower(name); name == "" {
+			free = true
+		} else if !seen[key] {
 			seen[key] = true
 			out = append(out, name)
 		}
@@ -274,10 +304,11 @@ func ownersOf(ctx context.Context, r core.Reader, scope core.Scope) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	// Somebody can own a finding on a machine of somebody else.
-	names, err := r.Owners(ctx)
-	if err != nil {
-		return nil, err
+	var names []string
+	if !def.Type.Counted() {
+		if names, err = r.Owners(ctx); err != nil {
+			return nil, err
+		}
 	}
 	for _, name := range names {
 		if seen[strings.ToLower(name)] {
@@ -297,6 +328,9 @@ func ownersOf(ctx context.Context, r core.Reader, scope core.Scope) ([]string, e
 		}
 	}
 	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	if free {
+		out = append(out, "")
+	}
 	return out, nil
 }
 

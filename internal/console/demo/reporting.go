@@ -269,7 +269,7 @@ func (s reports) Sent(ctx context.Context, p core.Principal, f core.SentFilter) 
 		if i := slices.IndexFunc(w.reports, func(r core.Report) bool { return r.ID == n.ReportID }); i >= 0 {
 			x.Title, x.Owner = w.reports[i].Definition.Title, w.reports[i].Owner
 		}
-		out = append(out, x)
+		out = append(out, x.For(p))
 	}
 	return out, nil
 }

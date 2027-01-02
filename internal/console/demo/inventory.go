@@ -192,7 +192,11 @@ func (s machines) Export(ctx context.Context, p core.Principal, f core.MachineFi
 	}
 	var rows [][]any
 	for _, m := range list {
-		rows = append(rows, []any{m.Name, m.Target, m.OS, m.Owner, strings.Join(m.Tags, "; "), string(m.Importance), string(m.Internet), core.AccessLabel(m.Access.Level), m.LastGoodScanAt, m.CreatedAt})
+		target := m.Target
+		if !p.Roles.Has(core.RoleOperator) {
+			target = core.WithoutLogin(target)
+		}
+		rows = append(rows, []any{m.Name, target, m.OS, m.Owner, strings.Join(m.Tags, "; "), string(m.Importance), string(m.Internet), core.AccessLabel(m.Access.Level), m.LastGoodScanAt, m.CreatedAt})
 	}
 	w.record(p, "machine.export", "machine", "", "", map[string]string{"rows": itoa(len(list)), "format": string(opts.Format)})
 	return table(out, opts, list, []string{"name", "target", "os", "owner", "tags", "importance", "internet", "access", "last_good_scan", "added"}, rows)

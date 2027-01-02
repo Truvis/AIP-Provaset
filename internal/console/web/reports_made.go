@@ -55,8 +55,8 @@ func (s *Server) reportView(w http.ResponseWriter, r *Request) error {
 	s.takeTime(w)
 	d := x.Definition
 	page := madePage{ID: x.ID, Title: core.Visible(d.Title, core.MaxReportTitle), Operator: r.Principal.Roles.Has(core.RoleOperator), Keep: x.Keep, Change: "/reports?again=" + x.ID}
-	if x.Owner != "" {
-		page.Title += ", " + core.Visible(x.Owner, 100)
+	if who := x.OwnerLabel(); who != "" {
+		page.Title += ", " + core.Visible(who, 100)
 	}
 	if label := core.ReportTypeLabel(d.Type); label != page.Title {
 		page.Sub = label
@@ -161,7 +161,7 @@ func (s *Server) fillMade(r *Request, page *madePage, x core.Report) error {
 	if err != nil {
 		return err
 	}
-	page.Sent = sentLines(r.Now, sent)
+	page.Sent = sentLines(r, sent)
 	shown, err := reports.ShowMade(ctx, p, x.ID)
 	if err != nil {
 		if e := core.AsError(err); e == nil || e.Code != core.CodeConflict && e.Code != core.CodeNotFound {
@@ -218,10 +218,14 @@ func sendLogo(w http.ResponseWriter, data []byte, kind string) error {
 	return ignoreWrite(err)
 }
 
-// sentLines says for each message whether it arrived.
-func sentLines(now time.Time, list []core.ReportDelivery) (out []sentLine) {
+// sentLines says for each message whether it arrived, and why not to who can do something
+// about it: the answer of a mail server names addresses and machines of the inner network.
+func sentLines(r *Request, list []core.ReportDelivery) (out []sentLine) {
 	for _, d := range list {
-		x := sentLine{To: core.Visible(d.DestinationName, 100), When: sentence(moment(now, d.CreatedAt)) + " UTC", With: "A link", State: deliveryWord(d.State, d.Problem()), Error: core.Visible(d.LastError, 300)}
+		x := sentLine{To: core.Visible(d.DestinationName, 100), When: sentence(moment(r.Now, d.CreatedAt)) + " UTC", With: "A link", State: deliveryWord(d.State, d.Problem())}
+		if r.Principal.Roles.Has(core.RoleOperator) {
+			x.Error = core.Visible(d.LastError, 300)
+		}
 		if d.Attached {
 			x.With = "The files"
 		}

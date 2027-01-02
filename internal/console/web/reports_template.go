@@ -78,7 +78,7 @@ func (s *Server) templateForm(w http.ResponseWriter, r *Request, status int, for
 	}
 	page.Form = form
 	page.Name = form.Field(Field{ID: "name", Label: "Name", Required: true, MaxLength: 100, Placeholder: core.Visible(c.Def.Title, 100), Focus: page.New})
-	for _, name := range []string{"type", "of", "on", "part", "brand", "who", "time", "sev", "ans", "attacked", "for", "file"} {
+	for _, name := range []string{"type", "of", "on", "part", "brand", "who", "time", "sev", "ans", "kind", "attacked", "late", "for", "file"} {
 		for _, v := range c.query()[name] {
 			page.Hidden = append(page.Hidden, Hidden{name, v})
 		}

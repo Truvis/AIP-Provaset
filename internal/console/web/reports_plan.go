@@ -24,7 +24,6 @@ type planPage struct {
 	Action string
 
 	Reports  *machineField // the kinds and the templates, in groups
-	Contents string        // the address where the contents are chosen
 	Hidden   []Hidden
 	Machines *machineField
 	When     Field
@@ -234,6 +233,27 @@ func (s *Server) planOf(r *Request) (core.ReportPlan, error) {
 	return s.opts.Services.Reports.Plan(r.Context(), r.Principal, id)
 }
 
+// planEdit says on the page Reports that somebody has left the form of a plan for a look at the
+// contents: the id of the plan, or "new". What was typed in the form goes along, and comes back.
+const planEdit = "edit"
+
+var planFieldNames = []string{"when", "at", "zone", "to", "name", "changed", "attach", seenField}
+
+// planCarry are the fields that go along, none when nobody has come from a plan.
+func planCarry(v url.Values) []Hidden {
+	edit := v.Get(planEdit)
+	if edit != "new" && !core.ValidID(edit) {
+		return nil
+	}
+	out := []Hidden{{planEdit, edit}}
+	for _, name := range planFieldNames {
+		for _, x := range v[name] {
+			out = append(out, Hidden{name, x})
+		}
+	}
+	return out
+}
+
 func (s *Server) planNew(w http.ResponseWriter, r *Request) error {
 	return s.planForm(w, r, http.StatusOK, nil, core.ReportPlan{Enabled: true})
 }
@@ -312,16 +332,22 @@ func (s *Server) planForm(w http.ResponseWriter, r *Request, status int, form *F
 	}
 	if form == nil {
 		v := planValues(x)
+		back := len(planCarry(r.URL.Query())) > 0
+		if back { // a box without a tick is not in the address
+			for _, name := range planFieldNames {
+				delete(v, name)
+			}
+		}
 		for k, list := range r.URL.Query() { // what was chosen on the page Reports
 			v[k] = list
 		}
 		if !page.New && !r.URL.Query().Has("type") {
 			v.Set("type", basePlan+":"+x.ID)
 		}
-		form = NewForm(v)
-		if !page.New {
+		if form = NewForm(v); !page.New && !back { // else it knows from when it is
 			form.Stored(planStored(x, stored), planShared)
 		}
+		delete(form.Values, seenField)
 	}
 	page.Form = form
 	form.Name("type", "type", "the report")
@@ -352,12 +378,11 @@ func (s *Server) planForm(w http.ResponseWriter, r *Request, status int, form *F
 	if err := s.planReports(r, c, &page); err != nil {
 		return err
 	}
-	for _, name := range []string{"of", "part", "brand", "who", "time", "sev", "ans", "attacked", "for"} {
+	for _, name := range []string{"of", "part", "brand", "who", "time", "sev", "ans", "kind", "attacked", "late", "for"} {
 		for _, v := range c.query()[name] {
 			page.Hidden = append(page.Hidden, Hidden{name, v})
 		}
 	}
-	page.Contents = address("/reports", c.query())
 	if err := s.planFields(r, form, c, x, &page); err != nil {
 		return err
 	}
@@ -476,10 +501,8 @@ func (s *Server) planLast(r *Request, x core.ReportPlan) (*planRun, error) {
 	out := &planRun{State: *state, When: sentence(moment(r.Now, cmpTime(run.At, x.LastRunAt))) + " UTC", All: "/reports?made-by=" + x.ID + "#made"}
 	for _, y := range run.Reports {
 		p := planReport{Name: core.Visible(y.Definition.Title, 200), Href: "/reports/" + y.ID}
-		if y.Owner != "" {
-			p.Name += ", " + core.Visible(y.Owner, 60)
-		} else if y.Definition.PerOwner {
-			p.Name += ", no owner"
+		if who := y.OwnerLabel(); who != "" {
+			p.Name += ", " + core.Visible(who, 60)
 		}
 		switch y.State {
 		case core.ReportFailed:
@@ -489,7 +512,7 @@ func (s *Server) planLast(r *Request, x core.ReportPlan) (*planRun, error) {
 		default:
 			p.State = Result{Icon: "check", Lead: "Made"}
 		}
-		p.Sent = sentLines(r.Now, slices.DeleteFunc(slices.Clone(run.Sent), func(d core.ReportDelivery) bool { return d.ReportID != y.ID }))
+		p.Sent = sentLines(r, slices.DeleteFunc(slices.Clone(run.Sent), func(d core.ReportDelivery) bool { return d.ReportID != y.ID }))
 		out.Reports = append(out.Reports, p)
 	}
 	return out, nil
@@ -613,10 +636,29 @@ func (s *Server) planSave(w http.ResponseWriter, r *Request, x core.ReportPlan) 
 		return err
 	}
 	f := Flash{Lead: "Saved"}
-	if !in.NextRunAt.IsZero() && in.Enabled {
-		f.Text = "The next one is sent on " + longDay(in.NextRunAt)
+	reaches, err := s.reachesSomebody(r, in)
+	if err != nil {
+		return err
+	}
+	switch next := longDay(in.NextRunAt); {
+	case !reaches && next != "" && in.Enabled:
+		f.Text = "The next one is made on " + next + ", and nobody gets it"
+	case !reaches:
+		f.Text = "Nobody gets it"
+	case next != "" && in.Enabled:
+		f.Text = "The next one is sent on " + next
 	}
 	return s.Done(w, r, "/reports/plans/"+in.ID, f)
+}
+
+// reachesSomebody reports whether a report of a plan goes to anybody: an address that is switched
+// off gets none.
+func (s *Server) reachesSomebody(r *Request, x core.ReportPlan) (bool, error) {
+	if len(x.Destinations) == 0 {
+		return false, nil
+	}
+	known, err := s.destinationNames(r)
+	return slices.ContainsFunc(x.Destinations, func(id string) bool { return known[id].Enabled }), err
 }
 
 func cutName(s string) string {
@@ -628,7 +670,7 @@ func cutName(s string) string {
 
 // sameReport reports whether two definitions ask for the same report, whatever it is called.
 func sameReport(a, b core.ReportDefinition) bool {
-	return a.Type == b.Type && a.BrandID == b.BrandID && a.Person == b.Person && a.Period == b.Period && slices.Equal(a.Sections, b.Sections) && slices.Equal(a.Formats, b.Formats) && slices.Equal(a.Severities, b.Severities) && slices.Equal(a.Answers, b.Answers) && sameScope(a, b)
+	return a.Type == b.Type && a.BrandID == b.BrandID && a.Person == b.Person && a.Period == b.Period && slices.Equal(a.Sections, b.Sections) && slices.Equal(a.Formats, b.Formats) && slices.Equal(a.Severities, b.Severities) && slices.Equal(a.Answers, b.Answers) && slices.Equal(a.Kinds, b.Kinds) && a.LateOnly == b.LateOnly && sameScope(a, b)
 }
 
 func sameScope(a, b core.ReportDefinition) bool {

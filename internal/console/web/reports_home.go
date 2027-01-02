@@ -30,10 +30,9 @@ type reportsPage struct {
 	Plans   []planLine
 	Missed  *reportMissed
 	Made    []madeLine
-	Run     string // the name of a run whose reports the list shows
+	Only    string // what the list is limited to: a run, a plan, or words
 	Foot    PageOf
-	Lists   []dataList
-	Queried string
+	AllData bool // the lists as files, for who cannot make a report
 }
 
 // reportMaker is the form with the preview.
@@ -42,6 +41,8 @@ type reportMaker struct {
 	Types     []reportType
 	Templates []reportType
 	Of, Was   string
+	From      string        // see wayBack
+	Carry     []Hidden      // of the form of a plan that somebody has left for a look at the contents
 	For       string // what a report about one thing is about
 	Machines  *machineField
 	Who       *Field
@@ -91,8 +92,9 @@ type fileChoice struct {
 	On          bool
 }
 
-// choiceToken is something that a link chose and that has no field: "Used in attacks".
-type choiceToken struct{ Name, Value, Text string }
+// choiceToken is something that a link chose and that has no field: "Used in attacks". Href is
+// the same choice without it.
+type choiceToken struct{ Name, Value, Text, Href string }
 
 type templateActs struct{ ID, Name string }
 
@@ -108,7 +110,7 @@ type previewPart struct {
 	Tables []previewTable
 	Text   string
 	Rest   string // "and 4 more pages"
-	Wrong  string
+	One    string // "Report 1 of 6: Data" for one of several
 }
 
 type previewTable struct {
@@ -138,9 +140,6 @@ type madeLine struct {
 }
 
 type madeFile struct{ Name, Href string }
-
-// dataList is a list of the console as a file.
-type dataList struct{ Name, CSV, XLSX string }
 
 const (
 	madeRows = 8
@@ -185,24 +184,12 @@ func (s *Server) reportHome(w http.ResponseWriter, r *Request, status int, refus
 	if err := s.madeBefore(r, &page); err != nil {
 		return err
 	}
-	if page.Start == nil && page.First == nil {
-		page.Lists = dataLists(p)
-	}
+	page.AllData = page.Maker == nil && page.Start == nil && page.First == nil
 	title := "Reports"
 	if page.Maker != nil {
 		title = titleOf(page.Maker.Form, title)
 	}
 	return s.Render(w, r, status, "reports", title, page)
-}
-
-// dataLists are the lists that everybody may load.
-func dataLists(p core.Principal) []dataList {
-	var out []dataList
-	for _, x := range []struct{ name, what string }{{"Machines", "machines"}, {"CVEs by machine", "findings"}, {"Updates", "updates"}, {"Accepted risks", "exceptions"}, {"Scans", "scans"}, {"Checks", "checks"}} {
-		to := "/reports/data/" + x.what + "?format="
-		out = append(out, dataList{Name: x.name, CSV: to + "csv", XLSX: to + "xlsx"})
-	}
-	return out
 }
 
 // kindClass is the little picture on the card of a kind.
@@ -215,7 +202,7 @@ var kindCards = map[core.ReportType][2]string{
 func (s *Server) reportMaker(r *Request, refused *Form) (*reportMaker, error) {
 	form := refused
 	if form == nil {
-		form = NewForm(url.Values(r.URL.Query()))
+		form = NewForm(wayBack(r.URL.Query()))
 	}
 	m := &reportMaker{Form: form}
 	c, err := s.readChoice(r, form.Values)
@@ -242,14 +229,22 @@ func (s *Server) reportMaker(r *Request, refused *Form) (*reportMaker, error) {
 			return nil, err
 		}
 	}
-	d, m.Was = c.Def, c.On
-	if err := s.choiceCards(r, c, m); err != nil {
+	d, m.Was, m.From = c.Def, c.On, c.From
+	file := bestFile(d)
+	if err := s.choicePreview(r, d, file, m); err != nil { // before the fields: they say what is wrong with it
 		return nil, err
+	}
+	plan := form.Get(planEdit)
+	m.Carry = planCarry(form.Values)
+	if err := s.choiceCards(r, c, plan, m); err != nil {
+		return nil, err
+	}
+	if m.Machines != nil {
+		m.Machines.Error = cmp.Or(form.Error("scope"), form.Error("on"))
 	}
 	if err := s.choiceFields(r, c, m); err != nil {
 		return nil, err
 	}
-	file := bestFile(d)
 	offered := core.ReportFormatsOf(d)
 	for _, f := range fileFormats {
 		if slices.Contains(offered, f) {
@@ -267,22 +262,33 @@ func (s *Server) reportMaker(r *Request, refused *Form) (*reportMaker, error) {
 	case basePlan:
 		m.Plan, m.PlanWord = "/reports/plans/"+c.ID, "Use it for the plan"
 	}
+	if plan != "" { // somebody left its form for a look, and goes back with what was typed there
+		if m.PlanWord = "Use it for the plan"; core.ValidID(plan) {
+			m.Plan = "/reports/plans/" + plan
+		}
+	}
+	return m, nil
+}
+
+// choicePreview draws the report.
+func (s *Server) choicePreview(r *Request, d core.ReportDefinition, file core.ReportFormat, m *reportMaker) error {
+	form := m.Form
 	if form.Refused {
-		return m, nil
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.opts.PreviewLimit) // nobody waits long for a form
 	defer cancel()
 	shown, err := s.opts.Services.Reports.Show(ctx, r.Principal, d, file)
 	if ctx.Err() != nil && r.Context().Err() == nil {
 		m.Large = true
-		return m, nil
+		return nil
 	}
 	if form.Refuse(err) {
 		form.Lead = "There is no preview."
-		return m, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	m.Preview = newPreview(shown, file)
 	if len(shown.Logo) > 0 {
@@ -290,11 +296,11 @@ func (s *Server) reportMaker(r *Request, refused *Form) (*reportMaker, error) {
 			m.Preview.Logo = "/reports/logos/" + d.LogoID
 		}
 	}
-	return m, nil
+	return nil
 }
 
 // choiceCards are the kinds, with one more for what a link began, and the templates.
-func (s *Server) choiceCards(r *Request, c reportChoice, m *reportMaker) error {
+func (s *Server) choiceCards(r *Request, c reportChoice, plan string, m *reportMaker) error {
 	card := func(t core.ReportType, name, value string) reportType {
 		x := kindCards[t]
 		return reportType{Value: value, Name: name, Sub: x[1], Class: cmp.Or(x[0], "t-data"), On: value == c.Value()}
@@ -310,6 +316,20 @@ func (s *Server) choiceCards(r *Request, c reportChoice, m *reportMaker) error {
 		x := card(c.Def.Type, core.Visible(c.Name, 80), c.Value())
 		x.Sub = "Sent regularly"
 		m.Types = append(m.Types, x)
+	case core.ValidID(plan): // another kind for a plan, and the way back to what it has
+		p, err := s.opts.Services.Reports.Plan(r.Context(), r.Principal, plan)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+		if err == nil {
+			d, err := s.planDefinition(r, p)
+			if err != nil && !errors.Is(err, core.ErrNotFound) {
+				return err
+			}
+			x := card(d.Modern().Type, core.Visible(p.Name, 80), basePlan+":"+p.ID)
+			x.Sub = "Sent regularly"
+			m.Types = append(m.Types, x)
+		}
 	}
 	for _, t := range core.ReportKinds() {
 		m.Types = append(m.Types, card(t, core.ReportTypeLabel(t), string(t)))
@@ -341,8 +361,13 @@ func (s *Server) scopeChoice(r *Request, c *reportChoice, m *reportMaker) error 
 	}
 	f := &machineField{Name: "on", Error: cmp.Or(m.Form.Error("scope"), m.Form.Error("on"))}
 	if d.Type == core.ReportMachine {
-		if len(d.Scope.Machines) != 1 && len(list) > 0 && !m.Form.Refused {
-			d.Scope, c.On = core.Scope{Machines: []string{list[0].ID}}, "machine:"+list[0].ID
+		if len(d.Scope.Machines) != 1 || d.PerOwner {
+			if m.Form.Refused || len(list) == 0 {
+				c.On, f.First = "", []Option{{Value: "", Text: "Choose a machine", Selected: true}}
+			} else {
+				i := max(slices.IndexFunc(list, func(x core.Machine) bool { return onOf(c.On, x) }), 0)
+				d.Scope, d.PerOwner, c.From, c.On = core.Scope{Machines: []string{list[i].ID}}, false, cmp.Or(c.On, fromAll), "machine:"+list[i].ID
+			}
 		}
 	} else {
 		f.First = []Option{{Value: "", Text: plural(len(list), "The machine", "All %s machines"), Selected: c.On == ""}}
@@ -385,6 +410,12 @@ func (s *Server) scopeChoice(r *Request, c *reportChoice, m *reportMaker) error 
 	f.Groups = slices.DeleteFunc(append(f.Groups, g), func(g optionGroup) bool { return len(g.Options) == 0 })
 	m.Machines = f
 	return nil
+}
+
+// onOf reports whether a machine belongs to a value of the field about machines.
+func onOf(on string, m core.Machine) bool {
+	kind, value, _ := strings.Cut(on, ":")
+	return kind == "owner" && strings.EqualFold(m.Owner, value) || kind == "tag" && slices.Contains(m.Tags, value)
 }
 
 // scopeWords says which machines a template or a plan of before is about.
@@ -449,13 +480,7 @@ func (s *Server) choiceFields(r *Request, c reportChoice, m *reportMaker) error 
 		if err != nil {
 			return err
 		}
-		for _, x := range people.Teams {
-			who = append(who, Option{Value: x.ID, Text: core.Visible(x.Name, 60)})
-		}
-		for _, x := range people.People {
-			who = append(who, Option{Value: x.ID, Text: core.Visible(cmp.Or(x.DisplayName, x.Name), 60)})
-		}
-		m.Who = pick(Field{Name: "who", Label: "Person", Options: who}, d.Person)
+		m.Who = pick(Field{Name: "who", Label: "Person", Options: append(who, whoNames(people)...)}, d.Person)
 	}
 	if d.Type == core.ReportProof {
 		var times []Option
@@ -480,11 +505,25 @@ func (s *Server) choiceFields(r *Request, c reportChoice, m *reportMaker) error 
 			levels = append(levels, Option{Value: v, Text: andMore(words, 5)})
 		}
 		m.Severity = pick(Field{Name: "sev", Label: "Severity", Options: levels}, joined(d.Severities))
+		token := func(name, value, text string) {
+			q := c.query()
+			q[name] = slices.DeleteFunc(slices.Clone(q[name]), func(v string) bool { return v == value })
+			for _, x := range m.Carry {
+				q.Add(x.Name, x.Value)
+			}
+			m.Tokens = append(m.Tokens, choiceToken{name, value, text, address("/reports", q)})
+		}
 		for _, a := range d.Answers {
-			m.Tokens = append(m.Tokens, choiceToken{"ans", string(a), a.Word()})
+			token("ans", string(a), a.Word())
+		}
+		for _, k := range d.Kinds {
+			token("kind", string(k), k.ToDo())
 		}
 		if d.KEVOnly {
-			m.Tokens = append(m.Tokens, choiceToken{"attacked", "1", "Used in attacks"})
+			token("attacked", "1", "Used in attacks")
+		}
+		if d.LateOnly {
+			token("late", "1", "Late")
 		}
 	}
 	return nil
@@ -510,6 +549,9 @@ func formatWord(f core.ReportFormat) string {
 // newPreview turns the pages of the service into what the template draws.
 func newPreview(x core.ReportPreview, file core.ReportFormat) *previewPart {
 	p := &previewPart{File: "pages", Sheets: x.Sheets, Text: x.Text}
+	if x.Of > 0 {
+		p.One = "Report 1 of " + num(x.Of) + ": " + core.Visible(x.Owner, 100)
+	}
 	for _, s := range x.Sheets {
 		for i := range s.Texts {
 			if t := &s.Texts[i]; t.W > 0 && len(t.Text) <= 3 {
@@ -599,13 +641,14 @@ func (s *Server) madeBefore(r *Request, page *reportsPage) error {
 		if x.PlanID != "" || x.Trigger == core.TriggerSchedule {
 			row.By = "Sent regularly"
 		}
+		owner := core.Visible(x.OwnerLabel(), 60)
 		if n := missed[x.CreatedAt]; n > 0 {
 			row.Missed = "Not delivered"
 		}
 		switch {
-		case x.Owner != "" && !f.Run.IsZero():
-			row.Name += ", " + core.Visible(x.Owner, 60)
-		case x.Owner != "":
+		case owner != "" && !f.Run.IsZero():
+			row.Name += ", " + owner
+		case owner != "":
 			n, err := reports.Count(ctx, p, core.ReportFilter{Run: x.CreatedAt})
 			if err != nil {
 				return err
@@ -613,12 +656,12 @@ func (s *Server) madeBefore(r *Request, page *reportsPage) error {
 			if row.Many = count(n, "report", "reports"); n > 1 {
 				row.Href = "/reports?run=" + strconv.FormatInt(x.CreatedAt.UnixMilli(), 10) + "#made"
 			} else {
-				row.Name += ", " + core.Visible(x.Owner, 60)
+				row.Name += ", " + owner
 				row.Many = ""
 			}
 		}
-		if !f.Run.IsZero() {
-			page.Run = core.Visible(x.Definition.Title, 200)
+		if !f.Run.IsZero() || f.PlanID != "" && page.Only == "" {
+			page.Only = core.Visible(x.Definition.Title, 200)
 		}
 		switch x.State {
 		case core.ReportQueued, core.ReportRunning:
@@ -640,7 +683,16 @@ func (s *Server) madeBefore(r *Request, page *reportsPage) error {
 		}
 		page.Made = append(page.Made, row)
 	}
-	page.Queried = f.Query
+	if f.PlanID != "" && p.Roles.Has(core.RoleOperator) {
+		if plan, err := reports.Plan(ctx, p, f.PlanID); err == nil {
+			page.Only = core.Visible(plan.Name, 100)
+		} else if !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+	}
+	if f.Query != "" {
+		page.Only = "\u201c" + core.Visible(f.Query, 60) + "\u201d"
+	}
 	if total > limit || q.Get("before") != "" {
 		first := number(q.Get("at"), 0, 1_000_000)
 		page.Foot = PageOf{From: first + 1, To: first + len(list.Items), Total: max(total, first+len(list.Items))}
@@ -714,7 +766,11 @@ func (s *Server) reportsMade(w http.ResponseWriter, r *Request, made []core.Repo
 		SeeOther(w, r, "/reports/"+made[0].ID)
 		return nil
 	}
-	return s.Done(w, r, "/reports?run="+strconv.FormatInt(made[0].CreatedAt.UnixMilli(), 10)+"#made", Flash{Lead: num(len(made)) + " reports are being made, one for each owner"})
+	f := Flash{Lead: num(len(made)) + " reports are being made, one for each owner"}
+	if slices.ContainsFunc(made, func(x core.Report) bool { return x.Owner == "" }) {
+		f.Text = "One is about the machines without an owner."
+	}
+	return s.Done(w, r, "/reports?run="+strconv.FormatInt(made[0].CreatedAt.UnixMilli(), 10)+"#made", f)
 }
 
 func (s *Server) allPlans(r *Request) ([]core.ReportPlan, error) {

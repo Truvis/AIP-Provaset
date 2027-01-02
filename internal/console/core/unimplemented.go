@@ -1354,6 +1354,11 @@ func (UnimplementedReports) BrandLogo(context.Context, Principal, string) (_ []b
 	return
 }
 
+func (UnimplementedReports) AllData(context.Context, Principal, ReportFormat, io.Writer) (_ ReportFile, err error) {
+	err = NotImplemented("Reports.AllData")
+	return
+}
+
 func (UnimplementedReports) ShowBrand(context.Context, Principal, BrandInput) (_ ReportPreview, err error) {
 	err = NotImplemented("Reports.ShowBrand")
 	return

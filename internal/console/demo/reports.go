@@ -225,29 +225,31 @@ func (s reports) Get(ctx context.Context, p core.Principal, id string) (core.Rep
 }
 
 func (s reports) Create(ctx context.Context, p core.Principal, def core.ReportDefinition) ([]core.Report, error) {
-	w, done := s.open(ctx)
-	defer done()
-	if err := cmp.Or(p.Require(core.RoleOperator), def.Check(w.now())); err != nil {
+	if err := cmp.Or(p.Require(core.RoleOperator), def.Check(Now)); err != nil {
 		return nil, err
 	}
-	return w.queue(p, def, ""), nil
+	return s.queue(ctx, p, def, "")
 }
 
-func (w *World) queue(p core.Principal, def core.ReportDefinition, plan string) []core.Report {
+// queue asks the real service for whom a report is made, so the sample makes as many as a real
+// console does.
+func (s reports) queue(ctx context.Context, p core.Principal, def core.ReportDefinition, plan string) ([]core.Report, error) {
 	owners := []string{""}
 	if def.PerOwner {
-		owners = nil
-		for _, o := range w.outline(def, "", false).Owners {
-			owners = append(owners, o.Owner)
+		var err error
+		if owners, err = s.real().Owners(ctx, def); err != nil {
+			return nil, err
 		}
 	}
+	w, done := s.open(ctx)
+	defer done()
 	var out []core.Report
 	for _, o := range owners {
 		out = append(out, core.Report{ID: core.NewID(), Definition: def, Owner: o, PlanID: plan, RequestedBy: p.Actor(), Trigger: core.TriggerManual, State: core.ReportQueued, AsOf: w.now(), ContentVersion: 42, CreatedAt: w.now(), ExpiresAt: w.now().AddDate(0, 0, 400)})
 	}
 	w.reports = append(slices.Clone(out), w.reports...)
 	w.record(p, "report.create", "report", out[0].ID, def.Title, nil)
-	return out
+	return out, nil
 }
 
 func (s reports) Download(ctx context.Context, p core.Principal, id string, format core.ReportFormat, out io.Writer) (core.ReportFile, error) {
@@ -510,15 +512,24 @@ func (s reports) SavePlan(ctx context.Context, p core.Principal, in core.ReportP
 }
 
 func (s reports) RunPlan(ctx context.Context, p core.Principal, id string) ([]core.Report, error) {
+	def, err := s.planRuns(ctx, p, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.queue(ctx, p, def, id)
+}
+
+// planRuns writes down that a plan runs now and returns what it makes.
+func (s reports) planRuns(ctx context.Context, p core.Principal, id string) (core.ReportDefinition, error) {
 	w, done := s.open(ctx)
 	defer done()
 	i, err := find(w.plans, "planned report", func(x core.ReportPlan) bool { return x.ID == id })
 	if err = cmp.Or(p.Require(core.RoleOperator), err); err != nil {
-		return nil, err
+		return core.ReportDefinition{}, err
 	}
 	w.plans[i].LastRunAt = w.now()
 	w.record(p, "report.plan_run", "report_plan", id, w.plans[i].Name, nil)
-	return w.queue(p, w.definitionOf(w.plans[i]), id), nil
+	return w.definitionOf(w.plans[i]), nil
 }
 
 func (s reports) DeletePlan(ctx context.Context, p core.Principal, id string) error {

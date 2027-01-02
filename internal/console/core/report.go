@@ -171,6 +171,10 @@ type ReportDefinition struct {
 	Answers       []Answer      `json:"answers,omitempty"`
 	Person        string        `json:"person,omitempty"`
 	Vulnerability string        `json:"vulnerability,omitempty"`
+	// LateOnly and Kinds choose things to fix too: those over their date, and what somebody
+	// has to do.
+	LateOnly bool       `json:"late_only,omitempty"`
+	Kinds    []VulnKind `json:"kinds,omitempty"`
 	// UpdateOrder is the order of the updates in a remediation plan.
 	UpdateOrder UpdateOrder  `json:"update_order,omitempty"`
 	Period      ReportPeriod `json:"period,omitzero"`
@@ -229,7 +233,8 @@ const (
 type Report struct {
 	ID         string           `json:"id"`
 	Definition ReportDefinition `json:"definition"`
-	// Owner is set for one report of a run with PerOwner.
+	// Owner is set for one report of a run with PerOwner. The one about the machines that
+	// nobody owns has none: see OwnerLabel.
 	Owner string `json:"owner,omitempty"`
 	// PlanID is the plan it was made by, when it still exists.
 	PlanID      string      `json:"plan_id,omitempty"`
@@ -259,6 +264,18 @@ type Report struct {
 	// somebody takes that back.
 	ExpiresAt time.Time `json:"expires_at"`
 	Keep      bool      `json:"keep"`
+}
+
+// NoOwnerLabel stands behind the title of the report about what nobody owns.
+const NoOwnerLabel = "no owner"
+
+// OwnerLabel names the owner that one report of several is about, "" for a report that is no
+// such one.
+func (r Report) OwnerLabel() string {
+	if r.Owner == "" && r.Definition.PerOwner {
+		return NoOwnerLabel
+	}
+	return r.Owner
 }
 
 // ReportFile is one rendered file of a report.
@@ -416,6 +433,16 @@ type ReportDelivery struct {
 // Problem reports whether somebody did not get the report.
 func (d ReportDelivery) Problem() bool { return d.State == DeliveryFailed || d.LastError != "" }
 
+// For is the message as somebody may see it. The answer of a mail server names addresses and
+// machines of the inner network, and only who sets up messages can do something about it. That
+// there was a problem is no secret.
+func (d ReportDelivery) For(p Principal) ReportDelivery {
+	if d.LastError != "" && !p.Roles.Has(RoleOperator) {
+		d.LastError = "An operator can see the reason."
+	}
+	return d
+}
+
 // SentFilter selects messages about reports: those about some reports, or
 // those with a problem since a moment.
 type SentFilter struct {
@@ -521,6 +548,9 @@ type ReportSettings struct {
 	// KeepDays is how long a report stays that nobody keeps: 365, 730, or KeepForEver. 0 means
 	// what the configuration of the console says.
 	KeepDays int `json:"keep_days,omitempty"`
+	// PageSize is the paper of every report but for one that a program asks for with a paper of
+	// its own. "" means what the definition says, and A4 when it says nothing.
+	PageSize PageSize `json:"page_size,omitempty"`
 }
 
 // Marks of a report.
@@ -604,6 +634,10 @@ type Reports interface {
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	// AllData writes the report "All data" about the whole console, with everything that it can
+	// have, and keeps nothing of it. Everybody may read these lists, and only an operator makes
+	// a report, so this needs viewer.
+	AllData(ctx context.Context, p Principal, format ReportFormat, w io.Writer) (ReportFile, error)
 	// ShowBrand is the first page of a report in a brand as it would be stored. A nil logo means
 	// the stored one.
 	ShowBrand(ctx context.Context, p Principal, in BrandInput) (ReportPreview, error)

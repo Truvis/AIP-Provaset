@@ -21,13 +21,17 @@ type VulnReportQuery struct {
 	Severities []model.Level
 	Answers    []Answer
 	Attacked   bool
+	// Late leaves what is over its date, and Kinds what somebody has to do.
+	Late  bool
+	Kinds []VulnKind
 	// Who is the id of a user or a team, or VulnNobody. "" means everybody.
 	Who string
 	// Key is set for a report about one vulnerability.
 	Key string
 	// Most is how many rows get what only a row shows, 0 for all. The numbers are always
 	// those of everything.
-	Most int
+	// MostWaits is the same for those that wait for their maker.
+	Most, MostWaits int
 	// Steps, Why and Places fill in what somebody has to do, the reason of the answer and the
 	// names of all machines. Each costs a question or more for each row.
 	Steps, Why, Places bool
@@ -82,6 +86,13 @@ type VulnReport struct {
 	Waits      []VulnRow
 	WaitsTotal int
 	WaitsFor   string
+	// WaitsAttacked is how many of those attackers use.
+	WaitsAttacked int
+	// Dated is how many of Rows have a date, and LateAt has the dates of those that are late.
+	Dated  int
+	LateAt map[Fix]time.Time
+	// Keys are those of Rows and Waits, all of them.
+	Keys map[string]bool
 	// Answers counts Rows by their answer, all of them.
 	Answers AnswerCounts
 	// People are who has something, the one with the most first. Nobody comes last.
@@ -107,16 +118,17 @@ type VulnDecided struct {
 // base turns the machines of a query into a filter of findings.
 func (q VulnReportQuery) base() FindingFilter { return FindingFilter{Machines: q.Machines} }
 
-func (q VulnReportQuery) keep(t *thing) bool {
+func (q VulnReportQuery) keep(t *thing, now time.Time) bool {
 	a := t.Care.Assignee
 	who := q.Who == "" || q.Who == VulnNobody && a.Nobody() || a.User != nil && a.User.ID == q.Who || a.Team != nil && a.Team.ID == q.Who
-	return who && (len(q.Severities) == 0 || slices.Contains(q.Severities, t.Severity)) && (len(q.Answers) == 0 || slices.Contains(q.Answers, t.Answer)) && (!q.Attacked || t.Attacked)
+	return who && (len(q.Severities) == 0 || slices.Contains(q.Severities, t.Severity)) && (len(q.Answers) == 0 || slices.Contains(q.Answers, t.Answer)) && (!q.Attacked || t.Attacked) &&
+		(!q.Late || t.Late(now)) && (len(q.Kinds) == 0 || slices.Contains(q.Kinds, t.Kind))
 }
 
 // Report collects the rows of a report from one snapshot. It asks for no role: the service of
 // the reports has done that.
 func (s *VulnService) Report(ctx context.Context, r Reader, q VulnReportQuery) (VulnReport, error) {
-	out := VulnReport{AttacksMissing: s.missing()}
+	out := VulnReport{AttacksMissing: s.missing(), Keys: map[string]bool{}, LateAt: map[Fix]time.Time{}}
 	if q.Machines != nil && len(q.Machines) == 0 {
 		return out, nil // no filter would mean every machine
 	}
@@ -139,18 +151,27 @@ func (s *VulnService) Report(ctx context.Context, r Reader, q VulnReportQuery) (
 	var first *thing // the one that is late the longest
 	people := map[string]*VulnTally{}
 	for _, t := range slices.SortedFunc(maps.Values(things), before(now)) {
-		if !q.keep(t) {
+		if !q.keep(t, now) {
 			continue
 		}
 		kept = append(kept, t)
+		if !t.decided() {
+			out.Keys[t.Key] = true
+		}
 		switch {
 		case t.decided():
 		case t.Kind == VulnWaits:
 			waits = append(waits, t)
+			if t.Attacked {
+				out.WaitsAttacked++
+			}
 		default:
 			rows = append(rows, t)
+			if !t.DueAt.IsZero() {
+				out.Dated++
+			}
 			out.Answers.Add(t.Answer, 1)
-			key := assigneeKey(t.Care.Assignee)
+			key := t.Care.Assignee.Key()
 			if people[key] == nil {
 				people[key] = &VulnTally{Assignee: t.Care.Assignee}
 			}
@@ -158,6 +179,7 @@ func (s *VulnService) Report(ctx context.Context, r Reader, q VulnReportQuery) (
 			p.Things++
 			p.Severities.Add(t.Severity)
 			if t.Late(now) {
+				out.LateAt[t.fix] = t.DueAt
 				p.Late++
 				if first == nil || t.DueAt.Before(first.DueAt) {
 					first = t
@@ -188,7 +210,10 @@ func (s *VulnService) Report(ctx context.Context, r Reader, q VulnReportQuery) (
 		return cmp.Or(b.Things-a.Things, strings.Compare(a.Assignee.Label(), b.Assignee.Label()))
 	})
 	if q.Most > 0 {
-		rows, waits = rows[:min(len(rows), q.Most)], waits[:min(len(waits), q.Most)]
+		rows = rows[:min(len(rows), q.Most)]
+	}
+	if q.MostWaits > 0 {
+		waits = waits[:min(len(waits), q.MostWaits)]
 	}
 	if out.Rows, err = s.rows(ctx, r, q, rows, false); err != nil {
 		return out, err
@@ -205,7 +230,9 @@ func (s *VulnService) Report(ctx context.Context, r Reader, q VulnReportQuery) (
 	return out, err
 }
 
-func assigneeKey(a Assignee) string {
+// Key tells two assignees apart: two people can have one name, and a team and a person too. It
+// is "" for nobody.
+func (a Assignee) Key() string {
 	switch {
 	case a.Team != nil:
 		return "team:" + a.Team.ID
@@ -439,6 +466,11 @@ func (s *VulnService) Decided(ctx context.Context, r Reader, machines []string) 
 	return out, nil
 }
 
+// ToDo is what somebody has to do about a thing of this kind, in the words of the filter.
+func (k VulnKind) ToDo() string {
+	return map[VulnKind]string{VulnUpdate: "Install an update", VulnSetting: "Change a setting", VulnWaits: "Wait for the maker"}[k]
+}
+
 // VulnProof is a thing of which scans have closed something, with each machine on which
 // nothing is left to do.
 type VulnProof struct {
@@ -453,8 +485,74 @@ type VulnProof struct {
 	At       time.Time   `json:"at"`
 	// On are the machines, the last one first.
 	On []VulnDone `json:"on"`
-	// Left are machines that still need it.
-	Left int `json:"left"`
+	// Left are machines that still need it, and Decided those where somebody has accepted it or
+	// called it a false alarm. Without both it is fixed everywhere, which is what the status
+	// "Fixed" of the list means.
+	Left    int `json:"left"`
+	Decided int `json:"decided,omitempty"`
+}
+
+// Everywhere reports whether nothing of it is left on any machine.
+func (x VulnProof) Everywhere() bool { return x.Left+x.Decided == 0 }
+
+// KeptDates counts the due dates of one quarter, each thing once.
+type KeptDates struct{ Met, Missed, Passed int }
+
+// ClosedDates are the findings of one fix that had a due date and that a scan has closed in a
+// time: before the date, or after it.
+type ClosedDates struct {
+	Fix         Fix
+	Severity    model.Level
+	Attacked    bool
+	Met, Missed int
+}
+
+// Kept counts how the due dates of some quarters were kept, in the unit of every page: one
+// thing to fix counts once in a quarter. late are the things that are over their date now
+// (VulnReport.LateAt): each one is still open in the quarter of its date, so these numbers add
+// up to the number of late ones. Of what scans have closed in a quarter, a thing is kept when
+// every part of it was in time. What is late since then or before is not kept, whatever was
+// closed of it.
+func (s *VulnService) Kept(ctx context.Context, r Reader, q VulnReportQuery, late map[Fix]time.Time, quarters []QuarterSpan) ([]KeptDates, error) {
+	out := make([]KeptDates, len(quarters))
+	if q.Machines != nil && len(q.Machines) == 0 {
+		return out, nil
+	}
+	for i, span := range quarters {
+		for _, due := range late {
+			if !due.Before(span.From) && due.Before(span.End) {
+				out[i].Passed++
+			}
+		}
+		closed, err := r.ClosedDates(ctx, q.base(), span.From, span.End)
+		if err != nil {
+			return nil, err
+		}
+		things := map[Fix]*ClosedDates{}
+		for _, c := range closed {
+			fix := c.Fix.Thing()
+			if x := things[fix]; x == nil {
+				things[fix] = &c
+			} else {
+				x.Met, x.Missed, x.Attacked = x.Met+c.Met, x.Missed+c.Missed, x.Attacked || c.Attacked
+				if c.Severity.Rank() > x.Severity.Rank() {
+					x.Severity = c.Severity
+				}
+			}
+		}
+		for fix, x := range things {
+			if due, open := late[fix]; open && due.Before(span.End) || len(q.Severities) > 0 && !slices.Contains(q.Severities, x.Severity) || q.Attacked && !x.Attacked {
+				continue
+			}
+			switch {
+			case x.Missed > 0:
+				out[i].Missed++
+			case x.Met > 0:
+				out[i].Met++
+			}
+		}
+	}
+	return out, nil
 }
 
 // Proven are what scans have closed from one moment to another: each machine on which nothing
@@ -516,6 +614,13 @@ func (s *VulnService) Proven(ctx context.Context, r Reader, machines []string, f
 				return nil, err
 			}
 			x.Left = len(hosts)
+		}
+		if t := things[fix]; t != nil && t.accepted > 0 {
+			hosts, err := r.VulnHosts(ctx, FindingFilter{States: []FindingState{FindingAccepted, FindingFalseAlarm}, Machines: machines}, fix, 0, 0)
+			if err != nil {
+				return nil, err
+			}
+			x.Decided = len(hosts)
 		}
 		out = append(out, x)
 	}

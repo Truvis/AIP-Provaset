@@ -24,6 +24,8 @@ func (b *builder) plainPage() *Page {
 		Date: b.longDay(d.AsOf), State: b.clock(d.AsOf), Subtitle: core.ReportTypeLabel(d.Type)}
 	if d.Owner != "" {
 		p.Title += ", " + vis(d.Owner, 100)
+	} else if d.NoOwner {
+		p.Title += ", " + core.NoOwnerLabel
 	}
 	says, more := b.headline()
 	p.Says, p.More = says, more
@@ -154,6 +156,10 @@ func (b *builder) part(name string) []Section {
 			s.Blocks = append(s.Blocks, t.Blocks...)
 		}
 		return one(s)
+	case core.PartScans:
+		return one(b.partScans())
+	case core.PartChecks:
+		return one(b.partChecks())
 	case core.PartLinks:
 		s := b.briefLinks()
 		s.Note = ""
@@ -205,29 +211,27 @@ func (b *builder) headline() (string, []Span) {
 	case core.ReportFlaw:
 		return b.flawHead()
 	case core.ReportLists:
-		says := vulns(n.ToFix) + " on " + count(all, "machine")
+		says := vulns(n.ToFix) + " to fix on " + count(all, "machine")
 		if n.ToFix == 0 {
 			says = b.nothingToFix()
 		}
 		add(b.filterWords())
-		add(b.scannedWords())
 		add(b.personWords())
+		add(b.waitingToo())
+		add(b.scannedWords())
 		return done(says)
 	}
-	says := ""
+	// What can be fixed and what waits are both open. So the number of those to fix is never
+	// called the number of the open ones, and "none is critical" counts both.
+	says := vulns(n.ToFix) + " to fix"
 	switch c := n.Severities.Critical; {
 	case n.ToFix == 0:
 		says = b.nothingToFix()
+	case len(w.Severities) > 0:
 	case c > 0:
-		says = num(c) + " critical " + is(c, "vulnerability is", "vulnerabilities are") + " open"
-	default:
-		says = vulns(n.ToFix) + " " + is(n.ToFix, "is", "are") + " open, none is critical"
-		if n.ToFix == 1 {
-			says = "1 vulnerability is open, and it is not critical"
-		}
-	}
-	if len(d.Work.Severities) > 0 && n.ToFix > 0 {
-		says = vulns(n.ToFix) + " " + is(n.ToFix, "is", "are") + " open"
+		says = num(c) + " critical " + is(c, "vulnerability", "vulnerabilities") + " to fix"
+	case n.WaitingBy.Critical == 0:
+		says += is(n.ToFix, ", and it is not critical", ", none is critical")
 	}
 	add(b.filterWords())
 	if n.ToFix > 0 {
@@ -242,10 +246,8 @@ func (b *builder) headline() (string, []Span) {
 			add(num(n.Late) + " " + is(n.Late, "is", "are") + " late.")
 		}
 	}
-	if w := n.Waiting; w > 0 && n.ToFix == 0 {
-		add(b.waitingWords(w))
-	}
 	add(b.trendWords())
+	add(b.waitingToo())
 	add(b.scannedWords())
 	if w := d.Work.Containers; w > 0 && n.ToFix == 0 { // "nothing" is no answer for what runs in them
 		add("Containers on " + count(w, "machine") + " were not scanned.")
@@ -262,6 +264,43 @@ func (b *builder) waitingWords(n int) string {
 	return out + "."
 }
 
+// waitingToo is what the head of every report says about what waits for its maker. It is open
+// too, and whoever reads a head alone has to learn of a critical one.
+func (b *builder) waitingToo() string {
+	w := b.doc.Work
+	n := w.Numbers.Waiting
+	if n == 0 {
+		return ""
+	}
+	critical, attacked := w.Numbers.WaitingBy.Critical, w.WaitsAttacked
+	if b.doc.Content.AttacksMissing != "" {
+		attacked = 0 // nobody knows
+	}
+	var parts []string
+	if n == 1 {
+		if critical > 0 {
+			parts = append(parts, "critical")
+		}
+		if attacked > 0 {
+			parts = append(parts, "used in attacks")
+		}
+		if len(parts) == 0 {
+			return b.waitingWords(n)
+		}
+		return b.waitingWords(n) + " It is " + list(parts) + "."
+	}
+	if critical > 0 {
+		parts = append(parts, num(critical)+" of them critical")
+	}
+	if attacked > 0 {
+		parts = append(parts, num(attacked)+is(btoi(critical > 0), "", " of them")+" used in attacks")
+	}
+	if len(parts) == 0 {
+		return b.waitingWords(n)
+	}
+	return strings.TrimSuffix(b.waitingWords(n), ".") + ", " + list(parts) + "."
+}
+
 // attacksMissing says that nobody knows what attackers use, "" when somebody does.
 func (b *builder) attacksMissing() string {
 	if missing := core.AttacksMissingText(b.doc.Content.AttacksMissing); missing != "" {
@@ -270,19 +309,29 @@ func (b *builder) attacksMissing() string {
 	return ""
 }
 
-// nothingToFix is good news only when every machine was read and compared.
+// nothingToFix is good news only when every machine was read and compared, and when nothing
+// waits for its maker.
 func (b *builder) nothingToFix() string {
-	w := b.doc.Work
-	if w.Filtered() {
+	w, all := b.doc.Work, len(b.doc.MachineList)
+	yet := ""
+	if w.Numbers.Waiting > 0 {
+		yet = " yet"
+	}
+	switch {
+	case w.Scanned == 0 && w.NotCompared > 0:
+		return "Nothing could be compared"
+	case w.Scanned == 0 && w.Paused == all:
+		return is(all, "The machine is paused", "All machines are paused")
+	case w.Scanned == 0:
+		return is(all, "The machine was not scanned", "No machine was scanned")
+	case w.Filtered() && yet != "":
+		return "Nothing of this can be fixed yet"
+	case w.Filtered():
 		return "Nothing of this is open"
+	case w.Scanned < all:
+		return "Nothing to fix" + yet + " on " + num(w.Scanned) + " of " + count(all, "machine")
 	}
-	if w.Scanned < len(b.doc.MachineList) {
-		if w.Scanned == 0 {
-			return "Nothing could be compared"
-		}
-		return "Nothing to fix on " + num(w.Scanned) + " of " + count(len(b.doc.MachineList), "machine")
-	}
-	return "Nothing to fix"
+	return "Nothing to fix" + yet
 }
 
 // scannedWords says how many machines the numbers are about. Whoever reads a number has to
@@ -328,9 +377,9 @@ func (b *builder) trendWords() string {
 	case then == now:
 		return upperFirst(when) + " there were as many."
 	case now < then:
-		return "It gets better: " + when + " " + num(then) + " " + is(then, "was", "were") + " open."
+		return "It gets better: " + when + " there " + is(then, "was", "were") + " " + num(then) + "."
 	}
-	return "It gets worse: " + when + " " + num(then) + " " + is(then, "was", "were") + " open."
+	return "It gets worse: " + when + " there " + is(then, "was", "were") + " " + num(then) + "."
 }
 
 // filterWords names what the report is limited to.
@@ -346,6 +395,16 @@ func (b *builder) filterWords() string {
 	}
 	if w.Attacked {
 		out = strings.TrimPrefix(out+", used in attacks", ", ")
+	}
+	if w.Late {
+		out = strings.TrimPrefix(out+", late", ", ")
+	}
+	parts = nil
+	for _, k := range w.Kinds {
+		parts = append(parts, lowerFirst(k.ToDo()))
+	}
+	if len(parts) > 0 {
+		out = strings.TrimPrefix(out+", "+list(parts), ", ")
 	}
 	parts = nil
 	for _, a := range w.Answers {
@@ -417,8 +476,11 @@ func (b *builder) workHead() (string, []Span) {
 	}
 	if n.ToFix > 0 {
 		late := "Nothing is late"
-		if n.Late > 0 {
+		switch {
+		case n.Late > 0:
 			late = num(n.Late) + " " + is(n.Late, "is", "are") + " late"
+		case w.NoDates:
+			late = "No due dates are set"
 		}
 		if soon > 0 && !w.Short {
 			late += ", " + num(soon) + is(n.Late, " more", " more") + " due until " + b.local(end).Format("2 January")
@@ -430,6 +492,9 @@ func (b *builder) workHead() (string, []Span) {
 		if free > 0 && people+teams > 0 && w.Person == "" {
 			more = append(more, "Nobody has "+num(free)+" yet.")
 		}
+	}
+	if x := b.waitingToo(); x != "" {
+		more = append(more, x)
 	}
 	return says, text(plain(strings.Join(append(more, b.scannedWords()), " ")))
 }
@@ -462,18 +527,22 @@ func (b *builder) machineHead() (string, []Span) {
 	switch {
 	case n.ToFix > 0:
 		more += num(n.ToFix) + " to fix"
+	case n.Waiting > 0:
+		more += "Nothing to fix yet"
+	case x.State == frozen.WorkScanned && w.Filtered():
+		more += "Nothing of this is open"
 	case x.State == frozen.WorkScanned:
 		more += "Nothing to fix"
 	default:
 		more += "Nothing is known to be open"
 	}
-	if n.Waiting > 0 {
-		more += ", " + num(n.Waiting) + " " + is(n.Waiting, "waits", "wait") + " for the maker"
+	more += "."
+	for _, x := range []string{b.waitingToo(), b.filterWords()} {
+		if x != "" {
+			more += " " + x
+		}
 	}
-	if f := b.filterWords(); f != "" {
-		more += ". " + strings.TrimSuffix(f, ".")
-	}
-	return vis(m.Name, 200), text(plain(more + "."))
+	return vis(m.Name, 200), text(plain(more))
 }
 
 // beforeScans reports whether the time of a proof was over before the first scan.
@@ -482,20 +551,43 @@ func (b *builder) beforeScans() bool {
 	return p != nil && first != "" && !first.Time().Before(p.To)
 }
 
+// proofHead counts what is fixed everywhere apart from what is fixed on a part of its machines.
+// The first number is the one of the status "Fixed" on the page.
 func (b *builder) proofHead() (string, []Span) {
 	w := b.doc.Work
-	n := len(w.Fixed)
 	span := b.span()
-	says := vulns(n) + " " + is(n, "was", "were") + " fixed"
-	var more []string
 	if b.beforeScans() {
 		return "Nobody scanned in this time", text(plain(upperFirst(span) + ". The first scan was on " + b.longDay(w.FirstScan.Time()) + "."))
 	}
-	if n == 0 {
+	whole, part, open, unread := 0, 0, 0, false
+	for _, x := range w.Fixed {
+		if x.Everywhere() {
+			whole++
+		} else {
+			part++
+		}
+		open += btoi(x.Left > 0)
+		for _, on := range x.On {
+			unread = unread || on.Version == ""
+		}
+	}
+	on := " on a part of " + is(part, "its", "their") + " machines"
+	says := vulns(whole) + " " + is(whole, "was", "were") + " fixed"
+	more := []string{upperFirst(span) + "."}
+	switch {
+	case whole+part == 0:
 		says = "Nothing was fixed in this time"
-		more = append(more, upperFirst(span)+".")
-	} else {
-		more = append(more, upperFirst(span)+".", is(n, "A scan read the repaired version.", "A scan read each repaired version."))
+	case whole == 0:
+		says = vulns(part) + " " + is(part, "was", "were") + " fixed" + on
+	case part > 0:
+		says += " everywhere, " + num(part) + on
+	}
+	if whole+part > 0 {
+		how := is(whole+part, "A scan read the repaired version.", "A scan read each repaired version.")
+		if unread { // a package that is gone has none
+			how = is(whole+part, "A scan checked it.", "A scan checked each of them.")
+		}
+		more = append(more, how)
 	}
 	if p := b.doc.Period; p != nil && w.FirstScan != "" && w.FirstScan.Time().After(p.From) {
 		more = append(more, "The first scan was on "+b.longDay(w.FirstScan.Time())+".")
@@ -510,7 +602,17 @@ func (b *builder) proofHead() (string, []Span) {
 		more = append(more, num(back)+" "+is(back, "is", "are")+" open again.")
 	}
 	if t := w.Numbers.ToFix; t > 0 {
-		more = append(more, num(t)+" "+is(t, "is", "are")+" still open.")
+		these := ""
+		switch {
+		case open > 0 && open == part:
+			these = ", " + is(open, "this one", "these "+num(open)) + " among them"
+		case open > 0:
+			these = ", " + num(open) + " of these among them"
+		}
+		more = append(more, num(t)+" "+is(t, "is", "are")+" still to fix"+these+".")
+	}
+	if x := b.waitingToo(); x != "" {
+		more = append(more, x)
 	}
 	return says, text(plain(strings.Join(append(more, b.scannedWords()), " ")))
 }
@@ -885,9 +987,9 @@ func (b *builder) partDecide() Section {
 	if n := w.Numbers.Late; n > 0 {
 		why := ""
 		if w.LatestTitle != "" {
-			why = "The latest: " + vis(w.LatestTitle, 120)
+			why = "Late the longest: " + vis(w.LatestTitle, 120)
 			if days := b.doc.DaysBetween(w.LatestDue, b.doc.AsOf); days > 0 {
-				why += ", " + count(days, "day") + " late"
+				why += ", " + count(days, "day")
 			}
 		}
 		ask("Give "+is(n, "1 late vulnerability", num(n)+" late vulnerabilities")+" time, or accept the risk", why)
@@ -908,14 +1010,18 @@ func (b *builder) partDecide() Section {
 	}
 	// A login, a network or a host key that failed has to be repaired. Of the others nobody
 	// knows that anything is broken.
-	broken, old := 0, 0
+	broken, never, old, repaired := 0, 0, 0, 0
 	for _, m := range w.Machines {
 		if m.State != frozen.WorkNotScanned {
 			continue
 		}
 		switch m.Trouble {
-		case core.TroubleOutdated, core.TroubleNeverScanned, core.TroubleRepaired:
+		case core.TroubleNeverScanned:
+			never++
+		case core.TroubleOutdated:
 			old++
+		case core.TroubleRepaired:
+			repaired++
 		default:
 			broken++
 		}
@@ -923,8 +1029,28 @@ func (b *builder) partDecide() Section {
 	if broken > 0 {
 		ask("Let somebody repair the access to "+count(broken, "machine"), "Nobody knows what is open there")
 	}
-	if old > 0 {
-		ask("Start a scan of "+count(old, "machine"), "Nobody has looked there for days")
+	if n := never + old + repaired; n > 0 {
+		why := ""
+		switch n {
+		case never:
+			why = "Nobody has looked there yet"
+		case old:
+			why = "Nobody has looked there for days"
+		case repaired:
+			why = "Nobody has looked there since the repair"
+		default:
+			var parts []string
+			for _, x := range []struct {
+				n    int
+				what string
+			}{{never, "never scanned"}, {old, "not scanned for days"}, {repaired, "not scanned since the repair"}} {
+				if x.n > 0 {
+					parts = append(parts, num(x.n)+" "+x.what)
+				}
+			}
+			why = upperFirst(list(parts))
+		}
+		ask("Start a scan of "+count(n, "machine"), why)
 	}
 	if len(t.Rows) == 0 {
 		return Section{Blocks: []Block{say("Nothing waits for a decision.")}}
@@ -1117,6 +1243,27 @@ func (b *builder) partRisk() Section {
 	return Section{Blocks: []Block{t}}
 }
 
+// who names somebody who has a thing. Two with the same name get what tells them apart: the
+// login of a person, and the word "team".
+func (b *builder) who(a core.Assignee) string {
+	name := vis(a.Label(), 100)
+	if a.Nobody() {
+		return name
+	}
+	same := 0
+	for _, p := range b.doc.Work.People {
+		same += btoi(strings.EqualFold(p.Assignee.Label(), a.Label()))
+	}
+	switch {
+	case same < 2:
+	case a.Team != nil:
+		name += " (team)"
+	case a.User.Name != a.Label():
+		name += " (" + vis(a.User.Name, 60) + ")"
+	}
+	return name
+}
+
 func (b *builder) partWho() Section {
 	w := b.doc.Work
 	if w.Total == 0 {
@@ -1125,7 +1272,7 @@ func (b *builder) partWho() Section {
 	t := &Table{Name: "Who does what", Cols: []Col{{Head: "Person or team", Share: 1}, {Head: "To fix", Right: true, Fit: true}, {Head: "Critical", Right: true, Fit: true}, {Head: "In progress", Right: true, Fit: true}, {Head: "Late", Right: true, Fit: true}}}
 	shown := w.People[:min(len(w.People), 20)]
 	for _, x := range shown {
-		name := cell(strong(vis(x.Assignee.Label(), 100)))
+		name := cell(strong(b.who(x.Assignee)))
 		if x.Assignee.Nobody() {
 			name = cell(quiet("Nobody yet"))
 		}
@@ -1241,12 +1388,12 @@ func (b *builder) partTasks() Section {
 	t := &Table{Name: "Tasks", Cols: []Col{silentSev, silentWhat, {Head: "Does it apply", Silent: true, Fit: true}, {Head: "Due", Silent: true, Right: true, Fit: true}}}
 	by := map[string][]core.VulnRow{}
 	for _, r := range w.Rows {
-		by[r.Care.Assignee.Label()] = append(by[r.Care.Assignee.Label()], r)
+		key := r.Care.Assignee.Key()
+		by[key] = append(by[key], r)
 	}
 	shown := 0
 	for _, p := range w.People {
-		name := p.Assignee.Label()
-		rows := by[name]
+		rows := by[p.Assignee.Key()]
 		if len(rows) == 0 || b.left == 0 {
 			continue
 		}
@@ -1257,7 +1404,7 @@ func (b *builder) partTasks() Section {
 		if p.Late > 0 {
 			note += ", " + num(p.Late) + " late"
 		}
-		t.Rows = append(t.Rows, Row{Kind: Group, Cells: []Cell{cell(strong(cmp.Or(vis(name, 100), "Nobody yet")), quiet("   "+note))}})
+		t.Rows = append(t.Rows, Row{Kind: Group, Cells: []Cell{cell(strong(cmp.Or(b.who(p.Assignee), "Nobody yet")), quiet("   "+note))}})
 		for _, r := range rows {
 			what := b.what(r, true)
 			if n := r.Care.InTask; n > 0 && n < r.Machines {
@@ -1285,7 +1432,7 @@ func (b *builder) partOpen() Section {
 	b.count(shown, w.Total)
 	for _, r := range w.Rows[:shown] {
 		who := cell(quiet("Nobody"))
-		if name := r.Care.Assignee.Label(); name != "" {
+		if name := b.who(r.Care.Assignee); name != "" {
 			who = personCell(name)
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{badge(r.Severity), b.what(r, !one).withCVEs(r), answerCell(r.Answer, r.Why), who, b.dueCell(r)}})
@@ -1335,17 +1482,17 @@ func (b *builder) partSoftware() Section {
 		return Section{}
 	}
 	if !x.Known {
-		return Section{Blocks: []Block{say("What is installed could not be read.")}}
+		return Section{Blocks: []Block{say("What is installed and what runs was not read.")}}
 	}
-	var rest []Block
+	rest := b.holes(x)
 	if n := len(x.Packages); n > 0 {
 		rest = append(rest, Para{Look: Small, Spans: text(quiet(count(n, "package") + " " + is(n, "is", "are") + " installed. The Excel file has all of them."))})
 	}
+	if len(x.Programs) == 0 {
+		return Section{Blocks: append([]Block{say("No program was seen.")}, rest...)}
+	}
 	t := &Table{Name: "Software in use", Cols: []Col{{Head: "Program", Share: .8}, {Head: "Package", Share: .8}, {Head: "Version", Share: 1}, {Head: "Service", Share: .8}}}
-	for _, p := range x.Services.Programs {
-		if p.Running == nil || !*p.Running {
-			continue
-		}
+	for _, p := range x.Programs {
 		name, pkg := cell(strong(vis(p.Name, 100))), cell(quiet("Not known"))
 		if p.Old {
 			name = name.and(attend("The old version still runs"))
@@ -1353,31 +1500,40 @@ func (b *builder) partSoftware() Section {
 		if p.Package != "" {
 			pkg = words(vis(p.Package, 100))
 		}
-		t.Rows = append(t.Rows, Row{Cells: []Cell{name, pkg, cell(Span{Text: vis(x.VersionOf(p), 100), Style: Mono | Loose}), cell(quiet(vis(p.Unit, 80)))}})
-	}
-	if len(t.Rows) == 0 {
-		return Section{Blocks: append([]Block{say("No program is known to run.")}, rest...)}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{name, pkg, cell(Span{Text: vis(p.Version, 100), Style: Mono | Loose}), cell(quiet(vis(p.Service, 80)))}})
 	}
 	return Section{Blocks: append([]Block{t}, rest...)}
 }
 
+// holes says what a list of programs or ports can be missing.
+func (b *builder) holes(x *frozen.WorkSoftware) []Block {
+	if len(x.Holes) == 0 {
+		return nil
+	}
+	says := "This list has holes."
+	for _, h := range x.Holes {
+		says += " " + upperFirst(vis(strings.TrimSuffix(h, "."), 300)) + "."
+	}
+	return []Block{Para{Look: Small, Spans: text(attend(says))}}
+}
+
+// partServices has the ports of the page of the machine, with its words.
 func (b *builder) partServices() Section {
 	x := b.doc.Work.Software
 	if x == nil {
 		return Section{}
 	}
-	s := x.Services
-	if !s.Measured || s.State == core.PortsUnread || s.State == core.PortsNotAsked && len(s.Ports) == 0 {
+	if !x.Known || !x.PortsRead && len(x.Ports) == 0 {
 		return Section{Blocks: []Block{say("Which ports are open was not read.")}}
 	}
-	if len(s.Ports) == 0 {
-		return Section{Blocks: []Block{say("No port is open.")}}
+	if len(x.Ports) == 0 {
+		return Section{Blocks: append([]Block{say("No port is open.")}, b.holes(x)...)}
 	}
 	t := &Table{Name: "Services and ports", Cols: []Col{{Head: "Port", Fit: true}, {Head: "Program", Share: 1}, {Head: "Package", Share: 1}, {Head: "Who can reach it", Share: 1}}}
-	for _, p := range s.Ports {
-		reach := words("Everybody in the network")
-		if p.Local() {
-			reach = cell(quiet("Only the machine itself"))
+	for _, p := range x.Ports {
+		reach := words(vis(p.Reach, 100))
+		if p.Who == core.PortSelf || p.Who == core.PortUnknown {
+			reach = cell(quiet(vis(p.Reach, 100)))
 		}
 		name := cell(quiet("Not known"))
 		if p.Program != "" {
@@ -1385,7 +1541,7 @@ func (b *builder) partServices() Section {
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: fmt.Sprint(p.Port), Style: Strong}, quiet(" "+vis(p.Proto, 10))), name, cell(quiet(vis(p.Package, 100))), reach}})
 	}
-	return Section{Blocks: []Block{t}}
+	return Section{Blocks: append([]Block{t}, b.holes(x)...)}
 }
 
 func (b *builder) partFixed() Section {
@@ -1405,6 +1561,9 @@ func (b *builder) partFixed() Section {
 		}
 		if x.Left > 0 {
 			what = what.and(attend("Still open on " + count(x.Left, "machine")))
+		}
+		if x.Decided > 0 {
+			what = what.and(quiet("Accepted or a false alarm on " + count(x.Decided, "machine")))
 		}
 		var read Cell
 		for _, on := range x.On[:min(len(x.On), 5)] {
@@ -1540,6 +1699,56 @@ func (b *builder) partMachines() Section {
 		return Section{Blocks: []Block{t}}
 	}
 	return Section{Blocks: append([]Block{t}, b.more(shown, len(w.Machines))...)}
+}
+
+func (b *builder) partScans() Section {
+	list := b.doc.Work.Scans
+	if len(list) == 0 {
+		return Section{Blocks: []Block{say("No scan yet.")}}
+	}
+	t := &Table{Name: "Scans", Cols: []Col{{Head: "Started", Fit: true}, {Head: "State", Share: 1}, {Head: "By", Share: .6}, {Head: "Machines", Right: true, Fit: true}, {Head: "Not scanned", Right: true, Fit: true}}}
+	shown := b.take(len(list))
+	for _, x := range list[:shown] {
+		start := cell(quiet("Not yet"))
+		if !x.Start.IsZero() {
+			start = cell(Span{Text: b.moment(x.Start), Style: Whole})
+		}
+		missed := number(x.NotScanned)
+		if x.NotScanned > 0 {
+			missed = cell(attend(num(x.NotScanned)))
+		}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{start, words(core.ScanStateLabel(x.State)), cell(quiet(vis(x.By, 80))), number(x.Machines), missed}})
+	}
+	return Section{Blocks: append([]Block{t}, b.more(shown, len(list))...)}
+}
+
+func (b *builder) partChecks() Section {
+	list := b.doc.Work.Checks
+	if len(list) == 0 {
+		return Section{Blocks: []Block{say("There is no check.")}}
+	}
+	t := &Table{Name: "Checks", Cols: []Col{{Head: "Check", Fit: true}, {Head: "What it looks for", Share: 1}, {Head: "Severity", Fit: true}, {Head: "Reads", Share: .5}, {Head: "Reviewed by", Share: .5}}}
+	shown := b.take(len(list))
+	for _, x := range list[:shown] {
+		by := cell(quiet("Nobody yet"))
+		if len(x.Approved) > 0 {
+			by = words(vis(strings.Join(x.Approved, ", "), 100))
+		}
+		what := cell(plain(vis(strings.TrimSpace(strings.TrimPrefix(x.Title, x.ID)), 160)))
+		if len(x.Software) > 0 {
+			what = what.and(quiet(vis(strings.Join(x.Software[:min(len(x.Software), 4)], ", "), 120)))
+		}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: vis(x.ID, 60), Style: Mono | Whole}), what, badge(x.Severity), cell(quiet(readsWord(x))), by}})
+	}
+	return Section{Blocks: append([]Block{t}, b.more(shown, len(list))...)}
+}
+
+// readsWord says what a check reads on a machine.
+func readsWord(x frozen.WorkCheck) string {
+	if x.Settings {
+		return "Version and settings"
+	}
+	return "Version"
 }
 
 // scanCell says when a machine was read, or why it was not.

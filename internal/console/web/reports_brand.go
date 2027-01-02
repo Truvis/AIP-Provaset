@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"maps"
@@ -23,6 +24,7 @@ type brandsPage struct {
 	Form   *Form // what an admin decides, nil for the others
 	Mark   Field
 	Keep   Field
+	Paper  Field
 	Mail   Field
 	// Label and From are what a link to an own report has when nobody writes anything else.
 	// Links is set when this console has such links.
@@ -54,7 +56,7 @@ func (s *Server) brandList(w http.ResponseWriter, r *Request) error {
 	return s.brandsForm(w, r, http.StatusOK, nil)
 }
 
-var reportShared = []Shared{{Key: "mark", Words: "the mark"}, {Key: "keep", Words: "how long reports stay"}, {Key: "dom", Words: "the mail domains"}, {Key: "from", ID: "rfrom", Words: "the name"}, {Key: "label", ID: "rlabel", Words: "the label"}}
+var reportShared = []Shared{{Key: "mark", Words: "the mark"}, {Key: "paper", Words: "the paper"}, {Key: "keep", Words: "how long reports stay"}, {Key: "dom", Words: "the mail domains"}, {Key: "from", ID: "rfrom", Words: "the name"}, {Key: "label", ID: "rlabel", Words: "the label"}}
 
 // reportValues are what an admin has decided, as the form has it.
 func (s *Server) reportValues(r *Request) (stored url.Values, in core.ReportSettings, links bool, err error) {
@@ -70,7 +72,7 @@ func (s *Server) reportValues(r *Request) (stored url.Values, in core.ReportSett
 	if mark == "" {
 		mark = core.StampInternal
 	}
-	return url.Values{"mark": {mark}, "keep": {strconv.Itoa(in.KeepDays)}, "dom": {strings.Join(in.AttachmentDomains, ", ")}, "from": {own.From}, "label": {string(own.Handling)}}, in, links, nil
+	return url.Values{"mark": {mark}, "paper": {string(cmp.Or(in.PageSize, core.PageA4))}, "keep": {strconv.Itoa(in.KeepDays)}, "dom": {strings.Join(in.AttachmentDomains, ", ")}, "from": {own.From}, "label": {string(own.Handling)}}, in, links, nil
 }
 
 func (s *Server) brandsForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
@@ -123,6 +125,7 @@ func (s *Server) brandsForm(w http.ResponseWriter, r *Request, status int, form 
 			form = NewForm(maps.Clone(stored)).Stored(stored, reportShared)
 		}
 		form.Name("mark", "mark", "the mark")
+		form.Name("paper", "page_size", "the paper")
 		form.Name("keep", "keep_days", "how long reports stay")
 		form.Name("dom", "attachment_domains", "the mail domains")
 		keep := []Option{{Value: "365", Text: "One year"}, {Value: "730", Text: "Two years"}, {Value: strconv.Itoa(core.KeepForEver), Text: "For ever"}}
@@ -143,6 +146,7 @@ func (s *Server) brandsForm(w http.ResponseWriter, r *Request, status int, form 
 		page.From = form.Field(Field{ID: "rfrom", Name: "from", Label: "Who adds them"})
 		page.Form = form
 		page.Mark = form.Field(Field{ID: "mark", Label: "Mark of new reports", Type: "select", Options: []Option{{Value: core.StampInternal, Text: core.StampInternal}, {Value: core.StampConfidential, Text: core.StampConfidential}, {Value: core.StampNone, Text: core.StampNone}}})
+		page.Paper = form.Field(Field{ID: "paper", Label: "Paper", Type: "select", Options: []Option{{Value: string(core.PageA4), Text: "A4"}, {Value: string(core.PageLetter), Text: "Letter"}}})
 		page.Keep = form.Field(Field{ID: "keep", Label: "Keep reports", Type: "select", Options: keep})
 		page.Mail = form.Field(Field{ID: "dom", Label: "Files by mail may go to", Plain: true, Placeholder: "example.com"})
 	}
@@ -179,6 +183,9 @@ func (s *Server) reportSettingsSave(w http.ResponseWriter, r *Request) error {
 		return s.brandsForm(w, r, http.StatusConflict, form)
 	}
 	in.Mark, in.KeepDays, in.AttachmentDomains = form.Get("mark"), number(form.Get("keep"), 0, core.KeepForEver), []string{}
+	if paper := core.PageSize(form.Get("paper")); paper != "" && (in.PageSize != "" || paper != core.PageA4) { // nobody has chosen A4 by leaving it there
+		in.PageSize = paper
+	}
 	for _, d := range strings.FieldsFunc(strings.ToLower(form.Get("dom")), func(c rune) bool { return c == ',' || c == ';' || c == ' ' || c == '\n' || c == '\r' || c == '\t' }) {
 		in.AttachmentDomains = append(in.AttachmentDomains, strings.TrimPrefix(d, "@"))
 	}

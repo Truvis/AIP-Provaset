@@ -199,7 +199,7 @@ func (d ReportDefinition) Check(now time.Time) error {
 	}
 	if d.Type.Counted() {
 		d.checkKind(&p)
-	} else if len(d.Severities)+len(d.Answers) > 0 || d.Person != "" || d.Vulnerability != "" {
+	} else if len(d.Severities)+len(d.Answers)+len(d.Kinds) > 0 || d.LateOnly || d.Person != "" || d.Vulnerability != "" {
 		p.Addf("severities", "This kind of report counts findings and is filtered by verdict and priority.")
 	}
 	switch {
@@ -386,6 +386,9 @@ func (s ReportSettings) Check() error {
 	}
 	if !slices.Contains([]int{0, 365, 730, KeepForEver}, s.KeepDays) {
 		p.Addf("keep_days", "Reports stay for 365 or 730 days, or for ever.")
+	}
+	if s.PageSize != "" && s.PageSize != PageA4 && s.PageSize != PageLetter {
+		p.Addf("page_size", "The paper is A4 or Letter.")
 	}
 	if len(s.AttachmentDomains) > 100 {
 		p.Addf("attachment_domains", "Name at most 100 domains.")

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"net/http"
@@ -29,8 +30,13 @@ var dataFiles = map[string]struct {
 	"cannot-read": {func(s *Server) Handler { return s.qualityFile }, "", ""},
 }
 
-// dataFile sends one list: /reports/data/machines?format=csv&owner=Web.
+// dataFile sends one list: /reports/data/machines?format=csv&owner=Web. These lists are for
+// programs, with the columns that they have always had. "all" has the lists of the report "All
+// data" for who cannot make one.
 func (s *Server) dataFile(w http.ResponseWriter, r *Request) error {
+	if r.PathValue("what") == "all" {
+		return s.allData(w, r)
+	}
 	x, ok := dataFiles[r.PathValue("what")]
 	if !ok {
 		return core.NotFoundf("There is no such list.")
@@ -42,6 +48,24 @@ func (s *Server) dataFile(w http.ResponseWriter, r *Request) error {
 		r.URL.RawQuery = q.Encode()
 	}
 	return x.what(s)(w, r)
+}
+
+func (s *Server) allData(w http.ResponseWriter, r *Request) error {
+	format := core.ReportFormat(cmp.Or(r.URL.Query().Get("format"), string(core.FormatXLSX)))
+	s.takeTime(w)
+	var b bytes.Buffer
+	file, err := s.opts.Services.Reports.AllData(r.Context(), r.Principal, format, &b)
+	if err != nil {
+		return err
+	}
+	file.Format = format
+	out := &lazyFile{w: w, contentType: file.ContentType(), name: "provaset-" + file.Name}
+	if !safeFile(out.name) {
+		out.name = "provaset-all-data." + string(format)
+	}
+	out.start()
+	_, err = out.Write(b.Bytes())
+	return ignoreWrite(err)
 }
 
 // dataMoved leads an old export to the same list. Its filter comes along.

@@ -18215,6 +18215,12 @@ components:
           type: string
         vulnerability:
           type: string
+        late_only:
+          type: boolean
+        kinds:
+          type: array
+          items:
+            type: string
         update_order:
           type: string
         period:
