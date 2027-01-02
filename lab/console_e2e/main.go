@@ -725,10 +725,10 @@ func (r *run) stopAll() {
 	before := r.finding(r.stays)
 	id := r.slowScan()
 	begin := time.Now()
-	a := r.admin.page("/stop", "1 machine is being read now").submit("/stop", url.Values{"reason": {"storage alarm"}}, 303)
+	a := r.admin.page("/stop", "1 machine is being read").submit("/stop", url.Values{"reason": {"storage alarm"}}, 303)
 	took := time.Since(begin)
 	docker("unpause", r.stays.container)
-	r.admin.page(a.next(), "Every connection to a machine is closed", "1 machine of the last scan was not checked")
+	r.admin.page(a.next(), "Nothing is connected to a machine any more", "Not scanned 1 machine")
 	fmt.Printf("  the page came back after %s\n", took.Round(10*time.Millisecond))
 	// A line of the table of the system is a connection to port 22 (0016) that is
 	// open (01).
@@ -749,13 +749,13 @@ func (r *run) stopAll() {
 
 	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
 	r.c.start()
-	r.admin.page("/", "Everything is stopped since", "storage alarm")
+	r.admin.page("/", "All scans are stopped", "storage alarm")
 	r.api.call("POST", "/api/v1/scans", map[string]any{"tags": []string{"lab"}}, 409)
 	check(connected() == 0, "the console connects after its start, and everything is stopped")
 
-	a = r.admin.page("/stop", "Everything is stopped").submit("/stop/lift", nil, 303)
+	a = r.admin.page("/stop", "All scans are stopped").submit("/stop/lift", nil, 303)
 	check(a.next() == "/scans/"+id, "after the end the page is %s", a.next())
-	a = r.admin.page(a.next(), "1 machine of the last scan was not checked").submit("/scans", nil, 303)
+	a = r.admin.page(a.next(), "Scan the other 1").submit("/scans", nil, 303)
 	rest := strings.TrimPrefix(a.next(), "/scans/")
 	wait("the scan of the rest", time.Minute, func() bool { return text(r.api.get("/api/v1/scans/"+rest), "state") == "completed" })
 	check(number(r.api.get("/api/v1/scans/"+rest), "machines") == 1, "the rest is more than one machine")
