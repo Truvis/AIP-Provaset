@@ -494,6 +494,15 @@ def test_what_two_readers_confirmed_is_no_answer_about_another_condition(session
     assert "or somebody has loaded it" in (later / "work/readings" / NEWER / "CVE-2099-0001/first/CVE-2099-0001.md").read_text()
 
 
+def test_a_note_about_a_flaw_that_nobody_was_asked_about_is_none(session):
+    here = session("one")
+    step(here)
+    notes = here / readings.WHERE / readings.TOLD
+    for cve in ("CVE-2099-0001", "CVE-2099-0999"):
+        notes.write_text(notes.read_text() + json.dumps({"id": cve, "build": NEWER, "read_for": NEW, "holds": ["yes", "yes"], "why": ["x", "x"]}) + "\n")
+    assert step(here)[0] == 3 and versions_of(lines(here))["2099-0001"] == [OLD, NEW] and told_of(here)[1] == []
+
+
 def test_an_owner_who_says_no_is_not_asked_every_day(session, origin):
     here, hub = session("one"), StandIn(origin)
     both_say(here)

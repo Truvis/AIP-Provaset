@@ -124,7 +124,7 @@ def _told(raw: bytes, build: str, main: list[dict[str, Any]]) -> tuple[dict[str,
     """(what nobody of a run can read for this build, what two readers have said about each flaw). When somebody has written another condition
     since, they have said nothing about that one, and the flaw is asked again. What was said about older builds is in the history."""
     some, asked = [line for line in _parsed(raw) if line["build"] == build], _asked(main)
-    return next((line for line in some if "id" not in line), {}), [line for line in some if "id" in line and line.get("asked") == asked.get(line["id"])]
+    return next((line for line in some if "id" not in line), {}), [line for line in some if line.get("id") in asked and line.get("asked") == asked[line["id"]]]
 
 
 # --- the branch -------------------------------------------------------------------------------
