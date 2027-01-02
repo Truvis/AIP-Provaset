@@ -147,7 +147,7 @@ def publish(hub: GitHub, clone: Path, scanner: Path, today: date, *, body: Path 
             say(f"refused here: {line}")
         say("Take out what does not belong there, or put the flaw off, and start this again. No check is switched off, and nothing red is merged")
         return STOPPED
-    pull = hub.open_pull(branch, f"{onlyadds.TITLE}{branch.split('/', 1)[1]}", text_of(body, clone, today))
+    pull = hub.open_pull(branch, f"{onlyadds.TITLE}{'the backlog, ' if tree.lane_of(branch) else ''}{branch.split('/', 1)[1]}", text_of(body, clone, today))
     number = pull["number"]
     say(f"pull request {number}: {branch} at {sha[:12]}")
     if lacks := hub.rule_problems():
@@ -195,7 +195,7 @@ def publish(hub: GitHub, clone: Path, scanner: Path, today: date, *, body: Path 
 
 def _person() -> None:
     """These are settings of the owner. A run has his account and no terminal."""
-    if tree.branch().startswith(onlyadds.BRANCHES):
+    if tree.branch().startswith((*tree.OF_RUNS, *onlyadds.FOR_A_PERSON)):
         raise PipelineError("rule --make changes settings of the repository, and this is the branch of a run. It is for the owner alone. Nothing was changed")
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise PipelineError("rule --make asks a person and needs a terminal, and there is none. Nothing was changed. The owner starts it himself. Without --make it only looks")

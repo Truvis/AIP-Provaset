@@ -9,7 +9,7 @@
   "properties": {
     "id": {"$ref": "index.schema.json#/$defs/cve_id"},
     "day": {"$ref": "#/$defs/day"},
-    "run": {"enum": ["daily", "weekly", "by-name"]},
+    "run": {"description": "backlog: the lane for flaws of earlier years, which works beside the daily agent (docs/BACKLOG.md).", "enum": ["daily", "weekly", "by-name", "backlog"]},
     "from": {"description": "Why the flaw was taken.", "enum": ["kev", "reports", "condition", "attacked", "test", "changed", "wrong", "by-name"]},
     "state": {"description": "built: the check is in content/added. tested: no check, and a real test in content/tests tries its door. put_off: later. out: no check can say more than the version data.", "enum": ["built", "tested", "put_off", "out"]},
     "why": {"description": "One sentence for a person.", "type": "string", "minLength": 10, "maxLength": 500},

@@ -67,8 +67,8 @@ def test_every_file_that_is_named_exists(path):
     for word in re.findall(r"`([^`\n]+)`", path.read_text(encoding="utf-8")):
         if re.fullmatch(r"(docs|pipeline|content|internal|lab|scripts|schema|\.claude|\.github|cmd)/[A-Za-z0-9_./-]*", word) and not (ROOT / word).exists() and not re.search(r"YYYY|CVE", word):
             missing.append(word)
-    # These two come into being with the first check of a run.
-    assert set(missing) <= {"content/added/", "content/tests/"}
+    # These come into being with the first check of a run, and with the first packet that somebody has read.
+    assert set(missing) <= {"content/added/", "content/tests/", "pipeline/provaforge/data/applies/packets/cost.jsonl"}
 
 
 @pytest.mark.parametrize("path", TEXTS, ids=name)
@@ -111,13 +111,14 @@ def parser_of(module: str) -> argparse.ArgumentParser:
     return caught[0]
 
 
+OF_A_LANE = ROOT / "docs" / "BACKLOG.md"  # a text of its own, because those above are full
 FILLED = {"CVE": "CVE-2026-0001", "CVE-A": "CVE-2026-0001", "CVE-B": "CVE-2026-0002", "CVE-...": "CVE-2026-0001", "NAME": "a-name", "CONTAINER": "a-container", "PATH": "a-path"}
 
 
 def test_every_command_of_ours_is_one_that_the_tools_take(capsys):
     """Every "python -m provaforge..." and "provaforge ..." with its options. An option that is gone stops a run at night."""
     seen = 0
-    for path in TEXTS:
+    for path in (*TEXTS, OF_A_LANE):
         for line in commands(path.read_text(encoding="utf-8")):
             for part in re.split(r"&&|\||;", line):
                 part = part.strip().strip("()").strip()
@@ -167,6 +168,22 @@ def test_the_kinds_of_work_are_named_where_they_are_explained():
     assert "virtual machine" in brief and "--make" in brief and "--attempt" in brief, "a check about the kernel cannot be attacked in a container"
 
 
+def test_the_text_of_the_lane_holds_together():
+    from provaforge.daily import backlog, claims, progress
+
+    text, procedure = OF_A_LANE.read_text(encoding="utf-8"), PROCEDURE.read_text(encoding="utf-8")
+    assert len(text.split()) < 1800 and "\u2014" not in text and "\u2013" not in text
+    test_every_file_that_is_named_exists(OF_A_LANE), test_every_section_that_is_named_exists(OF_A_LANE)
+    steps = {int(n) for n in re.findall(r"^\*\*Step ([0-9]+)\.", procedure, re.M)}
+    assert {int(n) for n in re.findall(r"[Ss]teps? ([0-9]+)", text)} <= steps
+    (task,) = re.findall(r"```text\n(.*?)```", text, re.S)
+    assert "docs/BACKLOG.md section 5" in task and "docs/RUN-PROMPTS.md" in task and "stop and say so" in task
+    for word in ("seven days" if claims.DAYS == 7 else "?", "twenty hours" if claims.OWN_HOURS == 20 else "?", *(f"`{name}`" for name in progress.OF_A_PACKET), str(backlog.HOURS), "one in three", "one in five"):
+        assert word in text, word
+    assert (backlog.ATTACKED, backlog.RANSOMWARE, backlog.COMMON) == (20, 40, 1.5) and backlog.CHANCE == 1 / 3 and backlog.CHANCE_WITHOUT_RECIPE == 0.2
+    assert not [path for path in TEXTS if "BACKLOG" in path.read_text(encoding="utf-8")], "a lane adds nothing to what every run reads"
+
+
 def test_the_scheduled_tasks_name_what_exists():
     tasks = re.findall(r"```text\n(.*?)```", PROCEDURE.read_text(encoding="utf-8"), re.S)
     assert len(tasks) == 2
@@ -212,6 +229,7 @@ def test_what_a_run_may_write_is_the_same_everywhere():
     text = PROCEDURE.read_text(encoding="utf-8")
     for prefix in (*onlyadds.BRANCHES, onlyadds.READINGS):
         assert prefix.rstrip("/") in text
+    assert all(f"`{prefix}" in OF_A_LANE.read_text(encoding="utf-8") for prefix in (*onlyadds.BRANCHES, *onlyadds.LANES, *onlyadds.FOR_A_PERSON))
     for path in ("content/added/detections/CVE-2026-0001.json", "content/tests/a-test.json"):
         assert onlyadds.CHECK.fullmatch(path) or onlyadds.TEST.fullmatch(path)
     for path in ("CLAUDE.md", "docs/RUN-PROMPTS.md", ".claude/agents/reader.md", "pipeline/provaforge/daily/place.py"):

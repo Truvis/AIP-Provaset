@@ -99,7 +99,8 @@ def needs_met(entry: dict[str, Any]) -> bool:
 
 
 def last_run(content: Path, more: Iterable[dict[str, Any]] = ()) -> date | None:
-    days = [entry["day"] for entry in [*more, *ledger.read(content / "ledger.jsonl")] if entry["from"] == "kev"]
+    """The last day on which the daily run has looked at CISA's list. What another run has written says nothing about that: with its day, flaws of the days between were never new. The same holds for a daily run that has claimed its flaws and died."""
+    days = [entry["day"] for entry in [*more, *ledger.read(content / "ledger.jsonl")] if entry["from"] == "kev" and entry["run"] == "daily" and not entry.get("claimed")]
     return date.fromisoformat(max(days)) if days else None
 
 
@@ -159,7 +160,7 @@ def of_due(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> tup
     offered, lookup = [], []
     there = _checks(content)
     for name, entry in _book(content, more).items():
-        if entry["state"] != "put_off" or name in there:
+        if entry["state"] != "put_off" or name in there or entry["run"] in ledger.LANES:  # a lane takes up again what it has put off
             continue
         met = needs_met(entry)
         if not met and entry["again"] > day.isoformat():
@@ -237,6 +238,18 @@ def online(work: Path) -> Callable[[str], Any]:
             raise PipelineError(f"{url}: {exc}") from exc
 
     return ask
+
+
+def once(ask: Callable[[str], Any]) -> Callable[[str], Any]:
+    """Asks for each address one time, so that a list can be made again in the same minute."""
+    there: dict[str, Any] = {}
+
+    def again(url: str) -> Any:
+        if url not in there:
+            there[url] = ask(url)
+        return there[url]
+
+    return again
 
 
 def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterable[Path] = (), first: Iterable[Candidate] = (), more: Iterable[dict[str, Any]] = (), most: int = MOST) -> dict[str, Any]:
@@ -327,7 +340,8 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
             why = "every Debian of the lab came out with the repair" if one.lab and one.old else "the lab has a recipe" if one.lab else "the lab has no recipe"
             by_code[one.id] = (one, {**({} if one.lab else {"needs": [f"{RECIPE}{name}"]}), "again": (day + timedelta(days=SOON)).isoformat(), "why": f"New in CISA's list, in the package {name}: {why}. There was no place for it today, and nobody has looked at it yet."})
     later = len(waits) + sum(one.id not in taken for some in groups.values() for one in some)
-    return {"day": day.isoformat(), "since": since.isoformat(), "work": [asdict(c) for c in work], "spare": [asdict(c) for c in spare], "by_code": [{"id": one.id, "from": one.source, **line} for one, line in by_code.values()], "later": later}
+    return {"day": day.isoformat(), "since": since.isoformat(), "work": [asdict(c) for c in work], "spare": [asdict(c) for c in spare], "by_code": [{"id": one.id, "from": one.source, **line} for one, line in by_code.values()], "later": later,
+            "own": sorted({one.id for some in groups.values() for one in some} | by_code.keys() | set(waits))}  # everything that stands on this list on some day: no lane takes it
 
 
 def _places(groups: dict[str, list[Candidate]], most: int) -> tuple[list[Candidate], set[str]]:
@@ -363,9 +377,9 @@ def put_off(document: dict[str, Any], run: str, content: Path) -> int:
     return len(document["by_code"])
 
 
-def sift(document: dict[str, Any], work: Path, content: Path, run: str) -> tuple[dict[str, Any], list[str]]:
+def sift(document: dict[str, Any], work: Path, content: Path, run: str, taken: Callable[[str, str], bool] = lambda name, source: False) -> tuple[dict[str, Any], list[str]]:
     """Takes out the flaws of conditions whose pages do not name the condition, before anybody reads them. The step research has to have run
-    for the work and the spare ones. Returns the list as it is now, and what was put off."""
+    for the work and the spare ones. taken: whether another run has a spare one by now. Returns the list as it is now, and what was put off."""
     words = {name: group["named"] for group in conditions() if "named" in group for name in group["flaws"]}
     told, kept, spare = [], [], list(document["spare"])
 
@@ -378,12 +392,19 @@ def sift(document: dict[str, Any], work: Path, content: Path, run: str) -> tuple
             return True  # nobody has its pages, so nobody knows. The step read says so
         return not given or any(re.search(words[one["id"]], page["text"], re.I) for page in given)
 
+    def next_() -> dict[str, Any] | None:
+        while spare:
+            if not taken(spare[0]["id"], spare[0]["source"]):
+                return spare.pop(0)
+            spare.pop(0)
+        return None
+
     for one in document["work"]:
         while one is not None and one["source"] == "condition" and one["id"] in words and not names_it(one):
             ledger.add({"id": one["id"], "day": document["day"], "run": run, "from": "condition", "state": "put_off", "needs": ["a-page-that-names-the-condition"], "again": (date.fromisoformat(document["day"]) + timedelta(days=ledger.AGAIN)).isoformat(),
                         "why": f"No page names the condition under which it was sorted ({one['why'].split('. ')[0]}), so there is nothing to read."[:500]}, content / "ledger.jsonl")  # fmt: skip
             told.append(one["id"])
-            one = spare.pop(0) if spare else None
+            one = next_()
         if one is not None:
             kept.append(one)
     return document | {"work": kept, "spare": spare}, told

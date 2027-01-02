@@ -10,7 +10,7 @@ package, because the rule for pull requests (onlyadds.py) runs without them.
     python -m provaforge.ledger check
     python -m provaforge.ledger add --id CVE-2026-0001 --run daily --from kev --state put_off --why "..." --again 2027-02-01
     python -m provaforge.ledger show --id CVE-2026-0001
-    python -m provaforge.ledger alive --days 3       has a run written anything lately?
+    python -m provaforge.ledger alive --days 3       has the daily run written anything lately?
 """
 
 from __future__ import annotations
@@ -29,8 +29,9 @@ MAX_BYTES = 8 * 1024 * 1024
 CVE_RE = re.compile(r"^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$")
 DAY_RE = re.compile(r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,79}$")
-# What the run was, and why it took the flaw.
-RUNS = ("daily", "weekly", "by-name")
+# What the run was, and why it took the flaw. A lane works beside the daily agent, on a branch with its own name (docs/BACKLOG.md).
+LANES = ("backlog",)
+RUNS = ("daily", "weekly", "by-name", *LANES)
 SOURCES = {
     "kev": "new in CISA's list of attacked flaws",
     "reports": "a threat report calls it exploited",
@@ -53,7 +54,7 @@ FORMS = {"id": "CVE-YEAR-NUMBER", "day": "YYYY-MM-DD", "run": ", ".join(RUNS), "
 
 
 # A run may only write behind what is there, so it cannot repair what is on main. A person can.
-WHO = "A run may take out a line that it wrote itself today. One that is on main already is repaired by a person, on a branch whose name does not begin with daily/ or weekly/"
+WHO = "A run may take out a line that it wrote itself today. One that is on main already is repaired by a person, on a branch whose name does not begin with daily/, weekly/ or backlog/"
 
 
 class LedgerError(Exception):
@@ -161,18 +162,20 @@ def runs(lines: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return sorted({(line["day"], line["run"]) for line in lines})
 
 
-def since_built(lines: list[dict[str, Any]]) -> tuple[int, str]:
-    """(how many runs have come and gone since the last new check or test, its day or "")"""
+def since_built(lines: list[dict[str, Any]], lane: str = "") -> tuple[int, str]:
+    """(how many runs have come and gone since the last new check or test, its day or ""). Each lane for itself, or what one builds hides that another one builds nothing."""
+    lines = [line for line in lines if (line["run"] if line["run"] in LANES else "") == lane]
     made = [(line["day"], line["run"]) for line in lines if line["state"] in ("built", "tested") and line["from"] not in ("changed", "wrong")]
     return (len([r for r in runs(lines) if r > max(made)]), max(made)[0]) if made else (len(runs(lines)), "")
 
 
 def alive(lines: list[dict[str, Any]], today: date, days: int) -> str:
-    """"" when a run has written something lately, else what a person should know. GitHub asks this every day, because a session that never started cannot say so."""
-    newest = max((line["day"] for line in lines), default="")
+    """"" when the daily run has written something lately, else what a person should know. GitHub asks this every day, because a session that never started
+    cannot say so. Only its own lines count: while a lane works beside it, a daily run that died looked alive."""
+    newest = max((line["day"] for line in lines if line["run"] == "daily"), default="")
     if newest and date.fromisoformat(newest) >= today - timedelta(days=days):
         return ""
-    return f"no run has written a line into {PATH} since {newest or 'the beginning'}. Look at the scheduled task, and at branches daily/ and weekly/ that were not merged"
+    return f"no daily run has written a line into {PATH} since {newest or 'the beginning'}. Look at the scheduled task, and at branches daily/ that were not merged"
 
 
 def add(line: dict[str, Any], path: Path = PATH) -> None:
@@ -216,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--why", required=True)
     p.add_argument("--again", default=None, metavar="DAY", help=f"when the work list offers it again. Without it: in {AGAIN} days, or at once when what it needs is there, and on the next day with --needs {SESSION}")
     p.add_argument("--needs", action="append", default=None, metavar="NAME", help="a work order, a lab recipe or a fact that is missing")
-    p = sub.add_parser("alive", help="exit status 1 when no run has written anything for some days")
+    p = sub.add_parser("alive", help="exit status 1 when no daily run has written anything for some days")
     p.add_argument("--days", type=int, default=3)
     args = parser.parse_args(argv)
     path = args.content / "ledger.jsonl"

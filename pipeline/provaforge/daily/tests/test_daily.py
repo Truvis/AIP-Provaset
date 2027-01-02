@@ -226,6 +226,9 @@ def test_the_days_since_the_last_run(content):
     ledger.add(line("CVE-2026-0009", day="2026-12-20"), content / "ledger.jsonl")
     got = worklist.make(content, DAY, asking([], {}), most=1)
     assert got["since"] == "2026-12-18"
+    # Only a daily run has looked at the whole list. With the day of another one, or of a run that took its flaws and died, flaws of the days between were never new.
+    for other in (line("CVE-2026-0010", day="2026-12-30", run="weekly"), line("CVE-2026-0011", day="2026-12-30", run="backlog"), line("CVE-2026-0012", day="2026-12-30", claimed=True)):
+        assert worklist.make(content, DAY, asking([], {}), more=[other], most=1)["since"] == "2026-12-18"
 
 
 def evidence(work: Path, name: str, text: str) -> None:

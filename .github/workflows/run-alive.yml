@@ -1,9 +1,11 @@
-# Has a run that builds checks written anything lately? (docs/RUN-PROMPTS.md section 4)
+# Has the daily run that builds checks written anything lately? (docs/RUN-PROMPTS.md section 4)
 #
 # A scheduled task is green when its session ended, whatever it did, and one
 # that never starts says nothing at all. The signed part stays fresh all the
 # same, because content-added signs it again every day. So this asks the ledger
-# on main once a day, and fails when its newest line is older than three days.
+# on main once a day, and fails when the newest line of a daily run is older than
+# three days. Lines of other lanes (docs/BACKLOG.md) do not count: with one at work
+# a daily run that died looked alive.
 # GitHub sends its mail about a failed job to the owner.
 #
 # It is switched on together with content-added, by the same variable. It has no

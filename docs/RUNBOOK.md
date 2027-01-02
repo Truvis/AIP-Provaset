@@ -212,7 +212,7 @@ They come from four weeks of real lists of Debian and Ubuntu, and for everything
 7. *Rows drawn by lot.* Fifty of them, and one from each file about something else than packages, in case you want more than the three on the first page.
 8. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
-**The parts of the kernel.** `make content-bundle` also takes the file that says in which part of the kernel each flaw is, from `pipeline/provaforge/data/kernel`. It brings no finding and ends none. To renew it before a release: `python -m provaforge.kernelparts DIRECTORY --work WORK` in `pipeline`, then copy `kernel.jsonl.gz` there. It takes about 15 minutes and brings the flaws that became known since: in the first week 308 of 22,208, and a flaw that is not in it is "Not checked" on every machine. Where the kernel developers give their archive to nobody from your network, the program takes their records with git. The section "Parts of the kernel" of the report shows the builds that the rules were held against. A line with "nothing" there means that no machine with this kernel is told "not in this build".
+**The parts of the kernel.** `make content-bundle` also takes the file that says in which part of the kernel each flaw is, from `pipeline/provaforge/data/kernel`. It brings no finding and ends none. To renew it before a release: `python -m provaforge.kernelparts DIRECTORY --work WORK` in `pipeline`, then copy `kernel.jsonl.gz` there. It takes about 15 minutes and brings the flaws that became known since: in the first week 308 of 22,208, and a flaw that is not in it is "Not checked" on every machine. Where the kernel developers give their archive to nobody from your network, the program takes their records with git. When only a release of a distribution is new and its kernel has a series that the file knows, `python -m provaforge.kernelparts provaforge/data/kernel --only 5.4 5.15 --check-again` compares these trees with its builds and leaves the flaws and the rules as they are. It fetches two sources in place of twenty. The section "Parts of the kernel" of the report shows the builds that the rules were held against. A line with "nothing" there means that no machine with this kernel is told "not in this build".
 
 **Fixes that only subscribers of Ubuntu Pro get.** When everybody got a newer version of the software after such a fix, Ubuntu's records do not say whether that version has it. The run then asks for Ubuntu's VEX document of the CVE, one small file each, and takes its answer about the version of today. The report names every document under the feed. A few builds for everybody are not affected and only Ubuntu's own tracker says so. They stand in `pipeline/provaforge/data/ubuntu_corrections.json` with the reason and the day on which a person looked. Nobody looks for new ones by itself: when somebody reports a finding with "The fix is only in Ubuntu Pro" that is wrong, read the changelog and the source of the build, add an entry with your reason, and make the bundles again. An entry that the records have overtaken is named in the report and can go.
 
@@ -299,7 +299,7 @@ Until a batch is released, the workflow does this again every day, because it co
 
 ### 3.5 End of support of a release
 
-When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a program that an upgrade left behind, such as `php7.4` of Ubuntu 20.04 on 22.04. The releases that their distribution has given up stand in the tool, also those that the content has rows about (Extended LTS):
+When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a program that an upgrade left behind, such as `php7.4` of Ubuntu 20.04 on 22.04. The releases that their distribution has given up stand in the tool, also those that the content has rows about (Extended LTS for Debian, and Ubuntu 20.04):
 
 ```sh
 lab/tools/gone_packages.py --bundles dist/bundles --ubuntu work/feeds/<the file osv-all.tar.xz> --cache work/gone
@@ -638,11 +638,14 @@ An AI agent in the cloud does it, started by a scheduled task, with the account 
 | The lab | Docker in the session, started by `python -m provaforge.daily preflight --start`. The builds before and after a fix come from the archives of the distributions, the kernel runs in an emulator. A cloud session has 30 GB of disk and 16 GB of memory, and that is enough |
 | The attack | An agent that did not build the check. Code writes down what it tried, and `place` takes no check without that |
 | Publishing | `python -m provaforge.daily publish`: a pull request that the run merges itself when every check is green, and the key of section 7.3 |
-| Noticing that nothing comes any more | `.github/workflows/run-alive.yml` fails, and GitHub sends its mail, when no run has written for three days |
+| Noticing that nothing comes any more | `.github/workflows/run-alive.yml` fails, and GitHub sends its mail, when no daily run has written for three days. What another lane writes does not count |
+| Beside other runs | The list of the day is claimed before the work begins (the branch `claims`), so two runs never build the same flaw. Work on flaws of earlier years has lanes of its own: `docs/BACKLOG.md` |
 
 Over the interface of a provider (`--way api`, `--way batch`) the same readings are possible. Nobody has done it live: it needs a key, and a limit on money in the console of the provider.
 
 **A pull request from a branch `readings/...` is for you.** When Debian has a new kernel, the run asks two readers about the flaws that code could not carry (step 8a). Their answers can be "Protected", so nothing merges them by itself, and the check "A run without a person only adds" is red until you stand behind it. `docs/AUTHORING.md` section 9.1 says how.
+
+**So is one from a branch `rows/...`:** version data, lists and engine, where a wrong line can say "not affected". `docs/BACKLOG.md` section 4.
 
 **A pull request from a fork is of a stranger**, also when its branch is called `daily/...`. The run never fetches it, runs nothing of it and does not merge it.
 
@@ -684,11 +687,11 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **What stands against a run that was talked into something**
 
 - **The pull request.** `.github/workflows/only-adds.yml` takes its rules from the default branch. What no owner of the repository stands behind may hold checks, proofs, tests that only ask, and new lines of the ledger, whatever its branch is called. It is red for everything else, and for every pull request from a fork.
-- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/`, `weekly/` or `readings/`.
+- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. All runs together bring twelve new checks a day, and a lane beside the daily agent six of them. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with the one of a lane (`daily/`, `weekly/`, `backlog/`, `readings/`, `rows/`).
 - **The key for releases** is not at GitHub before a person stands in front of it. A run that merged a workflow of its own would find the adding key at most.
 - **The scanner** has the last word about what the adding key signs, and about nothing else. Whoever can merge into `main` can also change the engine, and `image.yml` publishes an image from `main`. So the three points above have to hold, and three settings belong to them:
 
-**1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, `readings/`, "Checks of").
+**1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, `backlog/`, `readings/`, `rows/`, "Checks of").
 
 - Make a second account, or a GitHub App, with the right to write contents and pull requests. No administration, and **not the right to change workflows**: GitHub then refuses a push that touches `.github/workflows/`.
 - Put it into the cloud environment of the scheduled task in the place of yours.

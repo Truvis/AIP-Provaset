@@ -410,7 +410,7 @@ def test_no_more_than_there_is_room_for(session):
 def test_the_list_of_the_day_names_one_job(session, monkeypatch, tmp_path):
     here = session("one")
     job = readings.of_build(here / "work")
-    document = {"day": "2027-01-06", "since": "2027-01-05", "work": [], "spare": [], "by_code": [], "later": 0, "build": job}
+    document = {"day": "2027-01-06", "since": "2027-01-05", "work": [], "spare": [], "by_code": [], "later": 0, "own": [], "build": job}
     assert job["build"] == NEWER and job["open"] and f"one job beside them (step 8a): {NEWER} is new, and no answer was carried to it yet" in worklist.text(document)
 
     def away(*_):

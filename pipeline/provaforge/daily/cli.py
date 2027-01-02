@@ -8,7 +8,8 @@ import os
 import subprocess
 import sys
 from collections import Counter
-from datetime import date
+from dataclasses import asdict
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from .. import ledger
 from ..config import ENV_SCHEMA_DIR
 from ..util import PipelineError, read_json
 from . import ask as asking
-from . import attack, doors, place, preflight, publish, readings, refresh, tree, worklist
+from . import attack, backlog, claims, doors, place, preflight, progress, publish, readings, refresh, tree, worklist
 from .github import GitHub
 from .issues import wrong_checks
 
@@ -32,7 +33,7 @@ def _hub(args: argparse.Namespace) -> GitHub:
 
 
 def _preflight(args: argparse.Namespace) -> int:
-    lines = preflight.look(args.start, args.name_prefix, args.image_prefix)
+    lines = preflight.look(args.start, args.name_prefix, args.image_prefix, args.run if args.run in ledger.LANES else "")
     code, text = preflight.verdict(lines)
     for line in lines:
         print(f"{line.state:8} {line.what:13} {line.text}")
@@ -51,13 +52,61 @@ def _worklist(args: argparse.Namespace) -> int:
     if args.again:
         for line in json.loads(args.again.read_text(encoding="utf-8")):
             first.append(worklist.Candidate(line["id"], line["from"], line["why"]))
-    more = [line for one in tree.left() if one.branch != tree.branch() for line in one.lines]
-    document = worklist.make(args.content, args.day, worklist.online(args.work), reports=args.reports, first=first, more=more, most=args.most)
-    document["build"] = readings.of_build(args.work, _hub(args))
+    ask, lane, here = worklist.once(worklist.online(args.work)), args.run in ledger.LANES, tree.branch()
+    hub = None if lane else _hub(args)
+    said = ""
+
+    def make() -> dict[str, Any]:
+        more = [line for one in tree.left() if one.branch != tree.branch() for line in one.lines] + claims.lines(args.run)
+        if lane:
+            return backlog.make(args.content, args.day, ask, more=more, most=args.most)
+        out = worklist.make(args.content, args.day, ask, reports=args.reports, first=first, more=more, most=args.most)
+        if args.run == "daily" and (free := args.most - len(out["work"])) > 0:  # its own list is at its end, and then it takes what the lane for older flaws has
+            out["work"] += [asdict(one) for one in backlog.candidates(backlog.batches(args.content, args.day, out["own"], more)[0], free)]
+        return out
+
+    document = make()
+    if args.write and not here.startswith(tree.OF_RUNS):
+        said = f"Nobody was told what this run takes: {here or 'no branch'} is no branch of a run"
+    elif args.write:
+        try:
+            for _ in range(claims.TRIES):  # what another run has taken since is not in the next list
+                if not claims.take([(one["id"], one["source"]) for one in document["work"]], args.run):
+                    break
+                document = make()
+            else:
+                raise claims.Unclaimed("others took the flaws of this list again and again")
+        except claims.Unclaimed as exc:
+            if lane:
+                raise PipelineError(f"{exc}. Without it two runs work on the same flaw, and a lane is the guest here. So nothing was taken") from None
+            said = f"Nobody could be told what this run takes: {exc}. Go on. A lane at work beside it may take one of these flaws too. Name it in the digest"
+    if hub:
+        document["build"] = readings.of_build(args.work, hub)
     _keep(args.out, document)
-    print(worklist.text(document))
+    print((backlog if lane else worklist).text(document))
+    if said:
+        print(said)
     if args.write:
         print(f"{worklist.put_off(document, args.run, args.content)} lines were written into the ledger")
+    return 0
+
+
+def _claims(args: argparse.Namespace) -> int:
+    """Who works on what. Nothing else of a run is shown."""
+    if args.take:
+        if not args.run:
+            raise PipelineError("name with --run what kind of run takes it")
+        if theirs := claims.take([(name, args.source) for name in args.take], args.run):
+            print(f"Somebody else works on {', '.join(theirs)}. Nothing was taken")
+            return 1
+        print(f"Taken: {', '.join(args.take)}")
+        return 0
+    if args.end:
+        print(f"Free again: {', '.join(claims.end()) or 'nothing, this branch had no claim'}")
+        return 0
+    tree.fetch()
+    for one in claims.open_():
+        print(f"{one.text()}, {one.run}, at most until {(one.when + timedelta(days=claims.DAYS)).date()}")
     return 0
 
 
@@ -67,7 +116,14 @@ def _keep(path: Path, document: dict[str, Any]) -> None:
 
 
 def _sift(args: argparse.Namespace) -> int:
-    document, told = worklist.sift(worklist.read(args.list), args.work, args.content, args.run)
+    def taken(name: str, source: str) -> bool:
+        """Whether somebody else has a spare flaw that would come into the list now."""
+        try:
+            return tree.branch().startswith(tree.OF_RUNS) and bool(claims.take([(name, source)], args.run))
+        except claims.Unclaimed:
+            return False
+
+    document, told = worklist.sift(worklist.read(args.list), args.work, args.content, args.run, taken)
     _keep(args.list, document)
     for name in told:
         print(f"{name}: no page names its condition. It was put off")
@@ -211,6 +267,20 @@ def _readings(args: argparse.Namespace) -> int:
     return readings.publish(_hub(args), args.work) if args.publish else readings.go_on(args.work, hub=_hub(args))
 
 
+def _backlog(args: argparse.Namespace) -> int:
+    print(backlog.build(args.judged, args.kev, args.day, args.out))
+    return 0
+
+
+def _progress(args: argparse.Namespace) -> int:
+    page = progress.page(args.content, args.day, published=args.published, readings=args.readings, scans=args.scan)
+    print(page)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(page + "\n", encoding="utf-8")
+    return 0
+
+
 def _rule(args: argparse.Namespace) -> int:
     return publish.rule(_hub(args), args.make)
 
@@ -223,11 +293,12 @@ def digest(content: Path, entries: list[dict[str, Any]], day: date, work: Path |
     when the session began, whatever day they have and whatever the run was called."""
     last = {e["id"]: e for e in entries}
     book = ledger.read(content / "ledger.jsonl")
-    count, since = ledger.since_built(book)
+    lane = tree.lane_of(tree.branch())
+    count, since = ledger.since_built(book, lane)
     lines = [f"Run of {day.isoformat()}" + (f" ({', '.join(sorted({e['run'] for e in entries}))})" if entries else "")]
     lines.append(f"Runs since the last new check or test: {count}" + (f" (it is of {since})" if since else ", and none was made before"))
     if count >= LONG:
-        often = Counter((e.get("needs") or [e["why"].split(". ")[0][:120]])[0] for e in book if e["state"] == "put_off" and e["day"] > since)
+        often = Counter((e.get("needs") or [e["why"].split(". ")[0][:120]])[0] for e in book if e["state"] == "put_off" and e["day"] > since and (e["run"] == lane if lane else e["run"] not in ledger.LANES))
         lines.append("What stood in the way most often: " + "; ".join(f"{what} ({n})" for what, n in often.most_common(3)))
     for state, title in (("built", "Built"), ("stays", "Stays, and is looked at again"), ("tested", "Only a real test"), ("put_off", "Put off"), ("out", "Left out for good")):
         some = [e for e in last.values() if ("stays" if e["state"] == "built" and "again" in e else e["state"]) == state]
@@ -267,7 +338,7 @@ def _digest(args: argparse.Namespace) -> int:
     print(digest(args.content, tree.new_lines(since=tree.began()), args.day, args.work))
     for one in tree.left():
         if one.branch != tree.branch():
-            print(f"\nNot in main: {one.branch}, {len(one.lines)} lines" + (". It is older than a week, so a person decides" if one.waits_for_a_person(args.day) else ""))
+            print(f"\nNot in main: {one.branch}, {len(one.lines)} lines" + (". It is older than a week, so a person decides" if one.waits_for_a_person(args.day) else "") + (", of another lane" if one.lane != tree.lane_of(tree.branch()) else ""))
     return 0
 
 
@@ -297,16 +368,17 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--start", action="store_true", help="start Docker, build the scanner, and take away what an earlier run left")
     one.add_argument("--image-prefix", default="provaset-forge-lab")
     one.add_argument("--name-prefix", default="provaset-forge")
+    one.add_argument("--run", default="daily", choices=("daily", "weekly", *ledger.LANES), help="whose earlier branches are finished first")
     add("hosts", _hosts, "every host that a run may ask, for the network settings of a cloud environment")
-    one = add("worklist", _worklist, "what to work on, in order, with the reason", work=True, hub=True)
-    one.add_argument("--run", required=True, choices=("daily", "weekly"))
+    one = add("worklist", _worklist, "what to work on, in order, with the reason. With --write it is claimed, so that no other run takes the same", work=True, hub=True)
+    one.add_argument("--run", required=True, choices=("daily", "weekly", *ledger.LANES))
     one.add_argument("--reports", type=Path, action="append", default=[], help="a file or a directory with threat reports. Only numbers of flaws are taken")
     one.add_argument("--again", type=Path, default=None, help="what the step changed has written: older checks come first")
     one.add_argument("--most", type=int, default=worklist.MOST)
     one.add_argument("--write", action="store_true", help="write the lines of the flaws that code settles")
     one.add_argument("--out", type=Path, default=ROOT / "work" / "worklist.json")
     one = add("sift", _sift, "put flaws of conditions off whose pages do not name the condition, and take spare ones in their place", work=True)
-    one.add_argument("--run", required=True, choices=("daily", "weekly"))
+    one.add_argument("--run", required=True, choices=("daily", "weekly", *ledger.LANES))
     one.add_argument("--list", type=Path, default=ROOT / "work" / "worklist.json")
     add("machines", _machines, "the plain machines of the lab for one more reader, who sees only the words of the pages and of the program. Exit status 3: a folder waits for an answer, 1: it speaks against the lab", work=True, cve=True)
     one = add("attacked", _attacked, "the attempts of the attacker with their truth and the answers of the check, and whether they are enough", work=True, cve=True, scanner=True)
@@ -346,6 +418,20 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--why", default="", metavar="TEXT", help="with --gate: why it still asks for the same, in one or two sentences. The owner reads it first")
     one = add("rule", _rule, "for the owner: whether main is held by a rule and every check in it can come. With --make the policy and the rule, in two calls, and it asks on a terminal before each. Exit status 3: open a pull request again as it says, then start it again", hub=True)
     one.add_argument("--make", action="store_true")
+    one = add("claims", _claims, "who works on which flaw")
+    one.add_argument("--take", action="append", default=[], metavar="NAME", help="take a flaw that is on no list of a run, or the name of a package or a list. Exit status 1: somebody else has it")
+    one.add_argument("--run", default="", choices=["", *claims.WORKS], help="with --take: the kind of run")
+    one.add_argument("--from", default="by-name", choices=sorted(ledger.SOURCES), dest="source", help="with --take: why it is taken (default: by-name)")
+    one.add_argument("--end", action="store_true", help="what the runs of this branch had is free again. Only when no session works on it any more")
+    one = add("backlog", _backlog, "make the list of the attacked flaws of earlier years again, from public lists and from what readers wrote down")
+    one.add_argument("--judged", type=Path, default=backlog.PATH, help="what decides about each flaw and what it waits for. Default: the list as it is")
+    one.add_argument("--kev", type=Path, default=None, help="CISA's list as a file. Default: the one of today")
+    one.add_argument("--out", type=Path, default=backlog.PATH)
+    one = add("progress", _progress, "what scanners can get by now: attacked flaws with a check or a test, answers, and what the runs tried", hub=False)
+    one.add_argument("--published", type=Path, default=None, metavar="DIR", help="a folder with what scanners pull (content). Default: the branch content-live of origin")
+    one.add_argument("--readings", type=Path, default=None, metavar="FILE", help="what readings cost, and what was wrong in them. Default: the file of the repository, when there is one")
+    one.add_argument("--scan", type=Path, action="append", default=[], metavar="REPORT", help="a report of the scanner as JSON: its answers on a real machine. Repeatable")
+    one.add_argument("--out", type=Path, default=None, metavar="FILE", help="write the page as Markdown too")
     add("digest", _digest, "what the run says at its end, from the ledger", work=True)
     return out
 

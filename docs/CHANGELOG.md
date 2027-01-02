@@ -1,5 +1,22 @@
 # What changes from version to version
 
+## Ubuntu 20.04, and work on the flaws of earlier years, 2 January 2027
+
+**Ubuntu 20.04 has version data.** Before, a machine with it had one finding: the support has ended. A server of 336 packages with every update that everybody can have has 1,789 now: 855 flaws are repaired for subscribers of Ubuntu Pro alone, and 933 for nobody.
+
+- **Who gets the repair is said for each flaw.** Nearly all repairs since May 2025 are for subscribers of Ubuntu Pro. "Get the vendor's subscription" stands there, and no update that the machine cannot have. A machine with such builds is judged by them.
+- **The note about the end of support** no longer says that later flaws are missing. It says that their repairs are for subscribers alone.
+- **The kernels 5.4 and 5.15 of Ubuntu 20.04** were compared with the file about the parts of the kernel, so "Not in this kernel" is said there too.
+- It comes with the next version data. `scripts/get-version-data.sh` takes it. The report about the batch names `rows/ubuntu-20.04.jsonl.gz` as a new file, and a person lets it in.
+
+**The runs that build checks got lanes** (`docs/BACKLOG.md`):
+
+- **Work on attacked flaws of earlier years runs beside the daily agent,** on branches `backlog/`, with a list of 510 flaws in the order of what counts most. It has the rights of the daily run and no more. What readers say and new version data come on `readings/` and `rows/`, and only you take them in.
+- **Two runs never build the same flaw.** Each one says first what it takes, in one list for all on the branch `claims`. What a run that died had taken is free again after a week, for the next daily run after twenty hours.
+- **At most twelve new checks a day** from all runs together, because a scanner that gets many more refuses all of them.
+- **The mail "no run has written for three days"** looks at the daily run alone. A lane at work does not hide any more that the daily run died.
+- **`python -m provaforge.daily progress`** shows how far it is, by what scanners can get and not by what was merged.
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:

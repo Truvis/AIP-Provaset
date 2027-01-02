@@ -18,7 +18,7 @@ from pathlib import PurePosixPath
 from typing import Any, Callable
 from urllib.parse import quote
 
-from ..onlyadds import BRANCHES, READINGS, of_the_run
+from ..onlyadds import BRANCHES, LANES, READINGS, of_the_run
 from ..util import PipelineError
 
 # The checks that have to be green at the very commit that is merged, by the names that GitHub shows.
@@ -215,8 +215,8 @@ class GitHub:
 
     # --- pull requests -----------------------------------------------------------------
 
-    def own(self, pull: dict[str, Any], base: str = "main", of: tuple[str, ...] = BRANCHES) -> bool:
-        """Whether a pull request is one of a run: from a branch daily/ or weekly/ of this very repository. Anybody can open one
+    def own(self, pull: dict[str, Any], base: str = "main", of: tuple[str, ...] = (*BRANCHES, *LANES)) -> bool:
+        """Whether a pull request is one of a run: from a branch daily/, weekly/ or backlog/ of this very repository. Anybody can open one
         from a copy with the same name of a branch, and only somebody with the right to write has a branch here."""
         head, there = pull.get("head") or {}, ((pull.get("head") or {}).get("repo") or {}).get("full_name", "")
         return there.lower() == self.repo.lower() and str(head.get("ref", "")).startswith(of) and (pull.get("base") or {}).get("ref") == base
@@ -229,7 +229,7 @@ class GitHub:
 
     def pull_of(self, branch: str) -> dict[str, Any] | None:
         owner = self.repo.split("/")[0]
-        found = [p for p in self.ask(f"pulls?state=open&head={quote(owner)}:{quote(branch)}&per_page=100") if self.own(p, of=(*BRANCHES, READINGS)) and p["head"]["ref"] == branch]
+        found = [p for p in self.ask(f"pulls?state=open&head={quote(owner)}:{quote(branch)}&per_page=100") if self.own(p, of=(*BRANCHES, *LANES, READINGS)) and p["head"]["ref"] == branch]
         return found[0] if found else None
 
     def last_pull(self, branch: str) -> dict[str, Any] | None:

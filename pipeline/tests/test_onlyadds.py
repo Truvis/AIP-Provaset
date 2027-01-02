@@ -54,6 +54,44 @@ def test_what_a_run_makes_is_let_through():
     assert "the ledger does not name this test" in onlyadds.judge([*GOOD, *files[1:]])[0]
 
 
+def test_the_lane_for_older_flaws_has_the_rights_of_the_daily_run_and_no_more():
+    line = entry(run="backlog", **{"from": "attacked"})
+    of_lane = [(PATH, "added", None, RAW), (onlyadds.LEDGER, "modified", OLD, OLD + lines(line)), (PROOF, "added", None, shown())]
+    day = date(2027, 1, 2)
+    assert onlyadds.of_the_run("backlog/2027-01-02", "x") and onlyadds.judge(of_lane, branch="backlog/2027-01-02", today=day) == []
+    for path in ("pipeline/provaforge/config.py", ANSWERS, ".github/workflows/ci.yml", "pipeline/provaforge/daily/backlog.jsonl"):
+        assert "may not touch this file" in onlyadds.judge([*of_lane, (path, "added", None, b"{}")], branch="backlog/2027-01-02", today=day)[0]
+    gone = [(PATH, "removed", RAW, None), (PROOF, "removed", shown(), None), (onlyadds.LEDGER, "modified", OLD + lines(entry()), OLD + lines(entry(), {k: v for k, v in entry(run="backlog", state="put_off", again="2027-02-01", **{"from": "wrong"}).items() if k != "check"}))]
+    assert "only the weekly run changes a check" in " ".join(onlyadds.judge(gone, branch="backlog/2027-01-02", today=day))
+
+
+def test_a_line_says_which_lane_has_written_it():
+    """A lane that writes "daily" would make a daily run look alive that died."""
+    assert "says that the run was daily, and this is the branch backlog/2027-01-02" in onlyadds.judge(GOOD, branch="backlog/2027-01-02", today=date(2027, 1, 2))[0]
+    changes = [GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(run="backlog"))), GOOD[2]]
+    assert "says that the run was backlog, and this is the branch daily/2027-01-02" in onlyadds.judge(changes, branch="daily/2027-01-02", today=date(2027, 1, 2))[0]
+
+
+def test_all_runs_together_bring_no_more_checks_in_a_day_than_a_scanner_takes():
+    def some(run: str, first: int, count: int) -> list[tuple[str, bytes, dict]]:
+        out = []
+        for number in range(first, first + count):
+            raw = json.dumps({**json.loads(RAW), "id": f"CVE-2026-{number}"}).encode()
+            out.append((f"CVE-2026-{number}", raw, entry(id=f"CVE-2026-{number}", run=run, check={"sha256": hashlib.sha256(raw).hexdigest(), "says": "version"})))
+        return out
+
+    def changes(there: bytes, made):
+        return [*((f"content/added/detections/{n}.json", "added", None, raw) for n, raw, _ in made), *((f"content/added/proofs/{n}.json", "added", None, shown(raw, n)) for n, raw, _ in made), (onlyadds.LEDGER, "modified", there, there + lines(*(line for *_, line in made)))]
+
+    day, daily, lane = date(2027, 1, 2), some("daily", 5000, 6), some("backlog", 6000, 7)
+    there = lines(*(line for *_, line in daily))
+    assert onlyadds.judge(changes(there, lane[:6]), branch="backlog/2027-01-02", today=day) == []
+    assert "7 new checks of lanes on 2027-01-02, and they bring at most 6 a day" in onlyadds.judge(changes(b"", lane), branch="backlog/2027-01-02", today=day)[0]
+    both = there + lines(*(line for *_, line in lane[:6]))
+    assert "13 new checks on 2027-01-02. All runs together bring at most 12 a day" in onlyadds.judge(changes(both, some("daily", 5006, 1)), branch="daily/2027-01-02", today=day)[0]
+    assert onlyadds.judge(changes(both.replace(b"2027-01-02", b"2027-01-01"), some("daily", 5006, 1)), branch="daily/2027-01-02", today=day) == [], "another day has places of its own"
+
+
 DOOR = json.dumps({"id": "ssh-terrapin", "class": "asks", "version": 1, "steps": [{"step": "ssh-hello"}], "open_when": {"all": [1]}, "flaws": [{"id": "CVE-2023-48795"}, {"id": "CVE-2023-46445"}], "provenance": {"reviewed_by": []}}).encode()
 
 
@@ -336,6 +374,28 @@ def test_what_readers_of_a_run_say_about_a_kernel_is_for_the_owner(monkeypatch, 
         assert f"{ANSWERS}: a run without a person may not touch this file" in text and ("that is right" in text) is (str({**given, **case}["branch"]).lower().startswith("readings/")), text
 
 
+@pytest.mark.parametrize("branch, files, beside", [
+    ("rows/ubuntu-20.04", ["pipeline/provaforge/config.py", "pipeline/provaforge/bundles/readers.py", "content/platforms.json", "internal/rows/data.go"], ""),
+    ("rows/ubuntu-20.04", ["pipeline/provaforge/config.py", "pipeline/provaforge/onlyadds.py"], "1 files are not what this lane is for: pipeline/provaforge/onlyadds.py"),
+    ("rows/x", ["pipeline/provaforge/daily/place.py", ".github/workflows/ci.yml", "content/keys/a.json", ANSWERS, "docs/RUN-PROMPTS.md", "pipeline/provaforge/daily/claims.py"], "6 files are not"),
+    ("readings/openssh", ["pipeline/provaforge/data/applies/openssh.jsonl", "pipeline/provaforge/config.py"], "1 files are not what this lane is for: pipeline/provaforge/config.py"),
+    ("Rows/x", ["content/added/detections/CVE-2026-0001.json"], "1 files are not"),
+])  # fmt: skip
+def test_a_lane_for_a_person_is_red_until_the_owner_has_looked(monkeypatch, capsys, branch, files, beside):
+    """A wrong line in a list says "not affected". The account of the owner has opened it, and that counts for nothing, because a run may work with it."""
+    given = {"branch": branch, "title": "Ubuntu 20.04", "files": [(name, "modified") for name in files], "blobs": {(name, ref): b"{}" for name in files for ref in ("START", "main", "HEAD")}}
+    code, text = asked(monkeypatch, capsys, **given)
+    assert code == 1 and "that is right" in text and (beside in text and "LOOK AT THIS FIRST" in text if beside else "LOOK AT THIS FIRST" not in text), text
+    code, text = asked(monkeypatch, capsys, **given, author="a-run", by="a-run", reviews=[("o", "APPROVED", "HEAD")])
+    assert code == 0, "the owner may bring in everything"
+
+
+def test_a_lane_for_a_person_is_red_also_with_nothing_but_checks_in_it(monkeypatch, capsys):
+    for branch in ("rows/x", "readings/x"):
+        code, text = asked(monkeypatch, capsys, branch=branch, title="x", **CHECKS)
+        assert code == 1 and f"a branch {branch.split('/')[0]}/ is for a person, whatever stands in it" in text, text
+
+
 def test_a_run_with_an_account_of_its_own_brings_its_checks(monkeypatch, capsys):
     for case in ({}, {"branch": "daily/2027-01-02"}):
         assert asked(monkeypatch, capsys, author="a-run", by="a-run", **CHECKS, **case) == (0, "onlyadds: 3 files, and all of them only add\n")
@@ -483,6 +543,10 @@ def test_how_long_nothing_was_built_and_whether_a_run_came_at_all(tmp_path):
     assert ledger.since_built(book[1:]) == (10, "") and ledger.since_built([]) == (0, "")
     assert ledger.alive(book, date(2026, 12, 14), 3) == "" and "since 2026-12-11" in ledger.alive(book, date(2026, 12, 15), 3) and "since the beginning" in ledger.alive([], date(2026, 12, 15), 3)
     assert ledger.main(["--content", str(tmp_path), "alive"]) == 1
+    # Only the daily run says that the daily run is alive, and what one lane builds says nothing about another one.
+    beside = [*book, entry(day="2026-12-20", run="backlog"), entry(day="2026-12-20", run="weekly"), {**LATER, "day": "2026-12-21", "run": "backlog"}]
+    assert "no daily run has written a line" in ledger.alive(beside, date(2026, 12, 21), 3) and ledger.since_built(beside[:-1]) == (0, "2026-12-20")
+    assert ledger.since_built(beside, "backlog") == (1, "2026-12-20") and ledger.since_built([*book, beside[-1]]) == (10, "2026-12-01")
 
 
 def test_what_is_put_off_gets_a_day_by_itself(tmp_path):

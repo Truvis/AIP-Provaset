@@ -31,7 +31,7 @@ include = ["provaforge*"]
 [tool.setuptools.package-data]
 provaforge = ["data/*.yaml", "data/*.json", "data/kernel/*.gz", "data/applies/*.jsonl", "data/applies/linux/*"]
 "provaforge.forge" = ["*.yaml", "shapes/*.yaml", "rules/*.md", "*/*.yaml"]
-"provaforge.daily" = ["*.yaml"]
+"provaforge.daily" = ["*.yaml", "*.jsonl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "provaforge/forge", "provaforge/daily"]

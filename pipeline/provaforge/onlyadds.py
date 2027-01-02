@@ -16,15 +16,26 @@ no others, whatever the branch is called:
     content/tests/<name>.proof.json        its proof
     content/ledger.jsonl                   new lines at its end
 
-The same holds for the owner when the branch begins with daily/ or weekly/, or the
+The same holds for the owner when the branch begins with daily/, weekly/ or backlog/, or the
 title with "Checks of": that is the run, which may work with the account of the owner.
 
-A branch that begins with readings/ is of the run too, and no work of this kind: readers of
-the run say there whether an answer about the kernel holds for a new build (docs/AUTHORING.md
-section 9.1). Such an answer can put a flaw behind the others, so the check is red, as it is
-for every other file. That the account of the owner has opened it counts for nothing there,
+Each branch of a run begins with the name of its lane (docs/BACKLOG.md):
+
+    daily/     weekly/      the daily agent, and the look at older checks. They merge by themselves
+    backlog/                checks for flaws of earlier years, beside the daily agent. The same files and the
+                            same gate, and it merges by itself. It changes and takes out nothing that is there
+    readings/  rows/        for a person. What readers say about "Does it apply here?", and version data,
+                            lists and engine
+
+A lane never gets more than the daily run has. In readings/ an answer can put a flaw behind the
+others, and in rows/ a line can say "not affected", so the check is red there, as it is for
+every other file. That the account of the owner has opened it counts for nothing there,
 because the run may work with it. The owner approves it, or brings it in with a pull request
-from a branch with another name.
+from a branch with another name. What such a branch holds beside its own kind of files is named.
+
+What a lane has done says so in the ledger: a line of the run "backlog" comes from a branch
+backlog/ and from no other. All runs together bring at most twelve new checks a day (NEW), a lane
+beside the daily agent six of them (OF_LANES): a scanner that gets more refuses all of them.
 
 Each check comes with its proof, which names these very bytes and says that every line of
 the gate passed. So a check that did not go through the last gate does not get in by mistake.
@@ -64,9 +75,12 @@ from typing import Any, Callable
 
 from . import ledger, versions
 
-BRANCHES = ("daily/", "weekly/")
+BRANCHES = ("daily/", "weekly/")  # the daily agent. Each of its runs finishes what an earlier one has left
+LANES = ("backlog/",)  # beside it, and by itself. Nobody else finishes its branch, because its run can be at work
 TITLE = "Checks of "
-READINGS = "readings/"  # the branch of a run that only the owner takes in
+READINGS, ROWS = "readings/", "rows/"
+FOR_A_PERSON = (READINGS, ROWS)  # branches of runs that only the owner takes in
+NEW, OF_LANES = 12, 6  # new checks in a day: of all runs together, and of the lanes. A scanner takes 24 and 12 more for each day (internal/content/added.go)
 MAX_FILES = 60
 MAX_BYTES = 512 * 1024
 TAKEN_OUT, MADE_AGAIN, DAYS = 2, 12, 14  # checks that runs may take out, and make again, in so many days. A run has six places
@@ -78,6 +92,21 @@ CHECK = re.compile(rf"content/added/detections/({CVE})\.json")
 PROOF = re.compile(rf"content/added/proofs/({CVE})\.json")
 TEST = re.compile(r"content/tests/([a-z0-9][a-z0-9-]{2,59})(\.proof)?\.json")
 LEDGER = "content/ledger.jsonl"
+
+
+# What a lane for a person is made of. Whatever else is in its branch is named to the owner, who would not look for it there.
+# It stops nothing that the owner has approved. ROWS may change the engine, and never what decides about a run, a key or a check.
+_DECIDES = r"onlyadds|ledger|added|signing|approval|release|publish|deliver|realtests|daily/(?:place|attack|ask|publish|tree|github|gates|claims|doors)"
+OF_A_PERSON = {
+    READINGS: re.compile(r"pipeline/provaforge/data/applies/.+"),
+    ROWS: re.compile(rf"(?!pipeline/provaforge/(?:{_DECIDES})\.py)(?!pipeline/provaforge/data/applies/|docs/RUN-PROMPTS\.md)(?:pipeline|internal|cmd|lab|schema|sources|docs|scripts)/.+|content/platforms\.json"),
+}
+
+
+def beside(branch: str, paths: list[str]) -> list[str]:
+    """Files of a branch for a person that are not of the kind of its lane."""
+    kind = next((rule for name, rule in OF_A_PERSON.items() if branch.casefold().startswith(name)), None)
+    return [path for path in paths if kind and not kind.fullmatch(path)]
 
 
 def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -117,7 +146,7 @@ def claims(document: dict[str, Any]) -> list[str]:
 
 
 def of_the_run(branch: str, title: str) -> bool:
-    return branch.casefold().startswith(BRANCHES) or title.strip().casefold().startswith(TITLE.casefold())
+    return branch.casefold().startswith((*BRANCHES, *LANES)) or title.strip().casefold().startswith(TITLE.casefold())
 
 
 def file_problems(path: str, status: str, before: bytes | None, after: bytes | None) -> list[str]:
@@ -248,6 +277,7 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None, *, 
     lines = ledger.appended(*book)
     if today:
         out += [f"{LEDGER}: a new line has the day {line['day']}, and the days of a run are at most {OLDEST} back" for line in lines if not today - timedelta(days=OLDEST) <= date.fromisoformat(line["day"]) <= today + timedelta(days=1)][:3]
+    out += _lane(branch, changes, book[0], lines)
     new = ledger.last(lines)
     # Each new check has its line in the ledger and its proof, and each line its check.
     gone, again = [], []
@@ -289,6 +319,26 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None, *, 
         match = TEST.fullmatch(path)
         if match and not match.group(2) and match.group(1) not in named and alone.get(match.group(1)) != hashlib.sha256(after or b"").hexdigest():
             out.append(f"{path}: the ledger does not name this test")
+    return out
+
+
+def _lane(branch: str, changes: list[Change], before: bytes, lines: list[dict[str, Any]]) -> list[str]:
+    """What is wrong with the lines as those of this lane, and whether a day has more new checks than a scanner takes."""
+    lane = branch.casefold().startswith(LANES)
+    strange = [line for line in lines if (line["run"] in ledger.LANES) is not lane]
+    out = [f"{LEDGER}: the line about {strange[0]['id']} says that the run was {strange[0]['run']}, and this is the branch {branch or 'of no name'}. A line says which lane has written it"] if strange else []
+    fresh = {match.group(1) for path, status, _, _ in changes if status == "added" and (match := CHECK.fullmatch(path))}
+    days: dict[str, dict[str, str]] = {}  # day to flaw to run
+    for line in [*ledger.parse(before), *(line for line in lines if line["id"] in fresh)]:
+        if line["state"] == "built" and line["from"] not in ("changed", "wrong"):
+            days.setdefault(line["day"], {})[line["id"]] = line["run"]
+    for day in sorted({line["day"] for line in lines if line["id"] in fresh}):
+        made = days.get(day, {})
+        of_lanes = [name for name, run in made.items() if run in ledger.LANES]
+        if len(made) > NEW:
+            out.append(f"{len(made)} new checks on {day}. All runs together bring at most {NEW} a day, because a scanner that gets many more refuses all of them")
+        if lane and len(of_lanes) > OF_LANES:
+            out.append(f"{len(of_lanes)} new checks of lanes on {day}, and they bring at most {OF_LANES} a day. The other places belong to the daily agent")
     return out
 
 
@@ -416,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=None, help="with --pull: OWNER/REPO")
     parser.add_argument("--by", default="", help="with --pull: the account whose push or other act has started this check")
     args = parser.parse_args(argv)
-    help_of_the_owner = ""
+    help_of_the_owner, always = "", []
     if args.base:
         changes, now = from_git(args.base)
         branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
@@ -426,20 +476,27 @@ def main(argv: list[str] | None = None) -> int:
         hub = GitHub(args.repo)
         pull = hub.need(f"pulls/{args.pull}")
         branch = pull["head"]["ref"]
-        run, readings = of_the_run(branch, pull["title"]), branch.casefold().startswith(READINGS)
-        if not run and (why := hub.person(args.pull, pull, args.by, opened=not readings)):
+        run, person = of_the_run(branch, pull["title"]), branch.casefold().startswith(FOR_A_PERSON)
+        if not run and (why := hub.person(args.pull, pull, args.by, opened=not person)):
             print(f"onlyadds: {why}. Nothing to check here")
             return 0
         if (pull["head"]["repo"] or {}).get("full_name") != pull["base"]["repo"]["full_name"]:
             print("onlyadds: it comes from a fork, and nobody who owns the repository has approved it as it is now", file=sys.stderr)
             return 1
+        if person:
+            always = [f"a branch {branch.split('/')[0]}/ is for a person, whatever stands in it"]
         if not run:
             help_of_the_owner = "onlyadds: everything else needs a person who owns the repository. Approve it on its page, then start this check again"
-            if readings:
+            if branch.casefold().startswith(ROWS):
+                help_of_the_owner = ("onlyadds: that is right. A run has changed version data, a list or the engine, and a wrong line there can say \"not affected\". Somebody who owns the repository looks at it and "
+                                     "approves it on its page, then starts this check again. Or, when it was opened with that very account, brings it in from a branch with another name (docs/BACKLOG.md section 4)")  # fmt: skip
+            if branch.casefold().startswith(READINGS):
                 help_of_the_owner = ("onlyadds: that is right. Two readers of a run have said whether an answer about the kernel holds for a new build, and nobody else has looked. Somebody who owns the repository looks at it and "
                                      "approves it on its page, then starts this check again. Or, when it was opened with that very account, brings it in from a branch with another name (docs/AUTHORING.md section 9.1)")  # fmt: skip
         changes, now = from_github(hub, args.pull, pull)
-    wrong = judge(changes, now, branch=branch, today=_today())
+        if strange := beside(branch, [path for path, *_ in changes]):
+            print(f"onlyadds: LOOK AT THIS FIRST. {len(strange)} files are not what this lane is for: {', '.join(strange[:10])}", file=sys.stderr)
+    wrong = judge(changes, now, branch=branch, today=_today()) or always
     for text in wrong:
         print(f"onlyadds: {text}", file=sys.stderr)
     if not wrong:
