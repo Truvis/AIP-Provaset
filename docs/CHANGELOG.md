@@ -1,5 +1,16 @@
 # What changes from version to version
 
+## Reading many flaws at once, 2 January 2027
+
+Nothing of this changes an answer yet. It is how the answers for Debian 12, Ubuntu 22.04 and Ubuntu 24.04 will be made, and the rest of those for Debian 13.
+
+- **Packets for readers** (`docs/READINGS.md`, `python -m provaforge.applies packets`): up to 80 flaws of one program in a folder, each with its repair, its code in every system side by side and what leads there through the source.
+- **Code answers first** where it can prove it: the code is not in this source, or in no program of the package, as its debug symbols say.
+- **Two readers, compared by code, and a third one** for everything that could say "Protected" or "Not in use". The answer that lets more in counts.
+- **Known answers are hidden in each packet.** Who calls an open flaw shut is not believed, and the whole packet goes.
+- **No such answer says more than "Only if"** until 300 of its system were drawn by lot, read once more, and none was wrong. The draw can be made again by everybody and cannot be repeated until it fits. Two wrong answers after a release stop all of it.
+- **The files of the releases are joined when they are packed.** `data/applies/packets/` has one file for each packet, so two people can work side by side. A file that only has packets, such as the one about Ubuntu 24.04, is new in the version data as soon as the first packet is in.
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:

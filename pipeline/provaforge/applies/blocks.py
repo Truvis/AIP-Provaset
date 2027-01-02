@@ -48,6 +48,7 @@ class Block:
     text: str  # without comments and without room
     words: frozenset[str] = field(hash=False, compare=False)
     static: bool = False  # only its own file can name it
+    runs: bool = True  # a function, and no type or table: the way to a type leads through half of a program
 
     @property
     def key(self) -> tuple[str, str]:
@@ -90,7 +91,7 @@ class File:
             for piece in self.code.pieces:
                 if piece.kind != "prototype" and piece.names:
                     name = min(piece.names, key=lambda n: (n.startswith("sys_"), piece.text.find(n), n))
-                    out.append(Block(self.path, name, piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c")))
+                    out.append(Block(self.path, name, piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c"), same._runs(piece)))
             return out
         pattern = _heads(self.path)
         starts = [(i, next(g for g in found.groups() if g)) for i, line in enumerate(self.lines, 1) if pattern and (found := pattern.match(line))]
@@ -111,7 +112,7 @@ class File:
     def _block(self, i: int) -> Block:
         assert self.code is not None
         piece = self.code.pieces[i]
-        return Block(self.path, min(piece.names), piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c"))
+        return Block(self.path, min(piece.names), piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c"), same._runs(piece))
 
 
 class Sight:
@@ -206,7 +207,7 @@ class Place:
 
 def place(sight: Sight, touched: Iterable[Block], lost: Iterable[str] = ()) -> Place:
     first = list({(b.path, b.name, b.first): b for b in touched}.values())
-    way, whole = sight.way(first)
+    way, whole = sight.way([b for b in first if b.runs] or first)
     beside: dict[tuple[str, str, int], Block] = {}
     for block in first:
         for other in sight.beside(block):

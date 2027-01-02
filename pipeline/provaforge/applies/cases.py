@@ -21,7 +21,7 @@ from .sources import Tree, changes, is_code, outside
 MOST_TOUCHED = 12  # blocks that a repair changes. With more of them it is a change of the whole program
 MOST_LINES = 50  # of one block in front of a reader. Of a longer one its head and the places that matter
 AROUND = 9  # lines before and behind such a place
-_NAMED = re.compile(r"`([A-Za-z_][\w.>:-]*?)(?:\(\))?`|\b([A-Za-z_]\w*)\(\)|\b([a-z]+_[a-z0-9_]{2,})\b|\b([\w-]+\.(?:c|cc|cpp|h|py|pl|pm|js|rb|go))\b")
+_NAMED = re.compile(r"`([A-Za-z_][\w.>:-]*?)(?:\(\))?`|\b([A-Za-z_]\w*)\(\)|\b([a-z][a-z0-9]*_[a-z0-9_]{2,})\b|\b([\w-]+\.(?:c|cc|cpp|h|py|pl|pm|js|rb|go))\b")
 
 
 @dataclass

@@ -784,6 +784,8 @@ python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.j
 
 **A new condition of the kernel needs its gate.** `data/applies/linux/gates.json` says for each condition which pieces of the kernel ask for it: for `kernel.unprivileged_bpf_disabled` the system call `bpf` and the functions behind it. When nothing asks, because a device is there or it is not, the list is empty and `asks` says so. A condition without an entry is never carried. `"gives"` names the functions behind the question that hand out what the condition is about, such as `create_user_ns`. Whoever calls one of them in a later build may have gone around the question. Leave out a name that half of the kernel calls, such as `capable`.
 
+**Many flaws at once** go through packets, with two readers, a third one for everything calm, and a lot of 300 before an answer has a checker: `docs/READINGS.md`. Their answers stand in `data/applies/packets/`, one file for a packet, and are joined into the file of each release when it is checked or packed. `python -m provaforge.applies whole --out DIR` writes the joined files for a person to read. Nobody writes `checked_by` there.
+
 ### 9.1 The next build of the kernel
 
 Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 231 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. The others were read again: 103 by two people in one day, and four more when the tool became stricter. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.

@@ -24,7 +24,7 @@ from .sources import Tree, changes, is_code, outside
 
 GIVEN, SAID, GUESSED = "patch", "commit", "guess"
 # Sites that answer git itself, without a login.
-HOSTS = ("github.com", "gitlab.com", "gitlab.freedesktop.org", "gitlab.gnome.org", "gitlab.isc.org", "git.savannah.gnu.org", "sourceware.org", "git.openssl.org", "git.samba.org", "git.launchpad.net", "codeberg.org", "git.libssh.org", "git.infradead.org", "git.kernel.org", "gitlab.archlinux.org", "git.busybox.net", "thekelleys.org.uk")
+HOSTS = ("github.com", "gitlab.com", "gitlab.freedesktop.org", "gitlab.gnome.org", "gitlab.isc.org", "git.savannah.gnu.org", "sourceware.org", "git.openssl.org", "git.samba.org", "git.launchpad.net", "codeberg.org", "git.libssh.org", "git.infradead.org", "git.kernel.org", "gitlab.archlinux.org", "git.busybox.net", "thekelleys.org.uk", "code.videolan.org")
 _COMMIT = re.compile(r"https://(" + "|".join(map(re.escape, HOSTS)) + r")/((?:[\w.+~-]+/)+?)(?:-/)?commit/([0-9a-f]{7,40})\b")
 _CGIT = re.compile(r"https://(git\.[\w.-]+|sourceware\.org)/(?:cgit/|git/\?p=)?((?:[\w.+~-]+/)*[\w.+~-]+(?:\.git)?)/?(?:commit/)?[?;&](?:[a-z]=[\w./-]+[;&])*(?:id|h)=([0-9a-f]{7,40})\b")
 _REPOSITORY = re.compile(r"https?://((?:" + "|".join(map(re.escape, HOSTS)) + r")/[\w.+~-]+/[\w.+~-]+)")
@@ -76,7 +76,9 @@ def commits_of(page: Page) -> list[tuple[str, str]]:
         if found := _COMMIT.match(address):
             out.append((f"https://{found[1]}/{found[2].rstrip('/')}", found[3]))
         elif found := _CGIT.match(address):
-            out.append((f"https://{found[1]}/{'git/' if found[1] == 'sourceware.org' else ''}{found[2]}", found[3]))
+            name = re.sub(r"^(?:cgit|git)/|/(?:commit|patch|diff)$", "", found[2])
+            savannah = found[1] in ("sourceware.org", "git.savannah.gnu.org", "git.savannah.nongnu.org")
+            out.append((f"https://{found[1].replace('nongnu', 'gnu')}/{'git/' if savannah else ''}{name}", found[3]))
     return list(dict.fromkeys(out))
 
 

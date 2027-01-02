@@ -99,8 +99,9 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
     letters = what.letters
     versions_ = {(program, s): t.version for s, t in trees.items()}
     in_program = {(program, s): x for s, x in sights.items()}
-    alone = packets.Writer(in_program, letters, where, versions_)
-    together = packets.Writer(in_program, letters, where)
+    own = sorted({p for t in trees.values() for p in t.with_code if not re.search(r"-dev$|-doc$|-data$|^gir1", p)})
+    alone = packets.Writer(in_program, letters, where, versions_, own)
+    together = packets.Writer(in_program, letters, where, None, own)
     within = {c.cve: {s: found for s in c.at if (found := by_code.packages_with(c, s, trees[s], made.get(s)))} for c in [*left, *secret]}
     about = {
         "program": program, "versions": {s: {"package": t.package, "version": t.version} for s, t in trees.items()}, "home": home, "broken": {s: t.broken for s, t in trees.items() if t.broken},
