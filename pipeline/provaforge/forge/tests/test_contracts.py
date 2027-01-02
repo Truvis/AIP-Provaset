@@ -183,3 +183,20 @@ def test_an_attribute_of_xml_is_named_by_its_page_without_the_element():
     said = claim(setting="Connector@address", quote="Bind the connector with address set to the machine itself.", values=[])
     assert contracts.claim_problem(said, pages) is None
     assert "stands in no document" in contracts.claim_problem(said | {"setting": "Connector@secretRequired"}, pages)
+
+
+def test_the_engine_has_the_same_hash_wherever_its_tree_lies(tmp_path):
+    """The clone makes a score, and the last gate reads it from the clean tree below the clone. Both are one commit, and the gate called it another engine."""
+    def tree(at, text="x = 1\n"):
+        for name, inner in (("pipeline/a.py", text), ("pipeline/front/b.yaml", "a: 1\n"), ("pipeline/front/tests/test_a.py", str(at)), ("schema/c.schema.json", "{}"), ("schema/forge/d.schema.json", "{}"), ("schema/forge/e.json", str(at))):
+            (at / name).parent.mkdir(parents=True, exist_ok=True)
+            (at / name).write_text(inner)
+        return at
+
+    clone, clean = tree(tmp_path), tree(tmp_path / "work/gate")
+    one = contracts.code_of(clone / "pipeline", clone / "schema")
+    assert one == contracts.code_of(clean / "pipeline", clean / "schema") == contracts.code_of(clean / "pipeline", clone / "schema")
+    assert one != contracts.code_of(tree(tmp_path / "other", "x = 2\n") / "pipeline", clone / "schema")
+    (clean / "schema/c.schema.json").write_text('{"a": 1}')
+    assert one != contracts.code_of(clean / "pipeline", clean / "schema")
+    assert contracts.code_sha256() == contracts.code_of(find_schema_dir().parent / "pipeline/provaforge", find_schema_dir())

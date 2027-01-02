@@ -60,6 +60,8 @@ type Options struct {
 	// Gaps: containers that nobody looked into, a program with the old code, a clock that
 	// ran ahead and files of the content that could not be used. See leaveGaps.
 	Gaps bool
+	// Unread: nobody has read the checks of the content, and they say what they should not.
+	Unread bool
 }
 
 // copies is how often Options.Many has each flaw of the version data.
@@ -71,6 +73,11 @@ const copies = 16
 type World struct {
 	mu   sync.Mutex
 	opts Options
+	// unread are the checks of the sample as Options.Unread has them.
+	unread struct {
+		sync.Mutex
+		made map[string]*model.Detection
+	}
 	// wrongTokens counts the tries to claim the console.
 	wrongTokens int
 	// later moves the clock of the sample when work has been done.

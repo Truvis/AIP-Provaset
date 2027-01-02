@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -412,5 +413,49 @@ func TestAttackedFlawsComeFirst(t *testing.T) {
 	out := render(t, rowsReport(findings...))
 	if !strings.Contains(out, "netscaler 12.1-65.39: ATTACKED (KEV): CVE-2061-0001, CVE-2060-0001\n") || !strings.Contains(out, "netscaler 12.1-65.39: CVE-2089-0001, CVE-2088-0001,") || !strings.Contains(out, "and 18 more") {
 		t.Errorf("%s", out)
+	}
+}
+
+// What only a check says that nobody has read is an entry of its own, and says so. It changes nothing
+// in the entry of anybody else for the same package: neither its version nor how many flaws it ends.
+func TestVersionsThatNobodyHasRead(t *testing.T) {
+	finding := func(id, fixed string, unread bool) model.Finding {
+		f := model.Finding{ID: id, Title: "Title of " + id, Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Priority: model.LevelHigh, Severity: model.Severity{Label: model.LevelHigh}, Package: "sudo", InstalledVersion: "1.0-1", FixedVersion: fixed,
+			Affected: []model.AffectedPackage{{Ecosystem: model.EcosystemDeb, Source: "sudo", Package: "sudo", InstalledVersion: "1.0-1", FixedVersion: fixed}}}
+		if unread {
+			f.Title, f.Review, f.Automatic = model.TitleUnread(f.Title), model.AutomaticReview, &model.Automatic{}
+		}
+		return f
+	}
+	maker, unread, open := finding("CVE-2099-0002", "1.1-1", false), finding("CVE-2099-0001", "999-1", true), finding("CVE-2099-0003", "", true)
+	for name, c := range map[string]struct {
+		findings []model.Finding
+		updates  []string
+		says     []string
+	}{
+		"only an unread one":  {[]model.Finding{unread}, []string{"999-1 (not reviewed)"}, []string{"Not reviewed: update sudo 1.0-1 to 999-1"}},
+		"and one of a maker":  {[]model.Finding{unread, maker}, []string{"1.1-1", "999-1 (not reviewed)"}, []string{"update sudo 1.0-1 to 1.1-1", "Not reviewed: update sudo 1.0-1 to 999-1"}},
+		"without any version": {[]model.Finding{open}, []string{"-"}, []string{"Not reviewed: no update yet from the maker: sudo 1.0-1"}},
+	} {
+		var updates, says []string
+		for _, u := range Updates(c.findings) {
+			if updates = append(updates, updateTo(u)); len(u.Findings) != 1 {
+				t.Errorf("%s: %d findings in one group", name, len(u.Findings))
+			}
+		}
+		for _, x := range ToFix(c.findings, nil, nil, nil) {
+			if says = append(says, toDo(&x)); x.Flaws != 1 {
+				t.Errorf("%s: %q ends %d flaws", name, toDo(&x), x.Flaws)
+			}
+		}
+		if !slices.Equal(updates, c.updates) || !slices.Equal(says, c.says) {
+			t.Errorf("%s: %q and %q", name, updates, says)
+		}
+	}
+	// A program without a package: nobody is asked to change a setting because of such a check.
+	f := finding("CVE-2099-0001", "", true)
+	f.Affected = nil
+	if x := ToFix([]model.Finding{f}, nil, nil, nil); len(x) != 1 || x[0].Kind != model.ToFixOther || toDo(&x[0]) != "CVE-2099-0001 Not reviewed: Title of CVE-2099-0001" {
+		t.Errorf("%+v", x)
 	}
 }

@@ -4,7 +4,8 @@
   lab/realtests/prove.py --provaset bin/provaset redis-no-login [kernel-bpf ...]
 
 Reads states/<test>.yaml: which machines there are, how each one is made, and what the test
-has to say there. For each state it
+has to say there. For a test that a run without a person has made there is no such file. Its
+machines stand in its proof, as data, and are made from there. For each state it
   1. makes the machine: a container from a Dockerfile here, or a virtual machine (vm/),
   2. asks with "provaset try",
   3. scans with "provaset scan", with the detections of detections/ and the test, to see
@@ -20,7 +21,7 @@ import yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-PREFIX = "provaset-rt-"
+PREFIX = os.environ.get("REALTESTS_PREFIX", "provaset-rt-")  # of the containers and images, when several people prove on one machine
 RUNS = 200
 # What an administrator would take for an attack or a fault. Lines of the login of the scan
 # are named in the file of the states, and count apart.
@@ -56,6 +57,9 @@ class Container:
             Container.tags.add(tag)
             image = tag
         sh("docker", "run", "-d", "--name", self.name, *state.get("docker", []), image, "sh", "-c", "sleep 7200")
+        if ":" in base or "/" in base:  # a tag can be moved, so the proof names the very image
+            digest = sh("docker", "image", "inspect", "-f", "{{join .RepoDigests \" \"}}", base, check=False).stdout.strip()
+            self.made[0] += f" ({digest.split()[0].rpartition('@')[2]})" if digest else " (made on this computer)"
         self.run("umask 022; mkdir -p /home/scan/.ssh /run/sshd && cat > /home/scan/.ssh/authorized_keys && chown -R scan /home/scan/.ssh && chmod 700 /home/scan/.ssh", text=key)
         for x in state.get("start", ["/usr/sbin/sshd -E /var/log/sshd.log"]):
             self.made.append(x)
@@ -146,7 +150,12 @@ def main():
     ap.add_argument("--provaset", default=str(ROOT / "bin" / "provaset"))
     ap.add_argument("--only", help="a part of the name of the states to run. Writes no proof")
     ap.add_argument("--keep", action="store_true", help="leave the machines")
+    ap.add_argument("--leave", type=pathlib.Path, metavar="FILE", help="leave the machines for somebody who attacks the test, and write into FILE where they are and with which key one logs in. They end by themselves after two hours")
+    ap.add_argument("--states", type=pathlib.Path, default=HERE / "states", help="the directory with <test>.yaml. A run that may not write here keeps them in its work directory, and the proof has the commands")
+    ap.add_argument("--detection", type=pathlib.Path, action="append", default=[], help="one more detection that the scan uses, for a flaw that is not in detections/")
     args = ap.parse_args()
+    args.left = []
+    args.keep = args.keep or args.leave is not None
     work = pathlib.Path(tempfile.mkdtemp(prefix="realtests-"))
     key = work / "key"
     sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "scan", "-f", str(key))
@@ -165,18 +174,55 @@ def main():
                 for which in list(Guest.running):
                     if len(args.tests) == 1 or name == args.tests[-1]:
                         sh("docker", "rm", "-f", PREFIX + "vm-" + which, check=False)
-    shutil.rmtree(work, ignore_errors=True)
+    if args.leave:
+        args.leave.parent.mkdir(parents=True, exist_ok=True)
+        args.leave.write_text(json.dumps({"key": str(key), "machines": args.left}, indent=2) + "\n")
+        print(f"  {len(args.left)} machines are left: {args.leave}", flush=True)
+    else:
+        shutil.rmtree(work, ignore_errors=True)
     if failed:
         raise SystemExit("not proven: " + ", ".join(failed))
 
 
+# Words for "docker run" that the description of a machine may have when it comes out of a proof. A proof is a file that
+# somebody else wrote, and "--privileged" or "-v /:/host" in it would hand over the computer that repeats it.
+HARMLESS = {("--security-opt", "seccomp=unconfined"), ("--security-opt", "apparmor=unconfined"), ("--cap-add", "SYS_PTRACE"), ("--init",)}
+
+
+def machines_of(name, states):
+    """The machines of a test: from the file of states, else from the proof of the test."""
+    file, proof = states / f"{name}.yaml", ROOT / "content" / "tests" / f"{name}.proof.json"
+    if file.is_file():
+        return yaml.safe_load(file.read_text())
+    spec = json.loads(proof.read_text()).get("machines") if proof.is_file() else None
+    if not spec:
+        raise SystemExit(f"{file} is not there, and the proof of {name} does not say how its machines are made")
+    for state in spec["states"]:
+        words = list(state.get("docker", []))
+        while words:
+            found = next((one for one in HARMLESS if tuple(words[:len(one)]) == one), None)
+            if found is None:
+                raise SystemExit(f"{name}, {state['name']}: the proof wants \"{' '.join(map(str, words[:2]))}\" for docker run, and a machine out of a proof does not get that. Read it, and write the file of states yourself")
+            words = words[len(found):]
+        if "vm" in state and state["vm"] not in ("debian12-old", "debian12-new", "debian13-new"):
+            raise SystemExit(f"{name}, {state['name']}: there is no virtual machine {state['vm']}")
+    print(f"  the machines of {name} come out of its proof. Their commands run inside of them", flush=True)
+    return spec
+
+
 def prove(name, args, work, key):
-    spec = yaml.safe_load((HERE / "states" / f"{name}.yaml").read_text())
+    spec = machines_of(name, args.states)
     file = ROOT / "content" / "tests" / f"{name}.json"
     raw = file.read_bytes()
     test = json.loads(raw)
     content = work / f"content-{name}"
     shutil.copytree(HERE / "detections", content / "detections", dirs_exist_ok=True)
+    for flaw in test["flaws"]:  # what the daily run has built, for a flaw that is not in detections/
+        made = ROOT / "content" / "added" / "detections" / f"{flaw['id']}.json"
+        if made.is_file() and not (content / "detections" / made.name).exists():
+            shutil.copy2(made, content / "detections" / made.name)
+    for more in args.detection:
+        shutil.copy2(more, content / "detections" / more.name)
     (content / "tests").mkdir(exist_ok=True)
     (content / "tests" / file.name).write_bytes(raw)
     ids = {f["id"] for f in test["flaws"]}
@@ -197,6 +243,7 @@ def prove(name, args, work, key):
             if "vm" in state:  # an emulated machine is slow after its start, and the first answer would run out of time
                 machine.run("perl -e 1; for i in $(seq 60); do read -r l r < /proc/loadavg; [ \"${l%%.*}\" = 0 ] && break; sleep 2; done")
             target = state.get("target", "{ssh}").format(ssh=machine.ssh, address=machine.address)
+            args.left.append({"container": getattr(machine, "name", "") or PREFIX + "vm-" + state.get("vm", ""), "kind": state["kind"], "state": state["name"], "target": target, "login": machine.ssh})
             software = [" ".join(x.split()) for c in state["software"] for x in machine.run(c, check=False).split("\n") if x.strip()]
 
             def ask(times):
@@ -276,6 +323,8 @@ def prove(name, args, work, key):
     commit = built.get("revision", "unknown")[:12] + (" with changes" if built.get("modified") == "true" else "")
     proof = {"schema_version": "1.0", "test": name, "test_version": test["version"], "test_sha256": hashlib.sha256(raw).hexdigest(), "made_on": datetime.date.today().isoformat(),
              "engine": f"{version}, commit {commit}", "states": states, "row": rows, "cost": cost, "not_proven": spec["not_proven"]}
+    if not (HERE / "states" / f"{name}.yaml").is_file():  # the file of states stays on this computer, so the proof takes it along
+        proof["machines"] = spec
     (ROOT / "content" / "tests" / f"{name}.proof.json").write_text(json.dumps(proof, indent=2, ensure_ascii=False) + "\n")
     print("  proven")
     return True

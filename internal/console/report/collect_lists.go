@@ -15,26 +15,33 @@ import (
 // updates groups the open findings of the report by what ends them: the most
 // urgent group first, then the one that closes most.
 func (c *collector) updates() {
+	// What only detections say that nobody has read is a task of its own, also when somebody else
+	// names an update of the same package.
+	type task struct {
+		fix    core.Fix
+		unread bool
+	}
 	type key struct {
-		fix     core.Fix
+		task
 		machine int
 	}
-	groups := map[core.Fix]*frozen.Update{}
-	versions := map[core.Fix]map[string]bool{}
+	groups := map[task]*frozen.Update{}
+	versions := map[task]map[string]bool{}
 	machines := map[key]*frozen.UpdateMachine{}
-	owners := map[core.Fix]map[string]int{}
-	urgency := map[core.Fix]int{}
+	owners := map[task]map[string]int{}
+	urgency := map[task]int{}
 	for x := range c.allOpen() {
 		s := x.now
 		if !c.selected(s) {
 			continue
 		}
-		u := groups[x.fix]
+		t := task{x.fix, x.full != nil && x.full.Unread}
+		u := groups[t]
 		if u == nil {
-			u = &frozen.Update{Fix: x.fix}
-			groups[x.fix], versions[x.fix], owners[x.fix] = u, map[string]bool{}, map[string]int{}
+			u = &frozen.Update{Fix: x.fix, Unread: t.unread}
+			groups[t], versions[t], owners[t] = u, map[string]bool{}, map[string]int{}
 		}
-		k := key{x.fix, x.machine}
+		k := key{t, x.machine}
 		m := machines[k]
 		if m == nil {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
@@ -61,47 +68,47 @@ func (c *collector) updates() {
 		if x.detection != "" {
 			m.Detections = append(m.Detections, x.detection)
 		}
-		owners[x.fix][x.owner] += n
+		owners[t][x.owner] += n
 		if x.fixed != "" {
-			versions[x.fix][x.fixed] = true
+			versions[t][x.fixed] = true
 		} else if x.n > 0 {
 			for _, v := range c.fixed[x.fix.Key()] {
-				versions[x.fix][v] = true
+				versions[t][v] = true
 			}
 		}
-		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev))
+		urgency[t] = max(urgency[t], core.Urgency(s.verdict, s.priority, s.kev, x.read()))
 	}
 	for k, m := range machines {
 		slices.Sort(m.Detections)
-		groups[k.fix].Machines = append(groups[k.fix].Machines, *m)
+		groups[k.task].Machines = append(groups[k.task].Machines, *m)
 	}
 	name := func(i int) string { return strings.ToLower(c.doc.MachineList[i].Name) }
-	for fix, u := range groups {
+	for t, u := range groups {
 		slices.SortFunc(u.Machines, func(a, b frozen.UpdateMachine) int {
 			return cmp.Or(strings.Compare(name(a.Machine), name(b.Machine)), cmp.Compare(a.Machine, b.Machine))
 		})
 		var list []string
-		for v := range versions[fix] {
+		for v := range versions[t] {
 			list = append(list, v)
 		}
 		slices.Sort(list)
-		if v, ok := core.Highest(fix.Ecosystem, list, c.compare); ok {
+		if v, ok := core.Highest(u.Fix.Ecosystem, list, c.compare); ok {
 			u.Version = v
 		} else {
 			u.Versions = list
 		}
-		for o := range owners[fix] {
+		for o := range owners[t] {
 			u.Owners = append(u.Owners, o)
 		}
 		slices.SortFunc(u.Owners, func(a, b string) int {
-			return cmp.Or(cmp.Compare(owners[fix][b], owners[fix][a]), strings.Compare(a, b))
+			return cmp.Or(cmp.Compare(owners[t][b], owners[t][a]), strings.Compare(a, b))
 		})
 		c.doc.Updates = append(c.doc.Updates, *u)
 	}
 	kinds := core.FixKinds()
 	slices.SortFunc(c.doc.Updates, func(a, b frozen.Update) int {
-		return cmp.Or(cmp.Compare(slices.Index(kinds, a.Fix.Kind), slices.Index(kinds, b.Fix.Kind)), cmp.Compare(urgency[b.Fix], urgency[a.Fix]), cmp.Compare(b.Exposed, a.Exposed),
-			cmp.Compare(b.All, a.All), strings.Compare(a.Fix.Key(), b.Fix.Key()))
+		return cmp.Or(cmp.Compare(slices.Index(kinds, a.Fix.Kind), slices.Index(kinds, b.Fix.Kind)), cmp.Compare(urgency[task{b.Fix, b.Unread}], urgency[task{a.Fix, a.Unread}]), cmp.Compare(b.Exposed, a.Exposed),
+			cmp.Compare(b.All, a.All), strings.Compare(a.Fix.Key(), b.Fix.Key()), cmp.Compare(btoi(a.Unread), btoi(b.Unread)))
 	})
 	if c.def.Type == core.ReportRemediation || c.def.Type == core.ReportCustom && c.has("config_changes") {
 		c.settings()
@@ -122,11 +129,11 @@ func (c *collector) settings() {
 			continue
 		}
 		if by[x.detection] == nil {
-			text := c.settingOf(x.detection)
+			text, automatic := c.settingOf(x.detection)
 			if text == "" {
 				continue
 			}
-			by[x.detection], on[x.detection] = &frozen.Setting{Detection: x.detection, Title: x.title, Text: text}, map[int]bool{}
+			by[x.detection], on[x.detection] = &frozen.Setting{Detection: x.detection, Title: x.title, Text: text, Automatic: automatic}, map[int]bool{}
 		}
 		on[x.detection][x.machine] = true
 		by[x.detection].Update = by[x.detection].Update || x.fix.Kind == core.FixUpdate
@@ -136,7 +143,9 @@ func (c *collector) settings() {
 		c.doc.Settings = append(c.doc.Settings, *s)
 	}
 	slices.SortFunc(c.doc.Settings, func(a, b frozen.Setting) int {
-		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Detection, b.Detection))
+		// Behind all that somebody has read.
+		last := func(s frozen.Setting) int { return map[bool]int{true: 1}[s.Automatic] }
+		return cmp.Or(last(a)-last(b), cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Detection, b.Detection))
 	})
 }
 
@@ -147,14 +156,20 @@ func earlier(a, b time.Time) time.Time {
 	return a
 }
 
-func (c *collector) settingOf(detection string) string {
+// settingOf is what ends the exposure to a flaw, and whether no person has read the
+// detection that says so.
+func (c *collector) settingOf(detection string) (text string, automatic bool) {
 	if c.content.detail == nil {
-		return ""
+		return "", false
 	}
-	if d := c.content.detail(detection); d != nil && len(d.Mitigations) > 0 {
-		return core.SettingOf(d, d.Mitigations[0]).Words()
+	d := c.content.detail(detection)
+	switch {
+	case d == nil || len(d.Mitigations) == 0:
+		return "", false
+	case c.content.automatic != nil && c.content.automatic(detection):
+		return core.UnreadSetting(detection).Words(), true
 	}
-	return ""
+	return core.SettingOf(d, d.Mitigations[0]).Words(), false
 }
 
 // chains reads how the verdicts of the most urgent findings were reached. A
@@ -186,7 +201,7 @@ func (c *collector) readChains(most int) error {
 		if c.content.detail != nil {
 			det = c.content.detail(f.Detection)
 		}
-		c.doc.Chains[f.ID] = core.ChainOf(result, det, c.doc.MachineList[f.Machine].OS)
+		c.doc.Chains[f.ID] = core.ChainOf(result, det, c.doc.MachineList[f.Machine].OS).Plain()
 	}
 	return nil
 }
@@ -258,7 +273,7 @@ func (c *collector) accepted() error {
 			for _, f := range covered[x.ID] {
 				out.Covers++
 				out.KEV = out.KEV || f.now.kev
-				if u := core.Urgency(f.now.verdict, "", false); u > worst {
+				if u := core.Urgency(f.now.verdict, "", false, true); u > worst {
 					worst, out.Worst = u, f.now.verdict
 				}
 			}

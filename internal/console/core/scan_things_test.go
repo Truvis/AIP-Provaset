@@ -30,6 +30,10 @@ func TestThingsOfScan(t *testing.T) {
 	other := finding("7", linux, model.LevelLow, FindingOpen)
 	other.FixedVersion = "no version"
 	redis := finding("4", setting, model.LevelCritical, FindingOpen)
+	named := func(f Finding, version string, unread bool) Finding {
+		f.FixedVersion, f.Unread = version, unread
+		return f
+	}
 	for name, x := range map[string]struct {
 		before  []Finding
 		changes []FindingChange
@@ -38,6 +42,15 @@ func TestThingsOfScan(t *testing.T) {
 		"nothing": {before: []Finding{old}},
 		"the first ones, and the worst speaks": {changes: []FindingChange{to(old, FindingOpen, CauseMachine, "1"), to(worse, FindingOpen, CauseContent, "1"), to(redis, FindingOpen, CauseMachine, "")},
 			want: []ScanThing{{Fix: setting, DetectionID: "CVE-4", Title: "Title of 4", Severity: model.LevelCritical, Version: "2", Cause: CauseMachine}, {Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "2", Cause: CauseContent}}},
+		// An update is there when all of it is repaired, and not when its worst flaw is.
+		"the worst one is repaired before the others": {changes: []FindingChange{to(named(worse, "1.5", false), FindingOpen, CauseMachine, "1"), to(old, FindingOpen, CauseMachine, "1")},
+			want: []ScanThing{{Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "2", Cause: CauseMachine}}},
+		"only an unread check names it": {changes: []FindingChange{to(named(worse, "9", true), FindingOpen, CauseMachine, "1")},
+			want: []ScanThing{{Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "9", Cause: CauseMachine, Unread: true, UnreadRating: true}}},
+		"the version of an unread check gives way, and its rating is the worst": {changes: []FindingChange{to(named(worse, "9", true), FindingOpen, CauseMachine, "1"), to(old, FindingOpen, CauseMachine, "1")},
+			want: []ScanThing{{Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "2", Cause: CauseMachine, UnreadRating: true}}},
+		"somebody else rates it as high": {changes: []FindingChange{to(named(worse, "9", true), FindingOpen, CauseMachine, "1"), to(named(finding("0", linux, model.LevelCritical, FindingOpen), "3", false), FindingOpen, CauseMachine, "1")},
+			want: []ScanThing{{Fix: linux, DetectionID: "CVE-0", Title: "Title of 0", Severity: model.LevelCritical, Version: "3", Cause: CauseMachine}}},
 		"two that different versions end": {changes: []FindingChange{to(worse, FindingOpen, CauseMachine, "1"), to(later, FindingOpen, CauseMachine, "1")},
 			want: []ScanThing{{Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "10", Cause: CauseMachine}}},
 		"two that nobody can compare": {changes: []FindingChange{to(worse, FindingOpen, CauseMachine, "1"), to(other, FindingOpen, CauseMachine, "1")},
@@ -75,7 +88,8 @@ func TestThingsOfScan(t *testing.T) {
 				t.Errorf("%s:\n%+v, want\n%+v", name, got[i], x.want[i])
 			}
 		}
-		if n, want := CountThings(got), map[string]ScanCount{"the first ones, and the worst speaks": {New: 2}, "two that different versions end": {New: 1}, "two that nobody can compare": {New: 1}, "all are gone": {Fixed: 1}, "the update is in, and the rest waits for the maker": {Fixed: 1}, "an update and a new content": {Fixed: 1}, "another closed one counts nothing": {New: 1},
+		if n, want := CountThings(got), map[string]ScanCount{"the first ones, and the worst speaks": {New: 2}, "all are gone": {Fixed: 1}, "the update is in, and the rest waits for the maker": {Fixed: 1}, "an update and a new content": {Fixed: 1}, "another closed one counts nothing": {New: 1}, "the worst one is repaired before the others": {New: 1}, "only an unread check names it": {New: 1},
+			"the version of an unread check gives way, and its rating is the worst": {New: 1}, "somebody else rates it as high": {New: 1}, "two that different versions end": {New: 1}, "two that nobody can compare": {New: 1},
 			"the content says that it was never there": {RuledOut: 1}, "somebody can read it now": {RuledOut: 1}}[name]; n != want {
 			t.Errorf("%s: %+v, want %+v", name, n, want)
 		}

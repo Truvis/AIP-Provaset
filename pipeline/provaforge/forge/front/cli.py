@@ -16,23 +16,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from ...config import ENV_PROVASET_BIN
 from ...util import PipelineError, read_json, require_cve_id, rfc3339, utc_now, write_json, write_text
 from ...workdir import WorkDir
-from . import chain, manuals, orders, published, queue, readers, reopen, review
+from . import chain, manuals, orders, pages, published, queue, readers, reopen, review
 
 WAITING = 3
 
 
 def _scanner(named: str | None):
-    """The scanner that judges the rows, when there is one."""
-    from ..back.scanner import Scanner
+    """The scanner that judges the rows, when there is one: the named one, or what "make build" left in the tree."""
+    from ..back.scanner import Scanner, find_binary
 
-    path = named or os.environ.get(ENV_PROVASET_BIN, "").strip()
+    path = named or find_binary()
     if not path:
         return None
     scanner = Scanner(path)
@@ -42,9 +42,9 @@ def _scanner(named: str | None):
 
 def _version(named: str | None) -> str | None:
     """The scanner as inputs.json names it, to see whether a check was tried with another one."""
-    from ..back.scanner import Scanner
+    from ..back.scanner import Scanner, find_binary
 
-    path = named or os.environ.get(ENV_PROVASET_BIN, "").strip()
+    path = named or find_binary()
     return Scanner(path).version()[:128] if path else None
 
 
@@ -57,6 +57,8 @@ def _read(args: argparse.Namespace) -> int:
         raise PipelineError("--apart is for --way handoff with a directory of its own (--dir)")
     reader = readers.make(args.way, directory, refusal_fallback=not args.no_refusal_fallback, apart=args.apart, older=args.older_rules)
     lists = published.Files(Path(args.lists)) if args.lists else (published.Online(cache, offline=args.offline) if args.other_builds else None)
+    for page in pages.missed(pages.unread(pages.load(work, cve)[0]))[0]:
+        print(f"not read: {page['why'][:200]}. Start \"provaforge research\" and \"provaforge rows\" for this flaw once more before anybody reads. \"place\" keeps a check back when a page did not answer")
     try:
         form = chain.run(work, cve, reader, published=lists, scanner=_scanner(args.provaset_bin) if lists else None,
                        manual=manuals.fetcher(cache, offline=args.offline) if args.manuals else None,
@@ -174,12 +176,21 @@ def _orders(args: argparse.Namespace) -> int:
     return 0
 
 
+class _Once(argparse.Action):
+    """An option that stands once. argparse would take the last one and say nothing."""
+
+    def __call__(self, parser: argparse.ArgumentParser, namespace: argparse.Namespace, values: Any, option_string: str | None = None) -> None:
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} stands twice, and this command works on one flaw")
+        setattr(namespace, self.dest, values)
+
+
 def register(commands: argparse._SubParsersAction) -> None:
     def add(name: str, func, help_: str, *, one: bool = False, many: bool = False) -> argparse.ArgumentParser:
         parser = commands.add_parser(name, help=help_)
         parser.add_argument("--work", default="work", help="the work directory (default: work)")
         if one:
-            parser.add_argument("--id", required=True, metavar="CVE")
+            parser.add_argument("--id", required=True, metavar="CVE", action=_Once, help="one flaw. A second one is an error, and not silently the only one")
         if many:
             parser.add_argument("--id", action="append", metavar="CVE", help="only these. Can be repeated")
         parser.set_defaults(func=func)

@@ -208,9 +208,12 @@ func (s content) Flaw(cve string) (core.Flaw, bool) {
 // flaw is what the detections and the version data of the sample say.
 func (w *World) flaw(cve string) (core.Flaw, bool) {
 	f := core.Flaw{ID: cve, Title: cve, Severity: model.Severity{Label: model.LevelUnknown}, Detections: []string{cve}, Reviewed: []string{}}
-	det := load().detections[cve]
+	det := w.det(cve)
+	if det != nil && w.automatic(cve) {
+		f.Title, f.Severity.Label, f.Automatic, det = model.TitleOfUnread(det.ID, det.Title), det.Severity.Label, cve, nil
+	}
 	for _, id := range load().ids {
-		if d := load().detections[id]; det == nil && slices.Contains(d.Aliases, cve) {
+		if d := w.det(id); det == nil && slices.Contains(d.Aliases, cve) {
 			det, f.Through, f.Detections = d, d.ID, append(f.Detections, d.ID)
 		}
 	}
@@ -240,7 +243,7 @@ func (w *World) flaw(cve string) (core.Flaw, bool) {
 			}
 			f.Statements = append(f.Statements, core.StatementOf(model.Row{Distro: r.distro, Release: r.release, Package: row.Packages[0], Fixed: fixed, Ecosystem: ecosystemOf(r.distro), Source: r.source}))
 		}
-	default:
+	case f.Automatic == "":
 		return f, false
 	}
 	for _, r := range releases {
@@ -335,7 +338,7 @@ func (w *World) cveRows(ids, sources []string) []core.CVEMachineRow {
 			continue
 		}
 		f := w.is(x)
-		if old := out[i].Finding; old == nil || cmp.Or(btoi(f.State == core.FindingOpen)-btoi(old.State == core.FindingOpen), core.Urgency(f.Shown(), f.Priority, f.KEV)-core.Urgency(old.Shown(), old.Priority, old.KEV)) > 0 {
+		if old := out[i].Finding; old == nil || cmp.Or(btoi(f.State == core.FindingOpen)-btoi(old.State == core.FindingOpen), core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed)-core.Urgency(old.Shown(), old.Priority, old.KEV, old.Reviewed)) > 0 {
 			out[i].Finding = &f
 		}
 	}

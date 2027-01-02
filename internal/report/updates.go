@@ -41,6 +41,9 @@ type Update struct {
 	FixedVersion string
 	Versions     int
 	fixed        []string
+	// Unread is true for what only detections say that no person has read. That is a group of its
+	// own, also when somebody else names an update of the same package.
+	Unread bool
 	// Subscription names the service for FixSubscription.
 	Subscription string
 	// Above is true when the installed version sorts above FixedVersion and does not
@@ -110,7 +113,7 @@ var fixClasses = []FixClass{FixUpdate, FixSubscription, FixBranch, FixNone}
 // are in groups of their own behind all others.
 func Updates(findings []model.Finding) []*Update {
 	type key struct {
-		potential                 bool
+		potential, unread         bool
 		class                     FixClass
 		source, module, installed string
 	}
@@ -123,10 +126,10 @@ func Updates(findings []model.Finding) []*Update {
 		}
 		var seen []*Update // one finding counts once per group
 		for _, p := range f.Affected {
-			k := key{possible(f), classOf(p), p.Source, p.Module, p.InstalledVersion}
+			k := key{possible(f), f.Unread(), classOf(p), p.Source, p.Module, p.InstalledVersion}
 			u := groups[k]
 			if u == nil {
-				u = &Update{Class: k.class, Potential: k.potential, Source: p.Source, Module: p.Module, Package: p.Package,
+				u = &Update{Class: k.class, Potential: k.potential, Unread: k.unread, Source: p.Source, Module: p.Module, Package: p.Package,
 					InstalledVersion: p.InstalledVersion, Subscription: p.Subscription, Priority: f.Priority}
 				groups[k] = u
 				out = append(out, u)
@@ -156,6 +159,7 @@ func Updates(findings []model.Finding) []*Update {
 			compareBool(a.Potential, b.Potential),
 			cmp.Compare(slices.Index(fixClasses, a.Class), slices.Index(fixClasses, b.Class)),
 			-cmp.Compare(urgency(a.Priority, a.Exploited > 0), urgency(b.Priority, b.Exploited > 0)),
+			compareBool(a.Unread, b.Unread),
 			-cmp.Compare(a.Exploited, b.Exploited),
 			-cmp.Compare(len(a.Findings), len(b.Findings)),
 			strings.Compare(a.Source, b.Source),

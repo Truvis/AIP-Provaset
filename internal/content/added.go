@@ -1,11 +1,13 @@
 package content
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,7 +55,23 @@ const (
 	// addedFor is how long an added index may be valid.
 	addedFor = 31 * 24 * time.Hour
 
+	// addedBytes is how large its files may be together. A check has up to 240 kB, because
+	// it carries its tests. What is over that is left out, the oldest flaws first.
+	addedBytes = 64 << 20
+	// addedTime is how long a pull of it may take.
+	addedTime = 10 * time.Minute
+	// A program makes some checks each day. More new ones than addedOnce, and addedDaily for
+	// each day since the copy in use, are no work of it, and nobody takes them unseen.
+	addedOnce, addedDaily = 24, 12
+
 	lastPullFile = "last-pull.json"
+)
+
+// How long the checks of all files of the added part may take together, and those of one. An
+// honest file takes some milliseconds. Variables, so that tests can lower them.
+var (
+	addedChecks = 2 * time.Minute
+	addedFile   = 5 * time.Second
 )
 
 // AddedVersion is the content version of an added index that is made at t: the minute.
@@ -138,8 +156,124 @@ func checkAdded(idx *model.Index, now time.Time) error {
 		return fmt.Errorf("%w: it was made in the future, at %s", ErrInvalidIndex, idx.GeneratedAt.UTC().Format(time.RFC3339))
 	case idx.ExpiresAt.Sub(idx.GeneratedAt) > addedFor:
 		return fmt.Errorf("%w: it is valid until %s, longer than 31 days", ErrInvalidIndex, idx.ExpiresAt.UTC().Format(time.RFC3339))
+	case now.After(idx.ExpiresAt):
+		// Who shows an old copy would bring back every false check that was taken out since.
+		return fmt.Errorf("%w: it was good until %s", ErrExpired, idx.ExpiresAt.UTC().Format(time.RFC3339))
 	}
 	return nil
+}
+
+// overAdded names the entries that are over addedBytes: the newest flaws are kept.
+func overAdded(idx *model.Index) map[string]string {
+	entries := slices.Clone(idx.Entries)
+	slices.SortFunc(entries, func(a, b model.IndexEntry) int { // CVE-year-number, and a longer number is a higher one
+		year := func(id string) string { return id[:min(len(id), 8)] }
+		return -cmp.Or(strings.Compare(year(a.ID), year(b.ID)), cmp.Compare(len(a.ID), len(b.ID)), strings.Compare(a.ID, b.ID))
+	})
+	out, size := map[string]string{}, int64(0)
+	for _, e := range entries {
+		if size += e.Size; size > addedBytes {
+			out[e.ID] = fmt.Sprintf("the added detections have more than %d MB together, and the newest flaws come first", addedBytes>>20)
+		}
+	}
+	return out
+}
+
+// tooMany refuses an index that has more new detections than a program makes since the copy
+// that is in use. A person lets it through by taking the key out and putting it back.
+func tooMany(old *model.Index) func(*model.Index) error {
+	return func(idx *model.Index) error {
+		had := map[string]bool{}
+		for _, e := range old.Entries {
+			had[e.ID] = true
+		}
+		fresh := 0
+		for _, e := range idx.Entries {
+			if !had[e.ID] {
+				fresh++
+			}
+		}
+		days := int(max(idx.GeneratedAt.Sub(old.GeneratedAt), 0)/(24*time.Hour)) + 1
+		if most := addedOnce + addedDaily*days; fresh > most {
+			return fmt.Errorf("%w: it has %d detections that the copy of %s does not have, and a program makes at most %d in that time. A person who wants them takes the key out of %s, pulls, puts it back and pulls again",
+				ErrInvalidIndex, fresh, old.GeneratedAt.UTC().Format(time.DateOnly), most, OnlyAddDir)
+		}
+		return nil
+	}
+}
+
+// inUse is the index of the stored copy of the added part, nil when there is none that counts:
+// the part was off, or the key of the copy is not trusted any more.
+func inUse(state string, keys []model.PublicKey) *model.Index {
+	if _, on := readLastPull(state); !on {
+		return nil
+	}
+	doc, _, err := readState(state)
+	if err != nil || doc.Active == nil || !trusts(keys, doc.Active.KeyID) {
+		return nil
+	}
+	root, err := os.OpenRoot(filepath.Join(state, setsDirName, doc.Active.Dir))
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	raw, err := readRootFile(root, IndexFile, model.MaxIndexBytes)
+	var idx model.Index
+	if err != nil || json.Unmarshal(raw, &idx) != nil {
+		return nil
+	}
+	return &idx
+}
+
+func trusts(keys []model.PublicKey, id string) bool {
+	return slices.ContainsFunc(keys, func(k model.PublicKey) bool { return k.KeyID == id })
+}
+
+// budget is a validator for which all files together have addedChecks, and one of them has
+// addedFile. over is called when nothing is left.
+func budget(opts PullOptions, over func()) Validator {
+	check := opts.ValidateWithin
+	if check == nil {
+		check = func(_ context.Context, raw []byte) (*model.Detection, []model.Issue) { return opts.Validate(raw) }
+	}
+	left := addedChecks
+	return func(raw []byte) (*model.Detection, []model.Issue) {
+		if left <= 0 {
+			over()
+			return nil, []model.Issue{{Severity: model.SeverityError, Code: model.IssueOnlyAdd, Message: "the time for the checks of the added part was over. The next pull goes on"}}
+		}
+		limit := min(addedFile, left)
+		began := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		defer cancel()
+		det, issues := check(ctx, raw)
+		left -= time.Since(began)
+		if ctx.Err() != nil && model.HasErrors(issues) {
+			issues = []model.Issue{{Severity: model.SeverityError, Code: model.IssueOnlyAdd, Message: fmt.Sprintf("its checks take longer than %s", addedFile)}}
+		}
+		return det, issues
+	}
+}
+
+// notLooked is what there is to say about the added part before it was looked at.
+func notLooked(trustDir string) *model.AddedInfo {
+	if _, err := LoadTrustAdded(trustDir); errors.Is(err, ErrNoTrustedKeys) {
+		return nil
+	}
+	return lastPull{Status: model.BundleMissing, Reason: "it is being looked at"}.info()
+}
+
+// WithAdded is the set with the added part of another one. Neither of the two is changed.
+func (s *Set) WithAdded(from *Set) *Set {
+	out := *s
+	var part *Set
+	if from.Added != nil {
+		p := *from.Added
+		p.Detections, p.Skipped, p.Raw = slices.Clone(p.Detections), slices.Clone(p.Skipped), maps.Clone(p.Raw)
+		part = &p
+	}
+	out.setAdded(part, from.AddedInfo)
+	return &out
 }
 
 var addedID = regexp.MustCompile(`^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$`)
@@ -165,6 +299,11 @@ func AddedRules(det *model.Detection) []model.Issue {
 	}
 	if det.Validation.Tier != model.TierT2 && det.Validation.Tier != model.TierT3 {
 		refuse("/validation/tier", "tier %s may say that a machine is safe, and nothing that is only added may. Use T3", det.Validation.Tier)
+	}
+	for i, ref := range det.References {
+		if !strings.HasPrefix(ref.URL, "https://") {
+			refuse(fmt.Sprintf("/references/%d/url", i), "it is no address with https")
+		}
 	}
 	if n := len(det.Requires); n > model.MaxAddedRequests {
 		refuse("/requires", "it asks a machine for %d things, and one detection that nobody has read may ask for %d", n, model.MaxAddedRequests)
@@ -288,6 +427,8 @@ type lastPull struct {
 	On     bool               `json:"on"`
 	Status model.BundleStatus `json:"status,omitempty"`
 	Reason string             `json:"reason,omitempty"`
+	// Alone is true after PullAdded: whoever pulled it wants to scan without a first part.
+	Alone bool `json:"alone,omitempty"`
 }
 
 func (l lastPull) info() *model.AddedInfo {
@@ -321,9 +462,20 @@ func pullAdded(ctx context.Context, opts PullOptions) (*Set, *model.AddedInfo) {
 		return done(nil, lastPull{Status: model.BundleMissing, Reason: err.Error()})
 	}
 	now, engine := clockOf(opts), engineOf(opts)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	defer time.AfterFunc(addedTime, func() { stop(fmt.Errorf("it took longer than %s", addedTime)) }).Stop()
 	o := opts
-	o.adds, o.StateDir, o.AddedSource, o.hooks = true, state, "", nil
-	o.Validate, o.MaxContentAge = onlyAdds(opts.Validate), 0
+	o.adds, o.StateDir, o.AddedSource, o.hooks, o.First = true, state, "", nil, nil
+	o.Validate, o.MaxContentAge = onlyAdds(budget(opts, func() {
+		stop(fmt.Errorf("the checks of its files take longer than %s. Those that passed are remembered, and the next pull goes on", addedChecks))
+	})), 0
+	if opts.ValidateWithin != nil {
+		o.SelfTest = nil // it has run them
+	}
+	if old := inUse(state, keys); old != nil {
+		o.more = tooMany(old)
+	}
 	if o.Checks != "" {
 		o.Checks += " " + OnlyAddDir
 	}
@@ -338,18 +490,20 @@ func pullAdded(ctx context.Context, opts PullOptions) (*Set, *model.AddedInfo) {
 	if errors.Is(err, fs.ErrNotExist) {
 		why = "there is no added part at the source: " + why
 	}
-	old, lerr := loadActiveFor(state, now(), engine, checks{validate: o.Validate, name: o.Checks, adds: true})
+	old, lerr := loadActiveFor(state, now(), engine, checks{validate: onlyAdds(budget(opts, func() {})), name: o.Checks, adds: true, keep: true})
 	if lerr != nil {
 		return done(nil, lastPull{Status: model.BundleMissing, Reason: why})
 	}
-	if !slices.ContainsFunc(keys, func(k model.PublicKey) bool { return k.KeyID == old.KeyID }) {
+	if !trusts(keys, old.KeyID) {
 		return done(nil, lastPull{Status: model.BundleMissing, Reason: fmt.Sprintf("%s. The copy from before is signed with the key %s, which is not trusted any more", why, old.KeyID)})
 	}
 	return done(old, lastPull{Status: model.BundleLastGood, Reason: why})
 }
 
 // PullAdded pulls the added part alone, from opts.Source, and says why when it is not as
-// it was signed. It is for the program that delivers it: Pull takes it along by itself.
+// it was signed. It is for the program that delivers it, and for a scanner for which nobody
+// has released the other part yet: Pull takes it along by itself. It is kept where the added
+// part belongs, so it can never say more than that part, and a first part can still come.
 func PullAdded(ctx context.Context, opts PullOptions) (*Set, error) {
 	if opts.Validate == nil {
 		return nil, errors.New("content.PullAdded: PullOptions.Validate is required")
@@ -358,11 +512,34 @@ func PullAdded(ctx context.Context, opts PullOptions) (*Set, error) {
 		ctx = context.Background()
 	}
 	opts.adds, opts.Validate = true, onlyAdds(opts.Validate)
+	if strings.TrimSpace(opts.StateDir) != "" {
+		opts.StateDir = filepath.Join(opts.StateDir, AddedDir)
+		if opts.Checks != "" {
+			opts.Checks += " " + OnlyAddDir
+		}
+		if keys, err := LoadTrustAdded(opts.TrustDir); err == nil {
+			if old := inUse(opts.StateDir, keys); old != nil {
+				opts.more = tooMany(old)
+			}
+		}
+	}
 	set, err := pull(ctx, opts)
 	if set != nil {
 		set.setAdded(nil, nil)
 	}
+	if err == nil {
+		err = keepLastPull(opts.StateDir, lastPull{On: true, Status: model.BundleCurrent, Alone: true})
+	}
 	return set, err
+}
+
+// alone is a set for a scanner that has the added part and no other one: a first part without
+// anything in it, with the added one beside it under its own rules.
+func alone(part *Set, info *model.AddedInfo) *Set {
+	s := &Set{Index: &model.Index{SchemaVersion: part.Index.SchemaVersion, ContentVersion: part.Index.ContentVersion, GeneratedAt: part.Index.GeneratedAt, ExpiresAt: part.Index.ExpiresAt},
+		Raw: map[string][]byte{}, Source: part.Source, KeyID: part.KeyID, IndexSHA256: part.IndexSHA256, Verified: part.Verified, Stale: part.Stale, LastKnownGood: part.LastKnownGood}
+	s.setAdded(part, info)
+	return s
 }
 
 func keepLastPull(state string, l lastPull) error {
@@ -412,7 +589,10 @@ func loadAdded(stateDir string, now time.Time, engine string, c checks) (*Set, *
 	if c.name != "" {
 		c.name += " " + OnlyAddDir
 	}
-	c.validate, c.adds = onlyAdds(c.validate), true
+	if c.validate != nil { // at the first start of another version nothing is remembered
+		c.validate = budget(PullOptions{Validate: c.validate}, func() {})
+	}
+	c.validate, c.adds, c.keep = onlyAdds(c.validate), true, last.Status != model.BundleCurrent
 	set, err := loadActiveFor(state, now, engine, c)
 	if err != nil {
 		return nil, lastPull{Status: model.BundleMissing, Reason: clip(err.Error(), maxReasonLength)}.info()

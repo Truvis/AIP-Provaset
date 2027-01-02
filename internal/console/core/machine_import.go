@@ -54,7 +54,7 @@ var otherNames = []struct {
 	{columnAddress, []string{columnAddress, "ip", "ip address", "ip-address", "ip_address", "ipv4", "fqdn", "host", "hostname", "host name", "server", "dns name"}},
 	{columnName, []string{columnName, "machine", "computer", "device", "host", "hostname", "host name", "server"}},
 	{columnOwner, []string{columnOwner, "team", "responsible"}}, {columnTags, []string{columnTags, "tag"}}, {columnUser, []string{columnUser, "account", "username"}}, {columnCredential, []string{columnCredential, "key"}},
-	{columnPort, []string{columnPort}}, {columnImportance, []string{columnImportance}}, {columnInternet, []string{columnInternet}},
+	{columnPort, []string{columnPort}}, {columnImportance, []string{columnImportance}}, {columnInternet, []string{columnInternet}}, {columnSystem, []string{columnSystem}},
 }
 
 // plainColumns are the columns of a list whose first line names none.

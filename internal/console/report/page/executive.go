@@ -48,7 +48,11 @@ func (b *builder) firstActions() Section {
 		if u.KEV {
 			kev = cell(Span{Text: "Known", Mark: MarkFlag})
 		}
-		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(install(u)...), words(platform(u.Fix)), kev, number(len(u.Machines)), number(u.Exposed), number(u.All), cell(owners(u.Owners)), cell(b.due(u.DueAt, false)...)}})
+		do := install(u)
+		if u.Unread {
+			do = append(do, plain("  "), attend(unreadUpdate))
+		}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(do...), words(platform(u.Fix)), kev, number(len(u.Machines)), number(u.Exposed), number(u.All), cell(owners(u.Owners)), cell(b.due(u.DueAt, false)...)}})
 		closes += u.All
 		for _, m := range u.Machines {
 			machines[m.Machine] = true

@@ -154,8 +154,8 @@ func (t *tx) SaveFindings(ctx context.Context, changes []core.FindingChange, by 
 
 const findingValues = `state, verdict, basis, severity, priority, priority_rank, urgency, tier, reviewed, kev, package, installed_version, fixed_version, fix, missing_json,
 	detection_sha256, opened_at, last_seen_at, last_scan, not_checked, not_checked_reason, closed_at, resolution, reopened,
-	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, origin, approved_by, shape, exception, facet`
-const findingValueCount = 40
+	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, origin, approved_by, shape, exception, facet, unread`
+const findingValueCount = 41
 const eventValues = "finding, at, kind, cause, scan, content_version, by_actor, before, after, work_json, reason, exposed_move"
 const eventValueCount = 12
 const spanValues = "finding, machine, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason, begins, closing, start_day, end_day, origin, facet"
@@ -200,6 +200,9 @@ func storable(changes []core.FindingChange) []core.FindingChange {
 	return out
 }
 
+// betterTitle is true for a new title that may take the place of the one that is there.
+const betterTitle = "excluded.title != '' AND (title = '' OR title LIKE '" + model.UnreadTitle + "%' OR excluded.title NOT LIKE '" + model.UnreadTitle + "%')"
+
 // learnNames makes sure that the small tables have the detections, packages,
 // fixes and snapshots of the changes, and remembers their numbers. It takes a
 // few statements, whatever the number of findings.
@@ -241,11 +244,12 @@ func (t *tx) learnNames(ctx context.Context, changes []core.FindingChange) error
 		return err
 	}
 	// A finding that somebody works on comes with its title, but an empty one
-	// never replaces a title. A detection of our own leaves the text of the
-	// version data alone.
-	if err := t.insertJSON(ctx, "detections (id, title, text, also)", 4, &titles, `ON CONFLICT (id) DO UPDATE SET title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
+	// never replaces a title, and neither does one that no person has read replace
+	// one of somebody: the flaw has one title for all machines. A detection of our
+	// own leaves the text of the version data alone.
+	if err := t.insertJSON(ctx, "detections (id, title, text, also)", 4, &titles, `ON CONFLICT (id) DO UPDATE SET title = CASE WHEN `+betterTitle+` THEN excluded.title ELSE title END,
 		text = CASE WHEN excluded.text != '' THEN excluded.text ELSE text END, also = CASE WHEN excluded.also != '' THEN excluded.also ELSE also END
-		WHERE title != excluded.title AND excluded.title != '' OR text != excluded.text AND excluded.text != '' OR also != excluded.also AND excluded.also != ''`); err != nil {
+		WHERE title != excluded.title AND `+betterTitle+` OR text != excluded.text AND excluded.text != '' OR also != excluded.also AND excluded.also != ''`); err != nil {
 		return err
 	}
 	if len(alone) > 0 {
@@ -487,11 +491,11 @@ func (t *tx) valuesOfFinding(ctx context.Context, c core.FindingChange, shape in
 		exception = exceptionNumber(f.ExceptionKind)
 	}
 	return []any{
-		string(f.State), string(f.Verdict), string(f.Basis), string(f.Severity), string(f.Priority), max(f.Priority.Rank(), 0), core.Urgency(f.Shown(), f.Priority, f.KEV),
+		string(f.State), string(f.Verdict), string(f.Basis), string(f.Severity), string(f.Priority), max(f.Priority.Rank(), 0), core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed),
 		string(f.Tier), f.Reviewed, f.KEV, pkg, f.InstalledVersion, f.FixedVersion, fix, missingFacts, f.DetectionSHA256,
 		ms(f.OpenedAt), seen, scan, f.NotChecked, f.NotCheckedReason, ms(f.ClosedAt), string(f.Resolution), f.Reopened,
 		ms(f.AcceptedUntil), ms(f.AcceptedSince), null(f.ExceptionID), string(f.Work.State), ms(f.Work.StateAt), f.Work.Owner, f.Work.Note, f.Work.TicketURL,
-		ms(f.DueAt), f.DueRule, f.DueDays, string(f.Origin), f.ApprovedBy, shape, exception, facetOf(f.Shown(), f.Priority, f.KEV, f.Reviewed, exception),
+		ms(f.DueAt), f.DueRule, f.DueDays, string(f.Origin), f.ApprovedBy, shape, exception, facetOf(f.Shown(), f.Priority, f.KEV, f.Reviewed, exception), f.Unread,
 	}, nil
 }
 

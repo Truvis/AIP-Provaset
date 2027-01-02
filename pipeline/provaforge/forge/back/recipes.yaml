@@ -7,6 +7,8 @@
 # fixed    fixtures of the same release with a fixed build, for the states about packages. The rows of the flaw say which one fits
 # cannot   states in which no machine with this program can be, with the reason
 # by_hand  starts the program where no init system runs. A state about an old process needs it
+# default  what the program itself says about a setting that nobody wrote, in the same form as "test". Only for a program whose
+#          test shows nothing for such a setting. Without it a machine as it comes proves nothing, and a check about it stays back
 # adds     the classes for which this kit is needed next to the plain one of the same program. Without it the kit runs all
 # The other fields are explained in kits.py.
 # runs     false when the packaged service cannot run in this container
@@ -64,6 +66,52 @@ images:
     build_args: {PACKAGES: "squid=5.7-2+deb12u3 squid-common=5.7-2+deb12u3 systemd systemd-sysv dbus"}
     privileged: true
     tmpfs: [/run, /run/lock]
+
+# Images that are made when a flaw needs them ("forge images --for CVE --build", on_demand.py): one with the last build
+# before the fix and one with the first build that has it.
+#
+# programs  the names in the form of a flaw
+# from      the archive: snapshot (every build that Debian ever published) or mongodb
+# source    the source package of the version rows, for mongodb the binary one
+# packages  what the program needs, all of one build. maybe: those that some builds do not have
+# with      packages that the distribution publishes today
+# releases  in this order, the first one with a build before the fix counts. Default: debian 12, 13, 11
+on_demand:
+  apache-debian:
+    programs: [httpd]
+    from: snapshot
+    source: apache2
+    packages: [apache2, apache2-bin, apache2-data, apache2-utils]
+    with: procps systemd systemd-sysv dbus
+  postfix-debian:
+    programs: [postfix]
+    from: snapshot
+    source: postfix
+    packages: [postfix]
+  samba-debian:
+    programs: [smbd]
+    from: snapshot
+    source: samba
+    packages: [samba, samba-common, samba-common-bin, samba-libs, samba-dsdb-modules, samba-vfs-modules, python3-samba, libwbclient0, libsmbclient, libsmbclient0,
+      # Since Debian 12 and 13 these libraries are built with Samba, and each fits to one build only.
+      libldb2, python3-ldb, libtalloc2, python3-talloc, libtdb1, python3-tdb, libtevent0t64]
+    maybe: [libsmbclient, libsmbclient0, samba-vfs-modules, libldb2, python3-ldb, libtalloc2, python3-talloc, libtdb1, python3-tdb, libtevent0t64]
+    with: procps systemd systemd-sysv dbus
+  # The kernel of the cloud images: the same modules for networks and ciphers, without drivers. vm.py starts it.
+  kernel-debian:
+    programs: [kernel]
+    from: snapshot
+    source: linux
+    signed: linux-signed-amd64
+    packages: ['linux-image-[0-9][0-9a-z.+-]*-cloud-amd64']
+    keeps_the_old: true
+    with: cpio kmod initramfs-tools procps
+  mongodb-debian:
+    programs: [mongod]
+    from: mongodb
+    source: mongodb-org-server
+    packages: [mongodb-org-server]
+    with: procps systemd systemd-sysv dbus
 
 kits:
   sshd-openrc:
@@ -536,3 +584,184 @@ kits:
     docker: ["--entrypoint", "sleep"]
     others:
       override: "printf 'exec samba -D -s %F\\n' > /etc/init/samba-ad-dc.override"
+
+  # Four programs whose images are made for each flaw. They have no "release": the image decides. Root of a machine may
+  # look at every process. In a container that needs SYS_PTRACE, or a program that gives up rights cannot be read.
+  apache-none:
+    program: httpd
+    image: apache-debian
+    init: none
+    binary: /usr/sbin/apache2
+    main: /etc/apache2/apache2.conf
+    open_file: /etc/apache2/forge-open.conf
+    file_option: "-f"
+    foreground: "-DFOREGROUND"
+    by_hand: "/usr/sbin/apache2 -k start >/dev/null 2>&1"
+    # Few lines of its own, the modules that the package brings and that rules are written for, and no site.
+    prepare: &apache-prepare |
+      mkdir -p /var/lib/forge /run/apache2 /var/lock/apache2 /etc/apache2/forge.d; rm -f /etc/apache2/sites-enabled/* /etc/apache2/conf-enabled/*
+      a2enmod -q rewrite proxy proxy_http proxy_ajp headers dav dav_fs cgi >/dev/null 2>&1
+      printf '%s\n' 'ServerRoot /etc/apache2' 'ServerName lab.invalid' 'DefaultRuntimeDir /run/apache2' 'PidFile /run/apache2/apache2.pid' 'User www-data' 'Group www-data' 'ErrorLog /var/log/apache2/error.log' 'Listen 127.0.0.1:8080' 'IncludeOptional mods-enabled/*.load' '<IfModule mime_module>' ' TypesConfig /dev/null' '</IfModule>' '<Directory />' ' Require all denied' '</Directory>' > /var/lib/forge/apache.conf
+    skeleton: "cat /var/lib/forge/apache.conf"
+    start: "/usr/sbin/apache2 -k start"
+    stop: "pkill -x apache2 || true; for n in 1 2 3 4 5 6 7 8; do pgrep -x apache2 >/dev/null || break; sleep 0.5; done; rm -f /run/apache2/apache2.pid"
+    reload: "/usr/sbin/apache2 -k graceful"
+    process: "/usr/sbin/apache2"
+    include: "Include %F"
+    include_dir: /etc/apache2/forge.d
+    # It prints the modules, and with mod_info every directive in effect after conditions and includes. It prints nothing when it refuses the file.
+    test: &apache-test "/usr/sbin/apache2 -t %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/apache2 -M %A 2>/dev/null | sed -nE 's/^ (%K) [(](static|shared)[)]$/\\1\\ton/p'; /usr/sbin/apache2 -C 'LoadModule info_module /usr/lib/apache2/modules/mod_info.so' -t -D DUMP_CONFIG %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*)$/\\1\\t\\2/Ip'"
+    # Lines that bring a module into use. Each needs its own words, or the program refuses the file.
+    prefer: &apache-prefer
+      RewriteRule: "^/lab/(.*)$ /forge/$1"
+      ProxyPass: "/lab/ http://127.0.0.1:9/"
+      ProxyPassMatch: "^/lab/(.*)$ http://127.0.0.1:9/$1"
+      Dav: "On"
+    docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
+    others: &apache-others
+      second-edit: "sed -i -e 's/^Listen 127.0.0.1:8080/Listen 127.0.0.1:8081/' -e 's|^PidFile .*|PidFile /run/apache2/forge.pid|' %F"
+      by-hand: "%B -k start -f %F >/dev/null 2>&1"
+      # For a flaw in a module: the few that every server needs, and none of those that the form names.
+      only-these-modules: "(cd /etc/apache2/mods-enabled && for f in *; do case $f in mpm_*|authz_core.load|mime.load|dir.load|alias.load|env.load) ;; *) rm -f $f;; esac; done; for m in %M; do rm -f ${m%_module}.load; done)"
+
+  apache-systemd:
+    program: httpd
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere]
+    image: apache-debian
+    init: systemd
+    binary: /usr/sbin/apache2
+    unit: apache2.service
+    main: /etc/apache2/apache2.conf
+    open_file: /etc/apache2/forge-open.conf
+    file_option: "-f"
+    foreground: "-DFOREGROUND"
+    variable: APACHE_ARGUMENTS
+    prepare: *apache-prepare
+    skeleton: "cat /var/lib/forge/apache.conf"
+    process: "/usr/sbin/apache2"
+    include: "Include %F"
+    include_dir: /etc/apache2/forge.d
+    test: *apache-test
+    prefer: *apache-prefer
+    docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
+    others:
+      <<: *apache-others
+      environment-file: "echo 'export APACHE_ARGUMENTS=\"%A\"' >> /etc/apache2/envvars"
+
+  # Postfix takes the directory of its files and not a file. "postconf" prints what holds, also the default of the build.
+  postfix-none:
+    program: postfix
+    image: postfix-debian
+    init: none
+    binary: /usr/sbin/postfix
+    main: /etc/postfix/main.cf
+    open_file: /etc/postfix-forge/main.cf
+    file_option: ""
+    prepare: |
+      mkdir -p /etc/postfix-forge /var/spool/postfix-forge /var/lib/postfix-forge; chown postfix /var/lib/postfix-forge
+      test -f /etc/postfix/master.cf || cp /usr/share/postfix/master.cf.dist /etc/postfix/master.cf
+      sed 's/^smtp \( *\)inet/2525 \1inet/' /etc/postfix/master.cf > /etc/postfix-forge/master.cf
+    skeleton: "printf 'compatibility_level = 3.6\nmyhostname = lab.invalid\nmydestination =\ninet_interfaces = loopback-only\ninet_protocols = ipv4\n'"
+    second: "queue_directory = /var/spool/postfix-forge\ndata_directory = /var/lib/postfix-forge\n"
+    start: "postfix start >/dev/null 2>&1; sleep 1"
+    stop: "postfix stop >/dev/null 2>&1; postfix -c /etc/postfix-forge stop >/dev/null 2>&1; true"
+    reload: "postfix reload >/dev/null 2>&1"
+    by_hand: "postfix start >/dev/null 2>&1"
+    process: "postfix/sbin/master"
+    cannot: {safe-in-main-vulnerable-in-include: "main.cf has no include."}
+    test: "d=$(dirname '%A'); postconf -c \"$d\" mail_version >/dev/null 2>&1 || echo '#refused'; echo '%K' | tr '|' '\\n' | while read -r k; do v=$(postconf -c \"$d\" -xh \"$k\" 2>/dev/null) && printf '%s\\t%s\\n' \"$k\" \"$v\"; done"
+    docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
+    others:
+      by-hand: "%B -c $(dirname %F) start >/dev/null 2>&1"
+      second-runs: "kill -0 $(cat /var/spool/postfix-forge/pid/master.pid)"
+
+  mongod-none:
+    program: mongod
+    image: mongodb-debian
+    init: none
+    binary: /usr/bin/mongod
+    main: /etc/mongod.conf
+    open_file: /etc/mongod-forge.conf
+    file_option: "--config"
+    prepare: "mkdir -p /data/db /data/forge /var/log/mongodb"
+    start: "/usr/bin/mongod --config /etc/mongod.conf --fork --logpath /var/log/mongodb/forge-main.log >/dev/null 2>&1"
+    stop: "pkill -x mongod || true; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do pgrep -x mongod >/dev/null || break; sleep 0.5; done"
+    by_hand: "/usr/bin/mongod --config /etc/mongod.conf --fork --logpath /var/log/mongodb/forge-main.log >/dev/null 2>&1"
+    process: "/usr/bin/mongod"
+    cannot: {safe-in-main-vulnerable-in-include: "mongod.conf has no include."}
+    shut: {net.compression.compressors: "snappy,zstd"}  # mongod does not start with a name that it does not know
+    # It prints the settings that it takes from file and command line as a tree, and ends. Each name becomes one word here.
+    default: &mongod-default "/usr/bin/mongod --help 2>/dev/null | sed -nE 's/^ *--networkMessageCompressors arg [(]=([^)]*)[)].*$/net.compression.compressors\\t\\1/p'"
+    test: &mongod-test "/usr/bin/mongod %A --outputConfig 2>/dev/null | awk '/^ *[A-Za-z]+:/ { n = match($0, /[^ ]/) - 1; d = n / 2; line = substr($0, n + 1); k = line; sub(/:.*/, \"\", k); v = line; sub(/^[^:]*: ?/, \"\", v); gsub(/^\"|\"$/, \"\", v); p[d] = k; s = p[0]; for (i = 1; i <= d; i++) s = s \".\" p[i]; if (v != \"\") print s \"\\t\" v }' | grep -E '^(%K)[[:space:]]' || /usr/bin/mongod %A --outputConfig >/dev/null 2>&1 || echo '#refused'"
+    docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
+    others: &mongod-others
+      by-hand: "%B --config %F --fork --logpath /var/log/mongodb/forge.log --dbpath /data/forge --port 27018 >/dev/null 2>&1"
+      second-edit: "{ echo 'storage:'; echo '  dbPath: /data/forge'; } >> %F; if grep -q '^net:' %F; then sed -i 's/^net:$/net:\\n  port: 27018/' %F; else printf 'net:\\n  port: 27018\\n' >> %F; fi"
+
+  smbd-debian:
+    program: smbd
+    image: samba-debian
+    init: none
+    binary: /usr/sbin/smbd
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    second: "[global]\n\tsmb ports = 4450\n\tpid directory = /tmp/forge-lock\n\tlock directory = /tmp/forge-lock\n\tstate directory = /tmp/forge-lock\n\tcache directory = /tmp/forge-lock\n"
+    file_variable: SMB_CONF_PATH
+    foreground: "-F"
+    prepare: *samba-prepare
+    start: *samba-start
+    stop: *samba-stop
+    by_hand: "install -d -m 755 /run/samba; smbd -D"
+    reload: "smbcontrol smbd reload-config; pkill -HUP -x smbd || true"
+    process: "smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: *samba-prefer
+    test: *samba-test
+    docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
+
+  smbd-debian-systemd:
+    program: smbd
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, text-changed-after-start, value-the-program-ignores]
+    image: samba-debian
+    init: systemd
+    binary: /usr/sbin/smbd
+    unit: smbd.service
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    second: "[global]\n\tsmb ports = 4450\n\tpid directory = /tmp/forge-lock\n\tlock directory = /tmp/forge-lock\n\tstate directory = /tmp/forge-lock\n\tcache directory = /tmp/forge-lock\n"
+    variable: SMBDOPTIONS
+    file_variable: SMB_CONF_PATH
+    foreground: "--foreground --no-process-group"
+    prepare: "install -d -m 755 /run/samba /tmp/forge-lock; rm -f /etc/default/samba; systemctl disable --now nmbd.service samba-ad-dc.service 2>/dev/null; systemctl enable smbd.service 2>/dev/null"
+    process: "/usr/sbin/smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: *samba-prefer
+    test: *samba-test
+    docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
+    others: {environment-file: "echo '%N=%F' >> /etc/default/samba"}
+
+  mongod-systemd:
+    program: mongod
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, text-changed-after-start]
+    image: mongodb-debian
+    init: systemd
+    binary: /usr/bin/mongod
+    unit: mongod.service
+    main: /etc/mongod.conf
+    open_file: /etc/mongod-forge.conf
+    file_option: "--config"
+    variable: OPTIONS
+    prepare: "mkdir -p /data/db /data/forge /var/lib/mongodb /var/log/mongodb; chown -R mongodb /data /var/lib/mongodb /var/log/mongodb; systemctl enable mongod.service 2>/dev/null"
+    process: "/usr/bin/mongod"
+    cannot: {safe-in-main-vulnerable-in-include: "mongod.conf has no include."}
+    shut: {net.compression.compressors: "snappy,zstd"}
+    default: *mongod-default
+    test: *mongod-test
+    docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
+    others:
+      <<: *mongod-others
+      environment-file: "printf '%s\\n' 'OPTIONS=\"%A\"' > /etc/default/mongod"

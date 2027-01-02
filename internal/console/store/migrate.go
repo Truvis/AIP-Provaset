@@ -27,8 +27,8 @@ var migrationFiles embed.FS
 
 // givenOut are the numbers that may be missing: 2 to 6 belong to the logs, the reports,
 // the attacks and the services of the console, and 7 to 9 are left between them and the
-// devices. 12 belongs to the answers about a flaw. A file with one of them needs no change here.
-var givenOut = map[int]bool{2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true, 12: true}
+// devices. A file with one of them needs no change here.
+var givenOut = map[int]bool{2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true}
 
 // applicationID marks the file as a database of this program (SQLite header
 // field "application_id"). It says "PVST".
@@ -176,8 +176,12 @@ func (s *Store) migrate(ctx context.Context, known []migration) error {
 		}
 		missing = slices.Delete(missing, i, i+1)
 	}
-	if n := len(applied); n > 0 {
-		s.was = applied[n-1].version
+	for _, a := range applied {
+		// One that came later can be there while one before it is missing: the schema of a
+		// file is the one up to which nothing is missing.
+		if len(missing) == 0 || a.version < missing[0].version {
+			s.was = a.version
+		}
 	}
 	if len(missing) == 0 {
 		return nil

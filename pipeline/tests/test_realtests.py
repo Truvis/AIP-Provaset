@@ -8,6 +8,7 @@ import json
 import shutil
 
 import pytest
+import yaml
 from conftest import REPO_ROOT
 from test_added import ADDS, ONE, content, first_release, ways  # noqa: F401 (fixtures)
 
@@ -159,3 +160,41 @@ def test_the_scanner_gets_them(ways):  # noqa: F811
     ways.commit(where, "a bad test")
     with pytest.raises(PipelineError, match="does not take all of it"):
         ways.deliver_added(later=-1)
+
+
+def prover(tmp_path, monkeypatch):
+    """lab/realtests/prove.py over a repository of its own. Nothing is started."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("prove", REPO_ROOT / "lab/realtests/prove.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    (tmp_path / "content/tests").mkdir(parents=True)
+    (tmp_path / "states").mkdir()
+    return module
+
+
+def test_a_proof_says_how_its_machines_are_made(tmp_path, monkeypatch):
+    """The file of states of a daily run stays in a session that is gone, and nobody could repeat the proof."""
+    prove, name = prover(tmp_path, monkeypatch), "ssh-terrapin"
+    machines = yaml.safe_load((REPO_ROOT / f"lab/realtests/states/{name}.yaml").read_text())
+    with pytest.raises(SystemExit, match="does not say how its machines are made"):
+        prove.machines_of(name, tmp_path / "states")
+    path = tmp_path / f"content/tests/{name}.proof.json"
+    path.write_text(json.dumps({"machines": machines}))
+    assert prove.machines_of(name, tmp_path / "states") == machines
+    for words in (["--privileged"], ["-v", "/:/host"], ["--security-opt", "seccomp=unconfined", "--pid", "host"], ["--cap-add", "SYS_ADMIN"]):
+        machines["states"][0]["docker"] = words
+        path.write_text(json.dumps({"machines": machines}))
+        with pytest.raises(SystemExit, match="does not get that"):
+            prove.machines_of(name, tmp_path / "states")
+    (tmp_path / f"states/{name}.yaml").write_text(yaml.safe_dump(machines))
+    assert prove.machines_of(name, tmp_path / "states") == machines, "a file of our own is not a file of somebody else"
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in (REPO_ROOT / "lab/realtests/states").glob("*.yaml")))
+def test_the_machines_fit_into_a_proof(name):
+    schema = signing._schema(realtests.SCHEMA)
+    machines = yaml.safe_load((REPO_ROOT / f"lab/realtests/states/{name}.yaml").read_text())
+    assert signing.form_problems(machines, schema["$defs"]["proof"]["properties"]["machines"], schema, "the machines") == []

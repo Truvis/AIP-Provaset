@@ -21,6 +21,8 @@ const (
 	// Version is the version of the product. The console and the scanner are
 	// one binary and have one version.
 	Version = model.EngineVersion
+	// Repository is where the product and its content come from. What people write there is public.
+	Repository = "https://github.com/Truvis/AIP-Provaset"
 )
 
 // Full is the name with the version: "Provaset 0.1.0".

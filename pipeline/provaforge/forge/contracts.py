@@ -229,7 +229,7 @@ def example_form(shape_id: str) -> dict[str, Any]:
         "shape": {"id": shape_id, "version": entry["version"], "sha256": library.shape_sha256(shape_id)},
         "claims_sha256": "0" * 64, "complete_statement": {"value": False, "claims": []}, "origin": "model",
         "slots": [{"slot": name, "value": value, "claims": [], "by": "code"} for name, value in entry["example"].items()],
-        "open": [], "fallback": library.FALLBACK, "in_addition": [], "needs_person": [],
+        "open": [], "fallback": library.FALLBACK, "in_addition": [], "needs_person": [], "not_read": [], "known_limits": [],
     })
 
 
@@ -319,6 +319,28 @@ def chain_problems(documents: dict[str, Any]) -> list[str]:
         if wanted != got:
             out.append(f"states without a result or results without a state: {sorted(wanted ^ got)[:5]}")
     return out
+
+
+# --- the engine itself ------------------------------------------------------------
+
+
+ENGINE = ("pipeline/provaforge", "schema", "lab")  # what makes, judges and places a check, in the tree of this file
+
+
+@lru_cache(maxsize=1)
+def code_sha256() -> str:
+    """The hash over everything that can change a result: the code of the pipeline, shapes, recipes and schemas. Tests and results of
+    the benchmark change nothing. A score names it, so a score of another engine is told from one of this."""
+    return code_of(Path(__file__).resolve().parents[1], find_schema_dir())
+
+
+def code_of(code: Path, schemas: Path) -> str:
+    """The hash of one tree. Where the tree lies is no part of it: the clone makes a score, and the clean tree below it reads that."""
+    found = []
+    for folder, kinds in ((code, ("**/*.py", "**/*.yaml", "**/*.md")), (schemas, ("*.schema.json", "forge/*.schema.json"))):
+        files = {p.relative_to(folder) for kind in kinds for p in folder.glob(kind)}
+        found += [(path.as_posix(), (folder / path).read_bytes()) for path in sorted(files) if not {"tests", "scores", "__pycache__"} & set(path.parts)]
+    return sha256_hex(b"".join(f"{name}\0{len(raw)}\0".encode() + raw for name, raw in found))
 
 
 # --- where the files are ----------------------------------------------------------

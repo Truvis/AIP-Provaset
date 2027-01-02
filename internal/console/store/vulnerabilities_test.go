@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -514,4 +516,88 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 	if len(comments) != 1 || comments[0].Text != "comment 0" {
 		t.Errorf("the comments: %+v", comments)
 	}
+}
+
+// A flaw has one title for all machines. The one of a check that nobody has read takes no place of
+// another and gives way to any other. The version that it names counts while nobody else names one.
+func TestTitlesThatNobodyHasRead(t *testing.T) {
+	s, _ := newStore(t)
+	a, b := addMachine(t, s, "web-01", ""), addMachine(t, s, "web-02", "")
+	found := func(m core.Machine, id, title, fixed string) core.Finding {
+		f := newFinding(m, id, model.VerdictExposed, model.LevelHigh)
+		f.Title, f.FixedVersion, f.Unread = title, fixed, strings.HasPrefix(title, model.UnreadTitle)
+		return f
+	}
+	fix := found(a, "CVE-2099-0001", "", "").Fix
+	look := func(step, title, version string, unread bool, beyond int, named ...string) {
+		t.Helper()
+		open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
+		err := s.View(ctx, func(r core.Reader) error {
+			list, err := r.Findings(ctx, core.FindingFilter{DetectionID: "CVE-2099-0001"}, "", core.Ascending, core.Page{})
+			if err != nil {
+				return err
+			}
+			for _, f := range list.Items {
+				if f.Title != title {
+					t.Errorf("%s: the title is %q, want %q", step, f.Title, title)
+				}
+			}
+			places, err := r.VulnPlaces(ctx, open, []core.Fix{fix.Thing()})
+			if err != nil {
+				return err
+			}
+			if p := places[0]; p.FixedVersion != version || len(p.Versions) != 0 || p.Unread != unread || p.Beyond != beyond {
+				t.Errorf("%s: the thing has %q, %v, unread %v, beyond %d, want %q, %v, %d", step, p.FixedVersion, p.Versions, p.Unread, p.Beyond, version, unread, beyond)
+			}
+			groups, err := r.FindingsByFix(ctx, open, core.Page{})
+			if err == nil && (len(groups.Items) != 1 || groups.Items[0].FixedVersion != version || groups.Items[0].Unread != unread || groups.Items[0].Beyond != beyond) {
+				t.Errorf("%s: the update is %+v", step, groups.Items)
+			}
+			if err != nil {
+				return err
+			}
+			all, err := r.FixedVersions(ctx)
+			if !slices.Equal(all[fix.Key()], named) {
+				t.Errorf("%s: %q end findings of somebody else, want %q", step, all[fix.Key()], named)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What the page needs to count what stays open, and to say who gives the worst word.
+	rests := func(step string, f core.FindingFilter, later []core.VulnFlaw, unread []core.VulnUnread) {
+		t.Helper()
+		f.States = []core.FindingState{core.FindingOpen}
+		got := get(t, s, func(r core.Reader) ([]core.VulnFlaw, error) { return r.VulnLater(ctx, f, fix.Thing(), []string{"999"}) })
+		if !reflect.DeepEqual(got, later) && len(got)+len(later) > 0 {
+			t.Errorf("%s: later are %+v, want %+v", step, got, later)
+		}
+		if got := get(t, s, func(r core.Reader) ([]core.VulnUnread, error) { return r.VulnUnread(ctx, f) }); !reflect.DeepEqual(got, unread) && len(got)+len(unread) > 0 {
+			t.Errorf("%s: unread are %+v, want %+v", step, got, unread)
+		}
+	}
+	first := found(a, "CVE-2099-0001", "Not reviewed: Nothing to do", "999")
+	save(t, s, first)
+	rests("one of its own", core.FindingFilter{}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerNotChecked}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerNotChecked, Severity: model.LevelHigh, Own: true, N: 1}})
+	look("nobody else names it", "Not reviewed: Nothing to do", "999", true, 0)
+	save(t, s, found(a, "CVE-2099-0002", "Another flaw", "1.5"))
+	look("somebody names another version", "Not reviewed: Nothing to do", "1.5", false, 1, "1.5")
+	save(t, s, found(b, "CVE-2099-0001", "A flaw in openssh", "1.4"))
+	look("the version data has the flaw on another machine", "A flaw in openssh", "1.5", false, 1, "1.4", "1.5")
+	update(t, s, func(tx core.Tx) error {
+		if err := tx.SaveUse(ctx, b.ID, map[string]core.SeenUse{"CVE-2099-0001": {Applies: &model.Applies{Answer: core.AnswerYes, Why: "it on. Not reviewed", Unread: true}}}); err != nil {
+			return err
+		}
+		return tx.SaveUse(ctx, a.ID, map[string]core.SeenUse{"CVE-2099-0001": {Applies: &model.Applies{Answer: core.AnswerOnlyIf, Why: "it is on. Not reviewed", Unread: true}}, "CVE-2099-0002": {Applies: &model.Applies{Answer: core.AnswerYes, Why: "it is on"}}})
+	})
+	rests("and the answers of both", core.FindingFilter{}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerOnlyIf}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, N: 1}, {Fix: fix, Answer: core.AnswerOnlyIf, Severity: model.LevelHigh, Own: true, N: 1}})
+	rests("on the other machine", core.FindingFilter{Machines: []string{b.ID}}, nil, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, N: 1}})
+	rests("of nobody", core.FindingFilter{NoOwner: true}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerOnlyIf}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, N: 1}, {Fix: fix, Answer: core.AnswerOnlyIf, Severity: model.LevelHigh, Own: true, N: 1}})
+	first.Title = "Not reviewed: Mark it as a false alarm"
+	update(t, s, func(tx core.Tx) error {
+		return tx.SaveFindings(ctx, []core.FindingChange{{Finding: first, Result: &model.Finding{ID: first.DetectionID, Title: first.Title, Verdict: first.Verdict}}}, anna)
+	})
+	look("and the scan comes again", "A flaw in openssh", "1.5", false, 1, "1.4", "1.5")
 }

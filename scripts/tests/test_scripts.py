@@ -12,6 +12,7 @@ docs/VM_TESTING.md says how that was tested.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -286,6 +287,199 @@ class EveryScript(ScriptTest):
                 self.assertRefused(self.box.run("install.sh", "--yes", PROVASET_DATA=value), text)
                 self.assertRefused(self.box.run("scan-this-machine.sh", PROVASET_DATA=value), text)
         self.assertEqual(self.tree(), ["documents", "documents/letter"])
+
+
+# A stand-in for gh that keeps what GitHub would keep: environments with their reviewers and
+# branches, secrets, and what an account may do. A PUT replaces an environment as a whole, so
+# reviewers that it does not name are gone. The filters run through the real jq.
+FAKE_GH = r"""#!/usr/bin/env python3
+import json, os, subprocess, sys
+at = os.environ["FAKE"] + "/github.json"
+state, args = json.load(open(at)), sys.argv[1:]
+open(os.environ["FAKE"] + "/calls", "a").write("gh " + " ".join(args) + "\n")
+def missing():
+    print('{"message":"Not Found","status":"404"}'); print("gh: Not Found (HTTP 404)", file=sys.stderr); sys.exit(1)
+def keep():
+    json.dump(state, open(at, "w"))
+if args[:2] == ["auth", "status"]:
+    sys.exit(1 if os.path.exists(os.environ["FAKE"] + "/signed-out") else 0)
+if args[:2] == ["secret", "set"]:
+    state["envs"][args[args.index("--env") + 1]]["secrets"][args[2]] = json.load(sys.stdin)
+    keep(); sys.exit(0)
+method, path, filter, field, body, i = "GET", "", ".", "", {}, 1
+while i < len(args):
+    if args[i] == "-X": method = args[i + 1]; i += 1
+    elif args[i] == "--jq": filter = args[i + 1]; i += 1
+    elif args[i] == "-f": field = args[i + 1].split("=", 1)[1]; i += 1
+    elif args[i] == "--input": body = json.load(sys.stdin); i += 1
+    else: path = args[i]
+    i += 1
+if state.get("broken") and state["broken"] in path:
+    print("gh: Server Error (HTTP 502)", file=sys.stderr); sys.exit(1)
+parts = path.split("/")[3:]
+if path == "user": out = {"login": "an-owner", "id": 7}
+elif not parts: out = {"default_branch": "main"}
+elif parts == ["actions", "secrets"]: out = {"secrets": [{"name": n} for n in state["repo_secrets"]]}
+elif parts[0] == "collaborators": out = {"permission": state["people"][parts[1]]} if parts[1] in state["people"] else missing()
+elif method == "PUT":
+    old = state["envs"].get(parts[1], {"secrets": {}, "branches": []})
+    people = [{"type": r["type"], "reviewer": {"login": "an-owner", "id": r["id"]}} for r in body.get("reviewers") or []]
+    state["envs"][parts[1]] = {**old, "policy": body["deployment_branch_policy"], "reviewers": [] if state.get("no_reviewers") else people}
+    keep(); sys.exit(0)
+elif parts[1] not in state["envs"]: missing()
+else:
+    env = state["envs"][parts[1]]
+    if method == "POST": env["branches"].append(field); keep(); sys.exit(0)
+    rules = [{"type": "branch_policy"}] + ([{"type": "required_reviewers", "reviewers": env["reviewers"]}] if env["reviewers"] else [])
+    out = {2: {"name": parts[1], "protection_rules": rules, "deployment_branch_policy": env["policy"]}, 3: {"secrets": [{"name": n} for n in env["secrets"]], "branch_policies": [{"name": b} for b in env["branches"]]}}[len(parts)]
+sys.exit(subprocess.run(["jq", "-r", filter], input=json.dumps(out), text=True).returncode)
+"""
+
+
+@unittest.skipUnless(shutil.which("jq"), "the stand-in for gh needs jq")
+class SigningKeys(ScriptTest):
+    """The keys of the owner: a private half is in one file of the owner, and GitHub gets the
+    one for releases only where a person has to let each use through."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.box.command("gh", FAKE_GH)
+        self.github({"envs": {}, "repo_secrets": [], "people": {"an-owner": "admin", "a-robot": "write", "a-helper": "admin"}})
+        self.month = time.strftime("%Y-%m", time.gmtime())
+        self.keys = self.box.project / "content/keys"
+        self.kept = self.box.home / "provaset-keys"
+
+    def github(self, change: dict | None = None) -> dict:
+        path = self.box.fake / "github.json"
+        state = {**(json.loads(path.read_text()) if path.exists() else {}), **(change or {})}
+        path.write_text(json.dumps(state))
+        return state
+
+    def secret(self, place: str, name: str) -> dict | None:
+        return self.github()["envs"].get(place, {"secrets": {}})["secrets"].get(name)
+
+    def make(self, *args: str) -> subprocess.CompletedProcess:
+        return self.box.run("make-signing-keys.sh", *args, "an-owner/a-repo")
+
+    def february(self) -> None:
+        self.box.command("date", '#!/bin/sh\ncase $* in "-u +%Y-%m") echo 2099-02 ;; *) exec /bin/date "$@" ;; esac\n')
+
+    def test_two_keys_and_github_gets_the_one_that_may_only_add(self) -> None:
+        result = self.make()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name, public in ((f"release-{self.month}", self.keys), (f"add-{self.month}", self.keys / "only-add")):
+            private = self.kept / f"{name}.private.json"
+            self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
+            half = json.loads(private.read_text())
+            other = json.loads((public / f"{name}.json").read_text())
+            self.assertEqual((half["key_id"], other["key_id"], len(base64.b64decode(half["private_key"])), len(base64.b64decode(other["public_key"]))), (name, name, 32, 32))
+            self.assertNotIn("private_key", other)
+            self.assertNotIn(half["private_key"], result.stdout)
+            self.assertNotIn(half["private_key"], "\n".join(self.box.calls()))
+        self.assertEqual(self.secret("content-added", "PROVAFORGE_ADDING_KEY"), json.loads((self.kept / f"add-{self.month}.private.json").read_text()))
+        self.assertEqual(self.github()["envs"]["content-added"]["branches"], ["main"])
+        self.assertNotIn("content-release", self.github()["envs"])
+        self.assertNotIn("PROVAFORGE_SIGNING_KEY", "\n".join(self.box.calls()))
+        self.assertFalse([p for p in self.kept.iterdir() if p.suffix != ".json"])
+
+    def test_the_key_for_releases_goes_only_behind_a_person(self) -> None:
+        self.make()
+        private = json.loads((self.kept / f"release-{self.month}.private.json").read_text())
+        secret = lambda: self.secret("content-release", "PROVAFORGE_SIGNING_KEY")  # noqa: E731
+        self.assertRefused(self.make("--send", "release"), "--run-as")
+        self.assertRefused(self.make("--send", "release", "--run-as", "an-owner"), "an account of its own")
+        self.assertRefused(self.make("--send", "release", "--run-as", "a-helper"), "may change every setting")
+        self.assertRefused(self.make("--send", "release", "--run-as", "nobody-here"), "knows no account")
+        self.assertIsNone(secret())
+        good = self.github()
+        environment = good["envs"]["content-release"]
+        self.assertEqual([r["reviewer"]["login"] for r in environment["reviewers"]], ["an-owner"])
+        for change, said in (({"reviewers": []}, "Nobody has to let"), ({"reviewers": [{"type": "Team", "reviewer": {"slug": "all"}}]}, "A team"), ({"branches": ["main", "daily/*"]}, "no other"),
+                             ({"policy": None}, "no other"), ({"reviewers": [], "secrets": {"PROVAFORGE_SIGNING_KEY": {}}}, "make another one")):
+            with self.subTest(change=change):
+                self.github({"envs": {**good["envs"], "content-release": {**environment, **change}}})
+                self.assertRefused(self.make("--send", "release", "--run-as", "a-robot"), said)
+                self.assertFalse(secret())
+        self.github(good)
+        self.github({"broken": "environments/content-release"})
+        self.assertRefused(self.make("--send", "release", "--run-as", "a-robot"), "did not answer")
+        self.assertIsNone(secret())
+        self.github({"broken": ""})
+        result = self.make("--send", "release", "--run-as", "a-robot")
+        self.assertEqual((result.returncode, secret()), (0, private), result.stdout)
+        self.assertEqual(len([c for c in self.box.calls() if "-X PUT" in c and "content-release" in c]), 1)  # the reviewer stays
+
+    def test_a_repository_without_reviewers_gets_no_key(self) -> None:
+        """GitHub takes the request and keeps no reviewer. Only what it says afterwards counts."""
+        self.make()
+        self.github({"no_reviewers": True})
+        self.assertRefused(self.make("--send", "release", "--run-as", "none"), "Nobody has to let")
+        self.assertIsNone(self.secret("content-release", "PROVAFORGE_SIGNING_KEY"))
+
+    def test_a_second_time_keeps_what_is_there(self) -> None:
+        self.make()
+        before = {p: p.read_text() for p in [*self.keys.rglob(f"*-{self.month}.json"), *self.kept.iterdir()]}
+        self.assertEqual(len(before), 4)
+        self.february()  # another month makes no other key
+        result = self.make()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual({p: p.read_text() for p in [*self.keys.rglob("*-20*.json"), *self.kept.iterdir()]}, before)
+        self.assertEqual(self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"], f"add-{self.month}")
+        self.assertEqual(len([c for c in self.box.calls() if "-X PUT" in c]), 1)
+        (self.kept / f"add-{self.month}.private.json").unlink()
+        self.assertRefused(self.make(), "only one half is here")
+        for path in before:
+            path.unlink(missing_ok=True)
+        self.assertRefused(self.make(), "GitHub has a key in the environment content-added already")
+        self.assertFalse([*self.keys.rglob("*-20*.json"), *self.kept.iterdir()])
+
+    def test_another_key_is_made_beside_the_old_one_and_sent_later(self) -> None:
+        self.make()
+        self.february()
+        result = self.make("--rotate", "add")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("The old key is still in use", result.stdout)
+        self.assertEqual(self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"], f"add-{self.month}")
+        self.assertTrue((self.keys / f"only-add/add-{self.month}.json").exists() and (self.keys / "only-add/add-2099-02.json").exists())
+        # The scanners do not have the new public half yet. Without an option the script gave GitHub the newest key all the same.
+        result = self.make()
+        self.assertEqual((result.returncode, self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"]), (0, f"add-{self.month}"), result.stdout)
+        self.assertIn("--send add", result.stdout)
+        self.assertEqual(self.make("--send", "add").returncode, 0)
+        self.assertEqual(self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"], "add-2099-02")
+        self.assertEqual(self.make("--rotate", "add").returncode, 0)
+        self.assertTrue((self.kept / "add-2099-02-2.private.json").exists())
+
+    def test_a_secret_of_the_whole_repository_is_refused(self) -> None:
+        self.github({"repo_secrets": ["PROVAFORGE_SIGNING_KEY"]})
+        self.assertRefused(self.make(), "for the whole repository")
+        self.assertFalse(self.kept.exists() and [*self.kept.iterdir()])
+
+    def test_a_pair_that_is_none_is_not_written(self) -> None:
+        for name, body in (("pkey", 'case "$1" in pkey) exit 1;; esac'), ("genpkey", 'case "$1" in genpkey) exit 1;; esac'),
+                           ("short", 'case "$1" in pkey) /usr/bin/openssl "$@"; for last; do :; done; : >"$last"; exit 0;; esac')):
+            with self.subTest(name=name):
+                self.box.command("openssl", f'#!/bin/sh\n{body}\nexec /usr/bin/openssl "$@"\n')
+                self.assertRefused(self.make(), "openssl")
+                self.assertFalse([*self.keys.rglob("*-20*.json"), *self.kept.iterdir()])
+                self.assertEqual(self.github()["envs"], {})
+
+    def test_without_github_it_says_what_to_paste(self) -> None:
+        (self.box.fake / "signed-out").write_text("")
+        result = self.make()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("new secret PROVAFORGE_ADDING_KEY", result.stdout)
+        self.assertNotIn("new secret PROVAFORGE_SIGNING_KEY", result.stdout)
+        self.assertFalse([c for c in self.box.calls() if "secret" in c])
+        for private in self.kept.iterdir():
+            self.assertNotIn(json.loads(private.read_text())["private_key"], result.stdout)
+        self.assertRefused(self.make("--send", "release", "--run-as", "none"), "signed in")
+
+    def test_a_name_that_is_none(self) -> None:
+        for names in ((), ("x",), ("a/b/c",), ("a/b;id",), ("/b",), ("a/b", "c/d"), ("--send", "x", "a/b"), ("--send", "add", "--rotate", "add", "a/b"), ("--send", "release", "--run-as", "a b", "a/b")):
+            with self.subTest(names=names):
+                self.assertEqual(self.box.run("make-signing-keys.sh", *names).returncode, 2)
+        self.assertEqual(self.tree(), [])
 
 
 class Install(ScriptTest):

@@ -190,6 +190,13 @@ func onlyMore(t *testing.T, before, after model.TargetReport) (changed []model.F
 	return changed
 }
 
+// saidOf is what a finding has of an added detection, without the links.
+func saidOf(f *model.Finding) model.Automatic {
+	said := *f.Automatic
+	said.References, said.Found, said.Before = nil, nil, nil
+	return said
+}
+
 func demoHost() *fakeHost {
 	h := hostWith(debian12, [3]string{"demo", "1.0-1", ""}, [3]string{"bundler", "1.0-1", ""})
 	h.files["etc/sysctl.d/demo.conf"] = "Mode open\n"
@@ -299,14 +306,14 @@ func TestWhatIsAdded(t *testing.T) {
 			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
 		{"the setting is shut, and version data knew the flaw", affected, "closed", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
 			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
-				Text: "Only if: mode is open. The setting was read and looks shut, and that does not count, because no person has read this detection"}, model.Counts{Exposed: 1}},
+				Text: "Only if: mode is open. What was read looks shut, and that does not count, because no person has read this detection"}, model.Counts{Exposed: 1}},
 		{"the setting cannot be read", affected, "", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
-			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. That could not be read"}, model.Counts{Exposed: 1}},
+			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. /etc/sysctl.d/demo.conf could not be opened"}, model.Counts{Exposed: 1}},
 		{"the update is there and leaves the door open", clean, "open", check(), model.VerdictExposed, model.BasisConditionMet, model.FindingDetection,
-			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
+			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open", Denied: &model.Denied{Source: "test-feed", Fixed: "0.9-1"}}, model.Counts{Exposed: 1}},
 		{"nobody else knows the flaw, and the setting is shut", silent, "closed", check(), model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, model.FindingDetection,
 			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
-				Text: "Only if: mode is open. The setting was read and looks shut, and that does not count, because no person has read this detection"}, model.Counts{AffectedExposureUnknown: 1, Exposed: 1}},
+				Text: "Only if: mode is open. What was read looks shut, and that does not count, because no person has read this detection"}, model.Counts{AffectedExposureUnknown: 1, Exposed: 1}},
 		{"versions alone", silent, "open", detection(t, flaw, automatically), model.VerdictExposed, model.BasisUnconditional, model.FindingDetection,
 			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Text: "The installed version has the flaw"}, model.Counts{Exposed: 2}},
 	} {
@@ -325,14 +332,14 @@ func TestWhatIsAdded(t *testing.T) {
 			if f == nil {
 				t.Fatalf("no finding: %+v", after.Findings)
 			}
-			if f.Verdict != c.verdict || f.Basis != c.basis || f.Kind != c.kind || f.Automatic == nil || *f.Automatic != c.said || f.Reviewed {
+			if f.Verdict != c.verdict || f.Basis != c.basis || f.Kind != c.kind || f.Automatic == nil || !reflect.DeepEqual(c.said, saidOf(f)) || f.Reviewed {
 				t.Errorf("%s %s %s, %+v", f.Verdict, f.Basis, f.Kind, f.Automatic)
 			}
 			if c.kind == model.FindingDetection && f.Review != model.AutomaticReview {
 				t.Errorf("review %q", f.Review)
 			}
-			if c.verdict == model.VerdictAffectedExposureUnknown && len(f.MissingFacts) == 0 {
-				t.Error("no missing fact")
+			if len(f.MissingFacts) > 0 { // what was read is not missing
+				t.Errorf("missing: %q", f.MissingFacts)
 			}
 			if after.Counts != c.counts {
 				t.Errorf("counts %+v, want %+v", after.Counts, c.counts)
@@ -346,29 +353,38 @@ func TestWhatIsAdded(t *testing.T) {
 func TestWhatBecomesOfAnAddedFinding(t *testing.T) {
 	silent := map[string][]string{"debian 12": {`{"package":"bundler","unfixed":["2099-0002"]}`}}
 	raw := detection(t, flaw, automatically, withKV(conf, "space"))
-	for _, c := range []struct{ name, version, want string }{
-		{"still there", "1.0-1", "exposed"},
-		{"updated", "2.0-1", "not_affected"},
+	for _, c := range []struct {
+		name, version string
+		own           bool // whether the earlier finding was one of this detection
+		want          string
+		tookOver      bool
+	}{
+		{"still there", "1.0-1", true, "exposed", false},
+		{"updated", "2.0-1", true, "not_affected", false},
+		// A check that a person has read made the finding, and it left the content. That the
+		// added one calls the version repaired is no fix.
+		{"still there, from another check", "1.0-1", false, "exposed", true},
+		{"updated, from another check", "2.0-1", false, "gone: ", false},
 	} {
 		h := demoHost()
 		h.files[statusFile] = dpkg([3]string{"demo", c.version, ""})
-		got := ""
+		got, tookOver := "", false
 		scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, silent), raw), h, func(o *Options) {
 			o.Earlier = func(string) []Earlier {
-				return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}}}
+				return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}, Added: c.own}}
 			}
 			o.OnResult = func(_ string, r Result) {
 				if r.DetectionID == flaw {
 					if got = ""; r.Gone {
 						got = "gone: " + r.Reason
 					} else if r.Finding != nil {
-						got = string(r.Finding.Verdict)
+						got, tookOver = string(r.Finding.Verdict), r.Finding.Automatic != nil && r.Finding.Automatic.TookOver
 					}
 				}
 			}
 		})
-		if !strings.HasPrefix(got, c.want) {
-			t.Errorf("%s: %q", c.name, got)
+		if !strings.HasPrefix(got, c.want) || tookOver != c.tookOver {
+			t.Errorf("%s: %q, took over %v", c.name, got, tookOver)
 		}
 	}
 }

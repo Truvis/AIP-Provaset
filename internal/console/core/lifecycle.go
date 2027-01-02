@@ -502,7 +502,7 @@ func (s scanned) take(n *Finding, r DetectionResult) {
 		n.Origin = OriginDetection
 	}
 	entry, listed := s.entry(n.DetectionID)
-	n.Title = f.Title
+	n.Title, n.Unread = f.Title, f.Unread()
 	n.Verdict, n.Basis = f.Verdict, f.Basis
 	n.Severity, n.Priority = f.Severity.Label, f.Priority
 	n.Tier, n.Reviewed, n.KEV = f.Tier, f.Reviewed, f.KnownExploited() || s.Used != nil && s.Used(n.DetectionID)

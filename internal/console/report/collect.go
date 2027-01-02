@@ -55,6 +55,8 @@ type contentState struct {
 	detail func(id string) *model.Detection
 	// attacks is nil when no content is loaded.
 	attacks core.AttackContent
+	// automatic reports whether that detection is one that no person has read.
+	automatic func(id string) bool
 }
 
 // collector reads the data of one report from one snapshot of the store.
@@ -111,6 +113,12 @@ type info struct {
 
 // weight is the number of findings that x stands for.
 func (x *info) weight() int { return max(x.n, 1) }
+
+// read is false for a finding of a detection that no person has read. Those that are only
+// counted come from version data.
+func (x *info) read() bool {
+	return x.full == nil || x.full.Origin != core.OriginDetection || x.full.Reviewed
+}
 
 // allOpen visits the open findings and the sums.
 func (c *collector) allOpen() iter.Seq[*info] {

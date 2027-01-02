@@ -167,7 +167,8 @@ def test_a_wrong_answer_is_named_and_stays_where_it_is(packet, tmp_path, damage)
     damage(output)
     answer_in(tmp_path / "reading-a", output)
     (answer,) = way.ask([packet])
-    assert answer.status == "schema_failed" and answer.output is None and (tmp_path / "reading-a" / "answer.json").is_file()
+    assert answer.status == "waiting" and answer.output is None and (tmp_path / "reading-a" / "answer.json").is_file()
+    assert str(tmp_path / "reading-a") in answer.detail and "start a fresh reader" in answer.detail, "the run stops and names it. It went on with one reader before"
 
 
 def test_nobody_answers_a_question_that_has_changed(packet, tmp_path):
@@ -176,14 +177,33 @@ def test_nobody_answers_a_question_that_has_changed(packet, tmp_path):
     answer_in(tmp_path / "reading-a", example("reading"))
     changed = packets.reading(CVE, [*squid_pages(), page("https://example.org/new", "A new page.")], "a")
     assert way.ask([changed])[0].status == "waiting"
-    assert (tmp_path / "reading-a" / "old-answer.json").is_file() and "A new page." in (tmp_path / "reading-a" / "documents.md").read_text(encoding="utf-8")
+    assert (tmp_path / "reading-a-earlier" / "answer.json").is_file() and not [p for p in (tmp_path / "reading-a").iterdir() if "answer" in p.name]
+    assert "A new page." in (tmp_path / "reading-a" / "documents.md").read_text(encoding="utf-8")
 
 
-def test_an_answer_without_a_name_is_none(packet, tmp_path):
+def test_an_answer_cut_short_is_waited_for(packet, tmp_path):
     way = readers.Handoff(tmp_path)
     way.ask([packet])
-    answer_in(tmp_path / "reading-a", example("reading"), model="")
-    assert way.ask([packet])[0].status == "schema_failed"
+    (tmp_path / "reading-a" / "answer.json").write_text(json.dumps(example("reading"))[:200], encoding="utf-8")
+    assert way.ask([packet])[0].status == "waiting"
+
+
+def test_nobody_has_to_name_a_model(packet, tmp_path):
+    """The contract of the repository forbids the name of a model in a file, and a reader who followed it was no reader."""
+    way = readers.Handoff(tmp_path)
+    way.ask([packet])
+    assert "model" not in (tmp_path / "reading-a" / "README.md").read_text(encoding="utf-8")
+    for name in ("", None):
+        answer_in(tmp_path / "reading-a", example("reading"), model=name or "")
+        if name is None:
+            (tmp_path / "reading-a" / "model.txt").unlink()
+        answer = way.ask([packet])[0]
+        assert (answer.status, answer.model) == ("ok", "unnamed")
+    # The same when an answer to older rules is taken.
+    where = tmp_path / "reading-a" / "packet.json"
+    where.write_text(json.dumps(json.loads(where.read_text()) | {"key": "0" * 64, "rules_version": "0.9"}))
+    answer = readers.Handoff(tmp_path, older=True).ask([packet])[0]
+    assert (answer.status, answer.model) == ("ok", "unnamed") and answer.older["rules_version"] == "0.9"
 
 
 def test_readers_apart_find_nothing_of_each_other(tmp_path):
@@ -198,6 +218,23 @@ def test_readers_apart_find_nothing_of_each_other(tmp_path):
         assert not any(str(tmp_path) in file.read_text(encoding="utf-8") for file in home.iterdir())
     answer_in(homes[0], example("reading"))
     assert [a.status for a in way.ask(asked)] == ["ok", "waiting", "waiting"]
+
+
+def test_one_answer_for_both_readers_is_one_reading(tmp_path):
+    """Somebody gives the answer of the first reader to the second folder as well. Everything that both have to say was then said once."""
+    way = readers.Handoff(tmp_path, apart=True)
+    asked = [packets.reading(CVE, squid_pages(), label) for label in ("a", "b")]
+    way.ask(asked)
+    output = example("reading")
+    for packet, answer in zip(asked, (output, output | {"claims": output["claims"][::-1]})):
+        answer_in(way.folder(packet), answer)
+    first, second = way.ask(asked)
+    assert first.status == "ok" and second.status == "waiting" and "is that of the other reader, word by word" in second.detail and str(way.folder(asked[1])) in second.detail
+    own = json.loads(json.dumps(output))
+    own["claims"][0]["statement"] += " In other words."
+    answer_in(way.folder(asked[1]), own)
+    assert [a.status for a in way.ask(asked)] == ["ok", "ok"]
+    assert not packets.one_reading({"claims": []}, {"claims": []}), "two readers who find nothing agree"
 
 
 # --- replay

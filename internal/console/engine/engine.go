@@ -781,7 +781,7 @@ func (e *Engine) earlier(ctx context.Context, machineID string) ([]scan.Earlier,
 	}
 	out := make([]scan.Earlier, len(list))
 	for i, f := range list {
-		out[i] = scan.Earlier{ID: f.DetectionID, Distro: f.Fix.Distro, Release: f.Fix.Release, Feed: f.Origin == core.OriginFeed}
+		out[i] = scan.Earlier{ID: f.DetectionID, Distro: f.Fix.Distro, Release: f.Fix.Release, Feed: f.Origin == core.OriginFeed, Added: f.Added}
 		// A program that no package manager installed is not what a row of a
 		// distribution is about, although both can have one name.
 		if f.Fix.Package != "" && !f.Fix.Loose() && f.Fix.Ecosystem != model.EcosystemProduct {

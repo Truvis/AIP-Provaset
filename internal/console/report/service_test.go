@@ -55,7 +55,11 @@ type bench struct {
 
 func newBench(t testing.TB, e estate) *bench {
 	t.Helper()
-	b := &bench{sample: newSample(t, e), notices: &recorder{}, clock: sampleNow}
+	return benchOf(t, newSample(t, e))
+}
+
+func benchOf(t testing.TB, s *sample) *bench {
+	b := &bench{sample: s, notices: &recorder{}, clock: sampleNow}
 	b.svc = New(Options{Store: b.store, Content: b.content, Notifier: b.notices, Retention: 400 * day, Now: func() time.Time { return b.clock }, Log: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))})
 	return b
 }
@@ -836,6 +840,11 @@ type quickContent struct {
 func (c *quickContent) ActiveDetection(id string) *model.Detection {
 	d, _ := c.fakeContent.Detection(ctx, operator, id)
 	return d.Detection
+}
+
+func (c *quickContent) Automatic(id string) bool {
+	d, _ := c.fakeContent.Detection(ctx, operator, id)
+	return d.Row.Automatic
 }
 
 func (c *quickContent) Detection(_ context.Context, _ core.Principal, id string) (core.DetectionDetail, error) {

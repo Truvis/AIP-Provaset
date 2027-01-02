@@ -294,6 +294,34 @@ func TestACheckThatNobodyHasRead(t *testing.T) {
 	}
 }
 
+// What such a detection says is less never counts where persons have read the flaw, and for a flaw
+// that they have not it counts for the packages that it is about, and for no other one.
+func TestACheckThatNobodyHasReadTakesNothingAway(t *testing.T) {
+	shut := func(f *model.Finding) *model.Finding {
+		found := *f
+		found.Kind, found.Verdict, found.Basis = model.FindingDetection, model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown
+		found.Reason = model.Reason{Takes: "It is on", Read: "it off", Shut: true}
+		f.Automatic = &model.Automatic{Verdict: found.Verdict, Basis: found.Basis, HeldBack: model.VerdictAffectedNotExposed, Found: &found}
+		return f
+	}
+	file := testFile(t)
+	for n := 1; n <= 11; n++ {
+		f := finding(fmt.Sprintf("CVE-2099-%04d", n), nil)
+		want := *New(file, machine("1", "1", "1", ""), nil).Of(&f)
+		if a := New(file, machine("1", "1", "1", ""), nil).Of(shut(&f)); a.Answer != want.Answer || a.Why != want.Why {
+			t.Errorf("%s: %s %q, and without the check %s %q", f.ID, a.Answer, a.Why, want.Answer, want.Why)
+		}
+	}
+	f := finding("CVE-2099-9999", nil)
+	if a := New(file, machine("1", "1", "1", ""), nil).Of(shut(&f)); a.Answer != model.AnswerOnlyIf || a.Why != "it is on (read: it off). Not reviewed" {
+		t.Errorf("%+v", a)
+	}
+	f.Affected = append(f.Affected, model.AffectedPackage{Source: "other", Ecosystem: model.EcosystemDeb, Package: "other", InstalledVersion: "1"})
+	if a := New(file, machine("1", "1", "1", ""), nil).Of(&f); a.Answer != model.AnswerNotChecked {
+		t.Errorf("nobody has looked at the other package: %+v", a)
+	}
+}
+
 // What nobody could read never makes an answer that counts less.
 func TestUnreadNeverProtects(t *testing.T) {
 	file := testFile(t)

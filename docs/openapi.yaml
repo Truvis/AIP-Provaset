@@ -10345,6 +10345,8 @@ components:
               type: string
         needs:
           type: string
+        unread:
+          type: boolean
     AppliesCondition:
       type: object
       required:
@@ -11049,6 +11051,18 @@ components:
             - version_unknown
             - not_affected
             - not_applicable
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+        says_exploited:
+          type: boolean
+        took_over:
+          type: boolean
+        denied:
+          anyOf:
+            - $ref: '#/components/schemas/Denied'
+            - type: "null"
     BasketBody:
       type: object
       required:
@@ -11625,6 +11639,8 @@ components:
           type: boolean
         detection:
           type: string
+        automatic:
+          type: string
         through:
           type: string
         reviewed_by:
@@ -11782,6 +11798,10 @@ components:
           type: array
           items:
             type: string
+        automatic:
+          type: boolean
+        denied:
+          type: string
         lowering:
           type: string
         links:
@@ -12899,6 +12919,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Request'
+    Denied:
+      type: object
+      properties:
+        source:
+          type: string
+        fixed_version:
+          type: string
     Detection:
       type: object
       required:
@@ -13146,6 +13173,8 @@ components:
         reviewed:
           type: boolean
         automatic:
+          type: boolean
+        says_exploited:
           type: boolean
         origin:
           type: string
@@ -14467,6 +14496,8 @@ components:
             - feed
         approved_by:
           type: string
+        unread:
+          type: boolean
         package:
           type: string
         installed_version:
@@ -14625,6 +14656,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Tried'
+        automatic_detection:
+          type: boolean
         chain:
           $ref: '#/components/schemas/Chain'
         exception:
@@ -14954,6 +14987,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Restart'
             - type: "null"
+        unread:
+          type: boolean
+        beyond:
+          type: integer
         due_at:
           type: string
           format: date-time
@@ -15579,6 +15616,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Restart'
             - type: "null"
+        unread:
+          type: boolean
+        beyond:
+          type: integer
         due_at:
           type: string
           format: date-time
@@ -16984,6 +17025,8 @@ components:
           type: string
         through:
           type: string
+        unread:
+          type: boolean
         source:
           $ref: '#/components/schemas/RowSource'
         feed_time:
@@ -19901,6 +19944,10 @@ components:
             - unknown
         used_in_attacks:
           type: boolean
+        unread:
+          type: boolean
+        unread_rating:
+          type: boolean
         machines:
           type: integer
         machine_names:
@@ -22241,6 +22288,12 @@ components:
           type: array
           items:
             type: string
+        unread:
+          type: boolean
+        beyond:
+          type: integer
+        unread_rating:
+          type: boolean
         severity:
           type: string
           enum:
@@ -22329,6 +22382,10 @@ components:
           items:
             $ref: '#/components/schemas/ShutBy'
         attacked_ids:
+          type: array
+          items:
+            type: string
+        automatic:
           type: array
           items:
             type: string
@@ -22779,6 +22836,12 @@ components:
           type: array
           items:
             type: string
+        unread:
+          type: boolean
+        beyond:
+          type: integer
+        unread_rating:
+          type: boolean
         severity:
           type: string
           enum:

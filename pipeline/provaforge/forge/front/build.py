@@ -48,12 +48,11 @@ def dress(detection: dict[str, Any], evidence: Evidence, claims: dict[str, Any],
     if out["exposure"]:
         out["exposure"]["evidence"] = quotes
         out["exposure"]["origin"] = form["origin"]
-    models = sorted({r["model"] for r in claims["readings"] if r["status"] == "ok"})
     known = {s["url"] for s in evidence.sources()}
     manuals = [{k: p[k] for k in ("url", "sha256", "fetched_at")} for p in claims["evidence"]["pages"] if p["url"] not in known]
     out["provenance"] |= {
         "authored_by": "pipeline", "pipeline_version": f"{VERSION} reader/{claims['readings'][0]['rules_version']}"[:64],
-        "model": ", ".join(models)[:128] or None, "reviewed_by": [], "sources": [*evidence.sources(), *manuals][:128],
+        "model": assemble.AGENT, "reviewed_by": [], "sources": [*evidence.sources(), *manuals][:128],
     }
     return out
 

@@ -25,9 +25,9 @@ func (t *tx) SaveScanThings(ctx context.Context, scanID, machineID string, list 
 		if _, err := t.exec(ctx, "INSERT OR IGNORE INTO fixes (fix) VALUES (?)", thing); err != nil {
 			return err
 		}
-		if _, err := t.exec(ctx, `INSERT INTO scan_things (scan, gone, thing, machine, kind, waits, detection, level, attacked, version, cause)
-			VALUES ((SELECT seq FROM scans WHERE id = ?), ?, (SELECT seq FROM fixes WHERE fix = ?), (SELECT seq FROM machines WHERE id = ?), ?, ?, (SELECT seq FROM detections WHERE id = ?), ?, ?, ?, ?)
-			ON CONFLICT DO NOTHING`, scanID, x.Gone, thing, machineID, string(x.Fix.Kind), x.Fix.Kind.Waits(), x.DetectionID, max(x.Severity.Rank(), 0), x.Attacked, x.Version, string(x.Cause)); err != nil {
+		if _, err := t.exec(ctx, `INSERT INTO scan_things (scan, gone, thing, machine, kind, waits, detection, level, attacked, version, cause, unread)
+			VALUES ((SELECT seq FROM scans WHERE id = ?), ?, (SELECT seq FROM fixes WHERE fix = ?), (SELECT seq FROM machines WHERE id = ?), ?, ?, (SELECT seq FROM detections WHERE id = ?), ?, ?, ?, ?, ?)
+			ON CONFLICT DO NOTHING`, scanID, x.Gone, thing, machineID, string(x.Fix.Kind), x.Fix.Kind.Waits(), x.DetectionID, max(x.Severity.Rank(), 0), x.Attacked, x.Version, string(x.Cause), boolean(x.Unread)+2*boolean(x.UnreadRating)); err != nil {
 			return err
 		}
 	}
@@ -42,7 +42,7 @@ func (t *tx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThingGro
 		var fix, kinds string
 		var level int
 		var names [][2]string
-		if err = row.Scan(&g.Gone, &g.RuledOut, &fix, &kinds, &g.DetectionID, &g.Title, &g.Machines, &level, &g.Attacked, &g.Version, &g.Cause, fromJSON{&names}); err != nil {
+		if err = row.Scan(&g.Gone, &g.RuledOut, &fix, &kinds, &g.DetectionID, &g.Title, &g.Machines, &level, &g.Attacked, &g.Version, &g.Cause, &g.Unread, &g.UnreadRating, fromJSON{&names}); err != nil {
 			return g, err
 		}
 		g.Fix, _ = core.FixFromStored(fix)
@@ -55,10 +55,11 @@ func (t *tx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThingGro
 			g.Names = append(g.Names, core.MachineRef{ID: x[0], Name: x[1]})
 		}
 		return g, nil
-	}, `SELECT x.gone, x.ruled, f.fix, x.kinds, d.id, d.title, x.n, x.level, x.attacked, x.version, x.cause,
+	}, `SELECT x.gone, x.ruled, f.fix, x.kinds, d.id, d.title, x.n, x.level, x.attacked, x.version, x.cause, x.unread, x.rating,
 			(SELECT json_group_array(json_array(m.id, m.name)) FROM (SELECT machine FROM scan_things y WHERE y.scan = x.scan AND y.gone = x.gone AND y.waits = x.waits AND y.thing = x.thing AND `+ruledOut+` = x.ruled ORDER BY machine LIMIT ?) y JOIN machines m ON m.seq = y.machine)
 		FROM (SELECT scan, gone, waits, thing, `+ruledOut+` AS ruled, group_concat(DISTINCT kind) AS kinds, max((level << 40) + detection) & 0xFFFFFFFFFF AS detection, count(*) AS n, max(level) AS level, max(attacked) AS attacked,
-				CASE WHEN min(version) = max(version) THEN min(version) ELSE '' END AS version, CASE WHEN min(cause) = max(cause) THEN min(cause) ELSE '' END AS cause
+				CASE WHEN min(version) = max(version) THEN min(version) ELSE '' END AS version, CASE WHEN min(cause) = max(cause) THEN min(cause) ELSE '' END AS cause,
+				max(unread & 1) AS unread, max(level) > coalesce(max(CASE WHEN unread < 2 THEN level END), -1) AS rating
 			FROM scan_things WHERE scan = (SELECT seq FROM scans WHERE id = ?) GROUP BY scan, gone, waits, thing, ruled) x
 		JOIN fixes f ON f.seq = x.thing JOIN detections d ON d.seq = x.detection ORDER BY x.gone, x.ruled, x.waits, x.thing`, core.MaxFixNames, scanID)
 }

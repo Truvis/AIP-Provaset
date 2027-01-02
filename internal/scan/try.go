@@ -21,9 +21,9 @@ import (
 	"provaset/internal/realtest/ask"
 )
 
-// Real tests (docs/REAL_TESTS.md). They come last, when it is known which flaws a machine
-// has, and only those that answer for one of them are asked. A result never closes a
-// finding and never lowers one.
+// Real tests (docs/REAL_TESTS.md). They come when it is known which flaws a machine has, and
+// only those that answer for one of them are asked. A result never closes a finding and never
+// lowers one.
 
 // Limits for one machine in one scan (section 5 there).
 const (
@@ -106,7 +106,36 @@ func keptSays(t model.Tried) string {
 // tries runs the real tests that answer for findings of this target and writes the results
 // into the report and into what goes to the caller.
 func (s *scanner) tries(ctx context.Context, tr *model.TargetReport, found answers, p *place) {
-	list := s.candidates(tr.Findings)
+	y := trying{scanner: s, place: p, left: tryTime}
+	y.run(ctx, tr, true)
+	y.done(tr, found)
+}
+
+// trying are the real tests of one target. On a machine with a login they come in two
+// halves: first those of the part that persons have read, then the detections of the part
+// that may only add, which read for themselves and can lose the connection, then what is
+// left. So nothing of the second part takes time, a place or the connection from a test of
+// the first one.
+type trying struct {
+	*scanner
+	place *place
+	left  time.Duration // of tryTime
+	n     int           // how many were listed, also those that were not asked
+	gone  bool          // whether the connection was lost
+}
+
+// run asks what is not asked yet. Without unread it leaves out the tests of the part that may
+// only add.
+func (y *trying) run(ctx context.Context, tr *model.TargetReport, unread bool) {
+	s, p := y.scanner, y.place
+	var list []candidate
+	for _, c := range s.candidates(tr.Findings) {
+		if i := slices.IndexFunc(tr.Tried, func(t model.Tried) bool { return t.Test == c.ID }); i >= 0 {
+			tr.Tried[i].Flaws = c.flaws // more findings can have come since
+		} else if unread || !c.Added {
+			list = append(list, c)
+		}
+	}
 	if len(list) == 0 {
 		return
 	}
@@ -128,10 +157,15 @@ func (s *scanner) tries(ctx context.Context, tr *model.TargetReport, found answe
 		return 0
 	}
 	slices.SortStableFunc(list, func(a, b candidate) int { return cmp.Or(added(a)-added(b), was(b)-was(a)) })
-	tctx, cancel := context.WithTimeout(ctx, tryTime)
+	began := time.Now()
+	defer func() { y.left -= time.Since(began) }()
+	tctx, cancel := context.WithTimeout(ctx, max(y.left, 0))
 	defer cancel()
-	gone := false
-	for i, c := range list {
+	gone := y.gone || p.lost != nil && p.lost() != nil
+	defer func() { y.gone = gone }()
+	for _, c := range list {
+		i := y.n
+		y.n++
 		t := model.Tried{Test: c.ID, Version: c.Version, Title: c.Title, Door: c.Door, Class: c.Class, Result: model.TryNotChecked, Flaws: c.flaws, Reviewed: c.Reviewed(), Exchange: []model.Exchange{}}
 		unasked := true // nobody has asked, or nothing came back
 		switch why := s.held(c, p); {
@@ -175,11 +209,18 @@ func (s *scanner) tries(ctx context.Context, tr *model.TargetReport, found answe
 			}
 		}
 	}
+}
+
+// done puts the results in order and writes them to the findings.
+func (y *trying) done(tr *model.TargetReport, found answers) {
+	if len(tr.Tried) == 0 {
+		return
+	}
 	order := map[model.TryResult]int{model.TryOpen: 0, model.TryShut: 1, model.TryNotChecked: 2}
 	slices.SortStableFunc(tr.Tried, func(a, b model.Tried) int {
 		return cmp.Or(cmp.Compare(order[a.Result], order[b.Result]), strings.Compare(a.Test, b.Test))
 	})
-	s.conclude(tr, found)
+	y.conclude(tr, found)
 }
 
 // candidates are the tests that answer for a finding of the target. Those of the part that

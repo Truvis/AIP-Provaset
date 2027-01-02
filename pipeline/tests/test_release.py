@@ -478,6 +478,8 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     # A scanner that is older than this takes nothing at all.
     (lambda i: i.update(min_engine="99.0.0"), "min_engine 99.0.0 is none of 0.1.0"),
     (lambda i: i.update(schema_version="1.1"), "min_engine 0.1.0 is too low. The index has parts that need 0.2.0"),
+    # Two states of the main branch called themselves 0.5.0 and do not read this version.
+    (lambda i: i.update(schema_version="1.6", min_engine="0.5.0"), "min_engine 0.5.0 is too low. The index has parts that need 0.6.0"),
     (lambda i: i.update(schema_version="9.9"), "schema_version has a value that is not allowed"),
     (lambda i: i.update(note="x"), "the index has the unknown field 'note'"),
     (lambda i: i["entries"][0].update(note="x"), "entry 0 has the unknown field 'note'"),
@@ -558,9 +560,9 @@ def test_the_form_of_an_index_is_the_one_of_the_schema(content):
 
 def test_the_engines_that_the_signer_knows_are_the_ones_of_the_release():
     from provaforge import signing
-    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_14, MIN_ENGINE_BOTH
+    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_14, MIN_ENGINE_16, MIN_ENGINE_BOTH
 
-    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14)
+    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14, MIN_ENGINE_16)
 
 
 def test_the_signer_keeps_the_review_gate_and_the_revoked_list(content, tmp_path):

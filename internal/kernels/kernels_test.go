@@ -38,6 +38,8 @@ func TestSeries(t *testing.T) {
 	for _, c := range []struct{ distro, release, source, want string }{
 		{"debian", "12", "linux", "6.1"}, {"debian", "13", "linux", "6.12"}, {"debian", "12", "linux-6.12", "6.12"}, {"debian", "sid", "linux", ""},
 		{"ubuntu", "22.04", "linux", "5.15"}, {"ubuntu", "22.04", "linux-hwe-6.8", "6.8"}, {"ubuntu", "22.04", "linux-firmware", ""}, {"ubuntu", "22.04", "linux-aws", "5.15"}, {"ubuntu", "25.10", "linux", "6.17"}, {"ubuntu", "26.04", "linux-raspi", "7.0"}, {"ubuntu", "24.04", "linux-lowlatency-hwe-6.11", "6.11"},
+		{"ubuntu", "16.04", "linux", "4.4"}, {"ubuntu", "16.04", "linux-aws", "4.4"}, {"ubuntu", "16.04", "linux-hwe", ""}, {"ubuntu", "16.04", "linux-aws-hwe", ""}, {"ubuntu", "16.04", "linux-gcp", ""}, {"ubuntu", "18.04", "linux-gcp", "4.15"},
+		{"ubuntu", "18.04", "linux-hwe-edge", ""}, {"ubuntu", "16.04", "linux-azure", ""}, {"ubuntu", "16.04", "linux-oracle", ""},
 		{"rhel", "9.6", "kernel", "5.14"}, {"rhel", "10", "kernel", "6.12"}, {"rocky", "8.10", "kernel", "4.18"}, {"rhel", "9", "kernel-uek", ""}, {"fedora", "42", "kernel", ""},
 	} {
 		if got := Series(c.distro, c.release, c.source); got != c.want {

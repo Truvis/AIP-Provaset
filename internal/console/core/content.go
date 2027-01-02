@@ -190,6 +190,8 @@ type DetectionRow struct {
 	// Automatic is true for a detection that a program has made and that no person has
 	// read. It can only add.
 	Automatic bool `json:"automatic,omitempty"`
+	// SaysExploited is true when it says that the flaw is used in attacks, and nobody else does.
+	SaysExploited bool `json:"says_exploited,omitempty"`
 	// Origin is OriginFeed for a flaw that only the version data has. No person
 	// read such a row on its own. ReviewedBy are the names in a detection,
 	// ApprovedBy is who approved the batch of rows.

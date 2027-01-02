@@ -318,7 +318,7 @@ func (g *GroupNumbers) add(c GroupCell) {
 	if c.KEV && c.Verdict != model.VerdictAffectedNotExposed {
 		g.Used += c.N
 	}
-	g.urgency = max(g.urgency, Urgency(c.Verdict, c.Priority, c.KEV))
+	g.urgency = max(g.urgency, Urgency(c.Verdict, c.Priority, c.KEV, true)) // a cell does not say who has read the detections
 }
 
 // FoldKey is a key as groups are compared: owners, tags and units have no case.

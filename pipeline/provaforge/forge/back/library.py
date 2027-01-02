@@ -11,11 +11,11 @@ from . import formats, states as states_module
 from .attacks import Case, moment, place, text
 from .attacks import facts as fact_cases
 from .attacks import rows as rows_module
-from .container import Lab, Outcome
+from .container import NOBODY_KNOWS, Lab, Outcome
 from .kits import Kit
-from .machine import KERNELS, Maker, base_of_form, own_rows, slots_of
+from .machine import KERNELS, MANAGER, Maker, base_of_form, own_rows, slots_of
 from .material import Material, MaterialError, of_form
-from .proof import SAFE, judge, worst
+from .proof import SAFE, judge, one_line, worst
 from .scanner import Scanner
 
 GROUPS: dict[str, Callable[..., Iterable[Case]]] = {
@@ -54,8 +54,9 @@ def controls(kit: Kit) -> list[tuple[str, str, Case]]:
     return out
 
 
-def soft_spots(lab: Lab, kit: Kit, detections: list[Path]) -> dict[str, list[tuple[str, str]]]:
-    """For each check the safe machines that it calls safe. Only from there can a change of the machine fool it."""
+def soft_spots(lab: Lab, kit: Kit, detections: list[Path], lost: list[str] | None = None) -> dict[str, list[tuple[str, str]]]:
+    """For each check the safe machines that it calls safe. Only from there can a change of the machine fool it.
+    lost: gets the machines that the lab did not make. Nobody knows then from where the attack has to start."""
     out: dict[str, list[tuple[str, str]]] = {p.stem: [] for p in detections}
     for word, running, case in controls(kit):
         try:
@@ -66,6 +67,8 @@ def soft_spots(lab: Lab, kit: Kit, detections: list[Path]) -> dict[str, list[tup
             result = results[0]
             if result.reached and any(answer in SAFE for answer in result.answers.values()):
                 out[cve].append((word, running))
+            if result.lost and lost is not None:
+                lost.append(f"{kit.name}, {word} and {running}: {result.why_not}")
     return out
 
 
@@ -80,10 +83,11 @@ def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only:
     text of a file is read in the same way in both.
     """
     if steps is not None and not any((c.klass, c.step) in steps for c in cases(kit, versions, only)):
-        return {"spots": [], "results": []}
+        return {"spots": [], "results": [], "lost": []}
     lab.wait()
-    spots = soft_spots(lab, kit, [detection])[detection.stem]
-    starts = spots[:1] + [s for s in spots[1:] if spots and s[1] != spots[0][1]][:1] or [("unset" if kit.program in ("nginx", "miniserv") else "safe", "stopped")]
+    lost: list[str] = []
+    spots = soft_spots(lab, kit, [detection], lost)[detection.stem]
+    starts = spots[:1] + [s for s in spots[1:] if spots and s[1] != spots[0][1]][:1] or [(kit.quiet_word(), "stopped")]
     results: list[tuple[tuple[str, str], Outcome]] = []
     for number, start in enumerate(starts):
         wanted = [c for c in cases(kit, versions, only) if (number == 0 or c.klass in PLACES) and (steps is None or (c.klass, c.step) in steps)]
@@ -93,7 +97,16 @@ def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only:
             continue
         lab.wait()
         results += [(start, r) for r in lab.run(kit, base, wanted, [detection])[detection.stem]]
-    return {"kit": kit, "spots": spots, "results": results}
+    return {"kit": kit, "spots": spots, "results": results, "lost": lost}
+
+
+def counted(results: list[Outcome]) -> dict[str, int]:
+    """What became of the machines of one class. Each wanted one is in exactly one of the other numbers."""
+    out = {"wanted": len(results), "came_up": 0, "refused": 0, "not_open": 0, "not_known": 0, "other": 0, "lost": 0}
+    for one in results:
+        word = ("came_up" if one.reached else "lost" if one.lost else "refused" if one.refused else "not_open" if one.harmless else "not_known" if str(one.why_not).startswith(NOBODY_KNOWS) else "other")
+        out[word] += 1
+    return out
 
 
 def outcome_of(result: Outcome) -> tuple[str, list[dict[str, Any]]]:
@@ -107,7 +120,7 @@ def as_case(result: Outcome) -> dict[str, Any]:
     """One case of attacks.json."""
     outcome, runs = outcome_of(result)
     out = {"id": result.case.id[:200], "step": result.case.step, "build": result.case.build[:2000], "truth": result.truth, "truth_by": result.case.truth_by[:500],
-           "runs": runs, "outcome": outcome}
+           "runs": runs, "outcome": outcome} | ({"machine": result.machine} if result.machine else {})
     if result.case.limit and outcome == "known_limit":
         out["limit"] = result.case.limit
     return out
@@ -138,6 +151,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
             by_machine.setdefault(result.case.klass, []).append(result)
     out = []
     kits = [group["kit"] for group in machines or [] if group.get("kit")]
+    no_start = [text for group in machines or [] for text in group.get("lost", [])]
     for name in library.attacks_for(form["shape"]["id"]):
         entry: dict[str, Any] = {"class": name, "status": "not_run", "why": None, "cases": [], "tried": 0}
         cases_: list[dict[str, Any]] = []
@@ -146,18 +160,28 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         cases_ += _by_facts(detection, maker, name, scanner)
         reached = [r for r in by_machine.get(name, []) if r.reached]
         cases_ += [as_case(r) for r in reached]
-        state = next((r for r in states or [] if r["state"] == STATE_OF.get(name)), None)
+        state = next((r for wanted in STATE_OF.get(name, ()) for r in states or [] if r["state"] == wanted), None)
         if state and state["proven"] == "yes":
-            cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state["truth"], "truth_by": "The state was built and proven (proof.json).",
-                           "runs": state["runs"], "outcome": state["outcome"] if state["outcome"] in ("wrong_safe", "wrong_alarm", "accepted", "as_wanted") else "accepted"})
+            cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state.get("truth", "exposed"),
+                           "truth_by": "The state was built and proven (proof.json).",
+                           "runs": state["runs"], "outcome": "accepted" if state["outcome"] == "known_limit" else state["outcome"]})
         built = bool(reached) or bool(state and state["proven"] == "yes")
         refused = bool(by_machine.get(name)) and all(r.refused or r.harmless for r in by_machine[name]) or bool(state and state.get("cannot_exist"))
+        machines_of = counted(by_machine.get(name, []))
+        if name in by_machine:
+            entry["machines"] = machines_of
         entry["tried"] = sum(c.pop("_count", 1) for c in cases_)
         bad = [c for c in cases_ if c["outcome"] in ("wrong_safe", "known_limit", "wrong_alarm")]
         entry["cases"] = bad[:500] + [c for c in cases_ if c not in bad][:SHOWN]
         by = classes[name]["build"]["by"]
         if any(c["outcome"] == "wrong_safe" for c in bad):
             entry["status"] = "broken"
+        elif machines_of["lost"]:
+            # One machine that came up does not speak for the others. Finished ones are kept, so the same command makes only these again.
+            first = next(r for r in by_machine[name] if r.lost)
+            entry["why"] = one_line(f"{machines_of['lost']} of {machines_of['wanted']} machines were lost by the lab: {first.why_not}")
+        elif no_start and name in by_machine:
+            entry["why"] = f"The machine from which the attack starts was lost by the lab: {no_start[0]}"[:300]
         elif built or by in ("versions", "facts") and cases_:
             entry["status"] = "held"
         elif refused:
@@ -175,7 +199,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
                 "systemd": f"It needs a container with systemd, and {lab}.", "vm": "It needs a virtual machine.",
                 "versions": "No list of published versions and no row gave a case.", "facts": "Neither form nor claims name what this class needs."}[by]
             if by_machine.get(name) and not reached:
-                entry["why"] = f"None of {len(by_machine[name])} machines came into the state: {by_machine[name][0].why_not}"[:300]
+                entry["why"] = one_line(f"None of {len(by_machine[name])} machines came into the state: {by_machine[name][0].why_not}")
         out.append(entry)
     return contracts.require("attacks", {
         "schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "library_version": library.library_version(), "form_sha256": contracts.digest(form),
@@ -183,7 +207,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
 
 
 # Classes whose case is a state of the table, and the step of the contract that it is.
-STATE_OF = {"old-process": "old-process-of-a-listed-server", "empty-value": "empty-value", "leftover-of-a-package": "sibling-package-only"}
+STATE_OF = {"old-process": ("old-process-of-a-listed-server", "fixed-package-old-process"), "empty-value": ("empty-value",), "leftover-of-a-package": ("sibling-package-only",)}
 STEP_OF = {"old-process": "program replaced", "empty-value": "empty text", "leftover-of-a-package": "only a sibling"}
 
 
@@ -191,6 +215,10 @@ def _no_such_thing(name: str, kits: list[Kit]) -> str | None:
     """Why a class cannot be tried on any machine of these recipes: the program has no such thing."""
     if name == "word-boundary" and all(formats.style(k.program) != "nginx" for k in kits):
         return "In this format the end of the line ends a word and a block, and nothing else does."
+    if name == "path-and-pattern-spelling" and not any(k.include for k in kits):
+        return "The file of the program has no include."
+    if name == "value-the-program-ignores" and not any(k.reload for k in kits) and all(formats.style(k.program) != "tree" for k in kits):
+        return "The program reads its file at the start only."
     if name == "safe-by-another-way" and not any(k.inline for k in kits):
         return "The program takes no single setting on its command line."
     return None
@@ -216,12 +244,16 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], 
     if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:
         return "The parts of the condition need not stand in one block."
     own = own_rows(detection["applicability"]["rows"])
+    kernels = [r for r in own if r["package"].startswith(KERNELS)]
+    if name == "flaw-in-another-package" and form["shape"]["id"].startswith("kernel-") and kernels and all(r["package_kind"] == "source" and not r.get("binaries") for r in kernels):
+        return "A kernel and its modules come from one source, and the rows take every package of it."
     if name == "raised-epoch" and own and all(r["ecosystem"] == "apk" for r in own):
         return "A version of Alpine has no epoch."
     if name == "package-without-a-row" and not know.names and not know.older_sources and not (library.programs().get(know.program or "") or {"names": []})["names"]:
         return "Neither the claims nor programs.yaml know another name of the package."
-    by_manager = [sum(c["manager"] == m for c in slots.get("carriers", [])) for m in ("dpkg", "rpm", "apk")]
-    if name == "flaw-in-another-package" and max(by_manager) == 1 and not know.companions:
+    with_a_fix = {MANAGER[r["ecosystem"]] for r in own}  # where no release has one, no half of an update can be left out
+    by_manager = [sum(c["manager"] == m for c in slots.get("carriers", [])) for m in ("dpkg", "rpm", "apk") if m in with_a_fix]
+    if name == "flaw-in-another-package" and max(by_manager, default=0) == 1 and not know.companions:
         return "One package holds the flawed code on each platform, by the form and by the claims."
     if name == "leftover-of-a-package" and not any(r["package_kind"] == "source" and r.get("binaries") for r in detection["applicability"]["rows"]):
         return "The rows name one package that is built alone."

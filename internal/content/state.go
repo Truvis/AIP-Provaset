@@ -568,7 +568,11 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
 	}
-	ld.memory.save()
+	if c.keep {
+		ld.memory.saveAll()
+	} else {
+		ld.memory.save()
+	}
 	bl := &bundleLoader{
 		idx: idx, records: rec.Bundles, unpack: unpack,
 		read: func(b model.Bundle) ([]byte, error) { return readRootFile(root, b.Path, model.MaxBundleBytes) },
@@ -625,6 +629,9 @@ type checks struct {
 	name     string
 	// adds is set for the part that may only add: its real tests count as read by nobody.
 	adds bool
+	// keep is set when the last pull was cut off: it has checked files that this set does not
+	// have, and the next one goes on there.
+	keep bool
 }
 
 func loadActive(stateDir string, now time.Time) (*Set, error) {
@@ -634,8 +641,18 @@ func loadActive(stateDir string, now time.Time) (*Set, error) {
 // loadBoth loads the active set and the part that may only add.
 func loadBoth(stateDir string, now time.Time, c checks) (*Set, error) {
 	set, err := loadActiveFor(stateDir, now, model.EngineVersion, c)
+	if errors.Is(err, ErrNoContent) {
+		if last, _ := readLastPull(filepath.Join(stateDir, AddedDir)); last.Alone {
+			if part, info := loadAdded(stateDir, now, model.EngineVersion, c); part != nil {
+				return alone(part, info), nil
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(set.KeyID, AddPrefix) { // it would get every right
+		return nil, fmt.Errorf("%w in %s: what is there was signed by %q, and such a key may only add. Pull again", ErrNoContent, stateDir, set.KeyID)
 	}
 	set.setAdded(loadAdded(stateDir, now, model.EngineVersion, c))
 	return set, nil
@@ -682,8 +699,12 @@ func loadActiveFor(stateDir string, now time.Time, engine string, c checks) (*Se
 func Status(stateDir string) (*State, error) {
 	now := time.Now()
 	st, err := status(stateDir, now)
+	added := addedState(stateDir, now)
+	if errors.Is(err, ErrNoContent) && added != nil && added.State != nil { // it was pulled alone
+		st, err = &State{}, nil
+	}
 	if err == nil {
-		st.Added = addedState(stateDir, now)
+		st.Added = added
 	}
 	return st, err
 }

@@ -50,7 +50,7 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 			if len(list) == 0 {
 				continue
 			}
-			t := model.ToFix{Kind: kind, Possible: u.Potential, Package: u.Source, Module: u.Module, Installed: u.Package, Version: u.InstalledVersion}
+			t := model.ToFix{Kind: kind, Possible: u.Potential, Unread: u.Unread, Package: u.Source, Module: u.Module, Installed: u.Package, Version: u.InstalledVersion}
 			var fixed []string
 			eco := model.Ecosystem("")
 			for _, f := range list {
@@ -110,12 +110,13 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 		if len(f.Affected) > 0 || !f.Verdict.Affected() && f.Verdict != model.VerdictPotential {
 			continue
 		}
-		t := model.ToFix{Kind: model.ToFixOther, Possible: f.Verdict == model.VerdictPotential, Package: f.Package, Version: f.InstalledVersion, FixedVersion: f.FixedVersion, Title: f.Title}
+		t := model.ToFix{Kind: model.ToFixOther, Possible: f.Verdict == model.VerdictPotential, Package: f.Package, Version: f.InstalledVersion, FixedVersion: f.FixedVersion, Title: f.Title, Unread: f.Unread()}
 		switch {
 		case f.Kind == model.FindingPlatform:
 			t.Kind = model.ToFixRelease
 		case f.FixedVersion != "":
 			t.Kind = model.ToFixUpdate
+		case f.Unread(): // nobody is asked to change a setting because of it
 		case setting(f.ID) || f.Basis == model.BasisConditionMet || f.Basis == model.BasisTriedOpen:
 			t.Kind = model.ToFixSetting
 		}
@@ -192,6 +193,7 @@ func SortToFix(list []model.ToFix) {
 			compareBool(b.AttackedApplies.Counting() > 0, a.AttackedApplies.Counting() > 0),
 			-cmp.Compare(a.Severity.Rank(), b.Severity.Rank()),
 			-cmp.Compare(a.Answer.Rank(), b.Answer.Rank()),
+			compareBool(a.Unread, b.Unread),
 			compareBool(a.Kind == model.ToFixNone, b.Kind == model.ToFixNone),
 			-cmp.Compare(a.Applies.Counting(), b.Applies.Counting()),
 			-cmp.Compare(a.Flaws, b.Flaws),

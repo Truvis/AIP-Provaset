@@ -612,6 +612,11 @@
           },
           "why": {
             "$ref": "common.schema.json#/$defs/line"
+          },
+          "condition": {
+            "description": "Only for a claim about a condition: the setting that it names, or nothing.",
+            "type": "string",
+            "maxLength": 500
           }
         }
       },

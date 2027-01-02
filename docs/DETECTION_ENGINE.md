@@ -1,6 +1,6 @@
 # The detection engine: how a flaw becomes a check
 
-Contract, version 1.6, 2026-12-26. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
+Contract, version 1.7, 2027-01-01. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
@@ -77,6 +77,15 @@ So most attacks do not need an idea each time. They can be written down once as 
 | Red Hat publishes no list of its builds, so nothing was said about them | The change logs of CentOS Stream say which builds between two minor releases lack a fix. A new class of attacks and rows for each such build | Six of the nineteen released checks called such a build clean, among them two of tier T1 |
 | A package of the maker had no row | It gets the ranges of the CVE record (`front/vendors.yaml`) | Silence about most servers with MongoDB or Docker |
 | What a reader says is missing was dropped | It stands in `claims.json` and on the page for a person. `--check-names` asks the manual whether the program knows a setting at all | Both readers had warned about the invented setting of the trial |
+| **Version 1.7, after an attack on the gate.** What is true on a machine of the lab was read from the form that was tried there | It comes from the program's own words and from the claims that two readings share (`front/said.py`). The form has no word in it | A form with the condition turned round, with another setting of the same program or with a wrong default proved itself: 13 of 16 planted mistakes went through |
+| A machine of which nobody knows whether it is open counted as proven when the check said "unknown" | It proves nothing. Where nobody wrote the setting, which is the machine that most people have, the check waits until somebody knows the default | MongoDB as it comes is open, and the accepted check said "only if" |
+| "Unknown" about an open machine was always good enough | Not as root on the plain open machine, and not on one without the setting whose default opens the flaw | A check that is sure of nothing passed every line |
+| A machine that ran out of time was left out without a word, and a slow start was a text that "the program does not take" | The lab waits for the program, asks it once more, and believes a refusal only with its own exit status. A class with a lost machine did not run | 58 of 73 machines could be missing, and every class was "held" |
+| States for which nobody named a safe value could not "exist" | They were "not tried", and the check has to be seen on at least one machine on which the condition does not hold | A pattern that takes yes and no passed |
+| A condition without a slot was a line for a person, in words | It stands in the form under `not_read`, filled by code from the claims and the slots. A condition that both readers named and code threw away, because no page has it in these words, stands there too | The last gate looked for one sentence, and two other ones passed |
+| How two conditions belong together was asked and not waited for | It matters. Without an answer the check stays back | "One is enough" became "both" in the text of a check |
+| A fixed version of a project was confirmed by a row of another branch | Only by one of its own branch. Each agreed version is asked for every package of the maker | 7.0 fixed in 7.0.25 passed, while two readers had 7.0.28 |
+| "Every row is that of its feed" was said when no page spoke against it | The rows, the claims and the form are made again from what stands before them | Any of them could be changed by hand |
 
 ## 3. The shared base
 
@@ -92,7 +101,7 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | `rules/reader.md`, `rules/question.md` | What a reader and a third reading are told |
 | `upstream.py`, `stream.py` | Versions of a project against those of a package, and the builds of CentOS Stream |
 | `library.py`, `contracts.py`, `templates.py`, `packets.py` | Loading and checking the data, schemas and hashes, form to expression, what a model gets |
-| `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals, `vendors.yaml` the packages of makers, `share_settings.yaml` what a share of Samba can set for itself |
+| `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals, `vendors.yaml` the packages of makers, `share_settings.yaml` what a share of Samba can set for itself, `defaults.yaml` what a program does when a setting is not written, read in its source |
 
 | Schema in `schema/forge` | Document |
 | --- | --- |
@@ -221,7 +230,11 @@ Then nothing else may be open: no condition without a slot, no second program, p
 3. "Not stated" is a good answer. The slot stays open, and the check says unknown or falls back.
 4. Two claims that both readers have and that cannot both be true (two defaults for the same versions, one value that opens and closes the flaw) mean that the pages contradict each other. No reading is asked, a person decides.
 
-**Lists of conditions** (`compare.joined`, `fill._clauses`). Each reader puts conditions into lists with a letter and "all" or "any". The letters of two readers mean nothing to each other, so code asks for every pair of conditions what each reader says about it. "All" of a list with one entry points at the conditions beside it. Two readers have to say the same. When they do not, a third reading gets one question about it, and the form does not wait for the answer: the check wants every part before it says "exposed" and says unknown otherwise.
+**Lists of conditions** (`compare.joined`, `fill._clauses`). Each reader puts conditions into lists with a letter and "all" or "any". The letters of two readers mean nothing to each other, so code asks for every pair of conditions what each reader says about it. "All" of a list with one entry points at the conditions beside it. Two readers have to say the same. When they do not, a third reading gets one question about it, and the run waits for the answer. When the pages do not say it either, the check wants every part before it says "exposed", its text says that nobody knows whether one is enough, and the form has an entry under `not_read`.
+
+**A sentence that is turned round** (`pages.turned_round`). "Open when X is off", with the quote "where the X setting is enabled": both readers can make this mistake. When the words near a switch say only the opposite of what both claim, a third reading gets the question, without being told why. Words turn round easily, so this decides nothing.
+
+**What holds without a setting** is taken from `defaults.yaml` when the setting stands there, else from a sentence that speaks about machines without it. "In non-default configurations with X on" is none. Nobody's conclusion counts.
 
 **Versions.** Claims never make a row. The rows come from feeds, and a fixed version in a claim is compared with them. A row that ends before the version of a page, for the same package on the same release, is a contradiction and goes to a person. A row that ends later is only shown.
 
@@ -263,21 +276,56 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 
 ## 7. The gate
 
-`score.json` has 14 lines, always all of them. The gate reads files and never asks a model.
+The lab shows that the check does what its form says. It does not show that the form is right. So the gate asks for both, and nothing that an agent or a model wrote is a proof.
+
+**What is true on a machine** (`front/said.py`, `container.Lab._read`). The program says which settings hold, with its own test command, and what holds without one, when it has words for that (`default` in `recipes.yaml`). Whether such a machine is open is worked out from the claims that two readings share. The form chooses how the machine is built and has no word in what it is. When the two disagree, the state is not reached. When neither the program nor a page says it, the machine proves nothing.
+
+**What is kept of a machine** (`forge/lab/` in the work directory). One file with the output of the program and the facts that the scanner collected. Its name follows from the image, the shell, the check, the scanner and the code of the lab. Truth, answers and outcome are worked out from it each time.
+
+`score.json` has 19 lines, always all of them. The gate reads documents and never asks a model. The last five lines ask about the form:
+
+| Line | Passes when |
+| --- | --- |
+| `form_from_readings` | code makes the same claims from the stored readings, and the same form from the claims (`front/again.py`) |
+| `every_condition_read` | the form has nothing under `not_read` |
+| `default_as_shown` | no program of the lab says the opposite of the form about a machine without the setting |
+| `open_called_open` | each plain open machine is called exposed by root |
+| `shut_machine_asked` | the check was seen on a machine on which the condition does not hold, and did not call it exposed |
+
+`rows_match_feeds` makes the rows again from the feeds in the evidence and asks the rows about every version of the project that two readings call affected or repaired, for every package of the maker. Its text has the numbers.
 
 | Case | Decision | Tier |
 | --- | --- | --- |
-| "Not affected" or silence about an open machine, in any class and any view. That includes the build of the feed on a machine where the update leaves the fix switched off | `refuse`: that comes from the rows, so not even they can be used until they are repaired | none |
+| "Not affected" or silence about an open machine, in any class and any view. That includes the build of the feed on a machine where the update leaves the fix switched off. Or a row that is not that of its feed, or that a version of the pages contradicts | `refuse`: that comes from the rows, so not even they can be used until they are repaired | none |
 | A wrong "not exposed" | `fall_back` | T2 |
-| A state that a container can hold is not proven, or a class that concerns the shape was not run | `fall_back` | T2 |
+| A state that a container can hold is not proven, nobody knows the default, a class that concerns the shape was not run, the lab lost a machine, or one of the last five lines does not pass | `fall_back` | T2 |
 | Every line passes, some states need a virtual machine, or the shape or the vendor's words do not allow "not exposed" | `accept_for_review` | T3 |
 | Every line passes, all states are proven, and the shape allows T1 | `accept_for_review` | T1 |
 
-- **The check for the person** stands in `detection/accepted/` with the tier of the gate and the images on which it was proven, or in `detection/fallback/` as the version rows alone. The one in `detection/` stays as it was attacked, because proof, attacks and score name its hash.
+- **The check for the person** stands in `detection/accepted/` with the tier of the gate and the images on which it was proven, or in `detection/fallback/` as the version rows alone. The one in `detection/` stays as it was attacked, because proof, attacks and score name its hash. `back` takes the results of the run before away before its first step, so a run that is cut off leaves none.
 - **A known limit** is a wrong safe answer in a case that `attacks.yaml` names under `limit_when` or a state with `limit: true`. It does not refuse the check. It is counted apart and goes on the list that a person accepts by name. Only this contract adds one. The list is short: an old process that an account without root cannot see, a library or a Java archive that was replaced under a running program, a program without a package, a second build of a program that the fact `instances` does not know (new in version 1.4, for `cups-browsed`).
-- **A state that cannot exist** is not waited for: the program refuses the text, or has no such thing (`miniserv.conf` has no include). The proof says which, and the gate counts it apart.
-- Wrong alarms never refuse. They are listed with their cause and stand in the summary of the check.
+- **A state that cannot exist** is not waited for: the program refuses the text in its own words, or has no such thing (`miniserv.conf` has no include). One that was not tried because nobody named a safe value is not waited for either, and is counted apart. A machine that the lab lost is waited for: the same command makes only these again.
+- **A wrong alarm does not refuse here.** The version rows alone would be louder still. It is listed with its cause, and `place` decides about it.
 - `reviewed_by` in a score is always empty, and the schema refuses anything else.
+
+### 7.1 The last gate, where nobody reads
+
+`python -m provaforge.daily place` (`daily/place.py`) puts a check into the content without a person. It believes no file. It looks whether all documents are about one flaw and name each other, makes everything again that needs no machine, reads the records of the machines again and asks the check again about the facts in them, and compares. Then it builds the plain open machine and the plain shut one once more. What it writes is the check as it was made now, and never the file that it found. A score of another engine, or an engine that was changed in this clone, stops it.
+
+It is stricter than the gate, because nobody reads the lines that a person would read. It keeps back:
+
+- a check without a condition, or with an entry under `not_read`
+- a check that said "exposed" about a machine that is repaired, that does not have the program, that is shut by the condition itself, or of which nobody knows what it is. Two kinds are let through and named in the ledger: a program that is switched off while its settings are open, and an unpacked file system in which an old kernel lies beside the repaired one
+- a check behind which only one reading stands, because the other one could not be used
+- an agreed version of the maker for which there is no row
+- a check whose machines another reader sees otherwise. He gets the sentences behind the condition and what the program said on two or three plain machines, and nothing else (`front/witness.py`, `daily machines`)
+- a check without an attack, or with one that broke it
+
+**A page that gives orders, and a setting that no manual knows, cost the claims that rest on them** (`front/doubtful.py`). They do not stop the check, or whoever can write on one page could stop every check of its flaw. The form is filled from what is left. What is true in the lab and in the attack, the versions that the rows are asked about and the sentences for the last reader come from the same rest, so that nothing behind the form believes such a page again. When one more condition was left out in this way, the line in the ledger says so. A condition with a setting that no manual knows is no such case: nobody knows whether it was invented, so it stands under `not_read` and keeps the check back.
+
+**An attack is a list of machines that were asked** (`daily/attack.py`). `daily ask` looks at the container of the attacker, writes down what the package manager, the program and the scanner say, and works out the truth and the answers from that. The attacker writes a name and what it changed. The question names the instance that it is about, and code compares that with the processes: when nothing runs with these arguments, or when another instance with settings of its own was left out, the truth is not known and the attempt does not count. It needs 8 different machines whose truth is known, 4 of them open, and at least half of the open ones have to be called exposed by root. Two machines are different when the program, the scanner or a changed file says something else about them. Its word alone can keep a check back and never helps it.
+
+The proof in the content names the hashes of claims, form, states, check, lab run, attack and score, the scanner, the code and the commit of the engine (`belongs`).
 
 ## 8. The two halves
 
@@ -348,26 +396,32 @@ orders.merge(...) -> dict                             # work orders with the num
 | --- | --- |
 | `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
 | `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
-| `recipes.yaml`, `kits.py` | How the lab runs a program: 20 recipes for 8 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 26 recipes for 11 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `on_demand.py` | Images with exactly the builds of one flaw: the last one without the fix and the first one with it, from snapshot.debian.org or the archive of MongoDB, checked by their digests. For Apache, Postfix, MongoDB, Samba on Debian, and the kernel |
+| `vm.py` | The states of a kernel module and of a kernel setting. The kernel of the image runs in an emulator, without help of the processor and without a network, about two minutes for ten states. modprobe and `/proc` say what is true |
+| `space.py` | What the lab may use of the disk. Below 2.5 GB free it makes nothing. The images of a flaw go when its machines were asked, and what a run left that was cut off goes before the next one |
 | `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
-| `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12 |
+| `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12. What a machine said is kept, and `Records` works everything out again from it |
+| `engine.py` | `run` with a lab, `again` from its records, `live` for two machines once more |
 
 **An attack starts from a machine that the check calls safe** and changes one thing, so that the flaw is open. The program's own test command has to say so, or the case counts as not reached and proves nothing.
 
 | Command, after `python -m provaforge.forge` | Does |
 | --- | --- |
-| `back CVE --work DIR --lists DIR --lab` | One flaw from its form to its score |
+| `back CVE --work DIR --lists DIR --lab` | One flaw from its form to its score. It makes the images that it needs and removes them at the end. One run at a time under one prefix |
+| `images --for CVE --work DIR --lists DIR --build` | Only the images of one flaw |
+| `clean [--look] [--cache]` | Takes away what the lab left here. `--cache` empties the build cache of Docker too, only where nobody else uses it |
 | `attack [CVE ...] --lists DIR --lab --out FILE` | The library, mutations and other machines against released checks. Exit status 1: a wrong safe answer |
 | `bench run --lists DIR --lab --keep DIR --held-back FILE --out new.json --earlier old.json` | The benchmark: known set, held-back part, planted errors, one score, and what is worse than before |
 | `bench compare old.json new.json` | Only the comparison |
 | `bench hold-back --out FILE` | Draws flaws whose names nobody sees, into a file outside of the repository |
 | `bench replay --detections DIR --scanner BIN` | The proof of the library: the checks of batch 1 before their repair |
 
-`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `images --build` makes the images that the recipes need, and `dates` fetches the day of each fixed version of Debian and the change logs of CentOS Stream.
+`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `dates` fetches what is missing there: every published version of the sources in the rows, the day of each fixed version of Debian, and the change logs of CentOS Stream.
 
 **Rules between them**
 
-1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. The back half calls these two, `pages.quotes_again` (which tells the claims whose quote is gone, and nothing of the text) and `review.write`. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
+1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. The back half calls these two, `pages.quotes_again` (which tells the claims whose quote is gone, and nothing of the text), `again` (whether claims, form and rows come out the same when they are made again), `said.Said` (what the claims say about a machine), `doubtful` (which claims count) and `review.write`. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.
@@ -418,12 +472,15 @@ orders.merge(...) -> dict                             # work orders with the num
 
 **In the back half:**
 
-- The lab knows eight programs. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module`, `kernel-module`, `kernel-setting` and `outside-answer`: the first two have no setting to test, the others need a module, a kernel or a connection.
+- The lab knows eleven programs and the kernel. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service` and `outside-answer`: the first two have no setting to test, the last one needs a connection. `program-module` is built for Apache only.
+- The kernel in the emulator is the one of Debian's cloud images. It has the modules for networks and ciphers and no drivers, so a flaw in a driver stays unproven. Ubuntu and Red Hat are read by their rows only, no kernel of theirs was started. A module that is built in and one that is blocked on the boot line are tried on facts only.
+- An old build does not always fit into a release that came later. Then the next older release is tried, and when none fits, the states stay unproven.
 - Each program runs on one or a few releases. "Held" means held there.
 - The first full run of the benchmark with a lab is `bench/scores/2026-12-26-with-a-lab.json`. One check went the whole way from the pages of a vendor (`docs/research/back-half.md`). Four conditions of the known set reach T1 with the back half alone, and nobody has read them.
 - A model that looks for new classes (F7) does not exist. A new class is added by hand.
 - The date rule for rows knows Debian and Ubuntu only.
-- "Truth" is the program's own test command. Where that reads the file in another way than the program that serves, the truth is wrong too. It happened once (`testparm` and `samba`).
+- "Truth" is the program's own test command, read by the claims. Where the command reads the file in another way than the program that serves, the truth is wrong too. It happened once (`testparm` and `samba`). Where both readings share a mistake, it is wrong as well.
+- Only MongoDB has a command that says what holds without a setting beside its test. sshd, ssh, Samba and Postfix show it with the test itself. nginx and Squid say nothing, so a check about a setting of theirs that decides by its default needs a page that states it.
 
 **In this contract:** nobody but its author has read it. The rules for the readers have been tried on two readers, once. The classes were sorted by one agent. Names of packages at other builders in `programs.yaml` come from the dossiers and are not complete.
 
@@ -433,4 +490,4 @@ orders.merge(...) -> dict                             # work orders with the num
 2. Front half and back half at the same time. Then the benchmark.
 3. A blind trial on flaws of batch 2 whose research was done by others and serves as reference. The score is written down as it is.
 4. The causes of the trial repaired, each at its place and with a test, and the same readings judged again (done, `docs/research/engine-trial-2.md`).
-5. Recipes of the lab for MongoDB, Apache, Postfix and kernel modules, then a second blind trial with new readers and other flaws. Only that shows whether version 1.6 holds.
+5. Recipes of the lab for MongoDB, Apache, Postfix and kernel modules (done), then a second blind trial with new readers and other flaws. Only that shows whether version 1.6 holds.

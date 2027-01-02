@@ -90,6 +90,7 @@ The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1, the
 | New version data | `scripts/get-version-data.sh`, every night, at the latest every 14 days ([how](docs/CONSOLE_GUIDE.md#9-every-day-every-month)) |
 | Update Provaset | `git pull`, then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
 | Backup | `scripts/backup-console.sh` |
+| Checks for attacked flaws, built every day and read by nobody | `scripts/take-daily-checks.sh`, when the repository has them ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)). They can find more and hide nothing |
 | Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |
 | Close the port | `scripts/start-console.sh --close`. It shows the way through SSH |
 | It does not work | `scripts/check-machine.sh`, and [what to do](docs/CONSOLE_GUIDE.md#16-when-something-goes-wrong) |
@@ -179,7 +180,7 @@ Then remove the machine in the console: its page, the pencil, **Remove it**. Wit
 - **No person has approved a check or version data.** The 19 checks were written by a model, the version data by a program from public lists. Reports and Settings, Detection content say so.
 - **The daily run that builds new checks is not switched on.** It comes in a pull request of its own.
 - **The kernel answers hold for one build of Debian 13:** 6.12.122-1. Debian has 6.12.124-1 by now, and there most flaws of the kernel are "Not checked" until the answers are carried over.
-- **The 12 harmless tests are not in a fresh installation.** They need a key of their own and a set-up on GitHub ([how](docs/RUNBOOK.md#73-the-part-that-may-only-add)).
+- **The 12 harmless tests are not in a fresh installation.** They need a key of their own and a set-up on GitHub ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)).
 - **Windows** was tried from the command line on fresh machines with Server 2022, Server 2025 and Windows 11 for ARM, and on none that people use. Not tried: the console with a real Windows, Windows 11 on Intel or AMD, Windows 10, Server 2019. Exchange, Office and the other programs: written answers only. Domain controllers are refused.
 - **Devices and VMware:** no real appliance was asked. The ways in were tried with simulators, VyOS and written answers.
 

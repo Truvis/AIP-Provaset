@@ -235,6 +235,27 @@ func TestContentThatOnlyAdds(t *testing.T) {
 	provaset(t, "scan", "--target", "rootfs:"+root, "--state", state, "--format", "json").want(t, 1, `"key_id": "add-1"`, "")
 	// For whoever delivers it: the part alone, and nothing of it may be left out.
 	provaset(t, "content", "pull", "--only-added", "--source", part.dir, "--trust", c.trust, "--state", filepath.Join(t.TempDir(), "s")).want(t, 0, "detections  2 loaded, 0 skipped", "")
+	// A scanner for which nobody has released the other part can take it alone too. It may say no
+	// more there than beside another part, and the other one can still come.
+	alone := filepath.Join(t.TempDir(), "alone")
+	part.sign(t, content.AddedVersion(made), made, made.Add(time.Hour), "CVE-2025-26465") // it is "not exposed" without an ssh client
+	provaset(t, "content", "pull", "--only-added", "--source", part.dir, "--trust", c.trust, "--state", alone).want(t, 0, "detections  1 loaded", "")
+	provaset(t, "content", "status", "--state", alone).want(t, 0, `"added": {`, "")
+	r := provaset(t, "scan", "--target", "rootfs:"+root, "--state", alone, "--format", "json").want(t, 0, `"held_back": "affected_not_exposed"`, "")
+	r.want(t, 0, `"review": "made automatically, not reviewed"`, "").want(t, 0, `"title": "Not reviewed: `, "")
+	if r = provaset(t, "scan", "--target", "rootfs:"+rootfs(t, "1:9.2p1-2+deb12u9"), "--state", alone, "--format", "json").want(t, 0, `"findings": []`, ""); strings.Contains(r.stdout, `"not_affected": 1`) {
+		t.Error("a check that nobody has read says that a machine does not have the flaw")
+	}
+	// The command that says why knows such a check, and says whose word it is.
+	seen := provaset(t, "facts", "--target", "rootfs:"+root, "--for", repoFile(t, "content", "detections", "CVE-2025-26465.json"))
+	facts := write(t, filepath.Join(t.TempDir(), "facts.json"), []byte(seen.stdout))
+	provaset(t, "why", "--state", alone, "--facts", facts, "CVE-2025-26465").want(t, 0, "CVE-2025-26465: It has it.", "").want(t, 0, "Only a check that nobody has reviewed says so.", "")
+	wrong := filepath.Join(t.TempDir(), "wrong") // a copy of it in the place of the first part would have every right
+	if err := os.CopyFS(wrong, os.DirFS(filepath.Join(alone, content.AddedDir))); err != nil {
+		t.Fatal(err)
+	}
+	provaset(t, "scan", "--target", "rootfs:"+root, "--state", wrong).want(t, 2, "", `signed by "add-1", and such a key may only add`)
+	provaset(t, "content", "pull", "--source", c.dir, "--trust", c.trust, "--state", alone).want(t, 0, "content version 3 is active", "")
 	part.sign(t, content.AddedVersion(made), made, made.Add(time.Hour), "CVE-2021-23017", "CVE-2026-9256")
 	provaset(t, "content", "pull", "--only-added", "--source", part.dir, "--trust", c.trust, "--state", filepath.Join(t.TempDir(), "s")).want(t, model.ExitContent, "skipped CVE-2021-23017: lint: only_add", "")
 	provaset(t, "content", "pull", "--only-added", "--source", c.dir, "--trust", c.trust, "--state", filepath.Join(t.TempDir(), "s")).want(t, model.ExitContent, "", "not trusted")

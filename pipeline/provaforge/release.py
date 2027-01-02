@@ -81,7 +81,7 @@ from .util import (
 )
 
 DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
-# The step that signs knows these five and takes no other: a new one is added in signing.py.
+# The step that signs knows these six and takes no other: a new one is added in signing.py.
 #   DEFAULT_MIN_ENGINE  the first engine of all
 #   MIN_ENGINE_11       the first one that reads an index of schema version 1.1
 #   MIN_ENGINE_12       the first one that knows labels, rows files of version 1.1, the vendor of a package and an index
@@ -90,12 +90,12 @@ DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
 #   MIN_ENGINE_14       the first one that reads an index of version 1.3 with links to threat reports and lists about
 #                       attacks, and one of version 1.4: rows about Windows, systems, programs and libraries, and the
 #                       table of what gets no security fixes any more
-DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14 = signing.ENGINES
+#   MIN_ENGINE_16       the first one that reads an index of version 1.6: what the flaws of a release take. Two states of the main
+#                       branch called themselves 0.5.0, and the older one takes such an index for a broken one
+DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14, MIN_ENGINE_16 = signing.ENGINES
 MIN_ENGINE_13 = MIN_ENGINE_14
 # MIN_ENGINE_15 is the first one that reads an index of version 1.5: in which part of the kernel a flaw is.
 MIN_ENGINE_15 = MIN_ENGINE_14
-# MIN_ENGINE_16 is the first one that reads an index of version 1.6: what the flaws of a release take.
-MIN_ENGINE_16 = MIN_ENGINE_14
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())

@@ -45,12 +45,14 @@ def test_a_capital_letter_is_a_letter():
 def test_a_list_is_no_part_of_what_a_condition_says():
     """One reader draws a list and the other does not. The conditions stay the same two, and only the list is open."""
     claims, form, given = run(TEXT, reading(needs("one", "A", "any"), needs("two", "A", "any"), shape="setting-combination"), reading(needs("one"), needs("two"), shape="setting-combination"))
-    assert [c["state"] for c in claims["claims"]] == ["agreed", "agreed"] and compare.open_differences(claims) == []
+    assert [c["state"] for c in claims["claims"]] == ["agreed", "agreed"] and [d["field"] for d in compare.open_differences(claims)] == ["joined"]
     # Nobody is sure, so the check wants both before it says "exposed" and never says "not exposed".
     assert len(slots(form)["clauses"]) == 2 and not form["complete_statement"]["value"]
     assert any("have to hold together or one is enough" in line for line in form["needs_person"])
     (question,) = compare.questions(claims, given)
-    assert "any one enough" in question.task and compare.optional(claims) == {question.label}
+    # It matters: a form that asks for both says "only if" where one of them is enough, and names a condition that is not true.
+    assert "any one enough" in question.task and compare.optional(claims) == set()
+    assert [entry["what"] for entry in form["not_read"]] == ["joined"]
 
 
 def three(letters):

@@ -496,7 +496,8 @@
     {
       "reader": "b",
       "statement": "The setting error_directory has to be set.",
-      "why": "the setting 'error_directory' stands in no document"
+      "why": "the setting 'error_directory' stands in no document",
+      "condition": "error_directory"
     }
   ],
   "rows_check": [
@@ -506,8 +507,8 @@
         "debian-12",
         "debian-13"
       ],
-      "agrees": "yes",
-      "note": "Both rows end below 7.2 with a repaired build of the release."
+      "agrees": "cannot_tell",
+      "note": "No row is of the branch of 7.2. A project can repair several branches."
     }
   ],
   "instructions_found": [],

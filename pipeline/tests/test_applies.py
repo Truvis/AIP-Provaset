@@ -168,6 +168,8 @@ def test_into_a_signed_index(tmp_path, monkeypatch):
     release(content, key=DEV, bundles=tmp_path / "bundles", now=NOW)
     index = read_json(content / "index.json")
     assert index["schema_version"] == "1.6" and [b["path"] for b in index["bundles"]] == ["applies/debian-13.jsonl.gz"] and (content / "applies/debian-13.jsonl.gz").is_file()
+    # An engine of before these files looks at this number first and says that it needs an update. Two of them called themselves 0.5.0.
+    assert index["min_engine"] == "0.6.0"
 
     # A proof more is what a person has to look at.
     second, report = bundle([condition("aaa", proven=PROOF), condition("bbb", proven=PROOF)], [*many, flaws(["2099-0100"], ["aaa"])], "2026-12-22T00:00:00Z")

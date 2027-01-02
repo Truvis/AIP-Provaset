@@ -453,7 +453,7 @@ func (s *VulnService) steps(ctx context.Context, r Reader, t *thing, machines []
 	}
 	switch t.Fix.Kind {
 	case FixSetting:
-		if det := s.content.ActiveDetection(t.FlawID); det != nil {
+		if det := s.content.ActiveDetection(t.FlawID); det != nil && !s.content.Automatic(det.ID) {
 			for _, m := range det.Mitigations {
 				if m.Setting != "" {
 					text := "Set this"

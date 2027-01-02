@@ -504,7 +504,7 @@ func mayLeadTo(p, resolved string) error {
 	if resolved == p {
 		return nil
 	}
-	if model.DeniedPath(resolved) {
+	if model.DeniedPath(resolved) || model.SecretFile(resolved) {
 		return fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
 	}
 	for _, d := range linkDenied {

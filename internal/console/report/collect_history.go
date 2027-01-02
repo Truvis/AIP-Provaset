@@ -560,7 +560,7 @@ func (c *collector) changes() error {
 		order[s] = i
 	}
 	slices.SortStableFunc(c.doc.Changes, func(a, b frozen.Change) int {
-		return cmp.Or(cmp.Compare(order[a.Kind], order[b.Kind]), -cmp.Compare(core.Urgency(a.After.Verdict, a.After.Priority, a.KEV), core.Urgency(b.After.Verdict, b.After.Priority, b.KEV)),
+		return cmp.Or(cmp.Compare(order[a.Kind], order[b.Kind]), -cmp.Compare(core.Urgency(a.After.Verdict, a.After.Priority, a.KEV, true), core.Urgency(b.After.Verdict, b.After.Priority, b.KEV, true)),
 			strings.Compare(c.doc.MachineList[a.Machine].Name, c.doc.MachineList[b.Machine].Name), strings.Compare(a.Detection, b.Detection), a.At.Compare(b.At))
 	})
 	c.doc.Compare = cmpr

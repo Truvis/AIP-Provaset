@@ -25,6 +25,8 @@ func (c contentOfReport) ActiveDetection(id string) *model.Detection {
 	return c.detail(id)
 }
 
+func (c contentOfReport) Automatic(id string) bool { return c.automatic != nil && c.automatic(id) }
+
 func (c contentOfReport) AttackSources() ([]model.AttackSource, string) {
 	if c.attacks == nil {
 		return nil, model.AttackNoData
@@ -433,6 +435,9 @@ func (c *collector) workScans(w *frozen.Work, _ *core.VulnService, asked []strin
 func (c *collector) workChecks(w *frozen.Work, _ *core.VulnService, _ []string) error {
 	for _, d := range c.content.rows {
 		x := frozen.WorkCheck{ID: d.ID, Title: d.Title, Severity: d.Severity, Attacked: d.KEV || d.Attacks == core.AttackUsed, Software: d.Packages, Systems: d.Platforms, Settings: d.Conditions || d.Mitigations > 0, Machines: d.OpenFindings, Approved: slices.Clone(d.ReviewedBy)}
+		if d.Automatic {
+			x.Title = model.TitleUnread(x.Title)
+		}
 		if d.ApprovedBy != "" && !slices.Contains(x.Approved, d.ApprovedBy) {
 			x.Approved = append(x.Approved, d.ApprovedBy)
 		}

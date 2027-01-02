@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"provaset/internal/content"
+	"provaset/internal/model"
 	"provaset/internal/realtest/ask"
 	"provaset/internal/spectest"
 )
@@ -82,23 +83,7 @@ func TestWhatAScanCosts(t *testing.T) {
 			if m.container == "" {
 				m.load(t, file)
 			}
-			signer, err := ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			l, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer l.Close()
-			go m.serve(l, signer)
-			o := Options{testLedger: &ask.Ledger{}, testRest: -1}
-			o.Open.SSHSigner = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
-			o.Open.SSHInsecureHostKey, o.Open.Warn, o.Open.Rest = true, io.Discard, -1
-			rep, err := Run(context.Background(), set, []string{"ssh://scan@" + l.Addr().String()}, o)
-			if err != nil {
-				t.Fatal(err)
-			}
+			rep := m.scan(t, set)
 			checkReport(t, rep)
 			tr := rep.Targets[0]
 			if tr.Error != "" || len(tr.Findings) == 0 || tr.Inventory == nil || len(tr.Inventory.Programs) == 0 {
@@ -131,6 +116,71 @@ func TestWhatAScanCosts(t *testing.T) {
 			}
 			if len(m.unknown) > moreThanRecorded {
 				t.Errorf("%d commands are not recorded:\n%s", len(m.unknown), strings.Join(m.unknown, "\n"))
+			}
+		})
+	}
+}
+
+// scan scans the recording over SSH.
+func (m *recordedMachine) scan(t *testing.T, set *content.Set) *model.Report {
+	t.Helper()
+	signer, err := ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go m.serve(l, signer)
+	o := Options{testLedger: &ask.Ledger{}, testRest: -1}
+	o.Open.SSHSigner = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
+	o.Open.SSHInsecureHostKey, o.Open.Warn, o.Open.Rest = true, io.Discard, -1
+	rep, err := Run(context.Background(), set, []string{"ssh://scan@" + l.Addr().String()}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+// TestTheAddedPartIsServed: before a person has read one, every detection of the repository comes in
+// the part that may only add, and nothing of it has been asked by somebody else. What that part may
+// ask has to be enough for all of them, with as much again for the days that come. CVE-2024-6387
+// was not judged on a machine with one ssh server, where the limit was 100 commands.
+func TestTheAddedPartIsServed(t *testing.T) {
+	all, err := content.LoadDir(filepath.Join(spectest.RepoRoot(t), "content"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range recordedMachines {
+		t.Run(c.name, func(t *testing.T) {
+			sent := map[bool]int{}
+			for _, with := range []bool{false, true} {
+				set := *all
+				set.Detections, set.Tests, set.Added = nil, nil, nil
+				if with {
+					added := *all
+					added.Tests = nil
+					set.Added, set.AddedInfo = &added, &model.AddedInfo{Status: model.BundleCurrent}
+				}
+				m := &recordedMachine{account: c.account, answers: map[string]recordedAnswer{}}
+				m.load(t, filepath.Join("testdata", "machines", c.name+".json.gz"))
+				tr := m.scan(t, &set).Targets[0]
+				if tr.Error != "" || with && len(tr.Findings) == 0 {
+					t.Fatalf("nothing was scanned: %q, %d findings", tr.Error, len(tr.Findings))
+				}
+				for _, x := range tr.Incomplete {
+					if strings.Contains(x, "automatic detection") {
+						t.Error(x)
+					}
+				}
+				sent[with] = len(m.sent)
+			}
+			n := sent[true] - sent[false]
+			t.Logf("%d commands without them and %d with them", sent[false], sent[true])
+			if n < 20 || n > addedCommands/2 {
+				t.Errorf("the added part sends %d commands, and %d are allowed", n, addedCommands)
 			}
 		})
 	}

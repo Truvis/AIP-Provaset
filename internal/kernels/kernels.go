@@ -183,10 +183,23 @@ func Series(distro, release, source string) string {
 	if distro == "rhel" {
 		release, _, _ = strings.Cut(release, ".")
 	}
-	if !ofRelease(distro, source) {
+	if !ofRelease(distro, source) || distro == "ubuntu" && ownSeries(release, source) {
 		return ""
 	}
 	return seriesOf[distro+" "+release]
+}
+
+// ownSeries reports whether a kernel of Ubuntu has a newer series than its release
+// without saying so in its name. Since 18.04 the name has the series. Before that
+// the kernels for newer hardware and for most clouds followed the next releases.
+func ownSeries(release, source string) bool {
+	if strings.Contains(source, "-hwe") || strings.Contains(source, "-edge") {
+		return true
+	}
+	if release != "14.04" && release != "16.04" {
+		return false
+	}
+	return slices.ContainsFunc([]string{"linux-azure", "linux-gcp", "linux-gke", "linux-oem", "linux-oracle"}, func(name string) bool { return source == name || strings.HasPrefix(source, name+"-") })
 }
 
 // ofRelease reports whether the kernel of a source package without a series in its
