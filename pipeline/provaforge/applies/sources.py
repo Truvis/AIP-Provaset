@@ -36,7 +36,7 @@ MAX_LIST = 64 * 1024 * 1024
 MAX_PART = 512 * 1024 * 1024
 MAX_UNPACKED = 8 * 1024 * 1024 * 1024
 MAX_TEXT = 4 * 1024 * 1024  # a file of code. What is longer is made by a program
-CODE = re.compile(r"\.(?:c|h|cc|cpp|cxx|hh|hpp|hxx|ic|inl|y|yy|l|ll|s|S|asm|py|pyx|pl|pm|t|rb|js|mjs|cjs|ts|go|lua|sh|java|rs|php|inc|m|cs|ps1|awk|vim|in)$")
+CODE = re.compile(r"\.(?:c|h|cc|cpp|cxx|hh|hpp|hxx|ic|inl|y|yy|l|ll|s|S|asm|py|pyx|pl|pm|t|rb|js|mjs|cjs|ts|go|lua|sh|java|rs|php|inc|m|cs|ps1|awk|vim|in|conf|service)$")
 # What no program is made of. A flaw that is repaired there alone is none of the package.
 OUTSIDE = re.compile(r"(?:^|/)(?:tests?|testsuite|t|testing|unittests?|unittest|regress|fuzz|fuzzing|benchmarks?|examples?|samples?|docs?|documentation|po|locale|\.github|\.gitlab-ci|mysql-test|man)/|(?:^|/)(?:test_[^/]*|[^/]*[_-](?:test|tests|unittest))\.\w+$|(?:^|/)(?:ChangeLog|NEWS|README|CHANGES|CHANGELOG|RELEASE[^/]*|AUTHORS|COPYING)[^/]*$", re.I)
 _SHA256 = re.compile(r"[0-9a-f]{64}")

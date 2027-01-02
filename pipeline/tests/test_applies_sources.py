@@ -125,6 +125,16 @@ def test_a_commit_that_brought_the_flaw_in_is_no_repair():
     assert repairs.commits_of(page) == [("https://github.com/a/b", "2" * 40)]
 
 
+@pytest.mark.parametrize(("file", "text", "home"), [
+    ("debian/upstream/metadata", "Bug-Database: https://github.com/x/wrong/issues\nRepository: https://gitlab.freedesktop.org/xorg/lib/libX11.git\n", "https://gitlab.freedesktop.org/xorg/lib/libX11"),
+    ("debian/watch", "version=4\nhttps://github.com/fail2ban/fail2ban/tags .*/v?(\\d\\S+)\\.tar\\.gz\n", "https://github.com/fail2ban/fail2ban"),
+    ("debian/control", "Homepage: https://example.com/\n", ""),
+])
+def test_where_the_makers_keep_their_source(file, text, home):
+    tree = sources.Tree("1", package="x", raw={file: text.encode()})
+    assert repairs.home(tree, {}) == home and repairs.home(tree, {"x": "https://github.com/a/b"}) == "https://github.com/a/b"
+
+
 def test_what_changes_no_code_is_left_out():
     diff = "diff --git a/tests/a.c b/tests/a.c\n--- a/tests/a.c\n+++ b/tests/a.c\n@@ -1 +1 @@\n-a\n+b\n" + REPAIR.partition("\n")[2].replace("--- a", "diff --git a/relp.c b/relp.c\n--- a", 1)
     assert "tests/a.c" not in repairs.code_only(diff) and "relp.c" in repairs.code_only(diff)
@@ -146,6 +156,15 @@ def test_where_a_flaw_is_and_what_leads_there(tmp_path):
     case, _ = case_of(Archive("1-1", {"relp.c": CODE, "main.c": "int relp_take(const char *);\nint main(void)\n{\n\treturn relp_take(\"\");\n}\n"}).tree(tmp_path))
     place = case.places["debian-12"]
     assert [s.block.name for s in case.spots["debian-12"]] == ["parse"] and [(n, b.name) for n, b in place.way] == [(1, "relp_take"), (2, "main")] and place.whole
+
+
+def test_a_place_that_is_in_no_function(tmp_path):
+    lines = [f"failregex{n} = ^bad {n}$" for n in range(60)]
+    tree = Archive("1-1", {"filter.conf": "\n".join(lines) + "\n"}).tree(tmp_path)
+    diff = "--- a/filter.conf\n+++ b/filter.conf\n@@ -30,3 +30,3 @@\n failregex29 = ^bad 29$\n-failregex30 = ^bad 30$\n+failregex30 = ^worse 30$\n failregex31 = ^bad 31$\n"
+    case, sight = case_of(tree, diff=diff)
+    (spot,) = case.spots["debian-12"]
+    assert 31 in spot.lines and spot.block.first <= 31 <= spot.block.last and "failregex30" in cases.excerpt(sight.file("filter.conf"), spot.block, spot.lines)
 
 
 def test_code_that_is_not_in_the_source(tmp_path):

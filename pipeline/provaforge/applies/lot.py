@@ -133,11 +133,11 @@ def _calm(data: Path, system: str, names: list[str] | None = None, *, whole: boo
     """(packet to the digest of its file, the keys of its calm answers about a system). A packet without hidden known answers is never
     in it. whole: with those that are calm only because code has added a package that has to be installed. Nobody has to read these."""
     from .join import digest, read
-    from .whole import known_conditions
+    from .whole import known_conditions, packet_files
 
     conditions = known_conditions(data)
     sums, keys = {}, []
-    for path in sorted((data / "packets").glob("*.jsonl")):
+    for path in packet_files(data):
         if names is not None and path.stem not in names:
             continue
         head, _, some = read(path)
@@ -248,7 +248,7 @@ def _folders(number: int, drawn: list[str], work: Path) -> list[Path]:
         hidden = [k for name in names for k in shelf.of(name)][: known.MANY]
         texts = {cve: one for name in names for cve, one in read_json(work / "packets" / name / "cases.json").items()}
         some = sorted({*(cve for _, cve in group), *(f"CVE-{k.cve}" for k in hidden)}, key=lambda cve: _sum(f"{number} {cve}"))
-        given = packets.again(read_json(work / "packets" / names[0] / "readme.json"), texts, some)
+        given = packets.again(packets.joint([read_json(work / "packets" / name / "readme.json") for name in names]), texts, some)
         folder = work / "lots" / str(number) / f"part-{n}"
         for file, text in given.items():
             write_text(folder / file, text)

@@ -12,7 +12,7 @@ from test_applies_same import CODE, TREE
 from test_applies_ubuntu import V1, V2, V3, V4, offer, whole_difference
 from test_applies_ubuntu import site as site  # noqa: PLC0414
 
-from provaforge.applies import answers, carry, join, kernelpackets, packets, patched, places, repair, rules, same, ubuntu, whole
+from provaforge.applies import answers, carry, join, kernelpackets, known, packets, patched, places, repair, rules, same, ubuntu, whole
 from provaforge.applies.debian import Source
 from provaforge.util import PipelineError, parse_json, read_json
 
@@ -116,7 +116,7 @@ def test_from_the_lists_to_an_answer(site, tmp_path, data, monkeypatch):
     told_ = []
     made = kernelpackets.make("ubuntu-24.04", V2, tmp_path / "work", tmp_path / "rows", NOW, data=data, say=told_.append)
     assert [case.cve for case in made[0].cases] == ["2099-0001", "2099-0003"] and len(made) == 1
-    assert f"{V4} is on its way and repairs 1 of them" in told_ and any("1 younger than 15 days" in line for line in told_) and any("No hidden known answers" in line for line in told_)
+    assert f"{V4} is on its way and repairs 1 of them" in told_ and any("1 younger than 15 days" in line for line in told_) and any("without hidden known answers" in line for line in told_)
     place = tmp_path / "work" / "packets" / "kernel-ubuntu-24.04-1"
     about = read_json(place / "packet.json")
     assert about["versions"] == {"linux/ubuntu-24.04": {"package": "linux", "version": V2}} and about["letters"] == {"ubuntu-24.04": "A"} and not about["guarded"]
@@ -137,6 +137,24 @@ def test_from_the_lists_to_an_answer(site, tmp_path, data, monkeypatch):
     assert all(c["proven"] is None for c in lines if "condition" in c), "what was proven for Debian is not proven here"
     with pytest.raises(PipelineError, match="says nothing about the kernel of ubuntu-22.04"):
         kernelpackets.make("ubuntu-22.04", V2, tmp_path / "work", _without(tmp_path), NOW, data=data)
+
+
+def test_known_answers_hide_in_a_packet_of_the_kernel(site, tmp_path, data, monkeypatch):
+    offer(site, [V1, V2], proposed=[V3])
+    rows(tmp_path / "rows", "ubuntu-24.04", unfixed=["2099-0001"])
+    told = {f"CVE-2099-{n:04}": record(f"2099-{n:04}") for n in range(1, 20)}
+    for name, value in (("records", lambda work, cves, kernel, **_: {cve: told[cve] for cve in cves}), ("younger_than", lambda *_: set()), ("diff", lambda *_: DIFF)):
+        monkeypatch.setattr(places, name, value)
+    monkeypatch.setattr(kernelpackets, "Downloads", lambda place, **_: site.downloads(place))
+    shelf = tmp_path / "secret" / "known.jsonl"
+    shelf.parent.mkdir()
+    shelf.write_text("".join(json.dumps({"package": "linux", "cve": f"2099-{n:04}", "system": "ubuntu-24.04", "version": V2 if n < 16 else V1, "all": ["account-here"], "open": n % 2 == 0, "proof": "tried"}) + "\n" for n in range(10, 19)))
+    monkeypatch.setenv(known.VARIABLE, str(shelf))
+    said = []
+    made = kernelpackets.make("ubuntu-24.04", V2, tmp_path / "work", tmp_path / "rows", NOW, data=data, say=said.append)
+    about = read_json(tmp_path / "work" / "packets" / made[0].name / "packet.json")
+    assert about["guarded"] and len(about["flaws"]) == 6 and not {"CVE-2099-0016", "CVE-2099-0017"} & about["flaws"].keys(), "an answer for another build is none for this one"
+    assert said[-1].endswith("1 flaws, " + said[-1].split("1 flaws, ")[1]) and "hidden" not in said[-1] and "2099-001" not in " ".join(said)
 
 
 def _without(tmp_path):
@@ -173,13 +191,13 @@ def test_young_flaws_and_what_the_developers_say(tmp_path, monkeypatch):
 
 def test_a_value_that_shuts_on_debian_and_not_on_ubuntu():
     """kernel.perf_event_paranoid 3 keeps accounts out on Debian alone. Taken over as it is, the condition would call an open door of Ubuntu shut."""
-    known = whole.known_conditions()
-    of_debian, of_ubuntu = known["perf-for-accounts"], known["perf-for-accounts-on-ubuntu"]
+    conditions = whole.known_conditions()
+    of_debian, of_ubuntu = conditions["perf-for-accounts"], conditions["perf-for-accounts-on-ubuntu"]
     assert not rules.wrong_on("debian", of_debian) and "3 lets accounts use perf on ubuntu" in rules.wrong_on("ubuntu", of_debian) and "2 lets accounts" not in rules.wrong_on("rhel", of_debian)
-    assert not rules.wrong_on("ubuntu", of_ubuntu) and rules.wrong_on("rhel", of_ubuntu) and not rules.wrong_on("ubuntu", known["account-here"])
+    assert not rules.wrong_on("ubuntu", of_ubuntu) and rules.wrong_on("rhel", of_ubuntu) and not rules.wrong_on("ubuntu", conditions["account-here"])
     assert of_ubuntu["proven"] is None and not rules.condition_errors(of_ubuntu)
     users = whole.packages_of_conditions()
-    offered = {distro: kernelpackets.conditions_of(known, users, distro).keys() & {"perf-for-accounts", "perf-for-accounts-on-ubuntu"} for distro in ("debian", "ubuntu", "rhel")}
+    offered = {distro: kernelpackets.conditions_of(conditions, users, distro).keys() & {"perf-for-accounts", "perf-for-accounts-on-ubuntu"} for distro in ("debian", "ubuntu", "rhel")}
     assert offered == {"debian": {"perf-for-accounts"}, "ubuntu": {"perf-for-accounts-on-ubuntu"}, "rhel": set()}
     file = [{"kind": "applies", "schema_version": "1.0", "distro": "ubuntu", "release": "24.04", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": "2027-01-02T00:00:00Z", "url": "https://ubuntu.com/security/", "licence": "LicenseRef-Provaset", "conditions": 1},
             of_debian, {"package": "linux", "versions": ["6.8.0-163.163"], "ids": ["2099-0001"], "all": ["perf-for-accounts"], "read_by": ["reader"], "checked_by": []}]
@@ -188,13 +206,13 @@ def test_a_value_that_shuts_on_debian_and_not_on_ubuntu():
 
 
 def test_the_gates_of_another_kernel_have_the_same_form():
-    of_debian, known = same.read_gates(carry.LINUX / "gates.json")["gates"], whole.known_conditions()
+    of_debian, conditions = same.read_gates(carry.LINUX / "gates.json")["gates"], whole.known_conditions()
     folders = [path.parent for path in carry.LINUX.glob("*/gates.json")]
     assert folders
     for folder in folders:
         gates = same.read_gates(folder / "gates.json")
         assert folder == carry.folder_of(dict(zip(("distro", "release"), folder.name.split("-"), strict=True))) and gates["about"]
         for name, gate in gates["gates"].items():
-            assert known[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "gives", "without", "read_again"}, name
-            assert not rules.wrong_on(folder.name.split("-")[0], known[name]), name
+            assert conditions[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "gives", "without", "read_again"}, name
+            assert not rules.wrong_on(folder.name.split("-")[0], conditions[name]), name
         assert gates["gates"].keys() - {"perf-for-accounts-on-ubuntu"} <= of_debian.keys()

@@ -6,11 +6,21 @@ For those who make version data. A scanner sees none of it before somebody has r
 
 - **The kernel of Ubuntu can have answers to "Does it apply here?"** Code finds every build that Ubuntu has published, puts its source together from the digests at Launchpad, and carries answers from one build to the next by the same rules as for Debian. Each release has gates and places of its own.
 - **Answers can go back to older builds** (`python -m provaforge.applies back`): for a machine that is behind, and for a flaw that is repaired today. Each older build stands in the file by its name.
-- **Fewer answers wait for a reader after a new kernel.** The comparison took words of the language, code for other processors and flags of a compiler for changes around a flaw. One such line, a flag for Rust, made 125 of 157 answers of Debian 13 wait. Of 600 planted changes none got through the repaired comparison. No answer for Debian 13 is another one because of it.
+- **Fewer answers wait for a reader after a new kernel.** The comparison took words of the language, code for other processors and flags of a compiler for changes around a flaw. One such line, a flag for Rust, made 125 of 157 answers of Debian 13 wait. Of 183 planted changes of one line none got through the repaired comparison. No answer for Debian 13 is another one because of it.
 - **`follow` says what many flaws wait for**, such as one changed gate, so that somebody looks at it once. `looked_at` in `gates.json` is new.
 - **A condition that is true on Debian alone is refused for Ubuntu:** `kernel.perf_event_paranoid 3` keeps accounts out on Debian and not on Ubuntu.
 - **Folders for readers of flaws of the kernel** (`python -m provaforge.applies kernel`), in the form of those for other programs. What the next build of Ubuntu repairs is left out: 535 of 1,714 open flaws on this day.
 - **The scanner takes the build rules of the right build for an answer that came from a later one.** Before, it found none and said "Not checked".
+## Reading many flaws at once, 2 January 2027
+
+Nothing of this changes an answer yet. It is how the answers for Debian 12, Ubuntu 22.04 and Ubuntu 24.04 will be made, and the rest of those for Debian 13.
+
+- **Packets for readers** (`docs/READINGS.md`, `python -m provaforge.applies packets`): up to 80 flaws of one program in a folder, each with its repair, its code in every system side by side and what leads there through the source.
+- **Code answers first** where it can prove it: the code is not in this source, or in no program of the package, as its debug symbols say.
+- **Two readers, compared by code, and a third one** for everything that could say "Protected" or "Not in use". The answer that lets more in counts.
+- **Known answers are hidden in each packet.** Who calls an open flaw shut is not believed, and the whole packet goes.
+- **No such answer says more than "Only if"** until 300 of its system were drawn by lot, read once more, and none was wrong. The draw can be made again by everybody and cannot be repeated until it fits. Two wrong answers after a release stop all of it.
+- **The files of the releases are joined when they are packed.** `data/applies/packets/` has one file for each packet, so two people can work side by side. A file that only has packets, such as the one about Ubuntu 24.04, is new in the version data as soon as the first packet is in.
 
 ## After a second look at the daily checks, 2 January 2027
 

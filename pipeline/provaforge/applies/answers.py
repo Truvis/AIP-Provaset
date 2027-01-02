@@ -61,6 +61,8 @@ KERNEL = "linux"
 # The others are about the kernel, or about a version as a whole, which no reader of a program has to ask.
 _SETTINGS_OF_KERNEL = ("sysctl", "lsm", "file_mode")  # a program can need them too
 OF_KERNEL = ("kernel_config", "kernel_part", "kmod", "kernel_service", "bpf_programs", "build")
+# The program behind the name of a server in the fact "instances". A name that is not here is that of the program.
+PROGRAMS = {"sshd": "openssh", "rsyslogd": "rsyslog", "avahi-daemon": "avahi", "mariadbd": "mariadb"}
 _FOR = {"applets": {"busybox"}, "disk_options": {"e2fsprogs", KERNEL}, "boot": {"grub2", "shim", "efivar", "dracut"}, "file_mode": {KERNEL}, "net_setup": {KERNEL}, "devices": {KERNEL, "bluez", "wpa", "alsa-lib", "cryptsetup", "lvm2", "qemu"}, "mounts": {KERNEL, "util-linux", "ntfs-3g", "nfs-utils", "squashfs-tools", "fuse3", "samba", "e2fsprogs"}}
 
 
@@ -71,14 +73,27 @@ def shapes_of(fact: str) -> list[str]:
 def questions(programs: Iterable[str]) -> str:
     """The questions that a reader of these programs can use."""
     mine = set(programs)
-    out = ["No setting of a server can be asked that no question here names.", ""]
+    out = []
     for fact, (values, words) in (QUESTIONS | OF_THE_KERNEL if KERNEL in mine else QUESTIONS).items():
         if fact in _FOR and not _FOR[fact] & mine:
             continue
         names = ", ".join(rules.WORDS.get(fact, ()))
+        if fact == "instances":
+            servers = {server: getattr(rules, "SERVERS", {}).get(server, ()) for server in rules.WORDS[fact] if PROGRAMS.get(server, server) in mine}
+            if not servers:
+                continue
+            names = "; ".join(f"{server} with {_keys(server, keys)}" if keys else f"{server} with every keyword of its settings, in small letters" for server, keys in servers.items())
         out.append(f"- shape {' or '.join(f'`{s}`' for s in shapes_of(fact))}: {words}{names}. Gives: {values}")
     out.append("- shape `person`: nothing is asked. Somebody has to do something, or a setting that no question here can read")
     return "\n".join(out)
+
+
+def _keys(server: str, keys: Iterable[str]) -> str:
+    """The keys of a server that has a closed list of them, those with the same values together."""
+    by_values: dict[tuple[str, ...], list[str]] = {}
+    for key in keys:
+        by_values.setdefault(tuple(rules.server_values(server, key)), []).append(key)  # type: ignore[attr-defined]
+    return ", and ".join(f"the keys {', '.join(some)} (values: {' / '.join(values)})" for values, some in by_values.items())
 
 
 def question(fact: dict[str, Any]) -> str:
@@ -230,7 +245,15 @@ def hear(folder: Path, asked: dict[str, list[str]], known: Conditions, sources: 
     if not path.is_file():
         return None
     out = Heard()
-    text = {_row(line) for file in folder.glob("part-*.md") for line in file.read_text(encoding="utf-8").splitlines()}
+    text: set[str] = set()
+    code: set[str] = set()  # the lines between fences. What lets a flaw be shut has to stand there, and not in its description
+    for file in folder.glob("part-*.md"):
+        inside = False
+        for line in file.read_text(encoding="utf-8").splitlines():
+            inside = not inside if line.startswith("```") else inside
+            text.add(_row(line))
+            if inside and not line.startswith(("```", "=== ", "--- ", "+++ ", "@@")):
+                code.add(_row(line))
     try:
         said = read_json(path)
         flaws = {str(one["flaw"]): one for one in said["flaws"]}
@@ -274,6 +297,9 @@ def hear(folder: Path, asked: dict[str, list[str]], known: Conditions, sources: 
         row = _row(reading.line)
         if any(groups is not None for groups in takes.values()) and (len(row) < 8 or row not in text):
             reading.wrong = "the line that shows it stands nowhere"
+            continue
+        if row not in code and any(calm(groups, conditions) for groups in takes.values()):
+            reading.wrong = "a condition that shuts the flaw out, and no line of the code for it"
             continue
         reading.takes = {letter: takes[letter] for letter in letters}
     return out

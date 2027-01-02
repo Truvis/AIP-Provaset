@@ -83,8 +83,22 @@ def _throw(place: Path, work: Path, about: dict[str, Any], verdicts: dict[str, k
     return away
 
 
-def join(name: str, work: Path, now: datetime, *, data: Path = whole.DATA, say: Any = print) -> int:
-    """One step of a packet."""
+def _cost(about: dict[str, Any], joined: list[Joined], conditions: Conditions, verdicts: dict[str, known.Verdict], dollars: float, day: str) -> list[dict[str, Any]]:
+    """One line for each system: what the readings of a packet cost, and how far the readers went together. The price of a packet is
+    shared out by the flaws of each system. python -m provaforge.daily progress makes a page of these lines."""
+    out = []
+    every = sum(len(one.systems) for one in joined) or 1
+    for system in sorted({s for one in joined for s in one.systems}):
+        mine = [one for one in joined if system in one.systems]
+        out.append({
+            "packet": about["name"], "day": day, "system": system.replace("-", " "), "flaws": len(mine), "dollars": round(dollars * len(mine) / every, 2), "agreed": sum(answers.same(one.said[0], one.said[1], conditions) for one in mine),
+            "accepted": sum([answers.UNKNOWN] not in one.takes for one in mine), "known": sum(sum(v.about().values()) for v in verdicts.values()), "known_wrong": sum(v.shut + v.calm for v in verdicts.values()), "found_wrong": 0, "again": 0,
+        })
+    return out
+
+
+def join(name: str, work: Path, now: datetime, *, dollars: float = 0.0, data: Path = whole.DATA, say: Any = print) -> int:
+    """One step of a packet. dollars is what its readings cost, all of them together."""
     lot.go_on(data)
     place, out = work / "packets" / name, data / "packets" / f"{name}.jsonl"
     about, day = read_json(place / "packet.json"), f"{now:%Y-%m-%d}"
@@ -146,6 +160,9 @@ def join(name: str, work: Path, now: datetime, *, data: Path = whole.DATA, say: 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"".join(files.dump(line) + b"\n" for line in lines))
     whole.check(data)
+    cost = out.parent / whole.COST
+    kept = [parse_json(line) for line in cost.read_bytes().splitlines()] if cost.is_file() else []
+    cost.write_bytes(b"".join(files.dump(line) + b"\n" for line in [*(line for line in kept if line["packet"] != name), *_cost(about, joined, conditions, verdicts, dollars, day)]))
     counts = Counter("calm" if answers.calm(j.takes, conditions) else "nobody knows" if j.takes == [[answers.UNKNOWN]] else "the version alone" if not j.takes else "only if" for j in joined)
     say(f"{out}: {len(about['flaws']) - len(mine)} flaws, {len(joined)} answers ({', '.join(f'{n} {what}' for what, n in counts.most_common())}), {len(third)} with a third reader")
     return DONE

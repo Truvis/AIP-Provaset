@@ -64,12 +64,12 @@ def read(raw: bytes, origin: str) -> Contents:
 
 def sources() -> list[Path]:
     """The files of every release about which something was read. One whose answers all come from packets is not on the disk."""
-    return [DATA / f"{release}.jsonl" for release in whole.releases()]
+    return [DATA / f"{release}.jsonl" for release in whole.releases(DATA)]
 
 
 def raw_of(path: Path) -> bytes:
     """The readable form of a file. One of ours has the answers of its packets in it, when there are any."""
-    if path.parent == DATA and (lines := whole.lines_of(path.stem)) and (not path.is_file() or whole.has_packets(path.stem)):
+    if path.parent == DATA and (lines := whole.lines_of(path.stem, DATA)) and (not path.is_file() or whole.has_packets(path.stem, DATA)):
         return b"".join(files.dump(line) + b"\n" for line in lines)
     return path.read_bytes()
 

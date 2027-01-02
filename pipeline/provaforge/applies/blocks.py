@@ -48,6 +48,7 @@ class Block:
     text: str  # without comments and without room
     words: frozenset[str] = field(hash=False, compare=False)
     static: bool = False  # only its own file can name it
+    runs: bool = True  # a function, and no type or table: the way to a type leads through half of a program
 
     @property
     def key(self) -> tuple[str, str]:
@@ -90,7 +91,7 @@ class File:
             for piece in self.code.pieces:
                 if piece.kind != "prototype" and piece.names:
                     name = min(piece.names, key=lambda n: (n.startswith("sys_"), piece.text.find(n), n))
-                    out.append(Block(self.path, name, piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c")))
+                    out.append(Block(self.path, name, piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c"), same._runs(piece)))
             return out
         pattern = _heads(self.path)
         starts = [(i, next(g for g in found.groups() if g)) for i, line in enumerate(self.lines, 1) if pattern and (found := pattern.match(line))]
@@ -105,13 +106,19 @@ class File:
         """The block around a line, the smallest one."""
         return min((b for b in self.blocks if b.first <= line <= b.last), key=lambda b: b.last - b.first, default=None)
 
+    def around(self, line: int, lines: int = 15) -> Block:
+        """The lines around a place that is in no function, such as in a file with settings. It has no name that somebody could call."""
+        first, last = max(1, line - lines), min(len(self.lines), line + lines)
+        text = plain(self.path, "\n".join(self.lines[first - 1 : last]))
+        return Block(self.path, f"(around line {line})", first, last, text, frozenset(_WORD.findall(text)))
+
     def named(self, name: str) -> list[Block]:
         return [b for b in self.blocks if b.name == name] or ([self._block(i) for i in sorted(self.code.named([name])) if self.code.pieces[i].kind != "prototype"] if self.code is not None else [])
 
     def _block(self, i: int) -> Block:
         assert self.code is not None
         piece = self.code.pieces[i]
-        return Block(self.path, min(piece.names), piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c"))
+        return Block(self.path, min(piece.names), piece.first, piece.last, piece.text, piece.words, piece.static and piece.kind == "function" and self.path.endswith(".c"), same._runs(piece))
 
 
 class Sight:
@@ -156,7 +163,7 @@ class Sight:
         whole = True
         while rest:
             step, block = rest.pop(0)
-            if block.name == "main":
+            if block.name == "main" or block.name.startswith("("):
                 continue
             if len(block.name) < 4 or block.name in ("init", "close", "open", "read", "write", "free", "next", "self"):
                 whole = False
@@ -206,7 +213,7 @@ class Place:
 
 def place(sight: Sight, touched: Iterable[Block], lost: Iterable[str] = ()) -> Place:
     first = list({(b.path, b.name, b.first): b for b in touched}.values())
-    way, whole = sight.way(first)
+    way, whole = sight.way([b for b in first if b.runs] or first)
     beside: dict[tuple[str, str, int], Block] = {}
     for block in first:
         for other in sight.beside(block):

@@ -219,6 +219,37 @@ def test_from_two_readers_to_the_file(place, capsys):
     assert not any(cve[4:] in text for cve in SECRET) and "checked_by\":[\"checker" not in text.replace(" ", ""), "nobody learns which the known ones were"
 
 
+def test_a_release_that_has_packets_alone_is_packed_too(place, tmp_path, monkeypatch):
+    data, work = place
+    for who in packets.READERS:
+        says(work / "packets" / "openssh-1", who, {cve: ["somebody-opens-it"] for cve in FLAWS})
+    assert join.join("openssh-1", work, NOW, data=data) == join.DONE
+    monkeypatch.setattr(write, "DATA", data)
+    assert [path.name for path in write.sources()] == ["debian-12.jsonl", "debian-13.jsonl"] and not (data / "debian-12.jsonl").exists()
+    entries = write.write(write.sources(), tmp_path / "out")
+    assert [(one["distro"], one["release"]) for one in entries] == [("debian", "12"), ("debian", "13")] and sorted(p.name for p in (tmp_path / "out" / "applies").iterdir()) == ["debian-12.jsonl.gz", "debian-13.jsonl.gz"]
+    contents, _ = write.check(data / "debian-12.jsonl")
+    assert len(contents) == 6 and not contents.proven()
+
+
+def test_what_a_packet_cost(place):
+    data, work = place
+    for who in packets.READERS:
+        says(work / "packets" / "openssh-1", who, {**{cve: ["somebody-opens-it"] for cve in FLAWS}, FLAWS[0]: None})
+    assert join.join("openssh-1", work, NOW, dollars=3.0, data=data) == join.DONE == join.join("openssh-1", work, NOW, dollars=3.0, data=data)
+    lines = [json.loads(line) for line in (data / "packets" / "cost.jsonl").read_text().splitlines()]
+    assert [line["system"] for line in lines] == ["debian 12", "debian 13"], "once, also when the command is started again"
+    assert lines[0] == {"packet": "openssh-1", "day": "2099-01-02", "system": "debian 12", "flaws": 6, "dollars": 1.5, "agreed": 6, "accepted": 5, "known": 10, "known_wrong": 0, "found_wrong": 0, "again": 0}
+
+
+def test_the_questions_are_those_of_the_program():
+    some = answers.questions(["openssh"])
+    assert "sshd with every keyword" in some and '"applets"' not in some and "kernel_part" not in some
+    assert '"fact": "instances"' not in answers.questions(["tar"]), "no server of this program can be asked"
+    for fact in {f for facts in rules.SHAPES.values() for f in facts}:
+        assert fact in answers.QUESTIONS or fact in answers.OF_KERNEL, f"no reader learns that {fact} can be asked"
+
+
 def test_a_proof_on_one_system_is_none_for_another(place):
     data, work = place
     for who in packets.READERS:

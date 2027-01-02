@@ -79,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("join", help="compare what the readers of a packet said, and write it down", description=join.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("packet", help="its name, such as openssh-1")
     p.add_argument("--work", type=Path, default=Path("work/readings"))
+    p.add_argument("--dollars", type=float, default=0.0, help="what its readings cost, all together, for the page about the progress")
     p = sub.add_parser("lot", help="read 300 calm answers of a system once more before they may say more than \"Only if\"", description=lot.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("do", choices=["draw", "hear", "settle", "wrong", "cause", "status"])
     p.add_argument("what", nargs="*", help="draw SYSTEM, hear LOT, settle LOT CVE, wrong SYSTEM PACKET CVE, cause LOT")
@@ -144,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
             only, attacked = (parse_json(path.read_bytes()) if path else None for path in (args.only, args.attacked))
             kernelpackets.make(args.release, args.build, args.work, args.rows, now, most=args.most, only=only, attacked=set(attacked or ()), name=args.name)
         elif args.command == "join":
-            return join.join(args.packet, args.work, now)
+            return join.join(args.packet, args.work, now, dollars=args.dollars)
         elif args.command == "lot":
             return _lot(args, now)
         elif args.command == "whole":

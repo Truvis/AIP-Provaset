@@ -221,8 +221,11 @@ def make(
         say(f"{len(chosen.flaws)} to read ({', '.join(f'{n} {name}' for name, n in chosen.folders.items())})")
         for why, count in chosen.left_out.items():
             say(f"  left out: {count} {why}")
+        shelf = known.shelf()
+        hidden = [k.cve for k in shelf.all if (k.package, k.system, k.version) == (PROGRAM, release, build)] if shelf else []
+        told |= places.records(work, (f"CVE-{cve}" for cve in hidden if f"CVE-{cve}" not in told), series, offline=True) if hidden else {}
         diffs: dict[str, str] = {}
-        for cve in chosen.flaws:
+        for cve in dict.fromkeys([*chosen.flaws, *(cve for cve in hidden if f"CVE-{cve}" in told)]):
             try:
                 diffs[cve] = places.diff(work, downloads, told[f"CVE-{cve}"].repair)
             except FeedError as exc:
@@ -232,12 +235,12 @@ def make(
         sight, _, unasked = sight_of(reader, touched)
     finally:
         downloads.close()
-    some = [case_of(cve, release, told[f"CVE-{cve}"], diffs[cve], rules.get(cve, {}).get(series) or [], settings, sight, unasked) for cve in diffs]
-    return write_all(release, build, some, sight, work, name or f"kernel-{release}", data=data, say=say)
+    every = {cve: case_of(cve, release, told[f"CVE-{cve}"], diffs[cve], rules.get(cve, {}).get(series) or [], settings, sight, unasked) for cve in diffs}
+    return write_all(release, build, [every[cve] for cve in chosen.flaws if cve in every], sight, work, name or f"kernel-{release}", secret={cve: every[cve] for cve in hidden if cve in every}, data=data, say=say)
 
 
-def write_all(release: str, build: str, some: list[Case], sight: Sight, work: Path, name: str, *, data: Path = whole.DATA, say: Any = print) -> list[packets.Made]:
-    """The packets of some cases, with hidden known answers when the one who leads the lane has any for this build."""
+def write_all(release: str, build: str, some: list[Case], sight: Sight, work: Path, name: str, *, secret: dict[str, Case] | None = None, data: Path = whole.DATA, say: Any = print) -> list[packets.Made]:
+    """The packets of some cases. secret are flaws with a hidden known answer for this build, when the one who leads the lane has any."""
     letters = {release: packets.LETTERS[0]}
     writer = packets.Writer({(PROGRAM, release): sight}, letters, {})
     known_, users = whole.known_conditions(data), whole.packages_of_conditions(data)
@@ -247,14 +250,17 @@ def write_all(release: str, build: str, some: list[Case], sight: Sight, work: Pa
     }
     tree = Tree(build, package=PROGRAM)
     out = []
+    shelf = known.shelf()
     for number, group in enumerate(packets.divide(some, writer), 1):
+        extra = shelf.pick(f"{name}-{number}", [PROGRAM], {c.cve for c in group}, {f"{PROGRAM}/{cve}/{release}" for cve in secret or ()}) if shelf else []
+        group = [*group, *((secret or {})[k.cve] for k in extra)]
         made = packets.Made(f"{name}-{number}", [PROGRAM], sorted(group, key=lambda c: (c.files[:1], c.cve)), words=words)
         made.parts = [packets.part(writer, neighbours) for neighbours in packets.neighbours(writer, made.cases)]
         made.readme = packets.NOTE.format(n=len(group), files=", ".join(f"part-{n}.md" for n in range(1, len(made.parts) + 1)), **words)
         made.texts = {f"CVE-{case.cve}": {"text": writer.flaw(case, {}), "code": writer.code([case])} for case in made.cases}
-        place = packets.write(made, work, {(PROGRAM, release): tree}, letters, {}, guarded=False)
-        say(f"{place}: {len(group)} flaws, {made.tokens} tokens in {len(made.parts)} parts")
+        place = packets.write(made, work, {(PROGRAM, release): tree}, letters, {}, guarded=bool(extra))
+        if shelf and extra:
+            shelf.note(made.name, extra)
+        say(f"{place}: {len(group) - len(extra)} flaws, {made.tokens} tokens in {len(made.parts)} parts" + ("" if extra else ", without hidden known answers: nothing of it goes into a lot"))
         out.append(made)
-    if known.shelf() is None:
-        say("No hidden known answers for this build: the first ten answers have to be proven on it (docs/READINGS.md)")
     return out
