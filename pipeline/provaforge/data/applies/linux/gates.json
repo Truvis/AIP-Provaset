@@ -1,0 +1,692 @@
+{
+ "about": "Where the kernel asks for a condition: the file and its pieces. provaforge.applies.same compares them in two builds. A condition of the kernel that is missing here is never carried. 'without' names words that a file may not have. 'read_again' names builds for which somebody has read and proven a changed gate again.",
+ "gates": {
+  "account-here": {
+   "asks": "An ordinary account is enough, so no piece of the kernel asks for more",
+   "files": {}
+  },
+  "bluetooth": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "bpf-for-accounts": {
+   "asks": "kernel.unprivileged_bpf_disabled, asked for by the system call bpf",
+   "files": {
+    "kernel/bpf/syscall.c": [
+     "sysctl_unprivileged_bpf_disabled",
+     "bpf_unpriv_handler",
+     "bpf_syscall_table",
+     "__sys_bpf",
+     "bpf",
+     "map_create",
+     "bpf_prog_load",
+     "bpf_btf_load"
+    ],
+    "kernel/bpf/token.c": [
+     "bpf_ns_capable",
+     "bpf_token_capable",
+     "bpf_token_create"
+    ],
+    "include/linux/capability.h": [
+     "bpf_capable"
+    ]
+   }
+  },
+  "bpf-right-given": {
+   "asks": "CAP_BPF and CAP_SYS_ADMIN, asked for by the system call bpf",
+   "files": {
+    "kernel/capability.c": [
+     "capable",
+     "ns_capable",
+     "ns_capable_common"
+    ],
+    "security/commoncap.c": [
+     "cap_capable"
+    ],
+    "kernel/bpf/syscall.c": [
+     "sysctl_unprivileged_bpf_disabled",
+     "bpf_unpriv_handler",
+     "bpf_syscall_table",
+     "__sys_bpf",
+     "bpf",
+     "map_create",
+     "bpf_prog_load",
+     "bpf_btf_load"
+    ],
+    "kernel/bpf/token.c": [
+     "bpf_ns_capable",
+     "bpf_token_capable",
+     "bpf_token_create"
+    ],
+    "include/linux/capability.h": [
+     "bpf_capable"
+    ]
+   }
+  },
+  "ciphers-in-the-network-card": {
+   "asks": "Drivers that offer no work of TLS, IPsec or MACsec to the kernel",
+   "files": {},
+   "without": {
+    "drivers/net/virtio_net.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/vmxnet3/vmxnet3_drv.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/ethernet/intel/e1000/e1000_main.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/ethernet/intel/e1000e/netdev.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/xen-netfront.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/hyperv/netvsc_drv.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/ethernet/realtek/8139cp.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/ethernet/realtek/8139too.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ],
+    "drivers/net/ethernet/amd/pcnet32.c": [
+     "tlsdev_ops",
+     "xfrmdev_ops",
+     "macsec_ops"
+    ]
+   }
+  },
+  "ext4-options-data-journal": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ]
+   }
+  },
+  "ext4-options-ea-inode": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ],
+    "fs/ext4/ext4.h": [
+     "EA_INODE",
+     "EXT4_FEATURE_INCOMPAT_EA_INODE"
+    ]
+   }
+  },
+  "ext4-options-fast-commit": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ],
+    "fs/ext4/ext4.h": [
+     "FAST_COMMIT",
+     "EXT4_FEATURE_COMPAT_FAST_COMMIT"
+    ]
+   }
+  },
+  "ext4-options-inline-data": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ],
+    "fs/ext4/ext4.h": [
+     "INLINE_DATA",
+     "EXT4_FEATURE_INCOMPAT_INLINE_DATA"
+    ]
+   }
+  },
+  "ext4-options-no-extents": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ]
+   }
+  },
+  "ext4-options-outer-journal": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ]
+   }
+  },
+  "gpio-chip": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "host-of-virtual-machines": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "huge-pages": {
+   "asks": "The pages that root has set aside. No piece of the kernel asks for a right",
+   "files": {}
+  },
+  "iouring-for-accounts": {
+   "asks": "kernel.io_uring_disabled, asked for by the system call io_uring_setup",
+   "files": {
+    "io_uring/io_uring.c": [
+     "sysctl_io_uring_disabled",
+     "sysctl_io_uring_group",
+     "kernel_io_uring_disabled_table",
+     "io_uring_allowed",
+     "io_uring_setup"
+    ]
+   }
+  },
+  "ipsec-set-up": {
+   "asks": "The rules and states of IPsec that the machine has. No piece of the kernel asks for a right or a setting",
+   "files": {}
+  },
+  "ipv6-on": {
+   "asks": "net.ipv6.conf.*.disable_ipv6, asked for when a packet arrives",
+   "files": {
+    "net/ipv6/ip6_input.c": [
+     "ip6_rcv_core"
+    ]
+   }
+  },
+  "low-power-radio": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "mptcp-on": {
+   "asks": "net.mptcp.enabled, asked for when somebody makes a socket of MPTCP",
+   "files": {
+    "net/mptcp/ctrl.c": [
+     "mptcp_is_enabled",
+     "mptcp_pernet_set_defaults"
+    ],
+    "net/mptcp/protocol.c": [
+     "mptcp_init_sock"
+    ]
+   }
+  },
+  "network-disks-any": {
+   "asks": "Who may mount, and that none of these file systems is open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/nfs/fs_context.c": [
+     "nfs_fs_type",
+     "nfs4_fs_type"
+    ],
+    "fs/smb/client/cifsfs.c": [
+     "cifs_fs_type",
+     "smb3_fs_type"
+    ],
+    "fs/9p/vfs_super.c": [
+     "v9fs_fs_type"
+    ],
+    "fs/afs/super.c": [
+     "afs_fs_type"
+    ],
+    "fs/ceph/super.c": [
+     "ceph_fs_type"
+    ],
+    "fs/erofs/super.c": [
+     "erofs_fs_type"
+    ]
+   }
+  },
+  "network-disks-nfs": {
+   "asks": "Who may mount, and that NFS is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/nfs/fs_context.c": [
+     "nfs_fs_type",
+     "nfs4_fs_type"
+    ]
+   }
+  },
+  "network-disks-nvme": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "network-disks-smb": {
+   "asks": "Who may mount, and that SMB is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/smb/client/cifsfs.c": [
+     "cifs_fs_type",
+     "smb3_fs_type"
+    ]
+   }
+  },
+  "network-right-given": {
+   "asks": "Who may change the network of the machine: the capabilities, and the places where messages of netlink and sockets ask for them",
+   "files": {
+    "kernel/capability.c": [
+     "capable",
+     "ns_capable",
+     "ns_capable_common"
+    ],
+    "security/commoncap.c": [
+     "cap_capable"
+    ],
+    "include/linux/capability.h": [
+     "ns_capable"
+    ],
+    "net/netlink/af_netlink.c": [
+     "__netlink_ns_capable",
+     "netlink_ns_capable",
+     "netlink_capable",
+     "netlink_net_capable"
+    ],
+    "net/core/rtnetlink.c": [
+     "rtnetlink_rcv_msg"
+    ],
+    "net/netfilter/nfnetlink.c": [
+     "nfnetlink_rcv"
+    ],
+    "net/netlink/genetlink.c": [
+     "genl_family_rcv_msg"
+    ],
+    "net/core/sock.c": [
+     "sk_ns_capable",
+     "sk_capable",
+     "sk_net_capable",
+     "sockopt_ns_capable",
+     "sockopt_capable"
+    ],
+    "net/ipv4/af_inet.c": [
+     "inet_create"
+    ],
+    "net/packet/af_packet.c": [
+     "packet_create"
+    ]
+   }
+  },
+  "own-networks-for-accounts": {
+   "asks": "kernel.unprivileged_userns_clone, a patch of Debian, and whoever makes a space of users or a network",
+   "files": {
+    "kernel/fork.c": [
+     "unprivileged_userns_clone",
+     "copy_process",
+     "check_unshare_flags",
+     "ksys_unshare"
+    ],
+    "kernel/user_namespace.c": [
+     "create_user_ns",
+     "unshare_userns"
+    ],
+    "kernel/nsproxy.c": [
+     "copy_namespaces",
+     "unshare_nsproxy_namespaces"
+    ],
+    "net/core/net_namespace.c": [
+     "copy_net_ns"
+    ]
+   }
+  },
+  "perf-for-accounts": {
+   "asks": "kernel.perf_event_paranoid, asked for by the system call perf_event_open",
+   "files": {
+    "kernel/events/core.c": [
+     "sysctl_perf_event_paranoid",
+     "perf_event_open",
+     "perf_check_permission",
+     "perf_allow_kernel"
+    ],
+    "include/linux/perf_event.h": [
+     "perf_paranoid_any",
+     "perf_is_paranoid",
+     "perf_allow_cpu",
+     "perf_allow_tracepoint"
+    ],
+    "include/linux/capability.h": [
+     "perfmon_capable"
+    ]
+   }
+  },
+  "perf-right-given": {
+   "asks": "CAP_PERFMON and CAP_SYS_ADMIN, asked for by the system call perf_event_open",
+   "files": {
+    "kernel/capability.c": [
+     "capable",
+     "ns_capable",
+     "ns_capable_common"
+    ],
+    "security/commoncap.c": [
+     "cap_capable"
+    ],
+    "kernel/events/core.c": [
+     "sysctl_perf_event_paranoid",
+     "perf_event_open",
+     "perf_check_permission",
+     "perf_allow_kernel"
+    ],
+    "include/linux/perf_event.h": [
+     "perf_paranoid_any",
+     "perf_is_paranoid",
+     "perf_allow_cpu",
+     "perf_allow_tracepoint"
+    ],
+    "include/linux/capability.h": [
+     "perfmon_capable"
+    ]
+   }
+  },
+  "programs-of-bpf-loaded": {
+   "asks": "/proc/kallsyms, where the kernel lists every program of BPF",
+   "files": {
+    "kernel/bpf/core.c": [
+     "bpf_ksym_add",
+     "bpf_prog_kallsyms_candidate",
+     "bpf_prog_kallsyms_add",
+     "bpf_get_kallsym"
+    ]
+   }
+  },
+  "raid-of-linux": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "rare-file-systems-btrfs": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/btrfs/super.c": [
+     "btrfs_fs_type"
+    ]
+   }
+  },
+  "rare-file-systems-f2fs": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/f2fs/super.c": [
+     "f2fs_fs_type"
+    ]
+   }
+  },
+  "rare-file-systems-hfs": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/hfs/super.c": [
+     "hfs_fs_type"
+    ]
+   }
+  },
+  "rare-file-systems-jfs": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/jfs/super.c": [
+     "jfs_fs_type"
+    ]
+   }
+  },
+  "rare-file-systems-ocfs2": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ocfs2/super.c": [
+     "ocfs2_fs_type"
+    ]
+   }
+  },
+  "rare-file-systems-xfs": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/xfs/xfs_super.c": [
+     "xfs_fs_type"
+    ]
+   }
+  },
+  "rare-file-systems-zonefs": {
+   "asks": "Who may mount, and that this file system is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/zonefs/super.c": [
+     "zonefs_type"
+    ]
+   }
+  },
+  "runs-on-hyper-v": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "runs-on-xen": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "selinux-on": {
+   "asks": "Whether the kernel has started SELinux",
+   "files": {
+    "security/selinux/hooks.c": [
+     "selinux_enabled_boot",
+     "selinux_enabled_setup",
+     "selinux"
+    ],
+    "security/selinux/selinuxfs.c": [
+     "init_sel_fs"
+    ],
+    "security/security.c": [
+     "lsm_allowed",
+     "prepare_lsm"
+    ]
+   }
+  },
+  "sound": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "trace-files": {
+   "asks": "The rights of /sys/kernel/tracing, which are 0700 until root changes them",
+   "files": {
+    "fs/tracefs/inode.c": [
+     "TRACEFS_DEFAULT_MODE",
+     "tracefs_init_fs_context",
+     "tracefs_parse_param",
+     "tracefs_apply_options",
+     "tracefs_create_file",
+     "__create_dir"
+    ]
+   }
+  },
+  "usb-device-side": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "user-namespaces-allowed": {
+   "asks": "user.max_user_namespaces, which is counted for each account",
+   "files": {
+    "kernel/ucount.c": [
+     "inc_ucount",
+     "setup_userns_sysctls"
+    ],
+    "kernel/user_namespace.c": [
+     "inc_user_namespaces",
+     "create_user_ns",
+     "unshare_userns"
+    ],
+    "kernel/fork.c": [
+     "unprivileged_userns_clone",
+     "copy_process",
+     "check_unshare_flags",
+     "ksys_unshare"
+    ],
+    "kernel/nsproxy.c": [
+     "copy_namespaces",
+     "unshare_nsproxy_namespaces"
+    ]
+   }
+  },
+  "wifi-card": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  }
+ }
+}

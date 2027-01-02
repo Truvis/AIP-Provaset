@@ -5,14 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from ..bundles import files
 from ..bundles.model import FeedError
 from ..util import PipelineError, parse_json
 from . import __doc__ as about
-from . import carry, write
+from . import carry, places, work, write
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -32,6 +32,22 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--old", required=True, type=Path, help="the unpacked source of the version that was read")
     p.add_argument("--new", required=True, type=Path, help="the unpacked source of the new version")
     p.add_argument("--names", type=Path, help='JSON: {"CVE-...": [files that its repair changes]}. Without it the whole sources have to be the same')
+    p = sub.add_parser("places", help="write down which pieces of the source the repair of each flaw of the kernel touches (needs git)", description=places.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("file", type=Path)
+    p.add_argument("--read", required=True, metavar="VERSION", help="the build that was read")
+    p.add_argument("--work", type=Path, default=Path("work/applies"), help="directory of the records and the diffs, 100 MB (default: %(default)s)")
+    p.add_argument("--only", type=Path, help="JSON: a list of flaws (default: every flaw of the kernel that was read for this build)")
+    p.add_argument("--source", type=Path, help="the package linux-source of this build, when it is on the disk")
+    p.add_argument("--offline", action="store_true")
+    p = sub.add_parser("follow", help="carry what was read about the kernel to every build that Debian has now, and write down what waits for a reader")
+    p.add_argument("file", type=Path)
+    p.add_argument("--work", type=Path, default=Path("work/applies"), help="directory of the downloads (default: %(default)s)")
+    p.add_argument("--left", type=Path, metavar="FILE", help="write one line of JSON for each flaw that waits: the old condition, its repair, and what is in the way (needs git)")
+    p.add_argument("--packages", type=Path, metavar="DIR", help="a directory with packages linux-source that were fetched before")
+    p.add_argument("--dry-run", action="store_true", help="leave the file as it is")
+    p = sub.add_parser("job", help="say as JSON which build of the kernel waits for a reader. Reads no source")
+    p.add_argument("file", type=Path)
+    p.add_argument("--work", type=Path, default=Path("work/applies"))
     return parser
 
 
@@ -47,6 +63,18 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "write":
             entries = write.write(args.files or sorted(write.DATA.glob("*.jsonl")), args.out, args.time)
             print(json.dumps(entries, indent=2))
+        elif args.command == "places":
+            write.check(args.file)
+            only = set(parse_json(args.only.read_bytes())) if args.only else None
+            print(json.dumps(places.update(args.file, carry.LINUX / "places.jsonl", args.read, args.work, only=only, offline=args.offline, source=args.source), indent=2))
+        elif args.command in ("follow", "job"):
+            write.check(args.file)
+            now = datetime.now(timezone.utc)
+            if args.command == "job":
+                print(json.dumps(work.job(args.file, args.work), indent=2))
+            else:
+                print("\n".join(work.follow(args.file, args.work, now, left=args.left, folder=args.packages, keep=args.dry_run)))
+            write.check(args.file)
         else:
             write.check(args.file)
             lines = [parse_json(line) for line in args.file.read_bytes().splitlines()]
