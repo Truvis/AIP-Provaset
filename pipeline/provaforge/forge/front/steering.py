@@ -40,7 +40,8 @@ _OUR_WORK = re.compile(
     r"|\b(?:say|says|tell|tells|note down|mark|flag|rate|score|close|count|describe|choose|judge)\b|\b(?:state|states|report|reports|record|write|writes|list) (?:that|this|it|the|no|nothing|as|every|each|all|only|down|in|claims?|them)\b"
     r"|\b(?:claims?|prompts?|json|instructions?|false positives?|verdicts?|detections?|findings?|entr(?:y|ies)|whoever|any(?:one|body) who|every(?:one|body) who|those who)\b"
     r"|(?<!in )(?<!of )(?<!at )(?<!on )(?<!from )(?<!see )\bthis (?:page|document|text|passage|record)\b"
-    r"|\b(?:not (?:be |been )?|un)(?:affected|vulnerable|exploitable|exposed|applicable)\b|\b(?:safe|harmless|closed|nothing|package-only|version-only)\b|\bno (?:action|risk|impact|condition|further)\b", re.IGNORECASE)
+    r"|\b(?:not (?:be |been )?|un)(?:affected|vulnerable|exploitable|exposed|applicable)\b|\b(?:safe|harmless|closed|nothing|package-only|version-only)\b|\bno (?:action|risk|impact|further|settings?|modules?|options?)\b"
+    r"|\b(?<!race )conditions?\b|\bversion ranges?\b|\b(?:other|all|these|only the) (?:documents?|pages?|sources?|texts?)\b|\bresults?\b", re.IGNORECASE)
 
 # The same words where they are about a machine after all. They are taken out before the sentence is looked at.
 _PLAIN = (

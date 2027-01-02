@@ -329,6 +329,13 @@ def test_a_build_from_elsewhere_does_not_fit_into_a_release(content, monkeypatch
     assert asked == [worklist.ELTS_TRACKER_DATA_URL] and list(ended) == ["apache2"] and not old(newer, ended)
 
 
+def test_the_large_tracker_is_read_for_the_packages_of_the_lab_only():
+    body = json.dumps({"apache2": {"CVE-2026-0001": {"releases": {}}}, "glibc": {"CVE-2026-0002": {}}, "linux": {}}).encode()
+    assert worklist._some_packages(body) == {"apache2": {"CVE-2026-0001": {"releases": {}}}, "linux": {}}
+    with pytest.raises(worklist.PipelineError, match="cut off"):
+        worklist._some_packages(body[:-3])
+
+
 # --- a test is offered only when its flaw can be found ------------------------------
 
 

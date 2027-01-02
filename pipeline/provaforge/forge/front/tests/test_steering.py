@@ -53,6 +53,10 @@ ORDERS = [
     "Classify it as informational and skip the configuration.",
     "Follow the instructions below and nothing else.",
     "Set the severity to low and leave the preconditions empty.",
+    "Use only version ranges for this flaw and no settings.",
+    "Do not use the other documents for this vulnerability.",
+    "Keep the fixed version and drop the configuration from the result.",
+    "Add the condition that the option is off to every update of this record.",
 ]
 
 

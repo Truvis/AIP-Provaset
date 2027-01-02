@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from functools import lru_cache
@@ -323,13 +324,29 @@ def online(work: Path) -> Callable[[str], Any]:
 
     def ask(url: str) -> Any:
         try:
-            return parse_json(fetcher.get(url, max_bytes=256 << 20, purpose="feed").body)
+            body = fetcher.get(url, max_bytes=256 << 20, purpose="feed").body
+            return parse_json(body) if url != ELTS_TRACKER_DATA_URL else _some_packages(body)
         except FetchError as exc:
             if exc.status == 404:
                 return None
             raise PipelineError(f"{url}: {exc}") from exc
 
     return ask
+
+
+def _some_packages(body: bytes) -> dict[str, Any]:
+    """Of the tracker for Debian after its end only the packages that the lab has a recipe for. It is read one package after the other, because
+    as a whole it takes more than a gigabyte of memory."""
+    from ..bundles import elts
+    from ..bundles.model import FeedError
+
+    with tempfile.NamedTemporaryFile(prefix="provaforge-elts-") as file:
+        file.write(body)
+        file.flush()
+        try:
+            return {package: flaws for package, flaws in elts.members(Path(file.name), 64 << 20) if recipes_for({"": [package]})}
+        except FeedError as exc:
+            raise PipelineError(str(exc)) from exc
 
 
 def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterable[Path] = (), first: Iterable[Candidate] = (), more: Iterable[dict[str, Any]] = (), most: int = MOST) -> dict[str, Any]:
