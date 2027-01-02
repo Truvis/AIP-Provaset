@@ -58,11 +58,19 @@ start_after_boot() {
     if [ -n "$1" ]; then
         if grep -qxF "$EARLY_SETTING" "$EARLY_FILE" 2>/dev/null; then return 0; fi
         printf '# Written by scripts/start-console.sh --open: the console starts before the network is ready.\n%s\n' "$EARLY_SETTING" >"$TEMP_DIR/early.conf"
+        say "The console is open to the network. So that it comes back after a restart of this machine, one setting is written:"
         as_root install -m 0644 "$TEMP_DIR/early.conf" "$EARLY_FILE" ||
             say "WARNING. $EARLY_FILE was not written. After a restart of this machine, start the console by hand: scripts/start-console.sh"
     elif [ -e "$EARLY_FILE" ]; then
         as_root rm -f -- "$EARLY_FILE" || say "WARNING. $EARLY_FILE is still there. It does no harm."
     fi
+}
+# stay_after_boot does that for a console that was opened before the scripts knew
+# of this setting. One that only this machine reaches does not need it.
+stay_after_boot() {
+    [ -n "$(console_open)" ] || return 0
+    [ -n "$TEMP_DIR" ] || new_temp
+    start_after_boot "$(console_open)"
 }
 
 # compose_console runs docker compose for the console.

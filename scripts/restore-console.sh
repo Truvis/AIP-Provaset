@@ -149,6 +149,7 @@ check_config "$SCANNER_IMAGE" "$CONSOLE_DIR/console.yaml" || fail "The configura
 console_up || fail "The console from the backup did not start, for the reason above. Everything is as it was before."
 trap remove_temp EXIT
 note_run "restored ${file##*/}"
+stay_after_boot
 
 if [ "$own_content" = no ]; then
     # Others that read the content hold on to the directories that were moved.

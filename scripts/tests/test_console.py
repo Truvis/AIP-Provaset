@@ -41,6 +41,10 @@ class ConsoleTest(base.ScriptTest):
     def config(self) -> str:
         return (self.dir / "console.yaml").read_text()
 
+    def early(self) -> list[str]:
+        """How often the setting was written with which an open console comes back after a restart."""
+        return [c for c in self.box.calls() if re.match(r"(sudo )?install -m 0644 .* /etc/sysctl.d/60-provaset-console.conf$", c)]
+
     def ups(self) -> list[str]:
         return [c for c in self.box.calls() if c.startswith("docker compose") and " up " in c]
 
@@ -263,12 +267,21 @@ class Start(ConsoleTest):
         # A machine that starts again has no address yet when Docker opens the port.
         early = "/etc/sysctl.d/60-provaset-console.conf"
         self.assertIn(early, text)
-        self.assertEqual(len([c for c in self.box.calls() if re.match(r"(sudo )?install -m 0644 ", c) and c.endswith(" " + early)]), 1)
+        self.assertEqual(len(self.early()), 1)
+        # A console that was opened before the scripts knew of this gets it with the update, or when somebody starts it.
+        (self.box.fake / "image").write_text("layer-two\n")
+        for number, script in enumerate((("update-console.sh", "--no-build"), ("start-console.sh",)), 2):
+            result = self.box.run(*script)
+            self.assertEqual((result.returncode, len(self.early())), (0, number), result.stdout)
+            self.assertIn("comes back after a restart", result.stdout)
         result = self.box.run("start-console.sh", "--close")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("docker-compose.open.yml", self.ups()[-1])
         self.assertIn("  public_url: https://localhost:8443\n", self.config())
         self.assertIn("  aliases: []\n", self.config())
+        # One that only this machine reaches does not need it, and nobody is asked for a password.
+        for script in (("update-console.sh", "--no-build"), ("start-console.sh",)):
+            self.assertEqual((self.box.run(*script).returncode, len(self.early())), (0, 3))
 
     def test_open_finds_the_address_that_the_person_reaches(self) -> None:
         # The only one of the machine, and other options beside it.
@@ -521,6 +534,17 @@ class Updates(ConsoleTest):
             files[name].write_bytes(gzip.compress("".join(json.dumps(one, separators=(",", ":")) + "\n" for one in (head, {"condition": "x"}, line, line)).encode()))
 
         more = "ONE MORE STEP: new version data, once."
+        # Version 0.4.0 had rows and no such file. Every flaw of a Debian 13 was "Not checked", and nobody said why.
+        rows = self.box.data / "signing/content/rows"
+        rows.mkdir()
+        for release, said in (("debian-12", False), ("debian-13", True)):
+            with self.subTest(rows=release):
+                (rows / f"{release}.jsonl.gz").write_bytes(b"")
+                self.new_program()
+                result = self.box.run("update-console.sh", "--no-build")
+                self.assertEqual((result.returncode, result.stdout.count(more)), (0, int(said)), result.stdout)
+                self.assertEqual("all flaws of a Debian 13 stay" in result.stdout and result.stdout.rstrip().endswith("scripts/get-version-data.sh --for debian"), said)
+                self.assertEqual(self.box.run("update-content.sh").stdout.count(more), int(said))
         for version, package, said in (("1.0", "linux", True), ("1.1", "linux", False), ("1.0", "openssh", False)):
             with self.subTest(version=version, package=package):
                 write("debian-12.jsonl.gz", "1.0", "glibc")
@@ -581,7 +605,7 @@ class VersionData(base.ScriptTest):
                 self.assertNotIn(secret, call)
         self.assertIn("--bundles /bundles", self.signed()[0])
         self.assertIn("--network none", self.signed()[0])
-        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        self.box.makers_asked()
         (self.box.data / "version-data/part-two").unlink()  # as after a first run that got to its end
         self.box.run("get-version-data.sh")
         self.assertRegex(self.bundle(), "--hold-back --accept-move new --gathered /work$")  # every later run is one
@@ -615,7 +639,7 @@ class VersionData(base.ScriptTest):
 
     def test_makers_that_cannot_be_asked_do_not_stop_the_rest(self) -> None:
         (self.box.fake / "gather-code").write_text("137")
-        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        self.box.makers_asked()
         result = self.box.run("get-version-data.sh")
         self.assertIn("The makers could not be asked (exit code 137). What they said before stays in use.", result.stdout)
         self.assertIn("a message about a maker", result.stdout)

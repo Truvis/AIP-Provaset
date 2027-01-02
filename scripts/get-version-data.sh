@@ -36,9 +36,11 @@
 # THE FIRST RUN TAKES ONE TO TWO HOURS and downloads about 4 GB: the notices of
 # single makers are asked for one after the other, with a pause. The packages of
 # Linux distributions come first, in 5 to 30 minutes, and are in use from then
-# on. It needs 3 GB of free disk space, and afterwards the lists take 1.5 GB. You
-# can stop it with Ctrl-C. The next run goes on where this one stopped. Later
-# runs fetch only what changed and take 10 to 30 minutes.
+# on. So it is as long as the makers were not asked to the end, also after an
+# update from a version that did not ask them. It needs 3 GB of free disk space,
+# and afterwards the lists take 1.5 GB. You can stop it with Ctrl-C. The next run
+# goes on where this one stopped. Later runs fetch only what changed and take 10
+# to 30 minutes.
 #
 #   --for "NAMES"   only these: linux programs windows network, or single
 #                   distributions: debian ubuntu redhat alpine almalinux rocky
@@ -89,16 +91,26 @@ need_install
 
 data=$DATA_DIR/version-data
 held=$data/held-back
-# The first run has two parts, so that nobody waits two hours for the Linux machines. The second part does not read the
+# takes_long says whether the makers still have to be asked for the first time, or that was not done to the end. It takes
+# an hour or two. What lies in rows/ about a kind comes from a run that got as far as that.
+takes_long() {
+    for name in $kinds; do
+        [ "$name" != windows ] || name=microsoft-windows
+        [ -d "$data/work/rows/$name" ] || return 0
+    done
+    grep -Eqs '(stopped before this was done|[0-9]{3} notices are still to come), and the next run goes on there' "$data/work/gathered.json"
+}
+# A long run has two parts, so that nobody waits two hours for the Linux machines. The second part does not read the
 # lists of the first one again. When somebody stops it, the file "part-two" says for a day that only this part is left.
 linux_first=no held_first=''
 if [ "$systems" = all ] && [ -n "$kinds" ] && [ "$accept" = no ]; then
     if [ -n "$(find "$data/part-two" -mtime -1 2>/dev/null)" ]; then
-        say "The packages of Linux distributions are done. The second part of the first run goes on."
+        say "The packages of Linux distributions are done. The second part of the long run goes on."
         names=$kinds
-    elif [ ! -d "$data/work/rows" ] && ! ls "$DATA_DIR"/signing/content/rows/*.jsonl.gz >/dev/null 2>&1; then
-        say "This is the first run. It has two parts: first the packages of Linux distributions, in 5 to 30"
-        say "minutes, and then programs, Windows and network devices, in one to two hours."
+    elif takes_long; then
+        say "The makers were not asked to the end yet, so this is a long run. It has two parts: first the packages"
+        say "of Linux distributions, in 5 to 30 minutes, and then programs, Windows and network devices, in one to"
+        say "two hours."
         linux_first=0
         "$SCRIPTS_DIR/get-version-data.sh" --for linux || linux_first=$?
         [ "$linux_first" -le 1 ] || exit "$linux_first"
@@ -190,6 +202,16 @@ log=$DATA_DIR/logs/version-data.log
 rm -f -- "$data/work/now"
 # Somebody who watches should see that it goes on, and at what.
 ticker=
+# leave_when_stopped ends the script when the code of a tool says that somebody has pressed Ctrl-C. With sudo only the
+# tool hears of it: sudo gives it a terminal of its own.
+leave_when_stopped() {
+    [ "$1" -eq 130 ] || return 0
+    [ -z "$ticker" ] || kill "$ticker" 2>/dev/null || true
+    note_run "stopped"
+    say ""
+    say "Stopped. What was in use stays in use, and the next run goes on where this one was."
+    exit 130
+}
 if [ -t 1 ]; then
     # sudo can hold the terminal in a mode where a new line does not begin at the left.
     (
@@ -204,17 +226,18 @@ if [ -t 1 ]; then
 fi
 code=0
 if [ -n "$kinds" ] && [ "$accept" = no ]; then
-    if [ -d "$data/work/rows" ] && [ ! -e "$data/part-two" ]; then
-        say "First the makers are asked for what is new. This takes some minutes, and more when nobody asked for some days."
-    else
+    if takes_long; then
         say "First the makers are asked. This is the first time, and it takes one to two hours. You can stop it with"
-        say "Ctrl-C, and the next run goes on there. Start it again within a day, or it begins with Linux again."
+        say "Ctrl-C, and the next run goes on there.$([ ! -e "$data/part-two" ] || echo " Start it again within a day, or it begins with Linux again.")"
+    else
+        say "First the makers are asked for what is new. This takes some minutes, and more when nobody asked for some days."
     fi
     gathered=0
     only=''
     for name in $kinds; do only="$only --only $name"; done
     # shellcheck disable=SC2086 # single words from the list above
     with_internet gather --work /work $only >"$TEMP_DIR/gathered" 2>>"$log" || gathered=$?
+    leave_when_stopped "$gathered"
     if [ "$gathered" -gt 1 ] || [ ! -s "$TEMP_DIR/gathered" ]; then # a program that broke off says nothing, whatever its exit code is
         code=1
         tail -n 3 -- "$log" | plain | sed 's/^/  /'
@@ -223,11 +246,12 @@ if [ -n "$kinds" ] && [ "$accept" = no ]; then
 fi
 if [ "$accept" = yes ] && [ -n "$lists" ]; then
     # shellcheck disable=SC2086 # names of lists that were checked above
-    with_internet gather --work /work --only programs --offline $lists >/dev/null 2>>"$log" || true
+    with_internet gather --work /work --only programs --offline $lists >/dev/null 2>>"$log" || leave_when_stopped "$?"
 fi
 [ "$systems" != all ] || say "Now the lists of the Linux distributions. This takes 5 to 30 minutes, most of it for Red Hat and Ubuntu."
 bundled=0
 with_internet bundle --out /new/bundles --content /in-use --downloads /downloads --with-kernel-parts --with-applies "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
+leave_when_stopped "$bundled"
 [ -z "$ticker" ] || kill "$ticker" 2>/dev/null || true
 if [ "$bundled" -gt 1 ] || [ ! -s "$TEMP_DIR/summary.json" ]; then
     note_run "failed with exit code $bundled"

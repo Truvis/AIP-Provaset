@@ -76,6 +76,7 @@ if [ "$open_it" = yes ] && [ -z "$open" ]; then choose_address; fi
 
 if [ "$DRY_RUN" = no ] && [ "$change" = no ] && console_made && console_running; then
     say "The console runs already."
+    stay_after_boot
     how_to_open
     show_token
     exit 0

@@ -11,7 +11,9 @@
 #      configuration,
 #   2. makes a backup and keeps a copy of the data,
 #   3. stops the console, starts the new one and waits until it works. When it
-#      does not, the old program comes back with the data of before,
+#      does not, the old program comes back with the data of before. A console that
+#      is open to the network gets the setting of this machine with which it comes
+#      back after a restart,
 #   4. signs the detections of the new version, and says so when this version
 #      needs new version data too.
 #
@@ -72,7 +74,7 @@ if have_image "$old_scanner" && have_image "$old_tools"; then
     say "Now:  version $(version_of "$old_scanner" | plain)"
 else
     way_back=no
-    warn "The program that ran before is not on this machine any more. If the new one does not work, there is no way back except the backup."
+    warn "The program that ran before is not on this machine any more. If the new one does not work, the way back is longer: docs/RUNBOOK.md section 8.1."
     ask "Go on?" || fail "Nothing was changed."
 fi
 say "Then: version $(version_of "$new_scanner" | plain)"
@@ -133,6 +135,7 @@ rm -rf -- "$copy"
 drop_new
 say "The console runs with the new version."
 note_run "updated to $(version_of "$SCANNER_IMAGE" | plain)"
+stay_after_boot
 
 # ---- 4. everything else that uses the program ------------------------------------------
 

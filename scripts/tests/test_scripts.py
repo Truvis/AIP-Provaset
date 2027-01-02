@@ -225,6 +225,11 @@ class Box:
         (self.data / "signing/dev-x.private.json").write_text('{"private_key": "secret"}\n')
         self.data.chmod(0o700)
 
+    def makers_asked(self) -> None:
+        """As after a run of get-version-data.sh that has asked every maker to the end."""
+        for name in ("network", "microsoft-windows", "programs"):
+            (self.data / "version-data/work/rows" / name).mkdir(parents=True, exist_ok=True)
+
 
 class ScriptTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -721,7 +726,7 @@ class Content(ScriptTest):
         self.assertRegex(result.stdout, r"This took [0-9]+ minutes\. The lists take [0-9]+ MB of the disk")
 
         # From then on one run does all of it.
-        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        self.box.makers_asked()
         result, calls = self.version_data()
         self.assertEqual([c.split()[0] for c in calls], ["gather", "bundle"], result.stdout)
         self.assertNotIn("--only", calls[1])
@@ -737,14 +742,57 @@ class Content(ScriptTest):
         whole = docker.read_text()
         docker.write_text(whole.replace("*\" provaforge.cli gather \"*) ", "*\" provaforge.cli gather \"*) kill -INT $(ps -o ppid= -p $PPID) $PPID; exit 130; "))  # Ctrl-C reaches both shells
         self.assertNotIn("What changed", self.box.run("get-version-data.sh").stdout.partition("PART ONE IS DONE")[2])
-        (self.box.data / "version-data/work/rows").mkdir(parents=True, exist_ok=True)
         docker.write_text(whole)
         result, calls = self.version_data()
-        self.assertIn("The second part of the first run goes on", result.stdout)
+        self.assertIn("The second part of the long run goes on", result.stdout)
         self.assertEqual([c.split()[0] for c in calls], ["gather", "bundle"])
         self.assertIn("--only kev", calls[1])
+        self.box.makers_asked()
         result, calls = self.version_data()  # and the run after it has everything again
         self.assertNotIn("--only", calls[1])
+
+    def test_linux_comes_first_in_every_long_run(self) -> None:
+        """After an update from 0.4.0 there are rows of Linux, and nobody has asked the makers: they came first, for two hours."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        rows = self.box.data / "signing/content/rows"
+        rows.mkdir(parents=True)
+        (rows / "debian-13.jsonl.gz").write_bytes(b"")
+        work = self.box.data / "version-data/work"
+        kinds = lambda calls: [c.split()[0] for c in calls]  # noqa: E731
+        result, calls = self.version_data()
+        self.assertEqual((result.returncode, kinds(calls)), (0, ["bundle", "gather", "bundle"]), result.stdout)
+        # One that was stopped has made the rows of some makers only, and says what it did not get to.
+        (work / "rows/programs").mkdir(parents=True)
+        self.assertEqual(kinds(self.version_data()[1]), ["bundle", "gather", "bundle"])
+        self.box.makers_asked()
+        (work / "gathered.json").write_text('{"sources": [{"message": "the run was stopped before this was done, and the next run goes on there"}]}')
+        result, calls = self.version_data()
+        self.assertEqual(kinds(calls), ["bundle", "gather", "bundle"])
+        self.assertIn("The makers were not asked to the end yet", result.stdout)
+        for left, long in ((1200, True), (24, False)):
+            (work / "gathered.json").write_text(f'{{"sources": [{{"message": "the NVD was silent. {left} notices are still to come, and the next run goes on there"}}]}}')
+            self.assertEqual(kinds(self.version_data()[1]), ["bundle"] * long + ["gather", "bundle"])
+
+    def test_ctrl_c_that_only_the_tool_hears(self) -> None:
+        """sudo on Debian 13 gives a tool a terminal of its own. The tool ends with 130, and the script went on with the next lists."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        self.box.makers_asked()
+        for stopped, args, tools in (("bundle-code", ("--for", "linux"), 1), ("bundle-code", (), 2), ("gather-code", (), 1), ("gather-code", ("--for", "windows"), 1)):
+            with self.subTest(tool=stopped, args=args):
+                (self.box.fake / stopped).write_text("130")
+                result, calls = self.version_data(*args)
+                self.assertRefused(result, "Stopped. What was in use stays in use", 130)
+                self.assertEqual(len(calls), tools)
+                self.assertNotIn("== What changed", result.stdout)
+                (self.box.fake / stopped).write_text("0")
+        # In the first part of a long run it ends the whole run.
+        shutil.rmtree(self.box.data / "version-data/work/rows")
+        (self.box.fake / "bundle-code").write_text("130")
+        result, calls = self.version_data()
+        self.assertEqual((result.returncode, len(calls)), (130, 1), result.stdout)
+        self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
 
     def test_the_first_run_stops_when_its_first_part_does(self) -> None:
         self.box.installed()
@@ -758,7 +806,7 @@ class Content(ScriptTest):
         """Python ends with 1 when it breaks off, and 1 is also "done, and a list was not read"."""
         self.box.installed()
         (self.box.fake / "signs").touch()
-        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        self.box.makers_asked()
         docker = self.box.bin / "docker"
         whole = docker.read_text()
         docker.write_text(whole.replace("echo '{}'; exit \"$(cat \"$FAKE/gather-code", "exit \"$(cat \"$FAKE/gather-code").replace('mkdir -p "$new"; echo report', 'echo "PermissionError: /downloads" >&2; exit 1; echo report'))
@@ -774,7 +822,7 @@ class Content(ScriptTest):
         result, _ = self.version_data()
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertEqual(set((self.box.data / "version-data/held-back").read_text().split()), {"rows/debian-12.jsonl.gz"})
-        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        self.box.makers_asked()
         result, calls = self.version_data("--accept")
         self.assertIn("--accept-move rows/debian-12.jsonl.gz", calls[-1])
         self.assertNotIn("--only", calls[-1])  # the packages of Linux are in it again

@@ -236,7 +236,8 @@ need_install() {
 }
 # version_data_too_old says what is left to do when the version data in use does not
 # name the builds of the kernel that were read (version 1.0 of the file). Since 0.7.0
-# the scanner believes no answer about a flaw of the kernel without that.
+# the scanner believes no answer about a flaw of the kernel without that. Data of 0.4.0
+# has no such file at all, and then no flaw of Debian 13 has an answer.
 version_data_too_old() {
     for file in "$DATA_DIR"/content/applies/*.jsonl.gz; do
         [ -f "$file" ] || continue
@@ -244,12 +245,18 @@ version_data_too_old() {
             NR == 1 && !/"schema_version" *: *"1\.0"/ { exit 1 }
             /"package" *: *"linux"/ { found = 1; exit 0 }
             END { exit !found }' || continue
-        say ""
-        say "ONE MORE STEP: new version data, once. What is in use does not say which kernel was read, so"
-        say "the flaws of the Linux kernel stay \"Not checked\" until then. This takes some minutes:"
-        say "  scripts/get-version-data.sh --for debian"
+        one_more_step "which kernel was read, so" "the flaws of the Linux kernel stay"
         return 0
     done
+    if [ -f "$DATA_DIR/content/rows/debian-13.jsonl.gz" ] && [ ! -f "$DATA_DIR/content/applies/debian-13.jsonl.gz" ]; then
+        one_more_step "what a flaw takes, so" "all flaws of a Debian 13 stay"
+    fi
+}
+one_more_step() {
+    say ""
+    say "ONE MORE STEP: new version data, once. What is in use does not say $1"
+    say "$2 \"Not checked\" until then. This takes some minutes:"
+    say "  scripts/get-version-data.sh --for debian"
 }
 need_content() {
     [ -e "$DATA_DIR/state/content.json" ] || [ -n "$(ls -A -- "$DATA_DIR/state" 2>/dev/null)" ] ||
