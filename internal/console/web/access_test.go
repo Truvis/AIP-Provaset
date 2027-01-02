@@ -96,7 +96,7 @@ func TestHostKeysAtOnce(t *testing.T) {
 func TestAccessCheck(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	v.get("/access").has(t, 200, "6 machines were not checked, and 2 were read less well than before.", "Host key changed: 1 machine", "Login failed: 1 machine", "No connection: 2 machines", "Read less well than before: 2 machines", "The console connects from 10.5.0.8.", "Commands that install the key", "What the last scan saw", "Jump to a cause", "Never readable")
-	run := v.post("/access/check", url.Values{"which": {"trouble"}}).has(t, 200, "Checking the access of", "One login for each machine, nothing is scanned.", "So far", "Before")
+	run := v.post("/access/check", url.Values{"which": {"trouble"}}).has(t, 200, "Login check", " to go", "Logs in")
 	v.checkPage(run)
 	v.post("/access/check", url.Values{}).has(t, 200, "Nothing is selected.")
 	v.post("/access/acknowledge", url.Values{"machine": {machineOf("print-gw-01")}}).has(t, 200, "Noted. This machine no longer counts as read less well.")
@@ -120,7 +120,12 @@ func TestAccessWorksAgain(t *testing.T) {
 		v.get(page+"/access").has(t, 200, "Check access again")
 		run := v.post("/access/check", url.Values{"machine": {list.Items[0].ID}}).has(t, 200)
 		time.Sleep(20 * time.Millisecond)
-		v.get(run.Path).has(t, 200, "The login works again")
+		next := v.get(run.Path).has(t, 200, "Login check", "Works", "Scan this machine")
+		next.hasNot(t, "Not scanned", "Nothing new")
+		v.checkPage(next)
+		if form := formOn(next, "/scans"); form.Get("m") != "some" || form.Get("machine") != list.Items[0].ID {
+			t.Errorf("the button scans %v", form)
+		}
 		a := v.get(page).has(t, 200, "Check again", "The login works again since then, and no scan has looked at it yet.")
 		a.hasNot(t, "Repair the access", "Check access again")
 		v.checkPage(a)

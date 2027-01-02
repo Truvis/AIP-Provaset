@@ -328,17 +328,17 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "parts read", "Leave it to the schedule")
 
 	// No schedule does it when the one that takes all machines is switched off, or gone.
-	nightly := "/schedules/" + demo.ID("schedule", "Nightly scan")
-	v.post(nightly, url.Values{"do": {"off"}}).has(t, 200)
+	nightly := "/scans/plans/" + demo.ID("schedule", "Nightly scan")
+	v.post(nightly, url.Values{"do": {"pause"}}).has(t, 200)
 	v.get("/machines/new?machine="+id).has(t, 200, "switched off, so somebody has to start its scans", "Not now").hasNot(t, "Leave it to the schedule")
-	v.post(nightly, url.Values{"do": {"on"}}).has(t, 200)
+	v.post(nightly, url.Values{"do": {"go"}}).has(t, 200)
 	v.post("/machines/"+id+"/check", url.Values{"from": {"new"}})
 	time.Sleep(20 * time.Millisecond)
 	// The page that waited for the scan asks with the address of its step.
 	v.send("GET", "/machines/new?machine="+id+"&step=scan", nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "The first scan is done.", "Show the result").hasNot(t, "could not read")
 	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked")
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked", "Add one like it", "Nightly scan takes it from now on"))
-	v.post(nightly, url.Values{"do": {"off"}}).has(t, 200)
+	v.post(nightly, url.Values{"do": {"pause"}}).has(t, 200)
 	v.get("/machines/new?machine="+id).has(t, 200, "Nightly scan would take it, but it is switched off.").hasNot(t, "takes it from now on")
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
 	v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "step 2 of 5", "Run this on db-replica-04", "sudo useradd")
@@ -401,7 +401,7 @@ func TestWhatARefusedFormKeeps(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	v.post("/account/password", url.Values{"old": {"wrong"}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 400, lost).hasNot(t, kept)
 	v.post("/credentials/import", url.Values{"name": {"x"}, "private_key": {"no key"}}).has(t, 400, lost).hasNot(t, kept)
-	v.post("/schedules", url.Values{"name": {""}, "do": {"save"}}).has(t, 400, kept).hasNot(t, lost)
+	v.post("/scans", url.Values{"s": {"rep"}, "m": {"some"}}).has(t, 422).hasNot(t, lost)
 	v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server.", "The port is a number", "Give at least one address.", "5 fields need a look")
 }
 

@@ -30,13 +30,17 @@ type scanPage struct {
 	Calm  string
 	Whole bool
 
-	Logins  bool // a check of the logins, which finds nothing
-	Filters *Filters
-	Rows    []machineLine
-	Nothing string
-	Foot    PageOf
-	Logs    bool
-	Changes bool // a machine has something new or fixed
+	Logins bool // a check of the logins, which finds nothing
+	// Next are the machines that a check of the logins got into, for who may scan them, and
+	// NextText the button.
+	Next     []string
+	NextText string
+	Filters  *Filters
+	Rows     []machineLine
+	Nothing  string
+	Foot     PageOf
+	Logs     bool
+	Changes  bool // a machine has something new or fixed
 
 	About   []Pair
 	File    string
@@ -329,6 +333,16 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 	}
 	if page.Said = s.scanEnd(r, x, read); page.Logins { // it finds nothing, so there is nothing to scan again
 		page.Again = 0
+		if r.Principal.Roles.Has(core.RoleOperator) {
+			for _, t := range targets {
+				if t.State == core.TargetCompleted && t.Machine.ID != "" {
+					page.Next = append(page.Next, t.Machine.ID)
+				}
+			}
+			if page.NextText = "Scan these " + num(len(page.Next)) + " machines"; len(page.Next) == 1 {
+				page.NextText = "Scan this machine"
+			}
+		}
 		if x.State == core.ScanFailed {
 			page.Said = nil
 		}
