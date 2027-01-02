@@ -211,7 +211,7 @@ func TestPagesOfManyMachines(t *testing.T) {
 	if token := setupToken(r); token != "" {
 		c.page("/setup").submit("/setup", url.Values{"token": {token}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	} else {
-		c.page("/login").submit("/login", url.Values{"dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}}, 303, "/")
+		c.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
 	}
 	key := func(distro, release, pkg string) string {
 		return "/vulnerabilities/" + core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: distro, Release: release, Package: pkg}.Thing().Key()

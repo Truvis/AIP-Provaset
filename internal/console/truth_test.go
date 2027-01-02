@@ -73,7 +73,7 @@ func reportText(t *testing.T, e *estateOf, typ core.ReportType) string {
 		return err == nil && x.State == core.ReportReady
 	})
 	c := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
-	c.page("/login").submit("/login", url.Values{"dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}}, 303, "/")
+	c.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
 	_, page, _ := strings.Cut(string(c.send("GET", "/reports/"+made[0].ID+"/files/html", "", nil).body), "<body")
 	return strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString("<body"+page, " "))), " ")
 }
@@ -334,7 +334,7 @@ func TestARestoredBackupIsInTheAuditLog(t *testing.T) {
 		t.Helper()
 		e.r = runWithin(t, cfg, nil, patient)
 		again := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
-		again.page("/login").submit("/login", url.Values{"dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}}, 303, "/")
+		again.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
 		return again
 	}
 	halt := func() {

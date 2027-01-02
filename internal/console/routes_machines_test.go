@@ -54,7 +54,8 @@ func (w *tour) keysAndMachines() {
 	started.follow("db-replica-03") // it can be done already
 	eventually(t, "the try of the login", w.ended(regexp.MustCompile(`scan=([a-z2-7]{26})`).FindStringSubmatch(started.header.Get("Location"))[1]))
 	c.page(logins+"/refused", "db-replica-03", "The key is not accepted")
-	c.page(logins+"/refused/"+sshID, "Put the key on db-replica-03", "sudo")
+	// Nobody has read it yet: the account comes before the key. And the page says what the try has said.
+	c.page(started.header.Get("Location"), "Still refused", "Tried today, ", "Make the account provaset on db-replica-03", "sudo useradd", "Put the key on db-replica-03")
 	if x := c.want("/api/v1/machines/" + sshID + "/access"); text(x, "error_kind") != "login" {
 		t.Errorf("the access check: %v", x)
 	}
