@@ -243,7 +243,7 @@ func TestPagesOfManyMachines(t *testing.T) {
 		}
 	}
 	// A decision about some hundred findings, and back again. The kernel of 166 machines has
-	// 195,548: to accept them takes a minute and a half, to open them again two and a half. Put
+	// 195,548: to accept them takes some minutes, in steps that let others write in between. Put
 	// waits into the list to measure it.
 	until := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly)
 	for _, about := range []string{ssh} {
