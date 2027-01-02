@@ -108,9 +108,14 @@ var (
 	paramRE   = regexp.MustCompile(`^[A-Za-z0-9_.@:+/-]{1,200}$`)
 	nameRE    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$`)
 	sysctlRE  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_@:+-]*(\.[A-Za-z0-9_@:+-]+)*$`)
-	shadowRE  = regexp.MustCompile(`^/etc/g?shadow-?$`)
+	shadowRE  = regexp.MustCompile(`^/etc/(g?shadow([-~].*|\.(bak|old|orig|save).*)?|master\.passwd|security/opasswd)$`)
 	hostKeyRE = regexp.MustCompile(`^/etc/ssh/([^/]+/)*ssh_host_[^/]*_key$`)
 	keyFileRE = regexp.MustCompile(`\.([kK][eE][yY]|[pP][eE][mM])$`)
+	// Directories in which every file is a key or holds one.
+	secretDirRE = regexp.MustCompile(`^/etc/(wireguard|ipsec\.d/private|swanctl/(private|rsa|ecdsa|pkcs8|pkcs12)|ssl/private|pki/tls/private|letsencrypt/(live|archive|keys|accounts)|NetworkManager/system-connections)/`)
+	// Files whose name says that what they hold is a secret: ipsec.secrets, chap-secrets,
+	// smb-credentials, sasl_passwd, .htpasswd. Not /etc/passwd, which holds none.
+	secretFileRE = regexp.MustCompile(`/([^/]*([sS][eE][cC][rR][eE][tT]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL])[^/]*|[^/]+[pP][aA][sS][sS][wW][dD][^/]*|[pP][aA][sS][sS][wW][dD][^/]+|\.pgpass|\.netrc|\.my\.cnf|[^/]*\.(keytab|p12|pfx|jks|kdbx))$`)
 )
 
 // ValidParam reports whether s satisfies the base rule for every fact request
@@ -149,13 +154,20 @@ func ValidateSysctlKey(s string) error {
 }
 
 // DeniedPath reports whether p is on the deny list, whatever the allowlist
-// says: /etc/shadow and /etc/gshadow (and their "-" backups), SSH host private
-// keys under /etc/ssh/, and any file ending in .key or .pem.
+// says: /etc/shadow and /etc/gshadow (and their backups), SSH host private
+// keys under /etc/ssh/, any file ending in .key or .pem, and the directories of keys
+// of WireGuard, IPsec, TLS and NetworkManager.
 //
 // Collectors call this a second time on the path a symlink resolves to.
 func DeniedPath(p string) bool {
-	return shadowRE.MatchString(p) || hostKeyRE.MatchString(p) || keyFileRE.MatchString(p)
+	return shadowRE.MatchString(p) || hostKeyRE.MatchString(p) || keyFileRE.MatchString(p) || secretDirRE.MatchString(p)
 }
+
+// SecretFile reports whether the name of a file says that it holds secrets. A detection
+// cannot request such a file, and no link of one it can request may lead there. What a
+// reader looks for by itself is another matter: a program can have "credentials" in the
+// name of a library, and its version stands there.
+func SecretFile(p string) bool { return secretFileRE.MatchString(p) }
 
 // secretKeySuffixes are endings of lower-cased kv keys that name a secret,
 // also when they are not a word of their own ("bindpw", "dbpassword").
@@ -246,7 +258,7 @@ func ValidatePath(p string) error {
 	if !allowed {
 		return fmt.Errorf("path %q is outside the allowlist %v", p, AllowedPathPrefixes())
 	}
-	if DeniedPath(p) {
+	if DeniedPath(p) || SecretFile(p) {
 		return fmt.Errorf("path %q is on the deny list", p)
 	}
 	return nil

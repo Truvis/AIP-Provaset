@@ -472,6 +472,14 @@ type Automatic struct {
 	Text string `json:"text"`
 	// HeldBack is what it would say if a person had read it: affected_not_exposed.
 	HeldBack Verdict `json:"held_back,omitempty"`
+	// References are the links that it names. They never stand among those of the finding.
+	References []Reference `json:"references,omitempty"`
+	// SaysExploited is true when only this detection says that the flaw is used in attacks,
+	// and the list of CISA in the content does not have it.
+	SaysExploited bool `json:"says_exploited,omitempty"`
+	// TookOver is true when the finding was there before, from something else. Then this
+	// detection cannot end it.
+	TookOver bool `json:"took_over,omitempty"`
 }
 
 // AddedInfo describes the part of the content that may only add: detections that a

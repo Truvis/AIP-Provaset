@@ -950,7 +950,9 @@ func TestFindings(t *testing.T) {
 			}},
 	}
 	key := map[core.FindingSort]func(f core.Finding) string{
-		core.SortFindingUrgency:   func(f core.Finding) string { return fmt.Sprintf("%05d", core.Urgency(f.Shown(), f.Priority, f.KEV)) },
+		core.SortFindingUrgency: func(f core.Finding) string {
+			return fmt.Sprintf("%05d", core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed))
+		},
 		core.SortFindingPriority:  func(f core.Finding) string { return fmt.Sprint(f.Priority.Rank()) },
 		core.SortFindingFirstSeen: func(f core.Finding) string { return fmt.Sprint(f.FirstSeenAt.UnixMilli()) },
 		core.SortFindingLastSeen:  func(f core.Finding) string { return fmt.Sprint(f.LastSeenAt.UnixMilli()) },
@@ -1072,7 +1074,7 @@ func TestFindings(t *testing.T) {
 			urgency := map[string]int{}
 			for _, f := range want {
 				for _, id := range []string{f.Machine.ID, f.DetectionID} {
-					urgency[id] = max(urgency[id], core.Urgency(f.Shown(), f.Priority, f.KEV))
+					urgency[id] = max(urgency[id], core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed))
 				}
 			}
 			lastKey := ""
@@ -1087,7 +1089,7 @@ func TestFindings(t *testing.T) {
 			// The page of one update also gets the worst finding of each group.
 			worst := func(id, of string, w *core.Finding) {
 				t.Helper()
-				if (w != nil) != (tc.f.FixKey != "") || w != nil && (of != id || core.Urgency(w.Shown(), w.Priority, w.KEV) != urgency[id]) {
+				if (w != nil) != (tc.f.FixKey != "") || w != nil && (of != id || core.Urgency(w.Shown(), w.Priority, w.KEV, w.Reviewed) != urgency[id]) {
 					t.Errorf("%s: the worst finding of %s is %+v", name, id, w)
 				}
 			}
@@ -1244,9 +1246,9 @@ func TestFindingGroups(t *testing.T) {
 	})
 	unknown := &core.Restart{Kind: core.RestartUnknown}
 	same(t, "by fix", fixes, []core.FixGroup{
-		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Attacks: core.AttackUsed, Restart: unknown, Priority: model.LevelHigh, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
+		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Attacks: core.AttackUsed, Restart: unknown, Priority: model.LevelHigh, Unread: true, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
 		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Attacks: core.AttackNotKnown, Restart: unknown, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
-		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Attacks: core.AttackNotKnown, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}}},
+		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Attacks: core.AttackNotKnown, Priority: model.LevelLow, Unread: true, Owners: []core.OwnerCount{{Machines: 1}}},
 	})
 	same(t, "by fix, on one page", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, core.Page{})

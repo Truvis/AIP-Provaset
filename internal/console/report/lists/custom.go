@@ -160,7 +160,7 @@ func sortKey(column string, v any) any {
 		case strings.HasPrefix(column, "priority") || column == "severity":
 			return model.Level(x).Rank()
 		case strings.HasPrefix(column, "verdict") || column == "worst_verdict":
-			return core.Urgency(model.Verdict(x), "", false)
+			return core.Urgency(model.Verdict(x), "", false, true)
 		case column == "importance":
 			return -slices.Index(core.Importances(), core.Importance(x))
 		}

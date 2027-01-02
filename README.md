@@ -43,6 +43,7 @@ It asks which networks may be scanned, and then shows the address of the console
 | Update Provaset | `git pull` and then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
 | New version data | `scripts/get-version-data.sh`, best every night |
 | Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |
+| Checks for attacked flaws, built every day by a program and read by nobody | `scripts/take-daily-checks.sh`, when the repository has them (`docs/RUNBOOK.md` section 7.3). They can find more and hide nothing |
 | Open it only for yourself | Leave `--open` away in step 4. The script shows the way through SSH |
 | Something does not work | `scripts/check-machine.sh`, and `docs/CONSOLE_GUIDE.md` section 16 |
 

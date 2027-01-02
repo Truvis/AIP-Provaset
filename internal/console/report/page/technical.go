@@ -263,6 +263,8 @@ func (b *builder) finding(f frozen.Finding, c frozen.Chain) Finding {
 		add(plain("Reviewed by " + list(names)))
 	case f.Reviewed:
 		add(plain("Reviewed by a person"))
+	case c.Automatic:
+		add(attend(core.AutomaticDetection))
 	default:
 		add(plain("Detection not reviewed by a person"))
 	}
@@ -349,7 +351,7 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 			if len(x.Reads) == 0 {
 				x.Reads = one(quiet("Nothing was read for it."))
 			}
-			x.Rests = quoted(l)
+			x.Rests = quoted(l, c.Automatic)
 		}
 		switch {
 		case l.Outcome == frozen.OutcomeUnknown && !live:
@@ -392,11 +394,16 @@ func read(r frozen.Read) Line {
 	return Line{Spans: text(Span{Text: factName(r.Path) + " = ", Style: Mono | Quiet | Loose}, value)}
 }
 
-// quoted is the sentence of the vendor that a link rests on, with its source.
-func quoted(l frozen.Link) []Line {
+// quoted is the sentence of the vendor that a link rests on, with its source. That of a
+// detection which no person has read is only text.
+func quoted(l frozen.Link, automatic bool) []Line {
 	var out []Line
 	for _, q := range l.Quotes[:min(len(l.Quotes), 1)] {
 		out = append(out, Line{Spans: text(plain("\u201c" + vis(q.Quote, 500) + "\u201d"))})
+		if automatic {
+			out = append(out, Line{Small: true, Spans: text(attend(core.AutomaticDetection+" "), Span{Text: vis(q.URL, 200), Style: Quiet | Loose})})
+			continue
+		}
 		out = append(out, source(q.URL))
 	}
 	if l.Worded {

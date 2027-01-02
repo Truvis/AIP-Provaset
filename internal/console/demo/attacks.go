@@ -332,7 +332,7 @@ func (w *World) cveRows(ids, sources []string) []core.CVEMachineRow {
 			continue
 		}
 		f := w.is(x)
-		if old := out[i].Finding; old == nil || cmp.Or(btoi(f.State == core.FindingOpen)-btoi(old.State == core.FindingOpen), core.Urgency(f.Shown(), f.Priority, f.KEV)-core.Urgency(old.Shown(), old.Priority, old.KEV)) > 0 {
+		if old := out[i].Finding; old == nil || cmp.Or(btoi(f.State == core.FindingOpen)-btoi(old.State == core.FindingOpen), core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed)-core.Urgency(old.Shown(), old.Priority, old.KEV, old.Reviewed)) > 0 {
 			out[i].Finding = &f
 		}
 	}

@@ -240,7 +240,7 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 | `version` | Goes up by one with every change of what is asked or how it is judged. The proof is for one version |
 | `door` | The name of the door. Where `applies/*.jsonl` has a condition for the same thing, the same name |
 | `at` | `{"place": "machine"}` for `kernel-ask`, `{"place": "web"}` for `http` and `tls-hello` at a web address and at web servers, `{"place": "service", "programs": [...], "ports": [...]}` for the others. `programs` are names of a closed list, `ports` at most 4 from the list of usual ones that the engine has for each program. The engine decides where that is (T4). A server that speaks one language only (Redis, MongoDB, BIND) is also asked on another port when the machine names the program there. A web server, a proxy or Java is not |
-| `flaws` | Each with what the attacker needs and a quote with its address. `alone` only when the quote says that nothing else is needed. "By default" is a second condition. A flaw that an account behind this door cannot reach at all does not belong here: some flaws of BPF need a right of root on top |
+| `flaws` | May grow. A test without a person's name gains flaws in later runs, with a new `version` and a new proof. What it asks, how it judges and every flaw that is there stay as they are: only a person changes or removes them (`pipeline/provaforge/onlyadds.py`). Each with what the attacker needs and a quote with its address. `alone` only when the quote says that nothing else is needed. "By default" is a second condition. A flaw that an account behind this door cannot reach at all does not belong here: some flaws of BPF need a right of root on top |
 | `open_when`, `shut_when` | Trees of `all` and `any`, at most 3 deep, with leaves `{"field": "<step>.<field>", "has": [...]}` (one of these words is there) or `has_none` (none of them is there). A leaf over an answer that did not come is unknown, and unknown goes through the tree as in SPEC 4 |
 | `says` | Sentences for people: `open`, `shut`, and in `shut_by` the setting that shuts the door, when there is one. At most 200 characters of ASCII, one line. They tell what the door did, to whom and from where. Words such as "safe", "protected", "not affected", "false positive" or "reviewed", and addresses, are refused |
 | `time_s` | Optional, less than 20 |
@@ -255,7 +255,7 @@ A path outside of the list of 3.4 is no error of the lint. The scanner leaves su
 
 ## 8. The proof
 
-`content/tests/<id>.proof.json`, in the same schema file under `$defs/proof`. **Without a proof for exactly these bytes of the test nothing is packed into a release.** It is written by `lab/realtests/prove.py` from real machines that we started ourselves, never by hand. Which machines there are stands in `lab/realtests/states/<id>.yaml`.
+`content/tests/<id>.proof.json`, in the same schema file under `$defs/proof`. **Without a proof for exactly these bytes of the test nothing is packed into a release.** It is written by `lab/realtests/prove.py` from real machines that we started ourselves, never by hand. Which machines there are stands in `lab/realtests/states/<id>.yaml`. A run without a person may not write there, so for its tests the same description is a part of the proof (`machines`).
 
 | Part | Rule |
 | --- | --- |
@@ -265,12 +265,15 @@ A path outside of the list of 3.4 is no error of the lint. The scanner leaves su
 | `row` | 200 runs in a row against `open` and against `shut`: how many gave the same result (all of them), and which lines the logs of the target got meanwhile, with a count. A line that an administrator would take for an attack or a fault ends the proof. Lines of the login itself count as those of the scan. The audit trail of the kernel is on in the virtual machines |
 | `cost` | Bytes sent and received, connections, commands, processor time on the target, median time |
 | `not_proven` | In sentences: systems, versions and places that nobody tried |
+| `machines` | Only for a test without a file of states: how each machine is made, in the form of `lab/realtests/README.md`. An image stands in `made_with` of its state with its digest, because a tag can be moved |
 
 "Repaired" can have the door open and no finding (the kernel with the patch still lets accounts make namespaces). Then the proof shows that no question is asked there, because no finding is open.
 
 **No agent writes `reviewed_by`.** A test without a name there goes into the part that is only added (section 9), when its class is `asks`. One of the class `touches` waits for a person. The proof is the same for both.
 
-What the proof cannot show: that it was made honestly. Whoever writes the test writes the proof beside it, and GitHub checks the form and the numbers, and does not repeat it. Anybody can: `lab/realtests/prove.py <id>` makes it again in a few minutes.
+What the proof cannot show: that it was made honestly. Whoever writes the test writes the proof beside it, and GitHub checks the form and the numbers, and does not repeat it. Anybody can: `lab/realtests/prove.py <id>` makes it again in a few minutes, from the file of states or from `machines`. The commands out of a proof run inside of the containers. Words for `docker run` that reach the computer itself are refused there.
+
+**A test without a check.** Most attacked programs are in no distribution, and the lab of the checks cannot build them. A test needs less: the image or a release of the maker. Which attacked flaws have a door that can be tried stands in `pipeline/provaforge/daily/doors.yaml`, from `docs/research/real-tests.md`. Such a test passes the same gate as a check: this proof, an attack by an agent that did not write it (at least six attempts, and three open doors that were called open), and a line `tested` in the ledger with its digest. It runs on a machine only when the scanner finds the flaw there, by a check or by version data. For a program that neither of them knows it lies still.
 
 ## 9. The way into a scanner
 
@@ -310,6 +313,7 @@ A file in `added/` is checked against the keys of `only-add/` and no others, and
 | A name that the first part has as well | The first part counts, also when this engine cannot use its test |
 | `taken_back` in the first part | Names of tests that the added part must not bring. The scanner keeps them: when the file is missing later, they still count, and while it is there and cannot be used, no test of the added part runs. So the owner of the first key can end a bad test at once, also when the program makes it again each day. No tool writes the list yet ([LIMITS.md](LIMITS.md) 7.4g). The same member in the added part is refused, with the whole file |
 | Expiry | Past the expiry of the added index none of its tests runs |
+| Order | The tests of the first part go first, before the added detections read anything from the machine. Those of this part get the places, the seconds and the connection that are left |
 | What its results do | Section 6. An open door can make "only if" and "not checked" a yes, and "not exposed" a "nobody knows". Nothing else |
 
 When a person has read a test of the program, that person puts the name into `reviewed_by` in `content/tests/<id>.json`. It goes into the first part as soon as that one carries tests.

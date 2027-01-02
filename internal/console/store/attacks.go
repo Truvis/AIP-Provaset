@@ -293,7 +293,7 @@ func moreUrgent(a, b core.Finding) bool {
 	if open := a.State == core.FindingOpen; open != (b.State == core.FindingOpen) {
 		return open
 	}
-	return core.Urgency(a.Shown(), a.Priority, a.KEV) > core.Urgency(b.Shown(), b.Priority, b.KEV)
+	return core.Urgency(a.Shown(), a.Priority, a.KEV, a.Reviewed) > core.Urgency(b.Shown(), b.Priority, b.KEV, b.Reviewed)
 }
 
 func (t *tx) ReportsNaming(ctx context.Context, flaws []string, most int) ([]core.Report, int, error) {

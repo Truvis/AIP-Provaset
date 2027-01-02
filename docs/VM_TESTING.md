@@ -132,6 +132,8 @@ Every script explains itself with `--help`. None needs to be started with `sudo`
 | `scripts/stop-test-targets.sh` | Removes them again |
 | `scripts/collect-results.sh` | Packs reports and messages into one file to send back, without keys |
 | `scripts/get-version-data.sh` | Makes version data from public lists on this machine, for tests only: packages of Linux distributions, programs and libraries, Windows and Microsoft, network devices and virtualisation. The first run takes one to two hours. Once a day is right |
+| `scripts/take-daily-checks.sh` | Lets the web console take the checks that are built every day and that no person has read. `--off` ends it |
+| `scripts/make-signing-keys.sh` | For the owner of a repository, once: makes the two keys with which content is signed, and gives GitHub the one that may only add. `--send release` gives it the other one, when a person stands in front of it |
 | `scripts/start-console.sh` | Starts the web console, makes it the first time, and shows how to open it. `--dry-run` only shows it |
 | `scripts/stop-console.sh` | Stops the web console |
 | `scripts/backup-console.sh` | Makes a backup of the console while it runs |

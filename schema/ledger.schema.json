@@ -10,8 +10,8 @@
     "id": {"$ref": "index.schema.json#/$defs/cve_id"},
     "day": {"$ref": "#/$defs/day"},
     "run": {"enum": ["daily", "weekly", "by-name"]},
-    "from": {"description": "Why the flaw was taken.", "enum": ["kev", "reports", "condition", "attacked", "changed", "wrong", "by-name"]},
-    "state": {"description": "built: the check is in content/added. put_off: later, or when something is there that is missing. out: no check can say more than the version data.", "enum": ["built", "put_off", "out"]},
+    "from": {"description": "Why the flaw was taken.", "enum": ["kev", "reports", "condition", "attacked", "test", "changed", "wrong", "by-name"]},
+    "state": {"description": "built: the check is in content/added. tested: no check, and a real test in content/tests tries its door. put_off: later. out: no check can say more than the version data.", "enum": ["built", "tested", "put_off", "out"]},
     "why": {"description": "One sentence for a person.", "type": "string", "minLength": 10, "maxLength": 500},
     "check": {
       "type": "object",
@@ -23,8 +23,17 @@
         "tests": {"description": "Ids of real tests in content/tests.", "$ref": "#/$defs/names"}
       }
     },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256"],
+      "properties": {
+        "name": {"description": "content/tests/<name>.json.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,79}$"},
+        "sha256": {"description": "Digest of this file on that day.", "type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
     "needs": {"description": "Work orders, lab recipes or facts that are missing.", "$ref": "#/$defs/names"},
-    "again": {"description": "The day on which it is tried again.", "$ref": "#/$defs/day"}
+    "again": {"description": "The day on which the work list offers it again.", "$ref": "#/$defs/day"}
   },
   "allOf": [
     {
@@ -34,7 +43,12 @@
     },
     {
       "if": {"required": ["state"], "properties": {"state": {"const": "put_off"}}},
-      "then": {"anyOf": [{"required": ["again"]}, {"required": ["needs"], "properties": {"needs": {"minItems": 1}}}]}
+      "then": {"required": ["again"]}
+    },
+    {
+      "if": {"required": ["state"], "properties": {"state": {"const": "tested"}}},
+      "then": {"required": ["test"]},
+      "else": {"properties": {"test": false}}
     }
   ],
   "$defs": {

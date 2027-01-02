@@ -28,6 +28,9 @@ type ChainLink struct {
 	// effect, "" for one that holds without being proven. The icon follows.
 	Tone string
 
+	// Mark stands directly above the words of a detection that no person has read.
+	Mark string
+
 	// The second column: what was read on the machine.
 	Pair   *VersionPair
 	Reads  []Reading
@@ -63,13 +66,18 @@ type Reading struct {
 	Missing           bool
 }
 
-// Said is a sentence of a source, word for word.
-type Said struct{ Text, URL, Extra string }
+// Said is a sentence of a source, word for word. Plain is set when no person has read the
+// detection that names it: its address is then only text.
+type Said struct {
+	Text, URL, Extra string
+	Plain            bool
+}
 
 // FeedSays is a row of version data as a sentence.
 type FeedSays struct {
 	Source, Package, System, URL string
 	Fixed                        Version
+	Plain                        bool // as for Said
 }
 
 // Remedy is how to make a value readable.
@@ -416,6 +424,22 @@ func newChain(in chainInput) []ChainLink {
 		}
 		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, in.system()), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
+	if f.Origin == core.OriginFeed && r.Automatic != nil {
+		first.Tone = "half"
+		second := ChainLink{Name: "Condition and mitigation", State: "Not known.", Text: sentence(strings.TrimSuffix(r.Automatic.Text, ".")) + ".", Mark: core.AutomaticDetection, Tone: "gap1",
+			Unread: "Nothing was read.", Says: "The version data has no settings for this flaw. A check that no person has read says this."}
+		if r.Automatic.Verdict == model.VerdictExposed {
+			second.State, second.Tone = "Met.", "live"
+		}
+		if second.Reads, second.Also = readings(rest, missingOf(r, in.reasons), eco); len(second.Reads) > 0 {
+			second.Unread = ""
+		}
+		end.Tone, end.Text = "half", "The version decides, because nothing speaks against it."
+		if f.Verdict == model.VerdictAffectedExposureUnknown {
+			end.Text = "A check that no person has read asks for more than the version."
+		}
+		return []ChainLink{first, second, end}
+	}
 	if f.Origin == core.OriginFeed {
 		first.Tone = "half"
 		second := ChainLink{Name: "Condition and mitigation", State: "Not looked at.", Text: "The data has no settings for this flaw.", Tone: "off",
@@ -440,16 +464,10 @@ func newChain(in chainInput) []ChainLink {
 			condition = append(condition, e)
 		}
 	}
-	var missing []Reading
+	missing := missingOf(r, in.reasons)
 	remedy := (*Remedy)(nil)
 	for _, m := range r.MissingFacts {
-		// What is missing is a whole file, or a fact without a file.
 		file, isFile := strings.CutPrefix(m, "kv.")
-		x := Reading{Path: core.Visible(file, 160), From: core.Visible(strings.TrimPrefix(in.reasons[m], "open "+file+": "), 160), Missing: true}
-		if x.From == "" {
-			x.From = "it has no value that decides"
-		}
-		missing = append(missing, x)
 		if isFile && strings.Contains(in.reasons[m], "permission denied") && !in.machine.Windows() {
 			account := core.DefaultSSHUser
 			if u, _, ok := strings.Cut(strings.TrimPrefix(in.machine.Target, "ssh://"), "@"); ok {
@@ -574,7 +592,34 @@ func newChain(in chainInput) []ChainLink {
 			}
 		}
 	}
+	if r.Automatic != nil {
+		// The detection behind all of it is one that no person has read.
+		for i := range links[:len(links)-1] {
+			l := &links[i]
+			if l.Mark = core.AutomaticDetection; l.Quote != nil {
+				l.Quote.Plain = true
+			}
+			if l.Feed != nil {
+				l.Feed.Plain = true
+			}
+		}
+	}
 	return links
+}
+
+// missingOf are the values that decide and could not be read.
+func missingOf(r *model.Finding, reasons map[string]string) []Reading {
+	var out []Reading
+	for _, m := range r.MissingFacts {
+		// What is missing is a whole file, or a fact without a file.
+		file := strings.TrimPrefix(m, "kv.")
+		x := Reading{Path: core.Visible(file, 160), From: core.Visible(strings.TrimPrefix(reasons[m], "open "+file+": "), 160), Missing: true}
+		if x.From == "" {
+			x.From = "it has no value that decides"
+		}
+		out = append(out, x)
+	}
+	return out
 }
 
 // shownOpen is the mark of the verdict alone, whatever the state is.

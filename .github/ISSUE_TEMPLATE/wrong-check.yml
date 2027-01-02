@@ -1,0 +1,44 @@
+name: A check is wrong
+description: The scanner says something about a flaw that is not true on a machine.
+title: "Wrong check: "
+labels: ["wrong-check"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Write no name of a machine, no address, no password and nothing out of a report that others should not read.
+        The weekly run builds such a machine and asks the check again. It reads the first four fields and nothing else.
+  - type: input
+    id: flaw
+    attributes:
+      label: Number of the flaw
+      placeholder: CVE-2026-3497
+    validations:
+      required: true
+  - type: dropdown
+    id: wrong
+    attributes:
+      label: What is wrong
+      options:
+        - It says safe, and the machine is open
+        - It says open, and the machine is safe
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Debian, Ubuntu, Red Hat, AlmaLinux, Rocky Linux, Oracle Linux, Amazon Linux, Fedora, SUSE, Alpine, Windows, another one]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the system
+      placeholder: "12"
+  - type: textarea
+    id: more
+    attributes:
+      label: How can one see it
+      description: For a person. Which setting, and what does the program itself say about it?

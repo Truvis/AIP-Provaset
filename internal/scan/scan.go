@@ -78,7 +78,13 @@ func Version() string { return model.EngineVersion }
 // rules of eval, embedded tests included, and the safe-check of probe. It is
 // a content.Validator.
 func Validate(raw []byte) (*model.Detection, []model.Issue) {
-	det, issues := eval.Lint(raw)
+	return ValidateWithin(context.Background(), raw)
+}
+
+// ValidateWithin is Validate with an end. It is for the part of the content that may only
+// add, where a file that takes too long costs itself.
+func ValidateWithin(ctx context.Context, raw []byte) (*model.Detection, []model.Issue) {
+	det, issues := eval.LintWithin(ctx, raw)
 	if det != nil {
 		issues = append(issues, probe.Lint(det)...)
 	}
@@ -271,6 +277,10 @@ type Earlier struct {
 	// detection. Such a finding ends only when the package was compared and has
 	// the fix, when it is gone, or when the content takes the statement back.
 	Feed bool
+	// Added is true when only a detection of the part that may only add has made the
+	// finding (model.Automatic without TookOver). Only such a finding can end because that
+	// part says that the flaw is not there any more.
+	Added bool
 }
 
 // answers collects the results of one target until it is known whether the
@@ -311,6 +321,9 @@ type scanner struct {
 	addedSkipped map[string]string
 	addedLost    bool
 	settled      func(id string) bool
+	// unbelieved are added detections that say "used in attacks" and are too many for that
+	// to count.
+	unbelieved map[string]bool
 }
 
 // evalFor returns the options for the detections on one target. The rows of its

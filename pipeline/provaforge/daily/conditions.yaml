@@ -1,0 +1,182 @@
+# The conditions that decide about the most flaws, largest first. One about the kernel takes at most one place of a day.
+#
+# Counted on 26 December 2026 over 1,178 open flaws of a plain server with Debian 13. A check built for one
+# flaw of a group brings the form for the others. Each flaw is still read by itself: a flaw never takes the
+# answer of its group. shape: the form of the detection engine that fits best, a reader may choose another.
+#
+# no_lab  why the lab cannot prove this condition today. Such a group is not offered: its pages would be read for
+#         nothing. The kernel of the lab is the one of Debian's cloud images. Which modules it has was read from the
+#         list of files of linux-image-6.1.0-50-cloud-amd64 on 1 January 2027.
+# named   words with which a page names the condition. A flaw of whose pages none has them is put off by the
+#         step "sift" before anybody reads it: in December 2026 that were five of six.
+
+conditions:
+  - id: special-network-cards
+    what: The module of a special network card or disk controller is loaded
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has few of these modules, and no machine here has such a card
+    flaws: [CVE-2026-157676, CVE-2026-157666, CVE-2026-157659, CVE-2026-157653, CVE-2026-157652, CVE-2026-157651, CVE-2026-157641, CVE-2026-157639, 
+      CVE-2026-157631, CVE-2026-157630, CVE-2026-157629, CVE-2026-157612, CVE-2026-157611, CVE-2026-157607, CVE-2026-157606, CVE-2026-157605, 
+      CVE-2026-157604, CVE-2026-157603, CVE-2026-157602, CVE-2026-157601, CVE-2026-157598, CVE-2026-157597, CVE-2026-157596, CVE-2026-157580, 
+      CVE-2026-157579, CVE-2026-157577, CVE-2026-157545, CVE-2026-157541, CVE-2026-157540, CVE-2026-157539, CVE-2026-157531, CVE-2026-157459, 
+      CVE-2026-157441, CVE-2026-157438, CVE-2026-157434, CVE-2026-157433, CVE-2026-157430, CVE-2026-157428, CVE-2026-157413, CVE-2026-157412, 
+      CVE-2026-156727, CVE-2026-156723, CVE-2026-156722, CVE-2026-146379, CVE-2026-146377, CVE-2026-146357, CVE-2026-146356, CVE-2026-146353, 
+      CVE-2026-146352, CVE-2026-146343, CVE-2026-146342, CVE-2026-146341, CVE-2026-146340, CVE-2026-146339, CVE-2026-146334, CVE-2026-146333, 
+      CVE-2026-146330, CVE-2026-146329, CVE-2026-146327, CVE-2026-146325, CVE-2026-146324, CVE-2026-146005, CVE-2026-143220, CVE-2026-139795, 
+      CVE-2026-139566, CVE-2026-139565, CVE-2026-139555, CVE-2026-139455, CVE-2026-139138, CVE-2026-139104, CVE-2026-139079, CVE-2026-98815, 
+      CVE-2026-98814, CVE-2026-98803, CVE-2026-98556, CVE-2026-98431, CVE-2026-98288, CVE-2026-93154, CVE-2026-89862, CVE-2026-72042, CVE-2026-23348, 
+      CVE-2025-38311, CVE-2024-24864, CVE-2023-6238, CVE-2020-14304]
+  - id: emulator-installed
+    what: The emulator of QEMU is installed, and not only the guest agent
+    shape: package-only
+    package: qemu
+    no_lab: The package alone decides, and the version data says that already
+    flaws: [CVE-2026-157256, CVE-2026-148665, CVE-2026-144214, CVE-2026-142127, CVE-2026-142016, CVE-2026-137688, CVE-2026-135813, CVE-2026-135062, 
+      CVE-2026-132203, CVE-2026-132127, CVE-2026-128868, CVE-2026-127233, CVE-2026-126657, CVE-2026-125683, CVE-2026-124559, CVE-2026-123071, 
+      CVE-2026-123070, CVE-2026-123069, CVE-2026-118594, CVE-2026-118490, CVE-2026-111819, CVE-2026-101291, CVE-2026-97889, CVE-2026-93834, 
+      CVE-2026-84788, CVE-2026-81627, CVE-2026-77913, CVE-2026-66900, CVE-2026-66899, CVE-2026-66020, CVE-2026-61403, CVE-2026-50625, CVE-2026-18609, 
+      CVE-2026-18410, CVE-2026-18237, CVE-2026-18204, CVE-2026-17588, CVE-2026-16271, CVE-2026-15251, CVE-2026-7180, CVE-2026-6426, CVE-2026-6288, 
+      CVE-2024-8612, CVE-2024-8354, CVE-2023-1386, CVE-2022-3872, CVE-2021-3735, CVE-2020-35503, CVE-2020-25743, CVE-2020-25742, CVE-2020-25741, 
+      CVE-2019-12067]
+  - id: bpf-for-accounts
+    what: An account without rights may load programs into the kernel (kernel.unprivileged_bpf_disabled is 0)
+    shape: kernel-setting
+    package: linux
+    named: 'unprivileged_bpf|unprivileged[- ]bpf'
+    flaws: [CVE-2026-157674, CVE-2026-157594, CVE-2026-157593, CVE-2026-157592, CVE-2026-157591, CVE-2026-157590, CVE-2026-157589, CVE-2026-157588, 
+      CVE-2026-157587, CVE-2026-157586, CVE-2026-157585, CVE-2026-157584, CVE-2026-157583, CVE-2026-157582, CVE-2026-157566, CVE-2026-157565, 
+      CVE-2026-157563, CVE-2026-157562, CVE-2026-157357, CVE-2026-146389, CVE-2026-146063, CVE-2026-139606, CVE-2026-139325, CVE-2026-139321, 
+      CVE-2026-139311, CVE-2026-139310, CVE-2026-139304, CVE-2026-139299, CVE-2026-139296, CVE-2026-139204, CVE-2026-98966, CVE-2026-98816, 
+      CVE-2026-98813, CVE-2026-98800, CVE-2026-98799, CVE-2026-98789, CVE-2026-98628, CVE-2026-98599, CVE-2026-98589, CVE-2026-98376, CVE-2026-90317, 
+      CVE-2026-74354, CVE-2026-74337, CVE-2026-74314, CVE-2026-53106]
+  - id: own-networks-for-accounts
+    what: An account may make a network of its own (kernel.unprivileged_userns_clone, user.max_user_namespaces)
+    shape: kernel-setting
+    package: linux
+    named: 'user[- ]?namespace|userns'
+    flaws: [CVE-2026-157656, CVE-2026-157655, CVE-2026-157654, CVE-2026-157650, CVE-2026-157649, CVE-2026-157643, CVE-2026-157640, CVE-2026-157549, 
+      CVE-2026-157526, CVE-2026-157524, CVE-2026-157523, CVE-2026-157469, CVE-2026-157466, CVE-2026-156717, CVE-2026-156712, CVE-2026-146388, 
+      CVE-2026-146383, CVE-2026-146375, CVE-2026-146368, CVE-2026-146173, CVE-2026-146167, CVE-2026-146151, CVE-2026-146101, CVE-2026-146083, 
+      CVE-2026-146038, CVE-2026-146036, CVE-2026-146030, CVE-2026-143574, CVE-2026-143109, CVE-2026-139188, CVE-2026-98954, CVE-2026-98802, 
+      CVE-2026-98393, CVE-2026-98321, CVE-2026-98317, CVE-2026-74560, CVE-2026-64078, CVE-2026-63858, CVE-2026-46153, CVE-2026-31692, CVE-2020-36694, 
+      CVE-2020-0347, CVE-2019-20794]
+  - id: graphics-card
+    what: The module of a graphics card is loaded
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has no module of a graphics card
+    flaws: [CVE-2026-157668, CVE-2026-157635, CVE-2026-157634, CVE-2026-157633, CVE-2026-157632, CVE-2026-157550, CVE-2026-157396, CVE-2026-157392, 
+      CVE-2026-157388, CVE-2026-157384, CVE-2026-157383, CVE-2026-157378, CVE-2026-157377, CVE-2026-157374, CVE-2026-157373, CVE-2026-157368, 
+      CVE-2026-157367, CVE-2026-157366, CVE-2026-157365, CVE-2026-157363, CVE-2026-157362, CVE-2026-146249, CVE-2026-146248, CVE-2026-146078, 
+      CVE-2026-143655, CVE-2026-99873, CVE-2026-99209, CVE-2026-99208, CVE-2026-98999, CVE-2026-98926, CVE-2026-98914, CVE-2026-98875, 
+      CVE-2026-68382, CVE-2025-39762, CVE-2025-38036]
+  - id: network-disks
+    what: "A disk is attached over the network: the module of NVMe over TCP, iSCSI, NFS or SMB is loaded"
+    shape: kernel-module
+    package: linux
+    named: '\bmodprobe\b|blacklist|denylist|kernel module|module[^.]{0,40}load|CONFIG_[A-Z]'
+    flaws: [CVE-2026-157578, CVE-2026-146326, CVE-2026-146272, CVE-2026-146271, CVE-2026-146270, CVE-2026-146168, CVE-2026-145989, CVE-2026-145952, 
+      CVE-2026-145909, CVE-2026-143038, CVE-2026-139120, CVE-2026-99381, CVE-2026-99380, CVE-2026-98843, CVE-2026-98125, CVE-2026-98119, 
+      CVE-2026-98118, CVE-2026-97565, CVE-2026-97563, CVE-2026-89639, CVE-2026-89637, CVE-2026-89632, CVE-2026-72365, CVE-2026-72355, CVE-2026-64160, 
+      CVE-2026-64067, CVE-2026-64066, CVE-2026-31435]
+  - id: servers-in-the-kernel
+    what: "A server inside the kernel runs: ksmbd, nfsd, iSCSI or NVMe target"
+    shape: kernel-module
+    package: linux
+    named: '\bmodprobe\b|blacklist|denylist|kernel module|module[^.]{0,40}load|CONFIG_[A-Z]'
+    flaws: [CVE-2026-157677, CVE-2026-157660, CVE-2026-157621, CVE-2026-157618, CVE-2026-157432, CVE-2026-157427, CVE-2026-157425, CVE-2026-146376, 
+      CVE-2026-146328, CVE-2026-146273, CVE-2026-146214, CVE-2026-146212, CVE-2026-146042, CVE-2026-146025, CVE-2026-143060, CVE-2026-142815, 
+      CVE-2026-142814, CVE-2026-139165, CVE-2026-99792, CVE-2026-99369, CVE-2026-98897, CVE-2026-98420, CVE-2026-98355, CVE-2026-98162, 
+      CVE-2026-98115, CVE-2026-89675]
+  - id: wifi-card
+    what: A card for Wi-Fi is there
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has no Wi-Fi
+    flaws: [CVE-2026-157685, CVE-2026-157682, CVE-2026-157681, CVE-2026-157680, CVE-2026-146315, CVE-2026-146314, CVE-2026-146313, CVE-2026-146312, 
+      CVE-2026-146311, CVE-2026-142930, CVE-2026-139738, CVE-2026-98958, CVE-2026-98829, CVE-2026-98824, CVE-2026-98810, CVE-2026-98424, 
+      CVE-2026-98341, CVE-2026-98338, CVE-2026-98333, CVE-2026-98332, CVE-2026-98330, CVE-2026-90379, CVE-2026-53107, CVE-2026-23152]
+  - id: rare-file-systems
+    what: A disk with one of the rarer file systems is mounted, or an account may mount one
+    shape: kernel-module
+    package: linux
+    named: '\bmodprobe\b|blacklist|denylist|kernel module|module[^.]{0,40}load|CONFIG_[A-Z]'
+    flaws: [CVE-2026-157614, CVE-2026-157613, CVE-2026-157575, CVE-2026-157532, CVE-2026-157485, CVE-2026-157484, CVE-2026-157483, CVE-2026-146128, 
+      CVE-2026-139080, CVE-2026-98444, CVE-2026-98279, CVE-2026-90261, CVE-2026-63819, CVE-2026-23265, CVE-2025-40025, CVE-2025-21752, 
+      CVE-2023-37454, CVE-2023-3397, CVE-2019-19814, CVE-2019-19449, CVE-2018-12928]
+  - id: bluetooth
+    what: Bluetooth is there, or an account can make the kernel load it
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has no Bluetooth
+    flaws: [CVE-2026-157689, CVE-2026-157574, CVE-2026-157573, CVE-2026-157572, CVE-2026-157569, CVE-2026-157568, CVE-2026-157567, CVE-2026-157558, 
+      CVE-2026-157544, CVE-2026-157458, CVE-2026-157457, CVE-2026-146252, CVE-2026-146136, CVE-2026-139085, CVE-2026-139082, CVE-2026-98296, 
+      CVE-2026-98294, CVE-2026-98292, CVE-2026-80721, CVE-2025-68304, CVE-2024-21803]
+  - id: usb-device-side
+    what: The machine acts as a USB device
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has no USB device side
+    flaws: [CVE-2026-157351, CVE-2026-157350, CVE-2026-156756, CVE-2026-156755, CVE-2026-156750, CVE-2026-156749, CVE-2026-156748, CVE-2026-156747, 
+      CVE-2026-156744, CVE-2026-156743, CVE-2026-156741, CVE-2026-156740, CVE-2026-156739, CVE-2026-156738, CVE-2026-156737, CVE-2026-156736, 
+      CVE-2026-156735]
+  - id: ciphers-in-the-network-card
+    what: The network card does the encryption
+    shape: custom
+    package: linux
+    no_lab: No machine here has such a card, and the engine has no form for it
+    flaws: [CVE-2026-157465, CVE-2026-157464, CVE-2026-157463, CVE-2026-146373, CVE-2026-146369, CVE-2026-146116, CVE-2026-146115, CVE-2026-143233, 
+      CVE-2026-138833, CVE-2026-98929, CVE-2026-98285, CVE-2025-71202]
+  - id: sound
+    what: A sound card is there, or an account of the group audio can open the sound part
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has no sound
+    flaws: [CVE-2026-157624, CVE-2026-157525, CVE-2026-157456, CVE-2026-157455, CVE-2026-157454, CVE-2026-157453, CVE-2026-157452, CVE-2026-157451, 
+      CVE-2026-139453, CVE-2026-139452, CVE-2026-80872, CVE-2026-31777]
+  - id: perf-for-accounts
+    what: An account without rights may use perf (kernel.perf_event_paranoid below 3)
+    shape: kernel-setting
+    package: linux
+    named: 'perf_event_paranoid'
+    flaws: [CVE-2026-157616, CVE-2026-157615, CVE-2026-157519, CVE-2026-157517, CVE-2026-146385, CVE-2026-146299, CVE-2026-146298, CVE-2026-146297, 
+      CVE-2026-146295, CVE-2026-146294, CVE-2026-98551]
+  - id: ssh-logins-that-are-off
+    what: The SSH server accepts Kerberos logins, tunnels or host keys as logins
+    shape: file-setting
+    package: openssh
+    named: 'GSSAPI[A-Z]|PermitTunnel|HostbasedAuth'
+    flaws: [CVE-2026-106587, CVE-2026-106586, CVE-2026-106555, CVE-2026-106553, CVE-2026-73283, CVE-2026-60001, CVE-2026-60000, CVE-2026-59999, 
+      CVE-2026-59998, CVE-2026-59997]
+  - id: servers-in-busybox
+    what: A server that is part of busybox runs
+    shape: service-used
+    package: busybox
+    no_lab: 'The lab builds nothing for a condition that is only "the program runs"'
+    flaws: [CVE-2026-157324, CVE-2026-124741, CVE-2026-124739, CVE-2026-124738, CVE-2026-88837, CVE-2026-88834, CVE-2026-88833, CVE-2026-88831, 
+      CVE-2026-29004]
+  - id: ext4-options
+    what: A disk with ext4 has the option fast_commit or inline_data
+    shape: custom
+    package: linux
+    no_lab: The engine has no form for the options of a disk
+    flaws: [CVE-2026-157513, CVE-2026-157510, CVE-2026-157508, CVE-2026-157507, CVE-2026-157505, CVE-2026-157493, CVE-2026-157490, CVE-2026-157488]
+  - id: can-bus
+    what: An account can make the kernel load the CAN bus
+    shape: kernel-module
+    package: linux
+    no_lab: The kernel of the lab has no CAN bus
+    flaws: [CVE-2026-157448, CVE-2026-157447, CVE-2026-157446, CVE-2026-157445, CVE-2026-157444, CVE-2026-157443, CVE-2026-157442, CVE-2026-146242]
+  - id: host-of-virtual-machines
+    what: The machine runs virtual machines with KVM
+    shape: kernel-module
+    package: linux
+    named: '\bmodprobe\b|blacklist|denylist|kernel module|module[^.]{0,40}load|CONFIG_[A-Z]'
+    flaws: [CVE-2026-157691, CVE-2026-99472, CVE-2026-98471, CVE-2026-90040, CVE-2026-52953, CVE-2026-31591, CVE-2024-21963]
+  - id: selinux-on
+    what: SELinux is switched on
+    shape: custom
+    package: linux
+    no_lab: The engine has no form for it, and Debian does not switch it on
+    flaws: [CVE-2026-146283, CVE-2026-146282, CVE-2026-146280, CVE-2026-146279, CVE-2026-146278, CVE-2026-146277, CVE-2026-146276]

@@ -188,6 +188,13 @@ func onlyMore(t *testing.T, before, after model.TargetReport) (changed []model.F
 	return changed
 }
 
+// saidOf is what a finding has of an added detection, without the links.
+func saidOf(f *model.Finding) model.Automatic {
+	said := *f.Automatic
+	said.References = nil
+	return said
+}
+
 func demoHost() *fakeHost {
 	h := hostWith(debian12, [3]string{"demo", "1.0-1", ""}, [3]string{"bundler", "1.0-1", ""})
 	h.files["etc/demo.conf"] = "Mode open\n"
@@ -323,7 +330,7 @@ func TestWhatIsAdded(t *testing.T) {
 			if f == nil {
 				t.Fatalf("no finding: %+v", after.Findings)
 			}
-			if f.Verdict != c.verdict || f.Basis != c.basis || f.Kind != c.kind || f.Automatic == nil || *f.Automatic != c.said || f.Reviewed {
+			if f.Verdict != c.verdict || f.Basis != c.basis || f.Kind != c.kind || f.Automatic == nil || !reflect.DeepEqual(c.said, saidOf(f)) || f.Reviewed {
 				t.Errorf("%s %s %s, %+v", f.Verdict, f.Basis, f.Kind, f.Automatic)
 			}
 			if c.kind == model.FindingDetection && f.Review != model.AutomaticReview {
@@ -344,29 +351,38 @@ func TestWhatIsAdded(t *testing.T) {
 func TestWhatBecomesOfAnAddedFinding(t *testing.T) {
 	silent := map[string][]string{"debian 12": {`{"package":"bundler","unfixed":["2099-0002"]}`}}
 	raw := detection(t, flaw, automatically, withKV(conf, "space"))
-	for _, c := range []struct{ name, version, want string }{
-		{"still there", "1.0-1", "exposed"},
-		{"updated", "2.0-1", "not_affected"},
+	for _, c := range []struct {
+		name, version string
+		own           bool // whether the earlier finding was one of this detection
+		want          string
+		tookOver      bool
+	}{
+		{"still there", "1.0-1", true, "exposed", false},
+		{"updated", "2.0-1", true, "not_affected", false},
+		// A check that a person has read made the finding, and it left the content. That the
+		// added one calls the version repaired is no fix.
+		{"still there, from another check", "1.0-1", false, "exposed", true},
+		{"updated, from another check", "2.0-1", false, "gone: ", false},
 	} {
 		h := demoHost()
 		h.files[statusFile] = dpkg([3]string{"demo", c.version, ""})
-		got := ""
+		got, tookOver := "", false
 		scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, silent), raw), h, func(o *Options) {
 			o.Earlier = func(string) []Earlier {
-				return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}}}
+				return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}, Added: c.own}}
 			}
 			o.OnResult = func(_ string, r Result) {
 				if r.DetectionID == flaw {
 					if got = ""; r.Gone {
 						got = "gone: " + r.Reason
 					} else if r.Finding != nil {
-						got = string(r.Finding.Verdict)
+						got, tookOver = string(r.Finding.Verdict), r.Finding.Automatic != nil && r.Finding.Automatic.TookOver
 					}
 				}
 			}
 		})
-		if !strings.HasPrefix(got, c.want) {
-			t.Errorf("%s: %q", c.name, got)
+		if !strings.HasPrefix(got, c.want) || tookOver != c.tookOver {
+			t.Errorf("%s: %q, took over %v", c.name, got, tookOver)
 		}
 	}
 }

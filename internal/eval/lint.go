@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,7 +78,11 @@ import (
 //
 // Lint has the type content.Validator. It does not run the probe
 // safe-check: callers that load probes add probe.Lint.
-func Lint(raw []byte) (*model.Detection, []Issue) {
+func Lint(raw []byte) (*model.Detection, []Issue) { return LintWithin(context.Background(), raw) }
+
+// LintWithin is Lint with an end for the embedded tests. When it comes, those that are left
+// have failed.
+func LintWithin(ctx context.Context, raw []byte) (*model.Detection, []Issue) {
 	var issues []Issue
 	add := func(sev model.IssueSeverity, code, path, format string, args ...any) {
 		issues = append(issues, Issue{Severity: sev, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
@@ -105,12 +110,14 @@ func Lint(raw []byte) (*model.Detection, []Issue) {
 		add(model.SeverityError, model.IssueParse, "", "%v", err)
 		return nil, issues
 	}
-	issues = append(issues, lintDetection(det)...)
+	issues = append(issues, lintWithin(ctx, det)...)
 	return det, issues
 }
 
-// lintDetection applies the rules that need more than the schema.
-func lintDetection(det *model.Detection) []Issue {
+func lintDetection(det *model.Detection) []Issue { return lintWithin(context.Background(), det) }
+
+// lintWithin applies the rules that need more than the schema.
+func lintWithin(ctx context.Context, det *model.Detection) []Issue {
 	var issues []Issue
 	errorf := func(code, path, format string, args ...any) {
 		issues = append(issues, Issue{Severity: model.SeverityError, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
@@ -272,7 +279,7 @@ func lintDetection(det *model.Detection) []Issue {
 
 	// The embedded tests.
 	if !compileFailed {
-		for i, result := range RunTests(det) {
+		for i, result := range RunTestsWithin(ctx, det) {
 			if !result.Passed {
 				errorf(model.IssueTestFailed, fmt.Sprintf("/tests/%d", i), "test %q failed: %s", result.Name, result.Message)
 			}

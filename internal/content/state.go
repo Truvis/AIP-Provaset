@@ -568,7 +568,11 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
 	}
-	ld.memory.save()
+	if c.keep {
+		ld.memory.saveAll()
+	} else {
+		ld.memory.save()
+	}
 	bl := &bundleLoader{
 		idx: idx, records: rec.Bundles, unpack: unpack,
 		read: func(b model.Bundle) ([]byte, error) { return readRootFile(root, b.Path, model.MaxBundleBytes) },
@@ -625,6 +629,9 @@ type checks struct {
 	name     string
 	// adds is set for the part that may only add: its real tests count as read by nobody.
 	adds bool
+	// keep is set when the last pull was cut off: it has checked files that this set does not
+	// have, and the next one goes on there.
+	keep bool
 }
 
 func loadActive(stateDir string, now time.Time) (*Set, error) {

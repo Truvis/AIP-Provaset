@@ -31,7 +31,7 @@ Every compose file for the scanner mounts a content directory at `/content` (`PR
 | --- | --- | --- |
 | `version` | integer | Format version of the file. Always `1` |
 | `content.source` | string | `https://` base URL, directory path or `file://` URL of the content base |
-| `content.added_source` | string | Where the detections are that a program has made and that may only add, in the forms of `content.source`. Without it `added/` in the source. Asked for only when `content.trust_dir` has a key in `only-add/` (`docs/SPEC.md` section 7.5) |
+| `content.added_source` | string | Where the detections are that a program has made and that may only add, in the forms of `content.source`. Without it `added/` in the source. Asked for only when `content.trust_dir` has a key in `only-add/` (`docs/SPEC.md` section 7.7) |
 | `content.trust_dir` | path | Directory of trusted public keys |
 | `content.state_dir` | path | Content state, and the list of devices that refused their login (`provaset logins`). Must survive restarts |
 | `content.pull_interval` | duration | Time between pulls |

@@ -175,3 +175,14 @@ def test_every_change_of_a_form_is_noticed(cve, tmp_path):
     steps.strengthen(path, scanner(), form, detection.pool(form, table, some))
     result = steps.mutations(path, scanner(), form)
     assert result["changes"] and result["survived"] == []
+
+
+def test_several_packages_of_a_system_without_a_fix_do_not_hold_a_check_up():
+    """Alpine has three packages with sshd. Where its row says "not affected", there is no update that could be half done."""
+    form = {"shape": {"id": "server-setting"}, "slots": [{"slot": "program", "value": "sshd"}, {"slot": "check", "value": {"key": "gssapikeyexchange", "op": "is_on", "values": [], "safe_values": [], "default": []}},
+            {"slot": "carriers", "value": [{"package": "openssh-server", "manager": "dpkg", "epoch": "1"}, *({"package": f"openssh-server{x}", "manager": "apk", "epoch": None} for x in ("", "-pam", "-krb5"))]}]}  # fmt: skip
+    one = {"id": "debian-12", "ecosystem": "deb", "distro": "debian", "release": "12", "package": "openssh", "package_kind": "source", "introduced": None, "fixed": "1:9.2p1-2+deb12u9", "status": "fixed"}
+    alpine = one | {"id": "alpine-3.25", "ecosystem": "apk", "distro": "alpine", "release": "3.25", "fixed": None, "status": "not_affected"}
+    check = lambda some: {"applicability": {"rows": some}, "exposure": {"expr": "true"}, "mitigations": []}  # noqa: E731
+    assert library._does_not_apply("flaw-in-another-package", form, check([one, alpine]), rows.Knowledge())
+    assert library._does_not_apply("flaw-in-another-package", form, check([one, alpine | {"fixed": "10.0_p1-r2", "status": "fixed"}]), rows.Knowledge()) is None

@@ -201,10 +201,12 @@ func (t *tx) InstalledPackages(ctx context.Context, fix core.Fix, machineID stri
 func (t *tx) EarlierFindings(ctx context.Context, machineID string) ([]core.EarlierFinding, error) {
 	return all(ctx, t, func(row scanner) (f core.EarlierFinding, err error) {
 		var fix string
-		err = row.Scan(&f.DetectionID, &f.Origin, &fix)
+		err = row.Scan(&f.DetectionID, &f.Origin, &fix, &f.Added)
 		f.Fix, _ = core.FixFromStored(fix)
 		return f, err
-	}, "SELECT d.id, f.origin, x.fix FROM findings f JOIN detections d ON d.seq = f.detection JOIN fixes x ON x.seq = f.fix WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND f.state != 'removed'", machineID)
+	}, `SELECT d.id, f.origin, x.fix, CASE WHEN f.origin = 'detection' AND f.reviewed = 0 THEN coalesce((SELECT json_type(r.result_json, '$.automatic') IS NOT NULL AND json_type(r.result_json, '$.automatic.took_over') IS NULL
+			FROM finding_results r WHERE r.finding = f.seq), 0) ELSE 0 END
+		FROM findings f JOIN detections d ON d.seq = f.detection JOIN fixes x ON x.seq = f.fix WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND f.state != 'removed'`, machineID)
 }
 
 func (t *tx) FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]core.Finding, error) {

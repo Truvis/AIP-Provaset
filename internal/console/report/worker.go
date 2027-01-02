@@ -564,7 +564,8 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 	err = each(ctx, func(p core.Page) (core.List[core.DetectionRow], error) {
 		return s.content.Detections(ctx, by, core.DetectionFilter{Origin: core.OriginDetection}, p)
 	}, func(d core.DetectionRow) error { c.rows = append(c.rows, d); return nil })
-	known := map[string]*model.Detection{}
+	known, automatic := map[string]*model.Detection{}, map[string]bool{}
+	c.automatic = func(id string) bool { c.detail(id); return automatic[id] }
 	c.detail = func(id string) *model.Detection {
 		if d, ok := known[id]; ok {
 			return d
@@ -573,7 +574,7 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 		if err != nil {
 			d.Detection = nil // it left the content
 		}
-		known[id] = d.Detection
+		known[id], automatic[id] = d.Detection, d.Row.Automatic
 		return d.Detection
 	}
 	return c, err

@@ -485,7 +485,7 @@ func (c *collector) resolveRequested(ctx context.Context, p string) (string, err
 	if resolved == p {
 		return resolved, nil
 	}
-	if model.DeniedPath(resolved) {
+	if model.DeniedPath(resolved) || model.SecretFile(resolved) {
 		return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
 	}
 	for _, d := range linkDenied {

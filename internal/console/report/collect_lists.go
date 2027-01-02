@@ -31,7 +31,7 @@ func (c *collector) updates() {
 		}
 		u := groups[x.fix]
 		if u == nil {
-			u = &frozen.Update{Fix: x.fix}
+			u = &frozen.Update{Fix: x.fix, Unread: true}
 			groups[x.fix], versions[x.fix], owners[x.fix] = u, map[string]bool{}, map[string]int{}
 		}
 		k := key{x.fix, x.machine}
@@ -40,6 +40,8 @@ func (c *collector) updates() {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
 			machines[k] = m
 		}
+		read := x.read()
+		u.Unread = u.Unread && !read
 		p, n := c.pair(s), x.weight()
 		p.All, p.Exposed = n*p.All, n*p.Exposed
 		u.All, u.Exposed, m.All, m.Exposed = u.All+p.All, u.Exposed+p.Exposed, m.All+p.All, m.Exposed+p.Exposed
@@ -69,7 +71,7 @@ func (c *collector) updates() {
 				versions[x.fix][v] = true
 			}
 		}
-		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev))
+		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, read))
 	}
 	for k, m := range machines {
 		slices.Sort(m.Detections)
@@ -122,11 +124,11 @@ func (c *collector) settings() {
 			continue
 		}
 		if by[x.detection] == nil {
-			text := c.settingOf(x.detection)
+			text, automatic := c.settingOf(x.detection)
 			if text == "" {
 				continue
 			}
-			by[x.detection], on[x.detection] = &frozen.Setting{Detection: x.detection, Title: x.title, Text: text}, map[int]bool{}
+			by[x.detection], on[x.detection] = &frozen.Setting{Detection: x.detection, Title: x.title, Text: text, Automatic: automatic}, map[int]bool{}
 		}
 		on[x.detection][x.machine] = true
 		by[x.detection].Update = by[x.detection].Update || x.fix.Kind == core.FixUpdate
@@ -136,7 +138,9 @@ func (c *collector) settings() {
 		c.doc.Settings = append(c.doc.Settings, *s)
 	}
 	slices.SortFunc(c.doc.Settings, func(a, b frozen.Setting) int {
-		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Detection, b.Detection))
+		// Behind all that somebody has read.
+		last := func(s frozen.Setting) int { return map[bool]int{true: 1}[s.Automatic] }
+		return cmp.Or(last(a)-last(b), cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Detection, b.Detection))
 	})
 }
 
@@ -147,14 +151,20 @@ func earlier(a, b time.Time) time.Time {
 	return a
 }
 
-func (c *collector) settingOf(detection string) string {
+// settingOf is what ends the exposure to a flaw, and whether no person has read the
+// detection that says so.
+func (c *collector) settingOf(detection string) (text string, automatic bool) {
 	if c.content.detail == nil {
-		return ""
+		return "", false
 	}
-	if d := c.content.detail(detection); d != nil && len(d.Mitigations) > 0 {
-		return core.SettingOf(d, d.Mitigations[0]).Words()
+	d := c.content.detail(detection)
+	switch {
+	case d == nil || len(d.Mitigations) == 0:
+		return "", false
+	case c.content.automatic != nil && c.content.automatic(detection):
+		return core.UnreadSetting(detection).Words(), true
 	}
-	return ""
+	return core.SettingOf(d, d.Mitigations[0]).Words(), false
 }
 
 // chains reads how the verdicts of the most urgent findings were reached. A
@@ -258,7 +268,7 @@ func (c *collector) accepted() error {
 			for _, f := range covered[x.ID] {
 				out.Covers++
 				out.KEV = out.KEV || f.now.kev
-				if u := core.Urgency(f.now.verdict, "", false); u > worst {
+				if u := core.Urgency(f.now.verdict, "", false, true); u > worst {
 					worst, out.Worst = u, f.now.verdict
 				}
 			}

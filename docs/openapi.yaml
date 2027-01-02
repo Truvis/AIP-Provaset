@@ -10980,6 +10980,14 @@ components:
             - version_unknown
             - not_affected
             - not_applicable
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+        says_exploited:
+          type: boolean
+        took_over:
+          type: boolean
     BasketBody:
       type: object
       required:
@@ -11703,6 +11711,8 @@ components:
           type: array
           items:
             type: string
+        automatic:
+          type: boolean
         lowering:
           type: string
         links:
@@ -14535,6 +14545,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Tried'
+        automatic_detection:
+          type: boolean
         chain:
           $ref: '#/components/schemas/Chain'
         exception:
@@ -14864,6 +14876,8 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Restart'
             - type: "null"
+        unread:
+          type: boolean
         due_at:
           type: string
           format: date-time
@@ -15487,6 +15501,8 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Restart'
             - type: "null"
+        unread:
+          type: boolean
         due_at:
           type: string
           format: date-time

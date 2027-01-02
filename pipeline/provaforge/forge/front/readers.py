@@ -187,10 +187,11 @@ class Batch:
 
 
 class Handoff:
-    """A folder for each packet. Somebody else reads it and writes answer.json and model.txt.
+    """A folder for each packet. Somebody else reads it and writes answer.json.
 
-    The answer is checked by schema when it is fetched. A wrong one is named and
-    left where it is, so that it can be put right.
+    The answer is checked by schema when it is fetched. One that cannot be used is no
+    answer: the run waits for it like for one that is missing, and names the folder
+    and the fault. It never goes on with one reading where two are needed.
 
     With apart each reader gets a directory of its own with one folder for each
     flaw, and the questions of a third reading get another one:
@@ -212,7 +213,12 @@ class Handoff:
         self.directory, self.apart, self.older = Path(directory), apart, older
 
     def ask(self, asked: list[Packet]) -> list[Answer]:
-        return [self._one(packet) for packet in asked]
+        out = [self._one(packet) for packet in asked]
+        given = [number for number, packet in enumerate(asked) if packet.kind == "reading" and out[number].status == "ok"]
+        if len(given) == 2 and packets.one_reading(*(out[number].output for number in given)):
+            folder = self.folder(asked[given[1]])
+            out[given[1]] = Answer("waiting", detail=f"the answer in {folder} is that of the other reader, word by word. Take answer.json away and start a fresh reader for this folder")
+        return out
 
     def home(self, packet: Packet) -> Path:
         """The directory in which the folder of a packet stands."""
@@ -231,7 +237,7 @@ class Handoff:
             asked = read_json(folder / "packet.json")
             if asked["key"] == packet.key() or (folder / "documents.md").read_text(encoding="utf-8") != packet.evidence or (folder / "task.md").read_text(encoding="utf-8").strip() != packet.task.strip():
                 continue
-            return checked(packet, Answer("ok", read_json(folder / "answer.json"), (folder / "model.txt").read_text(encoding="utf-8").strip(), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
+            return checked(packet, Answer("ok", read_json(folder / "answer.json"), packets.model_of(folder), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
         return None
 
     def _one(self, packet: Packet) -> Answer:
@@ -240,17 +246,20 @@ class Handoff:
         folder = self.folder(packet)
         known = folder / "packet.json"
         if known.is_file() and read_json(known).get("key") != packet.key():
-            # The pages or the rules have changed since. An answer to the old question answers nothing.
+            # The pages or the rules have changed since. An answer to the old question answers nothing. It goes out of
+            # the folder, because the next reader reads what is in there and must not see it.
+            earlier = folder.parent / f"{folder.name}-earlier"
             for name in ("answer.json", "model.txt"):
                 if (folder / name).is_file():
-                    (folder / name).replace(folder / f"old-{name}")
+                    earlier.mkdir(exist_ok=True)
+                    (folder / name).replace(earlier / name)
         packets.write_handoff(packet, self.home(packet))
         if not (folder / "answer.json").is_file():
             return Answer("waiting", detail=f"no answer in {folder}")
         try:
             output, model = packets.read_handoff(packet, self.home(packet))
         except (PipelineError, ValueError, OSError) as exc:
-            return Answer("schema_failed", detail=str(exc)[:500])
+            return Answer("waiting", detail=f"the answer in {folder} cannot be used: {str(exc)[:300]}. Take answer.json away and start a fresh reader for this folder")
         return checked(packet, Answer("ok", output, model))
 
 

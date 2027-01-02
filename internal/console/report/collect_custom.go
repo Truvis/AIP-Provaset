@@ -177,7 +177,7 @@ func (c *collector) readPicked() error {
 	}
 	name := func(x *info) string { return strings.ToLower(c.machines[x.machine].Name) }
 	slices.SortFunc(c.open, func(a, b *info) int {
-		return cmp.Or(cmp.Compare(core.Urgency(b.now.verdict, b.now.priority, b.now.kev), core.Urgency(a.now.verdict, a.now.priority, a.now.kev)), strings.Compare(name(a), name(b)), strings.Compare(a.detection, b.detection))
+		return cmp.Or(cmp.Compare(core.Urgency(b.now.verdict, b.now.priority, b.now.kev, b.read()), core.Urgency(a.now.verdict, a.now.priority, a.now.kev, a.read())), strings.Compare(name(a), name(b)), strings.Compare(a.detection, b.detection))
 	})
 	// How much of the scope this is not.
 	picked, pickedExposed := 0, 0

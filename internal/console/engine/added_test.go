@@ -71,3 +71,85 @@ func TestAutomaticDetections(t *testing.T) {
 	b.scan(m)
 	b.says(m, "its detection is gone", ssl, "0100 retired exposed update")
 }
+
+// TestAnAddedDetectionClosesNothingThatAPersonHasFound: the check of a person leaves the
+// content, and the part that may only add calls the same version repaired. That is no fix.
+func TestAnAddedDetectionClosesNothingThatAPersonHasFound(t *testing.T) {
+	const id = "CVE-2099-0100"
+	silent := map[string][]string{"debian 12": {`{"package":"openssl","unfixed":["2099-0001"]}`}, "programs": ofPrograms}
+	first := func(version int64, dets ...*model.Detection) *content.Set {
+		s := feedSet(t, version, silent)
+		for _, d := range dets {
+			s.Detections = append(s.Detections, d)
+			s.Index.Entries = append(s.Index.Entries, model.IndexEntry{ID: d.ID, SHA256: d.Title})
+		}
+		return s
+	}
+	read := automaticCheck(id, "vim", "9.1-1")
+	read.Provenance.ReviewedBy = []string{"Jane Example"}
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(first(1, read), 1)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "vim vim 9.0-1")
+	b.scan(m)
+	b.says(m, "the check of a person", "0100 open exposed update")
+
+	b.pull(withAutomatic(first(2), 2, automaticCheck(id, "vim", "0.5-1")))
+	b.scan(m)
+	b.says(m, "the added one says that it is repaired", "0100 retired exposed update")
+
+	// The added part calls it open, and later repaired. The finding was never its own alone.
+	b.pull(withAutomatic(first(3, read), 3))
+	b.scan(m)
+	b.says(m, "back again", "0100 open exposed update")
+	b.pull(withAutomatic(first(4), 4, automaticCheck(id, "vim", "9.1-1")))
+	b.scan(m)
+	b.says(m, "only the added one is left", "0100 open exposed update")
+	b.pull(withAutomatic(first(5), 5, automaticCheck(id, "vim", "0.5-1")))
+	b.scan(m)
+	b.says(m, "and changes its mind", "0100 retired exposed update")
+}
+
+// TestWhatPersonsReleasedDoesNotWait: the first part comes into use while the other one is
+// still looked at. The detections that were in use stay, so a scan in between neither loses
+// their findings nor calls them gone.
+func TestWhatPersonsReleasedDoesNotWait(t *testing.T) {
+	files := map[string][]string{"debian 12": {`{"package":"openssl","unfixed":["2099-0001"]}`}, "programs": ofPrograms}
+	more := map[string][]string{"debian 12": {`{"package":"openssl","unfixed":["2099-0001","2099-0002"]}`}, "programs": ofPrograms}
+	editor := automaticCheck("CVE-2099-0100", "vim", "9.1-1")
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(feedSet(t, 1, files), 1, editor)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "libssl3 openssl 3.0.11-1", "vim vim 9.0-1")
+	b.scan(m)
+	vim := "0100 open exposed update"
+	b.says(m, "the first scan", "0001 open exposed_by_version no_fix", vim)
+
+	looked := feedSet(t, 2, more)
+	looked.AddedInfo = &model.AddedInfo{Status: model.BundleMissing, Reason: "it is being looked at"}
+	b.content.early(bg, looked)
+	st, err := b.content.Status(bg, viewer)
+	no(t, err)
+	if st.Info.ContentVersion != 2 || st.Info.Added == nil || st.Info.Added.DetectionsLoaded != 1 || looked.Added != nil {
+		t.Fatalf("%+v", st.Info)
+	}
+	both := []string{"0001 open exposed_by_version no_fix", "0002 open exposed_by_version no_fix", vim}
+	b.scan(m)
+	b.says(m, "in between", both...)
+	used := b.content.active.Load()
+	b.content.early(bg, looked)
+	if b.content.active.Load() != used {
+		t.Error("the same first part was taken again")
+	}
+	b.pull(withAutomatic(feedSet(t, 2, more), 2, editor, automaticCheck("CVE-2099-0101", "vim", "9.1-1")))
+	b.scan(m)
+	b.says(m, "and then the other part", append(both, "0101 open exposed update")...)
+
+	// The first time there is nothing in use that could be kept. Its findings are not gone.
+	b.content.active.Store(nil)
+	b.content.early(bg, looked)
+	b.scan(m)
+	b.says(m, "after a start without stored content", both[0], both[1], vim+" unchecked", "0101 open exposed update unchecked")
+}

@@ -7,7 +7,7 @@
     "version": 1,
     "sha256": "c213b7d9049930da70f4ad820b886080fffd6b486cf9f9148dc28a03780678ba"
   },
-  "claims_sha256": "d8696d0a69b07eb7df4272d89238c32374040e74db55642241d161af4c406d7e",
+  "claims_sha256": "23cf93f3269e98fbdf3b5f05043b1d4195659c1cea50e5cf8940e557856ff744",
   "complete_statement": {
     "value": true,
     "claims": [
@@ -68,5 +68,7 @@
   "in_addition": [],
   "needs_person": [
     "Reader a says that the pages leave open: No document says in which other files the setting can stand."
-  ]
+  ],
+  "not_read": [],
+  "known_limits": []
 }

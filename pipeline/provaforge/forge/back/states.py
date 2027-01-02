@@ -7,7 +7,7 @@ from typing import Any
 from .. import contracts, library
 from . import formats
 from .machine import Base, CannotExist, Maker, NotPossible, base_of_form, slots_of
-from .material import MaterialError
+from .material import ECOSYSTEM, MaterialError
 
 VERSION_COMMAND = {"dpkg": "dpkg-query -W -f '${Package} ${Version}\\n' %s", "rpm": "rpm -q %s", "apk": "apk info -v | grep -E '^(%s)-[0-9]'"}
 
@@ -22,6 +22,9 @@ WHY = {
 }
 
 
+# A machine runs a kernel, so its package is neither removed nor does only a neighbour stay, and image and modules are one package.
+# A kernel without a package is the class foreign-kernel.
+NOT_OF_A_KERNEL = ("package-removed", "sibling-package-only", "parts-at-two-versions", "program-without-a-package")
 # The shape says itself that it answers unknown here, and the set of states that it shares with others wants "exposed".
 LESS_SURE = {("listening-service", "enabled-and-stopped")}
 
@@ -75,6 +78,9 @@ def templates_of(form: dict[str, Any]) -> list[dict[str, Any]]:
     if "server" in entry["states"]["sets"] and not slots_of(form).get("program"):
         servers = {t["id"] for t in library.state_sets()["server"]}
         out = [t for t in out if t["id"] not in servers] + library.state_sets()["file"]
+    carriers = slots_of(form).get("carriers") or []
+    if entry["id"] == "kernel-setting" and carriers and all(library.is_kernel(ECOSYSTEM[c["manager"]], c["package"]) for c in carriers):
+        out = [t for t in out if t["id"] not in NOT_OF_A_KERNEL]
     return out
 
 
@@ -128,6 +134,8 @@ def make_states(form: dict[str, Any], rows: list[dict[str, Any]], *, made_at: st
             state["invented"] = True
         out.append(state)
     covered = {state["covers"] for state in out} | set(entry["states"]["without"])
+    if entry["id"] == "kernel-setting" and "absent" not in covered:
+        missing["absent"] = "a machine always runs a kernel"
     absent = [{"covers": question, "why": why} for question, why in missing.items() if question not in covered] + absent
     document = {
         "schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "form_sha256": contracts.digest(form), "shape": entry["id"],
@@ -158,12 +166,16 @@ def wanted_truth(state: dict[str, Any], means: str) -> str | None:
 
 def allowed(state: dict[str, Any], view: str, truth: str | None) -> list[str]:
     """The answers for this state in this view when the truth is known. For by_test the lists of the shape hold the
-    answers for a safe result, and an open one wants "exposed" or an unknown."""
+    answers for a safe result. An open one wants "exposed" from root, where the check could have said "not exposed" about the
+    safe twin of this machine, and where nothing is set at all: that is the machine that most people have. Elsewhere an unknown is honest."""
     out = list(state["answers"].get(view, []))
     if state["truth"]["is"] != "by_test":
         return out
     if truth == "exposed":
-        return ["exposed", "affected_exposure_unknown"] if "not_exposed" not in out else ["exposed"]
+        return ["exposed"] if view == "live_root" and ("affected_not_exposed" in out or state["id"] in PLAIN) else ["exposed", "affected_exposure_unknown"]
     if truth is None:
         return ["affected_exposure_unknown", "exposed"]
     return out
+
+
+PLAIN = ("not-set",)  # states without a trick, about which the table cannot say before whether they are open

@@ -113,6 +113,7 @@ REQUIRED_FILES = [
     ".github/workflows/image.yml",
     ".github/workflows/content-added.yml",
     ".github/workflows/only-adds.yml",
+    ".github/workflows/run-alive.yml",
 ]
 
 DOC_FILES = [
@@ -486,9 +487,9 @@ def check_configs() -> None:
 
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
-    "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
+    "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "make-signing-keys.sh", "prepare-target.sh",
     "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-recorded.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
-    "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
+    "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "take-daily-checks.sh", "update-console.sh", "update-content.sh",
 ]
 # The guide for the console names these as well.
 CONSOLE_SCRIPTS = [
@@ -564,7 +565,7 @@ def check_scripts() -> None:
         check(f"{SCRIPT_DIR}/{name}" in guide, f"docs/VM_TESTING.md: does not mention {SCRIPT_DIR}/{name}")
         if name in CONSOLE_SCRIPTS and exists("docs/CONSOLE_GUIDE.md"):
             check(f"{SCRIPT_DIR}/{name}" in read("docs/CONSOLE_GUIDE.md"), f"docs/CONSOLE_GUIDE.md: does not mention {SCRIPT_DIR}/{name}")
-        if name != "prepare-target.sh":  # it is copied to another machine alone
+        if name not in ("prepare-target.sh", "make-signing-keys.sh"):  # the first is copied to another machine alone, the second needs no installation
             check('. "$SCRIPTS_DIR/lib/common.sh"' in text, f"{rel}: must use lib/common.sh")
     check("lib/common.sh" not in read(f"{SCRIPT_DIR}/prepare-target.sh"), f"{SCRIPT_DIR}/prepare-target.sh: must work as a single file")
 
@@ -614,10 +615,10 @@ def check_scripts() -> None:
 # Workflows
 # --------------------------------------------------------------------------
 
-# Workflows that hold a secret: a tag can be moved to other code, a commit cannot.
+# A tag can be moved to other code, a commit cannot. Some workflows hold a secret, and a run
+# without a person merges when the others are green.
 COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+(/[a-z]+)?@[0-9a-f]{40}$")
 LOCKED_INSTALL = re.compile(r"^python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements(-signing)?\.lock$")
-PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
 WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"contents", "pull-requests"},
@@ -629,6 +630,7 @@ WRITE_SCOPES_ALLOWED = {
     "lab-proof.yml": set(),
     "content-added.yml": {"contents"},
     "only-adds.yml": set(),
+    "run-alive.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
@@ -641,6 +643,7 @@ SECRETS_ALLOWED = {
     "lab-proof.yml": set(),
     "content-added.yml": {"PROVAFORGE_ADDING_KEY"},
     "only-adds.yml": set(),
+    "run-alive.yml": set(),
 }
 # The step of a person: one look at the summary of changes, and a name. Nothing
 # that runs by itself may take it, whatever terminal it pretends to have. There
@@ -757,12 +760,12 @@ def check_workflows() -> None:
             check(str(job.get("runs-on", "")).startswith("ubuntu-") and not str(job.get("runs-on")).endswith("latest"),
                   f"{name}: job {job_name} must name a runner image version")
 
-        # Actions pinned by version tag, first-party only.
+        # Actions pinned by commit, first-party only.
         for job_name, _job, step in walk_steps(doc):
             uses = step.get("uses")
             if uses is None:
                 continue
-            check(PINNED.match(uses) is not None, f"{name}: {uses} is not pinned to a full version tag")
+            check(COMMIT_PINNED.match(uses) is not None, f"{name}: {uses} is not pinned by commit")
             check(uses.startswith("actions/"), f"{name}: {uses} is not a first-party action")
 
         # Secrets only where expected, and only in the env of a step.
@@ -832,13 +835,14 @@ def check_workflows() -> None:
             if uses:
                 check(uses.startswith("actions/checkout@") and COMMIT_PINNED.match(uses) is not None and step.get("with") == {"persist-credentials": False}, "only-adds.yml: one checkout of the default branch, without a login, and no other action")
             else:
-                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
+                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO" --by "$BY"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
 
     # Checks that no person has read: signed after a merge, with a key of their own.
     if "content-added.yml" in docs:
         doc, text = docs["content-added.yml"]
         on = triggers(doc)
         check(set(on) == {"push", "schedule", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "content-added.yml: triggers must be push to main, schedule and workflow_dispatch")
+        check({"content/added/**", "content/tests/**", "content/withdrawn.yaml"} <= set((on.get("push") or {}).get("paths") or []), "content-added.yml: a new check, a new test and a check that is taken back must each start it")
         first = str(doc["jobs"].get("check", {}).get("if", ""))
         check("vars.PROVAFORGE_ADDED_ENABLED == 'true'" in first and "github.event.repository.default_branch" in first, "content-added.yml: job check must be off by default and run on the default branch alone")
         for job_name, job in doc["jobs"].items():

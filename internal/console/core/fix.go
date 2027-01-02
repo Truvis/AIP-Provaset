@@ -339,6 +339,8 @@ type FixGroup struct {
 	// Restart is what has to start again before the update counts. Only an update
 	// has one.
 	Restart *Restart `json:"restart,omitempty"`
+	// Unread is true when only detections that no person has read name this update.
+	Unread bool `json:"unread,omitempty"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
 	// Owners are the owners of its machines, the one with the most first.
@@ -610,6 +612,10 @@ type SettingFix struct {
 	// and it cannot see whether a second server runs without it, so the finding stays
 	// exposed.
 	OnDisk int `json:"on_disk,omitempty"`
+	// Automatic is true when a program has made the detection and no person has read it.
+	// The other texts are empty then: what it wants to have changed stands on its page, below
+	// the words that nobody has read it.
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 // needsInstances reports whether an answer about a mitigation needs the list of what runs.
@@ -621,9 +627,15 @@ func SettingOf(det *model.Detection, m model.Mitigation) SettingFix {
 	return SettingFix{DetectionID: det.ID, Title: det.Title, Description: m.Description, Setting: m.Setting, File: m.File, SideEffect: m.SideEffect}
 }
 
+// UnreadSetting stands for the settings of a detection that no person has read.
+func UnreadSetting(id string) SettingFix { return SettingFix{DetectionID: id, Automatic: true} }
+
 // Words is a setting in one text: what to write and where, and what it costs.
 // Without the short texts it is the description.
 func (s SettingFix) Words() string {
+	if s.Automatic {
+		return AutomaticDetection + ". The check names a setting. Read its page, and the pages of the maker, before anybody changes something."
+	}
 	if s.Setting == "" {
 		return s.Description
 	}

@@ -237,7 +237,7 @@ check-scripts:
 # detection engine that ask the scanner need PROVASET_BIN and are skipped
 # without it.
 pytest:
-	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests pipeline/provaforge/forge
+	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests pipeline/provaforge/forge pipeline/provaforge/daily
 
 ## lock: rewrite the pinned requirements that the workflows with a secret install (needs uv)
 lock:

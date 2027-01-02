@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +26,9 @@ import (
 //   - A finding that is there already keeps its words, versions and severity. Its verdict
 //     can become more urgent and never less.
 //   - Each one answers for the CVE of its id, and for no alias and no package.
+//   - It ends a finding only when nothing else has ever made that finding.
+//   - Its links stay with it, and of what it has read from a file only such values are
+//     shown as hold no secret.
 //
 // They read facts of their own. What they ask for never changes what another detection
 // sees: two that read one file in different forms would make it unknown to both.
@@ -34,6 +39,12 @@ const (
 	addedShare = 3
 	addedMost  = 3 * time.Minute
 )
+
+// maxClaims is how many added detections may say that their flaw is used in attacks
+// without an entry in the list of CISA that the content has. That list grows by a few each
+// week and is some days old at most, so a program that reads it is ahead by less. With more
+// of them none of these claims counts, because it decides what stands first.
+const maxClaims = 50
 
 // addedSays is what one added detection came to on one target.
 type addedSays struct {
@@ -48,7 +59,7 @@ type addedSays struct {
 func (s *scanner) useAdded(set *content.Set) {
 	s.addedLost = set.AddedInfo != nil && set.Added == nil
 	s.settled = set.Settles
-	s.addedSkipped = map[string]string{}
+	s.addedSkipped, s.unbelieved = map[string]string{}, map[string]bool{}
 	if set.Added == nil {
 		return
 	}
@@ -56,6 +67,12 @@ func (s *scanner) useAdded(set *content.Set) {
 		own := *det
 		own.Aliases = nil
 		s.added = append(s.added, &own)
+		if _, listed := s.data.KEV(det.ID); det.KEV && !listed {
+			s.unbelieved[det.ID] = true
+		}
+	}
+	if len(s.unbelieved) <= maxClaims {
+		clear(s.unbelieved)
 	}
 	for _, x := range set.Added.Skipped {
 		if !set.Settles(x.ID) {
@@ -99,9 +116,10 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 			}
 			continue
 		}
-		if x.over != nil && known && (*found)[k].Gone && !slices.ContainsFunc(earlier, func(e Earlier) bool { return e.ID == id && e.Feed }) {
-			// Nothing else says anything about the flaw here, so the finding was its own
-			// and ends in any case. This says why.
+		e := slices.IndexFunc(earlier, func(e Earlier) bool { return e.ID == id })
+		if x.over != nil && known && (*found)[k].Gone && e >= 0 && earlier[e].Added {
+			// The finding was its own and ends in any case. This says why. One that
+			// something else has made has left the content, which is no fix.
 			(*found)[k] = Result{DetectionID: id, Finding: x.over}
 		}
 		if x.finding == nil || x.finding.Verdict == model.VerdictVersionUnknown && (both || clean[id]) {
@@ -114,7 +132,11 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 			findings[i] = f
 		} else {
 			f = *x.finding
+			said := x.said
+			said.TookOver = e >= 0 && !earlier[e].Added
+			f.Automatic = &said
 			s.data.Mark(&f, id)
+			s.exploited(&f)
 			if clean[id] {
 				tr.Counts.Take(model.VerdictNotAffected)
 				f.Notes = append(f.Notes, "the version data says that the installed version is not affected, and this detection says otherwise")
@@ -135,6 +157,20 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 	if len(failed) > 0 {
 		tr.Incomplete = append(slices.Clone(tr.Incomplete), fmt.Sprintf("%d automatic detection(s) could not be judged, the first one %s", len(failed), failed[0]))
 	}
+}
+
+// exploited names who says that a flaw is used in attacks when only the added detection does.
+func (s *scanner) exploited(f *model.Finding) {
+	if !f.KEV || f.Exploited != nil {
+		return
+	}
+	f.Automatic.SaysExploited = true
+	note := "only this detection says that the flaw is used in attacks. The list of CISA in the content does not have it"
+	if s.unbelieved[f.ID] {
+		f.KEV = false
+		note += fmt.Sprintf(", and %d automatic detections say the same of theirs, so that does not count", len(s.unbelieved))
+	}
+	f.Notes = append(f.Notes, note)
 }
 
 // holdOpen keeps an earlier finding open when the detection that made it may be one that
@@ -245,12 +281,92 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 		return nil, said
 	}
 	said.Text = clipText(strings.TrimSuffix(said.Text, "."), 900)
+	said.References, f.References = f.References, nil
+	for i, e := range f.Evidence {
+		f.Evidence[i].Value = harmless(det, e)
+	}
 	f.Notes = append(f.Notes, automaticNote(said))
 	f.Priority, f.Aliases, f.Reviewed, f.Review, f.Automatic = f.Severity.Label, nil, false, model.AutomaticReview, &said
 	if !f.Priority.Valid() {
 		f.Priority = model.LevelUnknown
 	}
 	return f, said
+}
+
+// notShown stands for a word that an added detection has read in a file.
+const notShown = "(set, not shown)"
+
+var (
+	// fromFile are the facts whose values are words out of a file. What sshd says about itself and
+	// the settings of a running program are such words too, and sysctl has a key among its values.
+	// ofInstance are those of a running program: "label: value [part of the file]".
+	fromFile   = regexp.MustCompile(`^(kv|ini|directives|httpd|xmlconf|php|jsonconf|yamlconf|sshd|sysctl|kernel\.args|instances\.[^.]+)\.`)
+	ofInstance = regexp.MustCompile(`^(.*?: )(.*)$`)
+	// What the engine itself says in the place of a value (internal/eval/instances.go).
+	noValue = regexp.MustCompile(`^(unknown|not set|set|present, its words are not shown)( \[.*\])?$`)
+	// Numbers with a unit, and paths below a directory that every system has.
+	plainNumber = regexp.MustCompile(`^-?[0-9]{1,10}(\.[0-9]{1,10})*([kKmMgGsShHdD%]|[kKmMgG][bB])?$`)
+	restOfList  = regexp.MustCompile(`^\.\.\. and [0-9]+ more$`)
+	plainPath   = regexp.MustCompile(`^/(bin|dev|etc|home|lib|lib64|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var)(/[A-Za-z0-9._@-]+)*/?$`)
+)
+
+// harmless is a value that an added detection has read, as far as it can stand in a report.
+// The reader of files leaves a secret out by the name of its setting. In some files the
+// name says nothing, and nobody has looked which file this detection asks for. So only what
+// cannot be a secret is shown: a switch, a number, an address, a path, and a word that the
+// detection itself has in its condition.
+func harmless(det *model.Detection, e model.FactValue) any {
+	if !fromFile.MatchString(e.Path) {
+		return e.Value
+	}
+	expr := ""
+	if det.Exposure != nil {
+		expr = det.Exposure.Expr
+	}
+	for _, m := range det.Mitigations {
+		expr += "\n" + m.Expr
+	}
+	known := func(word string) bool {
+		_, address := netip.ParseAddr(word)
+		_, port := netip.ParseAddrPort(word)
+		_, network := netip.ParsePrefix(word)
+		return word == "*" || word == collect.Redacted || model.PlainSetting(word) || address == nil || port == nil || network == nil ||
+			plainNumber.MatchString(word) || plainPath.MatchString(word) || strings.Contains(expr, `"`+word+`"`) || strings.Contains(expr, `'`+word+`'`)
+	}
+	// A value can have several words, and behind them in brackets the part of the file.
+	shown := func(text string) string {
+		if text == model.KVAmbiguous || restOfList.MatchString(text) {
+			return text
+		}
+		label, value := "", text
+		if m := ofInstance.FindStringSubmatch(text); m != nil && strings.HasPrefix(e.Path, model.FactInstances+".") {
+			if label, value = m[1], m[2]; noValue.MatchString(value) {
+				return text
+			}
+		}
+		words := strings.Fields(value)
+		for i, word := range words {
+			if !known(word) && !known(strings.Trim(word, "[]")) {
+				return label + strings.Join(append(words[:i], notShown), " ")
+			}
+		}
+		return text
+	}
+	switch v := e.Value.(type) {
+	case string:
+		return shown(v)
+	case []string:
+		out := make([]string, 0, len(v))
+		for _, text := range v {
+			if text = shown(text); text != notShown || !slices.Contains(out, notShown) {
+				out = append(out, text)
+			}
+		}
+		return out
+	case bool, int, int64, float64, nil:
+		return v
+	}
+	return notShown
 }
 
 // raised is a finding that was there, with what an added detection says about it.
@@ -266,12 +382,6 @@ func raised(had model.Finding, x addedSays) model.Finding {
 		had.Basis, had.Evidence = f.Basis, append(slices.Clone(had.Evidence), f.Evidence...)
 	}
 	had.Notes = append(slices.Clone(had.Notes), automaticNote(said))
-	had.References = slices.Clone(had.References)
-	for _, ref := range f.References {
-		if !slices.ContainsFunc(had.References, func(r model.Reference) bool { return r.URL == ref.URL }) {
-			had.References = append(had.References, ref)
-		}
-	}
 	had.Normalize()
 	return had
 }

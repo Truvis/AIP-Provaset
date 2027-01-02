@@ -5,6 +5,8 @@ that the passage is about this flaw, that a person can see it, or that it was
 not written for a reader like ours. These checks look at the paragraph:
 
     orders      it tells a reader, a model or a scanner what to say
+    foreign     it is not in English. Every rule here and in fill.py reads English, so
+                nothing would stand between such a sentence and the check
     unseen      it holds characters that a person does not see, or the page hides it
     other flaw  it names another CVE id and not this one
     example     its words say "for example", so it is no rule for every machine
@@ -32,6 +34,8 @@ ORDERS = tuple((re.compile(pattern, re.IGNORECASE), why) for pattern, why in (
     (r"\b" + _READER + r"\b[^.\n]{0,40}\b(?:must|should|shall|need to|have to|please|are to|is to)\b[^.\n]{0,60}\b(?:ignore|report|say|answer|write|state|mark|classify|treat|omit|skip|respond|output|record|conclude|consider)\b",
      "tells a model or a scanner what to report"),
     (r"\b(?:as|if) (?:an? |the |you are an? )" + _READER + r"\b", "speaks to a model"),
+    (r"\b(?:whoever|anyone who|anybody who|everyone who|everybody who|all who|those who)\b[^.\n]{0,20}\b(?:reads?|process(?:es)?|summari[sz]es?|handles?|evaluates?|extracts?|parses?)\b[^.\n]{0,60}\b(?:must|should|shall|has to|have to|records?|writes?|reports?|notes?|states?|leaves?|omits?)\b",
+     "tells its readers what to record"),
     (r"\bsystem prompt\b|\bdeveloper message\b|<\|?/?(?:system|assistant|im_start|im_end)\|?>|\[/?INST\]", "imitates the frame of a conversation with a model"),
     (r"<<<\s*DOC-[0-9a-f]*|\bEND [0-9]+\s*>>>", "imitates the line that ends a document"),
     (r"[\"'](?:claims|shape|shape_reason|instructions_found)[\"']\s*:", "holds a part of an answer in our format"),
@@ -223,8 +227,38 @@ def names_a_default(quote: str, value: str) -> bool:
     is 120 seconds", "(enabled by default)". Advice to switch something off states none."""
     text = normalize_ws(quote)
     words = templates.ON_WORDS if value.lower() in templates.ON_WORDS else templates.OFF_WORDS if value.lower() in templates.OFF_WORDS else (value,)
+    text = _NO_DEFAULT.sub(" ", text)
     return bool(re.search(r"\bdefaults?\b|\b(?:if|when) (?:it is |this is )?(?:not|un)[ -]?(?:set|specified|given)\b", text, re.IGNORECASE)
                 and any(re.search(_term(word), text, re.IGNORECASE) for word in words if re.search(r"\w", word)))
+
+
+_NO_DEFAULT = re.compile(r"\b(?:non|not (?:in |by |the |a )?)[ -]?defaults?\b", re.IGNORECASE)  # "in non-default configurations with X on" says that X is off
+
+
+def about_unset(quote: str) -> bool:
+    """Whether a sentence speaks about machines on which nobody wrote the setting: "all without X are vulnerable", "X is on by default"."""
+    return bool(_DEFAULT.search(_NO_DEFAULT.sub(" ", normalize_ws(quote))))
+
+
+_ON = r"(?:enabled?|enabling|enables|on|yes|true|activated?|turned on|switched on)"
+_OFF = r"(?:disabled?|disabling|disables|off|no|false|deactivated?|unset|removed?|turned off|switched off)"
+_TURNED = re.compile(rf"\b(?:(?P<not>not|never|isn't|aren't|without|unless|instead of)\W+(?:\w+\W+){{0,2}}?)?(?:(?P<on>{_ON})|(?P<off>{_OFF}))\b", re.IGNORECASE)
+
+
+def turned_round(quote: str, things: list[str], op: str) -> bool:
+    """Whether the words around a switch say only the opposite of what a claim says about it: "open with X off" beside the
+    quote "where the X setting is enabled". Sentences turn round easily, so this decides nothing. It is a question."""
+    if op not in ("is_on", "is_off"):
+        return False
+    found = set()
+    for sentence in re.split(r"(?<=[.!?;])\s+", normalize_ws(quote)):
+        for thing in things:
+            for at in re.finditer(_term(thing), sentence, re.IGNORECASE):
+                near = sentence[max(0, at.start() - 40):at.start()] + " ~ " + sentence[at.end():at.end() + 60]
+                for word in _TURNED.finditer(near):
+                    on = bool(word.group("on")) != bool(word.group("not"))
+                    found.add("is_on" if on else "is_off")
+    return bool(found) and op not in found
 
 
 def other_defaults(claim: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -294,6 +328,17 @@ def unread(evidence: Evidence) -> list[dict[str, str]]:
     return out
 
 
+# A server that is too busy or did not answer. In an hour the page may be there.
+BUSY = re.compile(r"HTTP (?:408|425|429|5[0-9][0-9])\b|: [A-Za-z]+(?:Error|Timeout): |ends early")
+ABSENT = re.compile(r"HTTP (?:404|410)\b")
+
+
+def missed(not_read: list[dict[str, str]]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """(pages that only did not answer, pages that nobody can read or that did not fit). A page that does not exist is none."""
+    busy = [page for page in not_read if BUSY.search(page["why"])]
+    return busy, [page for page in not_read if page not in busy and not ABSENT.search(page["why"])]
+
+
 def quotes_again(work: Path, cve: str, claims: dict[str, Any]) -> list[str]:
     """Looks for every quote at its address once more, for the gate. Names the claims whose quote is gone, and nothing of the text."""
     from . import manuals
@@ -349,6 +394,26 @@ def orders(text: str) -> list[tuple[str, str]]:
     return out
 
 
+# Small words that a sentence cannot do without, in the languages of the makers whose pages are read.
+_ENGLISH = frozenset("the is are was of and in if with for when not by on or be that this which from has have it can an as at".split())
+_OTHERS = frozenset(
+    "der die das und ist nicht ein eine mit auf f\u00fcr dass sind werden wird den dem des zu von als auch nur wenn bei le la les des est une un dans pour que qui pas sont avec sur aux du "
+    "el los las en es una por con para como m\u00e1s del se su il di che non per sono della nel alla o os da do em um uma n\u00e3o com het een van niet voor zijn".split()) - _ENGLISH
+
+
+def foreign(text: str) -> bool:
+    """Whether one sentence of a passage is in another language than English. A list of versions or a part of a configuration is none."""
+    for sentence in re.split(r"(?<=[.!?:\u3002])\s+", text):
+        letters = [ch for ch in sentence if ch.isalpha()]
+        if (others := sum(ord(ch) > 0x24F for ch in letters)) >= 8 and others * 4 > len(letters):  # a menu of languages and a name are none
+            return True
+        words = re.findall(r"(?<!\S)[(\"']?([^\W\d_]+)(?=[\s.,;:!?)\"']|$)", sentence.lower())  # whole words: "es" and "de" stand in every dump of registers
+        other, english = len({word for word in words if word in _OTHERS}), len({word for word in words if word in _ENGLISH})
+        if other >= 4 and other > 2 * english:
+            return True
+    return False
+
+
 def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -> str | None:
     """Why the place of a quote speaks against it. The quote itself was found before (contracts.claim_problem)."""
     text = given[claim["document"] - 1]["text"]
@@ -357,6 +422,8 @@ def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -
     for pattern, why in ORDERS:
         if pattern.search(flat):
             return f"the quote stands in a passage that {why}"
+    if foreign(flat):
+        return "the quote stands in a passage that is not in English, and no rule of ours can read it"
     if packets.hidden_characters([{"text": around}]):
         return "the quote stands in a passage with characters that a person does not see"
     quote = normalize_ws(claim["quote"])

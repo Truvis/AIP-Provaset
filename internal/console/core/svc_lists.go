@@ -403,6 +403,12 @@ func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f Findi
 				if d == nil {
 					continue
 				}
+				if len(d.Mitigations) > 0 && s.content.Automatic(d.ID) {
+					x := UnreadSetting(d.ID)
+					x.Exposed = g.Verdicts[model.VerdictExposed]
+					out.Settings = append(out.Settings, x)
+					continue
+				}
 				for _, m := range d.Mitigations {
 					x := SettingOf(d, m)
 					if x.Exposed = g.Verdicts[model.VerdictExposed]; needsInstances(m) {
@@ -413,6 +419,16 @@ func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f Findi
 				}
 			}
 			if page.Cursor = list.Next; page.Cursor == "" {
+				// What somebody has read comes first.
+				read, unread := []SettingFix{}, []SettingFix{}
+				for _, x := range out.Settings {
+					if x.Automatic {
+						unread = append(unread, x)
+					} else {
+						read = append(read, x)
+					}
+				}
+				out.Settings = append(read, unread...)
 				return out, nil
 			}
 		}

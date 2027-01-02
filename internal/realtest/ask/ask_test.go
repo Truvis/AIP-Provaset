@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -581,8 +582,20 @@ func TestRefusedAndStopped(t *testing.T) {
 // ordinary runs commands on this machine, as an account without rights.
 func ordinary(t *testing.T) func(context.Context, []string, time.Duration) (*Output, error) {
 	return func(ctx context.Context, argv []string, _ time.Duration) (*Output, error) {
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Dir, cmd.Env = "/", []string{"LC_ALL=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
+		// The programs of the system. Whoever runs the tests can have a python of their own first in
+		// their PATH, in a directory that this account may not enter.
+		dirs := []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}
+		name := argv[0]
+		for _, dir := range dirs {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil && !strings.Contains(name, "/") {
+				name = filepath.Join(dir, name)
+			}
+		}
+		if !strings.Contains(name, "/") {
+			return nil, ErrNoCommand
+		}
+		cmd := exec.CommandContext(ctx, name, argv[1:]...)
+		cmd.Dir, cmd.Env = "/", []string{"LC_ALL=C", "PATH=" + strings.Join(dirs, ":")}
 		if os.Getuid() == 0 {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65534, Gid: 65534}}
 		}

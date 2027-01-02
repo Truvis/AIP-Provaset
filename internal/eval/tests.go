@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -19,21 +20,28 @@ const testUnknownReason = "listed as unknown by the test"
 // A test's unknown set is test.unknown plus test.facts.unknown. A test
 // passes when the verdict matches and every other expectation that is set
 // matches too: basis, priority, and missing_facts as a set.
-func RunTests(det *model.Detection) []TestResult {
+func RunTests(det *model.Detection) []TestResult { return RunTestsWithin(context.Background(), det) }
+
+// RunTestsWithin is RunTests with an end. A test that runs or begins after it has failed.
+func RunTestsWithin(ctx context.Context, det *model.Detection) []TestResult {
 	if det == nil {
 		return nil
 	}
 	out := make([]TestResult, 0, len(det.Tests))
 	for i := range det.Tests {
-		out = append(out, runTest(det, &det.Tests[i]))
+		out = append(out, runTest(ctx, det, &det.Tests[i]))
 	}
 	return out
 }
 
-func runTest(det *model.Detection, tc *model.Test) TestResult {
+func runTest(ctx context.Context, det *model.Detection, tc *model.Test) TestResult {
 	result := TestResult{Name: tc.Name, Want: tc.Expect}
+	if ctx.Err() != nil {
+		result.Message = "the time for the tests of this detection was over"
+		return result
+	}
 	facts := testFacts(tc)
-	got, err := Evaluate(det, facts, Options{})
+	got, err := EvaluateContext(ctx, det, facts, Options{})
 	if err != nil {
 		result.Message = "evaluation failed: " + err.Error()
 		return result

@@ -253,6 +253,9 @@ func automaticRow(now time.Time, a *model.AddedInfo) (row contentRow, ok bool) {
 	if a.Status != model.BundleCurrent {
 		row.Bad, row.Sub = true, core.Visible(sentence(a.Reason), 300)
 	}
+	if a.Stale || !a.ExpiresAt.IsZero() && now.After(a.ExpiresAt) {
+		row.Bad, row.Sub = true, strings.TrimSpace("Good until "+longDay(a.ExpiresAt)+", and nothing newer came. "+core.Visible(sentence(a.Reason), 300))
+	}
 	return row, true
 }
 

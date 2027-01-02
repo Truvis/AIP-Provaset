@@ -1408,11 +1408,11 @@ func (t *tx) fixGroups(ctx context.Context, f core.FindingFilter, n numbers, qui
 	list, err := all(ctx, t, func(row scanner) (g fixGroup, err error) {
 		var fix string
 		var rank int
-		err = row.Scan(&g.seq, &fix, &g.Findings, &g.Exposed, &g.ByVersion, &g.KEV, &rank)
+		err = row.Scan(&g.seq, &fix, &g.Findings, &g.Exposed, &g.ByVersion, &g.KEV, &rank, &g.Unread)
 		g.Fix, _ = core.FixFromStored(fix)
 		g.Key, g.Priority = g.Fix.Key(), levelOfRank(rank)
 		return g, err
-	}, "SELECT f.fix, (SELECT fix FROM fixes WHERE seq = f.fix), sum(f.n), coalesce(sum(f.n) FILTER (WHERE "+exposedFacet+"), 0), coalesce(sum(f.n) FILTER (WHERE "+versionFacet+"), 0), max("+kevOfFacet+"), max("+rankOfFacet+") FROM "+
+	}, "SELECT f.fix, (SELECT fix FROM fixes WHERE seq = f.fix), sum(f.n), coalesce(sum(f.n) FILTER (WHERE "+exposedFacet+"), 0), coalesce(sum(f.n) FILTER (WHERE "+versionFacet+"), 0), max("+kevOfFacet+"), max("+rankOfFacet+"), min("+unreadFacet+") FROM "+
 		n.from+" WHERE"+in+" GROUP BY f.fix", n.args...)
 	if err != nil {
 		return out, err
