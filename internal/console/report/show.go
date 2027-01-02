@@ -89,8 +89,10 @@ func sheetsOf(doc *frozen.Document, p *page.Page, format core.ReportFormat) ([]l
 // How much a preview has.
 const (
 	showRows = 30 // of each list
-	// showMachines is more than the pages of a preview have room for. The list stops there.
+	// showMachines is more than the pages of a preview have room for, and showAfter is that
+	// behind other lists. The list stops there.
 	showMachines = 180
+	showAfter    = 60
 	showTasks    = 24 // of each list on pages, and of a work list, whose rows are long
 	showSheets   = 6  // pages
 	showTable    = 27 // rows of a sheet

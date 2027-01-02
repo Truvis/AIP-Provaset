@@ -83,6 +83,13 @@ func (b *builder) nothingRead() bool {
 	return w.Scanned == 0 && !slices.ContainsFunc(b.doc.MachineList, func(m frozen.Machine) bool { return !m.LastGood.IsZero() })
 }
 
+// noNumbers reports whether the numbers of a machine are no answer: it was never read, or the last
+// scan did not read it and nothing is known to be open. A zero would look like good news. The
+// page of the machines shows no number either.
+func noNumbers(x frozen.WorkMachine, m frozen.Machine) bool {
+	return m.LastGood.IsZero() || x.State != frozen.WorkScanned && x.Severities.Total()+x.Waiting == 0
+}
+
 // part builds one of the contents.
 func (b *builder) part(name string) []Section {
 	one := func(s Section) []Section { return []Section{s} }
@@ -780,7 +787,15 @@ func (b *builder) more(shown, all int) []Block {
 
 // ---------- the contents ----------
 
+// noTotals reports the same about all machines of the report together.
+func noTotals(w *frozen.Work) bool {
+	return w.Scanned == 0 && w.Numbers.Severities.Total()+w.Numbers.Waiting == 0
+}
+
 func (b *builder) partTotals() Section {
+	if noTotals(b.doc.Work) {
+		return Section{} // the head says it
+	}
 	return Section{Name: " ", Blocks: []Block{levelsOf(b.doc.Work.Numbers.Severities)}}
 }
 
@@ -1322,7 +1337,10 @@ func (b *builder) partSoftware() Section {
 	if !x.Known {
 		return Section{Blocks: []Block{say("What is installed could not be read.")}}
 	}
-	rest := Para{Look: Small, Spans: text(quiet(count(len(x.Packages), "package") + " " + is(len(x.Packages), "is", "are") + " installed. The Excel file has all of them."))}
+	var rest []Block
+	if n := len(x.Packages); n > 0 {
+		rest = append(rest, Para{Look: Small, Spans: text(quiet(count(n, "package") + " " + is(n, "is", "are") + " installed. The Excel file has all of them."))})
+	}
 	t := &Table{Name: "Software in use", Cols: []Col{{Head: "Program", Share: .8}, {Head: "Package", Share: .8}, {Head: "Version", Share: 1}, {Head: "Service", Share: .8}}}
 	for _, p := range x.Services.Programs {
 		if p.Running == nil || !*p.Running {
@@ -1338,9 +1356,9 @@ func (b *builder) partSoftware() Section {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{name, pkg, cell(Span{Text: vis(x.VersionOf(p), 100), Style: Mono | Loose}), cell(quiet(vis(p.Unit, 80)))}})
 	}
 	if len(t.Rows) == 0 {
-		return Section{Blocks: []Block{say("No program is known to run."), rest}}
+		return Section{Blocks: append([]Block{say("No program is known to run.")}, rest...)}
 	}
-	return Section{Blocks: []Block{t, rest}}
+	return Section{Blocks: append([]Block{t}, rest...)}
 }
 
 func (b *builder) partServices() Section {
@@ -1509,7 +1527,7 @@ func (b *builder) partMachines() Section {
 			name = name.and(quiet(os))
 		}
 		row := []Cell{name, cell(owner(m.Owner))}
-		if m.LastGood.IsZero() { // nobody knows, and a zero would say that somebody does
+		if noNumbers(x, m) {
 			for range 5 {
 				row = append(row, cell(quiet("?")))
 			}

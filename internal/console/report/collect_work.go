@@ -155,13 +155,17 @@ func (c *collector) workMachines(w *frozen.Work) error {
 	if err != nil {
 		return err
 	}
-	if c.quick > 0 && len(c.doc.MachineList) > showMachines {
-		w.Cut = showMachines
+	most := showMachines
+	if c.has(core.PartOpen) || c.has(core.PartCVEs) {
+		most = showAfter
+	}
+	if c.quick > 0 && len(c.doc.MachineList) > most {
+		w.Cut = most
 	}
 	on := map[string]core.MachineVulns{}
 	if asked := c.machinesAsked(); (asked == nil || len(asked) > 0) && (c.has(core.PartRisk) || c.has(core.PartMachines) && c.def.Type == core.ReportLists || c.def.Type == core.ReportMachine) {
-		if n := len(c.doc.MachineList); c.quick > 0 && !c.has(core.PartRisk) && asked == nil && n > showMachines { // in their order, and the pages of a preview have room for fewer
-			for _, m := range c.doc.MachineList[:showMachines] {
+		if w.Cut > 0 && !c.has(core.PartRisk) && asked == nil { // in their order
+			for _, m := range c.doc.MachineList[:w.Cut] {
 				asked = append(asked, m.ID)
 			}
 		}

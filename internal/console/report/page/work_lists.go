@@ -144,6 +144,11 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 			if d.Content.AttacksMissing != "" {
 				rows[7][1] = nil
 			}
+			if noTotals(w) {
+				for i := range rows[:10] { // all down to what waits for the maker
+					rows[i][1] = nil
+				}
+			}
 			add(false, "Totals", []string{"What", "Number"}, len(rows), func(i int) []any { return rows[i] })
 		case core.PartTrend:
 			if len(w.Weeks) > 1 {
@@ -276,7 +281,7 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 				x := w.Machines[i]
 				m := d.MachineList[x.Machine]
 				row := []any{m.Name, m.OS, m.Address, m.Owner, strings.Join(m.Tags, ", "), stateWord(x), m.LastGood}
-				if m.LastGood.IsZero() { // nobody knows
+				if noNumbers(x, m) {
 					return append(row, nil, nil, nil, nil, nil, nil, nil, nil, nil, m.Containers)
 				}
 				return append(append(append(row, x.Severities.Total(), x.Attacked, x.Waiting), counts(x.Severities)...), m.Containers)

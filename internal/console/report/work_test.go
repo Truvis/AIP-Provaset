@@ -14,6 +14,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/frozen"
 	"provaset/internal/console/report/page"
+	"provaset/internal/console/report/txtout"
 	"provaset/internal/model"
 )
 
@@ -319,6 +320,57 @@ func TestWorkKeepsTheRating(t *testing.T) {
 	}
 	if n != 5 {
 		t.Errorf("%d rows", n)
+	}
+}
+
+// TestWorkNoZero: no zero stands beside a machine that the last scan did not read, as on the
+// page of the machines. What is known to be open there stays.
+func TestWorkNoZero(t *testing.T) {
+	zeros := "0 0 0 0 0"
+	about := func(typ core.ReportType, parts []string, x frozen.WorkMachine) (string, [][]any) {
+		w := &frozen.Work{Machines: []frozen.WorkMachine{x}, NotScanned: 1, LastScanAt: sampleNow}
+		w.Numbers.Severities, w.Numbers.ToFix = x.Severities, x.Severities.Total()
+		if x.State == frozen.WorkScanned {
+			w.Scanned, w.NotScanned = 1, 0
+		}
+		var d *frozen.Document
+		var out bytes.Buffer
+		if err := txtout.Write(&out, drawnOf(t, typ, w, func(doc *frozen.Document) {
+			d = doc
+			d.Sections, d.MachineList[0].LastGood = parts, sampleNow.AddDate(0, 0, -1)
+		})); err != nil {
+			t.Fatal(err)
+		}
+		sheets, err := page.WorkSheets(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows [][]any
+		for _, l := range sheets {
+			if l.Name == "Machines" || l.Name == "Totals" {
+				for i := range l.Len {
+					rows = append(rows, l.Row(i))
+				}
+			}
+		}
+		return strings.Join(strings.Fields(out.String()), " "), rows
+	}
+	failed := frozen.WorkMachine{State: frozen.WorkNotScanned, Trouble: core.TroubleNoAnswer}
+	known := failed
+	known.Severities.High = 2
+	both := []string{core.PartTotals, core.PartMachines}
+	for _, typ := range []core.ReportType{core.ReportLists, core.ReportMachine} {
+		if s, rows := about(typ, both, failed); strings.Contains(s, zeros) || strings.Contains(s, "0 critical") || slices.ContainsFunc(rows, func(r []any) bool {
+			return slices.Contains(r[1:], any(0)) && r[0] != "Machines scanned" && r[0] != "Machines paused" && r[0] != "Accepted"
+		}) {
+			t.Errorf("%s: a machine that was not scanned looks clean: %s\n%v", typ, s, rows)
+		}
+	}
+	if s, _ := about(core.ReportLists, both, known); !strings.Contains(s, "0 2 0 0 0") {
+		t.Errorf("what is known to be open is gone: %s", s)
+	}
+	if s, _ := about(core.ReportLists, both, frozen.WorkMachine{State: frozen.WorkScanned}); !strings.Contains(s, zeros) {
+		t.Errorf("a machine that was read has its zeros: %s", s)
 	}
 }
 
