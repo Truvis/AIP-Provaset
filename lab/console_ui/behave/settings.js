@@ -70,6 +70,25 @@ module.exports = async ({ ok, visit }) => {
   await v.press(".srow .sure .btn.bad"); ok(/one-time code of Jo Hale is off/.test(await v.text(".said")), "and then it is");
   await v.to("/settings/users"); await v.press("a.row:has-text('M. Okafor')"); ok(!/Disable|Delete/.test(await v.text(".df")), "nobody is offered to shut themselves out");
 
+  // The same in every field of every form here: what Enter sends saves, tests or looks for something.
+  {
+    const sent = [], forms = [["/settings/users", "a.row:has-text('S. Iyer')"], ["/settings/users", "a.row:has-text('M. Okafor')"], ["/settings/users", "#teams a.row"], ["/settings/notifications", "a.row"], ["/settings/notifications/new?kind=smtp"], ["/settings/logins/new"], ["/settings/logins/host-keys", "tr:has-text('dr-standby-01') a.btn"], ["/settings/api/tokens/new"], ["/settings/api/screens/new"], ["/settings/content/links/new"], ["/settings/due-dates"], ["/settings/logs"], ["/settings/reports/brands/new"], ["/account/password"]];
+    let fields = 0;
+    await v.tab.route("**/*", (x) => x.request().method() === "POST" ? (sent.push(x.request()), x.fulfill({ status: 204 })) : x.continue());
+    for (const [at, row] of forms) {
+      await v.to(at); if (row && await v.seen(row)) await v.press(row);
+      const field = v.tab.locator("main form[method=post] :is(input:not([type]),input[type=text],input[type=url],input[type=email],input[type=number],input[type=password])");
+      for (let i = 0, n = await field.count(); i < n; i++) {
+        if (!await field.nth(i).isVisible()) continue;
+        const name = await field.nth(i).getAttribute("name"), before = sent.length; fields++;
+        await field.nth(i).press("Enter"); for (let w = 0; w < 20 && sent.length === before; w++) await v.tab.waitForTimeout(40);
+        for (const x of sent.slice(before)) if (/delete|revoke|reset|sessions|refuse/.test(new URL(x.url()).pathname) || /(^|&)do=(off|disable|delete|refuse|approve)(&|$)|name="do"\s+(off|disable|delete|refuse|approve)/.test(x.postData() || "")) ok(false, `Enter in ${name} of ${at} does something else: ${x.method()} ${new URL(x.url()).pathname} ${(x.postData() || "").slice(0, 200)}`);
+      }
+    }
+    await v.tab.waitForTimeout(300); await v.tab.unroute("**/*");
+    ok(fields > 25 && sent.length > 15, `Enter in ${fields} fields of ${forms.length} forms, ${sent.length} sent: nothing ends, and nothing is decided`);
+  }
+
   // What was found in the network: only what speaks SSH is added here.
   await v.to("/settings/discovery"); await v.press(".nrow:has-text('Office floor') .nn a");
   ok(!(await v.seen("tr:has-text('10.50.3.31') td.right .btn")) && await v.seen("tr:has-text('10.50.3.20') a.btn"), "the control of a machine has no button, the printer leads to the steps");
