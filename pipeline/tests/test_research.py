@@ -9,7 +9,8 @@ from conftest import CVES, FIXTURES, NOW, FixtureFetcher
 
 from provaforge import config
 from provaforge.config import HostPolicy
-from provaforge.research import OMISSION_MARK, advisory_candidates, load_evidence, research, select_text
+from provaforge.fetch import FetchError
+from provaforge.research import OMISSION_MARK, _fetch_elts, advisory_candidates, load_evidence, research, select_text
 from provaforge.util import PipelineError, sha256_hex
 
 
@@ -65,7 +66,16 @@ def test_failed_pages_are_recorded_and_do_not_stop_the_stage(work, scope, fetche
     assert len(failed) == 4 and all(i["url"].startswith("https://github.com/OpenPrinting/") for i in failed)
     assert all("sha256" not in i for i in failed)
     absent = [i for i in bundle["items"] if i["status"] == "absent"]
-    assert [i["kind"] for i in absent] == ["alpine_secdb"] * 6 + ["redhat_vex"]
+    assert [i["kind"] for i in absent] == ["alpine_secdb"] * 6 + ["redhat_vex", "debian_elts"]
+
+
+def test_the_tracker_of_the_older_releases_is_kept_for_the_rows(fetcher):
+    result, entries = _fetch_elts(fetcher, "CVE-2021-40438")
+    assert list(entries) == ["apache2"] and sorted(entries["apache2"]["releases"]) == ["bullseye", "buster", "stretch"]
+    assert result.url == config.ELTS_TRACKER_DATA_URL and _fetch_elts(fetcher, "CVE-2000-0001")[1] == {}
+    cut = FixtureFetcher(extra={config.ELTS_TRACKER_DATA_URL: {"body": b'{"apache2": {"CVE-2021-40438": '}})
+    with pytest.raises(FetchError, match="cut off"):
+        _fetch_elts(cut, "CVE-2021-40438")
 
 
 def test_only_allowlisted_hosts_are_fetched(work, scope, fetcher):
@@ -73,7 +83,7 @@ def test_only_allowlisted_hosts_are_fetched(work, scope, fetcher):
     hosts = {url.split("/")[2] for url in fetcher.requested}
     assert hosts <= {
         "cveawg.mitre.org", "www.cisa.gov", "security-tracker.debian.org", "access.redhat.com", "security.access.redhat.com",
-        "secdb.alpinelinux.org", "api.osv.dev", "www.openssh.com", "ubuntu.com",
+        "secdb.alpinelinux.org", "api.osv.dev", "www.openssh.com", "ubuntu.com", "deb.freexian.com",
     }
     # The record links to dozens of other hosts (mailing lists, news sites). None was requested.
     assert not any("openwall" in url or "github.com" in url for url in fetcher.requested)

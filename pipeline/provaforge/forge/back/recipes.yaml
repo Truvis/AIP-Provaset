@@ -67,6 +67,31 @@ images:
     privileged: true
     tmpfs: [/run, /run/lock]
 
+# The releases of Debian that the lab can start, in the order in which they are tried for a flaw (on_demand.py). One with a
+# "day" is no longer published as it was, or will not be for long: it comes as an image with a digest, and its packages
+# from the archive of Debian as it was on that day. The digests are those of the two lists that apt reads first, and every
+# package follows from them. The day is the one that the image itself names in its sources.list.
+# out  when the release came out. A build that fits into none of them gets the libraries of its own day, in the release that came out next
+releases:
+  debian 12: {name: bookworm, out: 20230610}
+  debian 13: {name: trixie, out: 20250809}
+  debian 11:
+    name: bullseye
+    out: 20210814
+    image: debian:bullseye-20260824-slim@sha256:e5b6442dd2e9684cf5e87d8338b5968f3b348636fc0be6d7850a381e3731a2bd
+    day: 20260824T000000Z
+    lists:
+      - {archive: debian, suite: bullseye, sha256: 7917d4598768bfc4a25776eb0f6bf2f7d1f13301c2dc1e16467ef170dd752d40}
+      - {archive: debian-security, suite: bullseye-security, sha256: 27d0b1c8d7c6febfd2a1d28bf7e647ed72ae803fbdb8844d0d348c8de3c983e8}
+  debian 10:
+    name: buster
+    out: 20190706
+    image: debian:buster-20240612-slim@sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc
+    day: 20240612T000000Z
+    lists:
+      - {archive: debian, suite: buster, sha256: d2126c57347cfe5ca81d912ddfecc02e9a741c6e100d8d8295b735f979bc1a9d}
+      - {archive: debian-security, suite: buster/updates, sha256: 94e287363fb203db04b8223970180f9fe118e8ec0e265b0fb966e32c77abd6fb}
+
 # Images that are made when a flaw needs them ("forge images --for CVE --build", on_demand.py): one with the last build
 # before the fix and one with the first build that has it.
 #
@@ -75,13 +100,22 @@ images:
 # source    the source package of the version rows, for mongodb the binary one
 # packages  what the program needs, all of one build. maybe: those that some builds do not have
 # with      packages that the distribution publishes today
-# releases  in this order, the first one with a build before the fix counts. Default: debian 12, 13, 11
+# releases  only these, in this order. Default: all of "releases" above. The first one counts that has a row, a build without the fix, and
+#           what this build needs
 on_demand:
   apache-debian:
     programs: [httpd]
     from: snapshot
     source: apache2
     packages: [apache2, apache2-bin, apache2-data, apache2-utils]
+    with: procps systemd systemd-sysv dbus
+  # From Debian 12 on the package "nginx" has the program. Before it was in one of four others.
+  nginx-debian:
+    programs: [nginx]
+    from: snapshot
+    source: nginx
+    packages: [nginx, nginx-common]
+    releases: [debian 12, debian 13]
     with: procps systemd systemd-sysv dbus
   postfix-debian:
     programs: [postfix]
@@ -585,7 +619,7 @@ kits:
     others:
       override: "printf 'exec samba -D -s %F\\n' > /etc/init/samba-ad-dc.override"
 
-  # Four programs whose images are made for each flaw. They have no "release": the image decides. Root of a machine may
+  # Programs whose images are made for each flaw. They have no "release": the image decides. Root of a machine may
   # look at every process. In a container that needs SYS_PTRACE, or a program that gives up rights cannot be read.
   apache-none:
     program: httpd
@@ -647,6 +681,46 @@ kits:
     others:
       <<: *apache-others
       environment-file: "echo 'export APACHE_ARGUMENTS=\"%A\"' >> /etc/apache2/envvars"
+
+  # nginx of Debian with the very builds of a flaw. Without them, or for what else they show, the fixtures above stay in use.
+  nginx-debian:
+    program: nginx
+    image: nginx-debian
+    init: none
+    by_hand: "/usr/sbin/nginx"
+    binary: /usr/sbin/nginx
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    foreground: "-g 'daemon off;'"
+    start: "/usr/sbin/nginx"
+    stop: "pkill -x nginx || true; sleep 0.5"
+    reload: "nginx -s reload"
+    process: "nginx: master"
+    include: "include %F;"
+    include_dir: /etc/nginx/conf.d
+    prepare: *nginx-prepare
+    test: *nginx-test
+    docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
+
+  nginx-debian-systemd:
+    program: nginx
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, file-of-the-process-not-read]
+    image: nginx-debian
+    init: systemd
+    binary: /usr/sbin/nginx
+    unit: nginx.service
+    main: /etc/nginx/nginx.conf
+    open_file: /etc/nginx/forge-open.conf
+    file_option: "-c"
+    foreground: "-g 'daemon on; master_process on;'"
+    process: "nginx: master"
+    include: "include %F;"
+    include_dir: /etc/nginx/conf.d
+    prepare: *nginx-prepare
+    test: *nginx-test
+    docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
+    others: {type: forking, pidfile: /run/nginx.pid}
 
   # Postfix takes the directory of its files and not a file. "postconf" prints what holds, also the default of the build.
   postfix-none:

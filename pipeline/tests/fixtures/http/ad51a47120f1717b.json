@@ -1,0 +1,274 @@
+{
+ "apache2": {
+  "CVE-2021-40438": {
+   "description": "A crafted request uri-path can cause mod_proxy to forward the request to an origin server choosen by the remote user. This issue affects Apache HTTP Server 2.4.48 and earlier.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "2.4.68-1~deb12u1",
+      "bookworm-security": "2.4.72-1~deb12u1"
+     },
+     "fixed_version": "2.4.49-1",
+     "urgency": "not yet assigned"
+    },
+    "bullseye": {
+     "status": "resolved",
+     "repositories": {
+      "bullseye": "2.4.72-1~deb11u1",
+      "bullseye-lts": "2.4.72-1~deb11u1"
+     },
+     "fixed_version": "2.4.51-1~deb11u1",
+     "urgency": "not yet assigned"
+    },
+    "buster": {
+     "status": "resolved",
+     "repositories": {
+      "buster": "2.4.59-1~deb10u11",
+      "buster-lts": "2.4.59-1~deb10u11"
+     },
+     "fixed_version": "2.4.38-3+deb10u6",
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "2.4.72-1"
+     },
+     "fixed_version": "2.4.49-1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "2.4.72-2"
+     },
+     "fixed_version": "2.4.49-1",
+     "urgency": "not yet assigned"
+    },
+    "stretch": {
+     "status": "resolved",
+     "repositories": {
+      "stretch": "2.4.25-3+deb9u26",
+      "stretch-lts": "2.4.25-3+deb9u26"
+     },
+     "fixed_version": "2.4.25-3+deb9u11",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "2.4.71-1~deb13u1",
+      "trixie-security": "2.4.72-1~deb13u1"
+     },
+     "fixed_version": "2.4.49-1",
+     "urgency": "not yet assigned"
+    }
+   }
+  },
+  "CVE-2021-41773": {
+   "description": "A flaw was found in a change made to path normalization in Apache HTTP Server 2.4.49. An attacker could use a path traversal attack to map URLs to files outside the directories configured by Alias-like directives. If files outside of these directories are not protected by the usual default configuration \"require all denied\", these requests can succeed. If CGI scripts are also enabled for these aliased pathes, this could allow for remote code execution. This issue is known to be exploited in the wild. This issue only affects Apache 2.4.49 and not earlier versions. The fix in Apache HTTP Server 2.4.50 was found to be incomplete, see CVE-2021-42013.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "2.4.68-1~deb12u1",
+      "bookworm-security": "2.4.72-1~deb12u1"
+     },
+     "fixed_version": "2.4.50-1",
+     "urgency": "not yet assigned"
+    },
+    "bullseye": {
+     "status": "resolved",
+     "repositories": {
+      "bullseye": "2.4.72-1~deb11u1",
+      "bullseye-lts": "2.4.72-1~deb11u1"
+     },
+     "fixed_version": "0",
+     "urgency": "unimportant"
+    },
+    "buster": {
+     "status": "resolved",
+     "repositories": {
+      "buster": "2.4.59-1~deb10u11",
+      "buster-lts": "2.4.59-1~deb10u11"
+     },
+     "fixed_version": "0",
+     "urgency": "unimportant"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "2.4.72-1"
+     },
+     "fixed_version": "2.4.50-1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "2.4.72-2"
+     },
+     "fixed_version": "2.4.50-1",
+     "urgency": "not yet assigned"
+    },
+    "stretch": {
+     "status": "resolved",
+     "repositories": {
+      "stretch": "2.4.25-3+deb9u26",
+      "stretch-lts": "2.4.25-3+deb9u26"
+     },
+     "fixed_version": "0",
+     "urgency": "unimportant"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "2.4.71-1~deb13u1",
+      "trixie-security": "2.4.72-1~deb13u1"
+     },
+     "fixed_version": "2.4.50-1",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "linux": {
+  "CVE-2026-31431": {
+   "description": "In the Linux kernel, the following vulnerability has been resolved:  crypto: algif_aead - Revert to operating out-of-place  This mostly reverts commit 72548b093ee3 except for the copying of the associated data.  There is no benefit in operating in-place in algif_aead since the source and destination come from different mappings.  Get rid of all the complexity added for in-place operation and just copy the AD directly.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "6.1.176-1",
+      "bookworm-security": "6.1.197-1"
+     },
+     "fixed_version": "6.1.170-1",
+     "urgency": "not yet assigned"
+    },
+    "bullseye": {
+     "status": "resolved",
+     "repositories": {
+      "bullseye": "5.10.275-1",
+      "bullseye-lts": "5.10.275-1"
+     },
+     "fixed_version": "5.10.251-3",
+     "urgency": "not yet assigned"
+    },
+    "buster": {
+     "status": "open",
+     "repositories": {
+      "buster": "4.19.316-1",
+      "buster-lts": "4.19.316-1"
+     },
+     "urgency": "end-of-life"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "7.3.11-1"
+     },
+     "fixed_version": "6.19.12-1",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "7.3.11-1"
+     },
+     "fixed_version": "6.19.12-1",
+     "urgency": "not yet assigned"
+    },
+    "stretch": {
+     "status": "open",
+     "repositories": {
+      "stretch": "4.9.320-3",
+      "stretch-lts": "4.9.320-3"
+     },
+     "urgency": "end-of-life"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "6.12.117-1",
+      "trixie-security": "6.12.124-1"
+     },
+     "fixed_version": "6.12.85-1",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ },
+ "samba": {
+  "CVE-2017-7494": {
+   "description": "Samba since version 3.5.0 and before 4.6.4, 4.5.10 and 4.4.14 is vulnerable to remote code execution vulnerability, allowing a malicious client to upload a shared library to a writable share, and then cause the server to load and execute it.",
+   "scope": "local",
+   "releases": {
+    "bookworm": {
+     "status": "resolved",
+     "repositories": {
+      "bookworm": "2:4.17.12+dfsg-0+deb12u4",
+      "bookworm-security": "2:4.17.12+dfsg-0+deb12u6"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    },
+    "bullseye": {
+     "status": "resolved",
+     "repositories": {
+      "bullseye": "2:4.13.13+dfsg-1~deb11u8",
+      "bullseye-lts": "2:4.13.13+dfsg-1~deb11u8"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    },
+    "buster": {
+     "status": "resolved",
+     "repositories": {
+      "buster": "2:4.9.5+dfsg-5+deb10u7",
+      "buster-lts": "2:4.9.5+dfsg-5+deb10u7"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    },
+    "forky": {
+     "status": "resolved",
+     "repositories": {
+      "forky": "2:4.25.4+dfsg-1"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    },
+    "sid": {
+     "status": "resolved",
+     "repositories": {
+      "sid": "2:4.25.4+dfsg-1"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    },
+    "stretch": {
+     "status": "resolved",
+     "repositories": {
+      "stretch": "2:4.5.16+dfsg-1+deb9u6",
+      "stretch-lts": "2:4.5.16+dfsg-1+deb9u6"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    },
+    "trixie": {
+     "status": "resolved",
+     "repositories": {
+      "trixie": "2:4.22.11+dfsg-0+deb13u1",
+      "trixie-security": "2:4.22.11+dfsg-0+deb13u3"
+     },
+     "fixed_version": "2:4.5.8+dfsg-2",
+     "urgency": "not yet assigned"
+    }
+   }
+  }
+ }
+}

@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from ... import versions
+from ...feeds.debian import OLDER_NAME
 from ...util import write_json
 from .. import library, stream, upstream
 from .published import Builds, Lists
@@ -103,8 +104,13 @@ class _Distro:
         a build between the two is one of a release that still lacked it. A
         bound that is an update of a release (ubuntu0.22.04.1, deb12u3) closes
         nothing for later ones, so it counts only when it is the highest.
+
+        The bounds of Debian 9 to 11 do not count when the line is known. An
+        update of an old release takes a newer version of the project with it
+        (Apache 2.4.51-1~deb11u1 for a flaw that 2.4.49-1 had repaired), and its
+        own builds are judged by its own row.
         """
-        bounds = [r["fixed"] for r in self.rows if r["status"] == "fixed"]
+        bounds = [r["fixed"] for r in self.rows if r["status"] == "fixed" and not (given and (r.get("source") or {}).get("name") == OLDER_NAME)]
         known = [v for v in [given, *bounds] if v]
         return _highest(known) if known else None
 

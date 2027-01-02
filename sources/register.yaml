@@ -1262,7 +1262,7 @@ sources:
       from:
       - https://deb.freexian.com/extended-lts/tracker/data/json
     state: used
-    used_by: [bundle elts]
+    used_by: [bundle elts, research]
     feeds: [debian-elts]
     check:
       address: https://deb.freexian.com/extended-lts/tracker/data/json

@@ -18,6 +18,7 @@ from .research import (
     KIND_ALPINE,
     KIND_CVE,
     KIND_DEBIAN,
+    KIND_ELTS,
     KIND_OSV,
     KIND_REDHAT,
     KIND_REDHAT_VEX,
@@ -115,6 +116,12 @@ def build_rows(evidence: Evidence, scope: Scope) -> dict[str, Any]:
     for item in evidence.items(KIND_DEBIAN):
         new, skips = debian.rows_from(cve_id, evidence.data(item) or {})
         rows += new
+        skipped += skips
+
+    named = {(row["release"], row["package"]) for row in rows}
+    for item in evidence.items(KIND_ELTS):
+        new, skips = debian.rows_of_older(cve_id, evidence.data(item) or {})
+        rows += [row for row in new if (row["release"], row["package"]) not in named]  # where Debian itself still speaks, it counts
         skipped += skips
 
     for item in evidence.items(KIND_OSV):

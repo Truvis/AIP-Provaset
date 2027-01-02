@@ -10,6 +10,7 @@ executed, and links inside it are never followed.
 from __future__ import annotations
 
 import re
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,7 @@ from .workdir import WorkDir
 KIND_CVE = "cve_record"
 KIND_KEV = "kev"
 KIND_DEBIAN = "debian_tracker"
+KIND_ELTS = "debian_elts"
 KIND_REDHAT = "redhat"
 KIND_REDHAT_VEX = "redhat_vex"
 KIND_ALPINE = "alpine_secdb"
@@ -183,6 +185,23 @@ def _fetch_debian(fetcher: Fetcher) -> tuple[FetchResult, Any]:
         _DEBIAN_PARSED.clear()
         _DEBIAN_PARSED[result.sha256] = document
     return result, _DEBIAN_PARSED[result.sha256]
+
+
+def _fetch_elts(fetcher: Fetcher, cve_id: str) -> tuple[FetchResult, dict[str, Any]]:
+    """What the tracker for Debian 9, 10 and 11 says about one flaw. It has 162 MB, so it is read package by package and never held as a whole."""
+    from .bundles import elts
+    from .bundles.model import FeedError
+
+    url = config.ELTS_TRACKER_DATA_URL
+    result = fetcher.get(url, max_bytes=config.MAX_DEBIAN_TRACKER_BYTES, purpose=PURPOSE_FEED)
+    with tempfile.NamedTemporaryFile(prefix="provaforge-elts-") as file:
+        file.write(result.body)
+        file.flush()
+        try:
+            found = {package: entries[cve_id] for package, entries in elts.members(Path(file.name), config.MAX_ARCHIVE_MEMBER_BYTES) if isinstance(entries, dict) and isinstance(entries.get(cve_id), dict)}
+        except FeedError as exc:
+            raise FetchError("not_json", f"{url}: {exc}") from exc
+    return result, {package: {"releases": {name: (entry.get("releases") or {}).get(name) for name in debian.OLDER if name in (entry.get("releases") or {})}} for package, entry in found.items()}
 
 
 def advisory_candidates(urls: list[str], policy: HostPolicy) -> list[str]:
@@ -368,7 +387,14 @@ def research(
         absent = exc.status == 404
         bundle.add(KIND_REDHAT_VEX, vex_url, None, status="absent" if absent else "failed", error="" if absent else str(exc))
 
-    # 9. What the lists say. Nothing is fetched for it.
+    # 9. Debian 9, 10 and 11, which Debian's own tracker has dropped. For the rows only, and at the end for the same reason.
+    try:
+        result, entries = _fetch_elts(fetcher, cve_id)
+        bundle.add(KIND_ELTS, config.ELTS_TRACKER_DATA_URL, result, status="ok" if entries else "absent", data=entries or None)
+    except FetchError as exc:
+        bundle.add(KIND_ELTS, config.ELTS_TRACKER_DATA_URL, None, status="failed", error=str(exc))
+
+    # 10. What the lists say. Nothing is fetched for it.
     if lists is not None:
         from .lists.use import Lists
 

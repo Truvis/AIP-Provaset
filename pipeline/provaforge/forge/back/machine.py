@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Any
 
+from ...feeds.debian import OLDER_NAME
 from ...util import PipelineError
 from ...versions import VersionError, below, compare
 from .. import library
@@ -135,9 +136,9 @@ def pick_base(rows: list[dict[str, Any]], published: dict[tuple[str, str], list[
     """The first release with a fix. published: (distro, release) to the versions that were really there."""
     if not own_rows(rows):
         raise NotPossible("no row compares a package with a fixed version")
-    # Debian and Ubuntu first: their packages and lists are open to everybody.
+    # Debian and Ubuntu first: their packages and lists are open to everybody. And a release that has its support before one that has not.
     order = {"deb": 0, "apk": 1, "rpm": 2}
-    row = min(own_rows(rows), key=lambda r: order[r["ecosystem"]])
+    row = min(own_rows(rows), key=lambda r: (order[r["ecosystem"]], (r.get("source") or {}).get("name") == OLDER_NAME))
     real = [v for v in (published or {}).get((row["distro"], row["release"]), []) if _less(row["ecosystem"], v, row["fixed"])]
     if real:
         from ...versions import highest

@@ -97,6 +97,7 @@ class Kit:
     fixed_prepare: str = ""  # shell that takes affected packages away which such a fixture kept
     by_hand: str = ""  # shell that starts the program with its main file where no init system runs
     default: str = ""  # shell with which the program itself says what holds when nothing is set. Empty: its test shows every setting, or it does not say
+    builds: dict[str, str] = field(default_factory=dict)  # image to the build and the release in it, in words, when the image was made for this flaw
     said: Any = None  # front.said.Said: what the pages call open and safe, by the claims of two readings. Without claims the form has to do, and no check is accepted then
 
     @property
@@ -231,6 +232,12 @@ def kit(name: str, material: Material) -> Kit:
     return Kit(name=name, material=material, **entry)
 
 
+def in_words(picture: dict[str, Any]) -> str:
+    """What is in an image that was made for a flaw: "2.4.48-4 on Debian 12, with libraries of 2021-08-12"."""
+    day = str(picture.get("libraries") or "")
+    return f"{picture['version']} on {picture['release'].capitalize()}" + (f", with libraries of {day[:4]}-{day[4:6]}-{day[6:8]}" if day else "")
+
+
 def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = None, said: Any = None) -> list[Kit]:
     """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven.
     said: what the pages say (front.said.Said), which decides what is true on each machine.
@@ -249,7 +256,8 @@ def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = 
                 out.append(kit(name, made))
             elif picture := (pictures or {}).get(entry["image"]):
                 ready = f"{entry['image']}-fixed"
-                one = replace(kit(name, made), release=picture["release"], fixed=[ready] if ready in (pictures or {}) else [])
+                one = replace(kit(name, made), release=picture["release"], fixed=[ready] if ready in (pictures or {}) else [],
+                              builds={n: in_words(pictures[n]) for n in (entry["image"], ready) if n in (pictures or {})})
                 if slots.get("modules") and "only-these-modules" in one.others:
                     one.prepare += one.others["only-these-modules"].replace("%M", " ".join(shlex.quote(m) for m in slots["modules"])) + "\n"
                 out.append(one)
