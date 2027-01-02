@@ -142,16 +142,20 @@ def with_row(**how) -> bytes:
     return json.dumps(document).encode()
 
 
+PRODUCT = {"ecosystem": "product", "package": "httpd", "distro": None, "release": None, "package_kind": None, "binaries": None}
+
+
 @pytest.mark.parametrize("before, now, lost", [
     (RAW, with_row(fixed="0"), True), (RAW, with_row(fixed="1.18.0-6.1+deb11u6"), True), (RAW, with_row(fixed="1.18.0-6.1+deb11u8"), False),  # a repair that came later after all
     (RAW, with_row(introduced="999:1"), True), (RAW, with_row(introduced="1.10"), True), (with_row(introduced="1.10"), RAW, False), (with_row(introduced="1.10"), with_row(introduced="1.9"), False),
     (with_row(fixed=None, status="unfixed"), RAW, False), (with_row(fixed=None, status="unfixed"), with_row(fixed="0"), True),  # no repair before, and one now
+    *((with_row(**PRODUCT, fixed="1.31.1"), with_row(**PRODUCT, fixed=later), less) for later, less in (("1.31.2", False), ("1.9.9", True), ("1.31.1", False))),  # of a program without a package
     (RAW, with_row(binaries=["nginx-doc"]), True), (RAW, with_row(binaries=None), False), (RAW, with_row(fixed="no version"), True), (RAW, with_row(status="not_affected", fixed=None), True),
 ])  # fmt: skip
 def test_rows_that_stay_and_find_nothing_are_no_way_around_it(before, now, lost):
     """The names of the packages were compared and not their versions, so "fixed in 0" emptied a check and nobody counted it."""
     found = onlyadds.judge(again(now, before), branch="weekly/2027-01-02", today=date(2027, 1, 2))
-    assert ("it no longer finds debian 11 nginx" in " ".join(found)) is lost and bool(found) is lost, found
+    assert ("it no longer finds " in " ".join(found)) is lost and bool(found) is lost, found
 
 
 def test_runs_make_twelve_checks_again_in_two_weeks_and_no_more():

@@ -170,22 +170,27 @@ def _finds_less(before: bytes | None, after: bytes | None) -> list[str]:
         here = [other for other in now if all(other.get(k) == row.get(k) for k in PLACE) and (not other.get("binaries") or set(row.get("binaries") or ["every one"]) <= set(other["binaries"]))]
         named = " ".join(str(row.get(k)) for k in PLACE[1:] if row.get(k))
         try:
-            lost = not here or not _from(row, here) or row.get("fixed") and not any(_has(other, versions.below(row["ecosystem"], row["fixed"])) for other in here)
-        except (versions.VersionError, KeyError, TypeError, ValueError):  # of a program without a package, or no version at all
+            lost = not here or not _from(row, here) or row.get("fixed") and not any(_has(other, versions.below(_order(row), row["fixed"])) for other in here)
+        except (versions.VersionError, KeyError, TypeError, ValueError):  # no version at all
             lost = not any(all(other.get(k) == row.get(k) for k in ("introduced", "fixed")) for other in here)
         if lost:
             out.append(named if not here else f"{named} from {row.get('introduced') or 'the first version'} to {row.get('fixed') or 'the last one'}")
     return sorted(set(out))
 
 
+def _order(row: dict[str, Any]) -> str:
+    """Whose order of versions counts. Those of a program without a package are plain numbers, which every order takes."""
+    return versions.DEB if row["ecosystem"] == "product" else row["ecosystem"]
+
+
 def _has(row: dict[str, Any], version: str) -> bool:
-    order = lambda other: versions.compare(row["ecosystem"], version, other)  # noqa: E731
+    order = lambda other: versions.compare(_order(row), version, other)  # noqa: E731
     return (not row.get("introduced") or order(row["introduced"]) >= 0) and (not row.get("fixed") or order(row["fixed"]) < 0)
 
 
 def _from(row: dict[str, Any], here: list[dict[str, Any]]) -> bool:
     """Whether the new rows begin where the old one began, or earlier."""
-    return any(_has(other, row["introduced"]) for other in here) if row.get("introduced") else any(not other.get("introduced") and (not other.get("fixed") or versions.compare(row["ecosystem"], other["fixed"], "0") > 0) for other in here)
+    return any(_has(other, row["introduced"]) for other in here) if row.get("introduced") else any(not other.get("introduced") and (not other.get("fixed") or versions.compare(_order(row), other["fixed"], "0") > 0) for other in here)
 
 
 def _proof_problem(raw: bytes | None, cve: str, check: bytes) -> str:
@@ -260,9 +265,9 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None, *, 
     out += [f"{path}: a proof goes only together with its check" for path in given if (match := PROOF.fullmatch(path)) and f"content/added/detections/{match.group(1)}.json" not in given]
     earlier, made = _lately(book[0], today or date.max)
     if gone and len(set(gone) | earlier) > TAKEN_OUT:
-        out.append(f"{len(gone)} checks are taken out ({', '.join(gone[:5])}), and {len(earlier)} were in the weeks before. Runs may take out {TAKEN_OUT} in {DAYS} days. A person decides about more, on a branch with another name")
+        out.append(f"{len(gone)} checks are taken out ({', '.join(gone[:5])}), and {len(earlier)} were in the weeks before. Runs may take out {TAKEN_OUT} in {DAYS} days, and {OLDEST} more are counted because a line can be a week old. A person decides about more, on a branch with another name")
     if again and len(set(again) | made) > MADE_AGAIN:
-        out.append(f"{len(again)} checks are made again ({', '.join(again[:5])}), and {len(made)} were in the weeks before. Runs may make {MADE_AGAIN} again in {DAYS} days. A person decides about more, on a branch with another name")
+        out.append(f"{len(again)} checks are made again ({', '.join(again[:5])}), and {len(made)} were in the weeks before. Runs may make {MADE_AGAIN} again in {DAYS} days, and {OLDEST} more are counted because a line can be a week old. A person decides about more, on a branch with another name")
     # Each new or changed test has its line too, and where the test stands alone the line names these bytes.
     named = {name for line in lines if line["state"] == "built" for name in line["check"].get("tests", [])}
     alone = {line["test"]["name"]: line["test"]["sha256"] for line in lines if line["state"] == "tested"}
