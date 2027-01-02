@@ -97,7 +97,9 @@ const steps = {
 
   async "due-dates"({ person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
-    await p.go("/settings/due-dates"); await p.view("due-dates");
+    await p.go("/settings/due-dates");
+    if (!/No due dates are set/.test(await p.text())) { await p.tab.locator("main .panel-h .sure > summary").click(); await p.press("Switch them off"); await p.go("/settings/due-dates"); } // from an earlier run
+    await p.view("due-dates");
     ok(/No due dates are set/.test(await p.text()), "no date is there before somebody wants them");
     await p.tab.selectOption("main [name=critical-all]", "7");
     await p.press("Show what changes");

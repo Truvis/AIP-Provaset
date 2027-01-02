@@ -13,6 +13,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/frozen"
+	"provaset/internal/model"
 )
 
 // principals of the four roles.
@@ -823,4 +824,35 @@ func (b *bench) evenClock(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// quickContent is the content of the console: it has each detection at hand, and Detection, which
+// makes its whole page, searches all version data.
+type quickContent struct {
+	*fakeContent
+	asked []string
+}
+
+func (c *quickContent) ActiveDetection(id string) *model.Detection {
+	d, _ := c.fakeContent.Detection(ctx, operator, id)
+	return d.Detection
+}
+
+func (c *quickContent) Detection(_ context.Context, _ core.Principal, id string) (core.DetectionDetail, error) {
+	c.asked = append(c.asked, id)
+	return c.fakeContent.Detection(ctx, operator, id)
+}
+
+// A report asks for the detection of every flaw in it. With the pages of them a work list of 68
+// tasks took half a minute, and its preview was given up.
+func TestAReportAsksForNoPages(t *testing.T) {
+	b := newBench(t, estate{machines: 4, days: 3, feed: 20})
+	c := &quickContent{fakeContent: b.content}
+	b.svc.content = c
+	for _, kind := range []core.ReportType{core.ReportWork, core.ReportTechnical} {
+		b.make(t, core.ReportDefinition{Type: kind})
+	}
+	if len(c.asked) > 0 {
+		t.Errorf("the pages of %d detections were made: %v", len(c.asked), c.asked[:min(len(c.asked), 5)])
+	}
 }
