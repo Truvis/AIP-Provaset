@@ -170,3 +170,86 @@ def test_an_accepted_check_carries_the_tier_and_where_it_was_proven():
     assert out["validation"] == {"tier": "T1", "may_lower": False, "fixtures": ["squid-fixed-package"], "approved_by": []} and check["validation"]["tier"] != "T1"
     assert out["provenance"]["reviewed_by"] == []
     assert accepted(check, {"tier": "T3"}, proof)["validation"]["fixtures"] == []
+
+
+# --- what the lab cannot show: whether the form is right
+
+
+def line_of(score, name):
+    return next(entry for entry in score["gate"] if entry["line"] == name)
+
+
+def state_of(docs, name):
+    return next(r for r in docs["proof"]["results"] if r["state"] == name)
+
+
+def test_an_unknown_about_every_open_machine_does_not_pass():
+    """Before, a check that was sure of nothing passed every line."""
+    docs = documents(complete=False)
+    state_of(docs, "set-to-vulnerable").update(outcome="too_weak", runs=[{"view": "live_root", "by": "container", "answer": U}])
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and line_of(score, "open_called_open")["passed"] == "no" and score["states"]["too_weak"] == 1
+
+
+def test_a_default_that_nobody_knows_keeps_the_condition_back():
+    """MongoDB as it comes is open, nobody had said so, and the accepted check said "only if"."""
+    docs = documents(complete=False)
+    state_of(docs, "not-set").update(proven="no", outcome="not_known", machine="1" * 32, runs=[{"view": "live_root", "by": "container", "answer": U}])
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and "neither the program nor a page says its default" in line_of(score, "states_proven")["detail"]
+    # Another machine of which nobody knows it is counted and not waited for.
+    docs = documents(complete=False)
+    state_of(docs, "odd-spelling").update(proven="no", outcome="not_known", machine="1" * 32, runs=[{"view": "live_root", "by": "container", "answer": U}])
+    score = decide(docs)
+    assert score["decision"] == "accept_for_review" and score["states"]["not_known"] == 1 and "1 were built, and nobody says whether they are open" in line_of(score, "states_proven")["detail"]
+
+
+def test_the_program_has_another_default_than_the_form():
+    docs = documents(complete=False)
+    docs["proof"]["defaults"] = [{"kit": "sshd", "release": "debian 12", "program": "safe", "form": "open", "words": "gssapikeyexchange no"}]
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and "the program of debian 12 says gssapikeyexchange no" in line_of(score, "default_as_shown")["detail"]
+    docs["proof"]["defaults"][0]["form"] = "unknown"
+    assert decide(docs)["decision"] == "accept_for_review", "an honest unknown is no mistake. Whether it is enough, the state without the setting shows"
+    docs["proof"].pop("defaults")
+    assert line_of(decide(docs), "default_as_shown")["passed"] == "not_run"
+
+
+def test_a_check_that_was_never_seen_on_a_shut_machine():
+    """A pattern that takes yes and no, and nobody named a safe value: every machine was called exposed, and every line passed."""
+    docs = documents(complete=False)
+    state_of(docs, "set-to-safe").update(proven="no", not_tried=True, runs=[], outcome="not_run")
+    state_of(docs, "set-to-safe").pop("truth")
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and line_of(score, "shut_machine_asked")["passed"] == "no"
+    assert line_of(score, "states_proven")["passed"] == "yes" and "1 were not tried, because nobody named a safe value" in line_of(score, "states_proven")["detail"]
+    state_of(docs, "not-set").update(truth="not_exposed", runs=[{"view": "live_root", "by": "container", "answer": U}])
+    assert decide(docs)["decision"] == "accept_for_review"
+    # A machine whose program is switched off says nothing about the condition.
+    docs = documents(complete=False)
+    state_of(docs, "set-to-safe").update(runs=[{"view": "live_root", "by": "container", "answer": E}])
+    state_of(docs, "disabled-and-stopped").update(truth="not_exposed", runs=[{"view": "live_root", "by": "container", "answer": U}])
+    assert line_of(decide(docs), "shut_machine_asked")["passed"] == "no"
+
+
+def test_a_condition_of_the_pages_that_is_in_no_slot():
+    docs = documents(complete=False)
+    docs["form"]["not_read"] = [{"what": "condition", "claims": ["c20"], "why": "c20 is a condition of the pages that this check does not look at."}]
+    docs["states"]["form_sha256"] = contracts.digest(docs["form"])
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and "c20 is a condition" in score["tier_why"]
+    docs["form"].pop("not_read")
+    docs["states"]["form_sha256"] = contracts.digest(docs["form"])
+    assert line_of(decide(docs), "every_condition_read")["passed"] == "no", "a form of older rules does not say what it leaves out"
+
+
+def test_a_lost_machine_is_waited_for():
+    docs = documents(complete=False)
+    state_of(docs, "odd-spelling").update(proven="no", lost=True, outcome="not_run")
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and "1 were lost by the lab" in line_of(score, "states_proven")["detail"]
+
+
+def test_a_score_names_the_engine_that_made_it():
+    inputs = decide(documents())["inputs"]
+    assert inputs["code_sha256"] == contracts.code_sha256() and inputs["engine"] == "provaset 1"
