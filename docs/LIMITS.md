@@ -345,7 +345,7 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 
 - **Shut is shut for us.** The result holds for the account of the scan, from the place of the scanner, at that moment. Another account can have more rights, and a neighbour in the same network can reach a port that the scanner cannot. So a shut door never closes a finding and never lowers one.
 - **Open is not "was attacked successfully".** The test tries the door and not the flaw. For a flaw that needs more than this door, the finding keeps its answer.
-- **Only a few flaws have a test.** Twelve tests are there, for 34 flaws. Of the 200 newest entries on the list of attacked flaws, a harmless question is possible for 48, and for less than half of them we can get the program to prove it (`docs/research/real-tests.md`).
+- **Only a few flaws have a test.** Twelve tests are there, for 33 flaws. Of the 200 newest entries on the list of attacked flaws, a harmless question is possible for 48, and for less than half of them we can get the program to prove it (`docs/research/real-tests.md`).
 - **Two kinds of sockets are mostly not checked.** When AF_ALG or SCTP is not loaded, asking would load it for good. The scan leaves it alone and says "not checked", although the kernel would open that door for everybody.
 - **Ubuntu from 23.10 on:** the question for namespaces is not put, because each try leaves a line with DENIED in the log of the kernel.
 - **Small images** have neither perl nor python. Questions to the kernel are "not checked" there, except the two that `unshare` answers.
