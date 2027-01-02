@@ -579,20 +579,27 @@ func (r *run) exception() {
 
 func (r *run) reports() {
 	r.api.call("PATCH", "/api/v1/findings/"+text(r.finding(r.stays), "id"), map[string]any{"owner": "Lab", "due_at": time.Now().AddDate(0, 0, 14).Format(time.DateOnly), "note": "waits for the window"}, 200)
-	begins := map[string]string{"pdf": "%PDF-", "html": "<!doctype html>", "csv": "report_id,", "xlsx": "PK\x03\x04", "json": "{", "zip": "PK\x03\x04"}
+	begins := map[string]string{"pdf": "%PDF-", "html": "<!doctype html>", "xlsx": "PK\x03\x04", "json": "{", "zip": "PK\x03\x04", "docx": "PK\x03\x04", "pptx": "PK\x03\x04"}
 	files := 0
-	form, _ := webform.Find(string(r.admin.page("/reports/new").body), "/reports")
-	types := form.Names["type"]
-	check(len(types) == 9, "%d types of reports", len(types))
-	for _, kind := range types {
-		form, _ := webform.Find(string(r.admin.page("/reports/new?type="+kind).body), "/reports")
-		formats := form.Names["format"]
-		if kind == "evidence" { // one file, so there is nothing to choose
-			formats = []string{"zip"}
+	form, _ := webform.Find(string(r.admin.page("/reports").body), "/reports")
+	kinds := form.Names["type"]
+	check(len(kinds) == 5, "%d kinds of reports", len(kinds))
+	// The kinds of version 1 are still there for who asks for them through the API.
+	catalogue := at(r.api.get("/api/v1/report-catalogue"), "types").([]any)
+	check(len(catalogue) >= len(kinds)+9, "%d types in the catalogue", len(catalogue))
+	types := 0
+	for _, x := range catalogue {
+		kind, formats := text(x, "type"), []string{}
+		if kind == "vulnerability" || kind == "cve" || kind == "machine" { // about one thing: the browser makes them
+			continue
 		}
-		check(len(formats) > 0, "the page offers no file for %s", kind)
+		types++
+		for _, f := range at(x, "formats").([]any) {
+			formats = append(formats, fmt.Sprint(f))
+		}
+		check(len(formats) > 0, "the catalogue has no file for %s", kind)
 		body := map[string]any{"type": kind, "title": "Lab " + kind, "formats": formats}
-		if len(form.Names["period"]) > 0 {
+		if period := text(x, "period.kind"); period != "" && period != "<nil>" {
 			body["period"] = map[string]any{"kind": "last_days", "days": 30}
 		}
 		made := r.api.call("POST", "/api/v1/reports", body, 201)
@@ -603,7 +610,7 @@ func (r *run) reports() {
 			return text(report, "state") == "ready" || text(report, "state") == "failed"
 		})
 		check(text(report, "state") == "ready", "the report %s: %v", kind, report)
-		r.admin.page("/reports/"+id, "Lab "+kind, "SHA-256")
+		r.admin.page("/reports/"+id, "Lab "+kind, "Made by")
 		for _, format := range formats {
 			a := r.api.do("GET", "/api/v1/reports/"+id+"/files/"+format, "", nil)
 			check(a.status == 200 && strings.HasPrefix(strings.ToLower(string(a.body[:min(20, len(a.body))])), strings.ToLower(begins[format])), "%s as %s: %d %.60q", kind, format, a.status, a.body)
@@ -622,7 +629,7 @@ func (r *run) reports() {
 			files++
 		}
 	}
-	fmt.Printf("  %d files of %d types\n", files, len(types))
+	fmt.Printf("  %d files of %d types\n", files, types)
 	r.hook.expect("report.ready")
 }
 

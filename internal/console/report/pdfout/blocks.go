@@ -9,22 +9,28 @@ import (
 	"provaset/internal/console/report/page"
 )
 
-// Looks of the texts. The numbers are those of the stylesheet.
-var (
-	body    = look{size: 1, leading: 1.45, colour: page.ColourInk}
-	small   = look{size: .88, leading: 1.4, colour: page.ColourInk2}
-	lead    = look{size: 1.1, leading: 1.45, colour: page.ColourInk2}
-	limit   = look{size: .92, leading: 1.45, colour: page.ColourInk2}
-	big     = look{size: 1.62, leading: 1.2, colour: page.ColourInk, weight: semibold, spacing: -.018}
-	factual = look{size: .88, leading: 1.4, colour: page.ColourInk}
-	factKey = look{size: .88, leading: 1.4, colour: page.ColourInk3}
-	figure  = look{size: 1.75, leading: 1.1, colour: page.ColourInk, weight: semibold, spacing: -.02}
-	h3      = look{size: 1, leading: 1.45, colour: page.ColourInk, weight: semibold}
-	keyText = look{size: .86, leading: 1.4, colour: page.ColourInk2}
-	cell    = look{size: .92, leading: 1.4, colour: page.ColourInk, tabular: true}
-	cellSub = look{size: .86, leading: 1.4, colour: page.ColourInk2, tabular: true}
-	head    = look{size: .86, leading: 1.3, colour: page.ColourInk2, weight: medium, tabular: true}
-)
+// looks are those of the texts of a report. The numbers are those of the stylesheet.
+type looks struct {
+	body, small, lead, limit, big, factual, factKey, figure, h3, keyText, cell, cellSub, head look
+	top, end                                                                                  float64 // room above and below the text of a row
+}
+
+var classic = looks{
+	body:    look{size: 1, leading: 1.45, colour: page.ColourInk},
+	small:   look{size: .88, leading: 1.4, colour: page.ColourInk2},
+	lead:    look{size: 1.1, leading: 1.45, colour: page.ColourInk2},
+	limit:   look{size: .92, leading: 1.45, colour: page.ColourInk2},
+	big:     look{size: 1.62, leading: 1.2, colour: page.ColourInk, weight: semibold, spacing: -.018},
+	factual: look{size: .88, leading: 1.4, colour: page.ColourInk},
+	factKey: look{size: .88, leading: 1.4, colour: page.ColourInk3},
+	figure:  look{size: 1.75, leading: 1.1, colour: page.ColourInk, weight: semibold, spacing: -.02},
+	h3:      look{size: 1, leading: 1.45, colour: page.ColourInk, weight: semibold},
+	keyText: look{size: .86, leading: 1.4, colour: page.ColourInk2},
+	cell:    look{size: .92, leading: 1.4, colour: page.ColourInk, tabular: true},
+	cellSub: look{size: .86, leading: 1.4, colour: page.ColourInk2, tabular: true},
+	head:    look{size: .86, leading: 1.3, colour: page.ColourInk2, weight: medium, tabular: true},
+	top:     .3 * rem, end: .27 * rem,
+}
 
 func plainText(s string) []page.Span { return []page.Span{{Text: s}} }
 
@@ -75,24 +81,26 @@ func (w *writer) block(b page.Block, width float64) []piece {
 	case page.Facts:
 		return w.facts(x, width)
 	case page.Answer:
-		p := w.textPiece(plainText(x.Text), big, width)
+		p := w.textPiece(plainText(x.Text), w.big, width)
 		p.keep = true
 		return []piece{p}
 	case page.Para:
-		l := map[page.Look]look{page.Normal: body, page.Lead: lead, page.Small: small, page.Limit: limit}[x.Look]
+		l := map[page.Look]look{page.Normal: w.body, page.Lead: w.lead, page.Small: w.small, page.Limit: w.limit}[x.Look]
 		return []piece{w.textPiece(x.Spans, l, width)}
 	case page.Figures:
 		return []piece{w.figures(x, width)}
+	case page.Levels:
+		return []piece{w.levels(x, width)}
 	case page.Asks: // one that is too long for a box
 		var out []piece
 		for i, a := range x.Items {
-			p := w.textPiece(append(plainText(fmt.Sprintf("%d. ", i+1)), askText(a)...), body, width)
+			p := w.textPiece(append(plainText(fmt.Sprintf("%d. ", i+1)), askText(a)...), w.body, width)
 			p.gap = .35 * rem
 			out = append(out, p)
 		}
-		return append(out, w.textPiece(plainText(x.Foot), small, width))
+		return append(out, w.textPiece(plainText(x.Foot), w.small, width))
 	case page.Heading:
-		p := w.textPiece(plainText(x.Text), h3, width)
+		p := w.textPiece(plainText(x.Text), w.h3, width)
 		p.keep = true
 		return []piece{p}
 	case page.Columns:
@@ -134,7 +142,7 @@ func (w *writer) facts(f page.Facts, width float64) []piece {
 		var row []one
 		h := 0.0
 		for _, x := range f.Items[i:min(i+cols, len(f.Items))] {
-			o := one{w.set.para(plainText(x.Name), factKey, nameWidth), w.set.para(x.Text, factual, colWidth-nameWidth-gap)}
+			o := one{w.set.para(plainText(x.Name), w.factKey, nameWidth), w.set.para(x.Text, w.factual, colWidth-nameWidth-gap)}
 			h = max(h, o.name.height, o.text.height)
 			row = append(row, o)
 		}
@@ -164,7 +172,7 @@ func (w *writer) figures(f page.Figures, width float64) piece {
 	var list []one
 	h := 0.0
 	for _, x := range f {
-		o := one{w.set.para(plainText(x.Number), figure, colWidth), w.set.para(plainText(x.Label), small, colWidth)}
+		o := one{w.set.para(plainText(x.Number), w.figure, colWidth), w.set.para(plainText(x.Label), w.small, colWidth)}
 		h = max(h, .4*rem+o.number.height+o.label.height)
 		list = append(list, o)
 	}
@@ -218,7 +226,7 @@ func (w *writer) note(n page.Note, width float64) piece {
 		if i > 0 {
 			h += .2 * rem
 		}
-		p := w.set.para(item.Spans, body, width-indent)
+		p := w.set.para(item.Spans, w.body, width-indent)
 		list = append(list, placed{indent, h, p.draw})
 		h += p.height
 	}
@@ -234,10 +242,10 @@ func (w *writer) note(n page.Note, width float64) piece {
 
 func (w *writer) key(k page.Key, width float64) piece {
 	const box, high, gap, between = .9 * rem, .6 * rem, .45 * rem, 1.3 * rem
-	x, y, rowHeight := 0.0, 0.0, keyText.size*keyText.leading*rem
+	x, y, rowHeight := 0.0, 0.0, w.keyText.size*w.keyText.leading*rem
 	var list []placed
 	put := func(fill page.Fill, text string) {
-		_, most := w.set.widths(plainText(text), keyText)
+		_, most := w.set.widths(plainText(text), w.keyText)
 		need := most
 		if fill != "" {
 			need += box + gap
@@ -246,7 +254,7 @@ func (w *writer) key(k page.Key, width float64) piece {
 			x, y = 0, y+rowHeight+.2*rem
 		}
 		at := x
-		p := w.set.para(plainText(text), keyText, most+1)
+		p := w.set.para(plainText(text), w.keyText, most+1)
 		top := y
 		list = append(list, placed{0, 0, func(ctx layout.DrawContext, px, py float64) {
 			tx := px + at
@@ -313,15 +321,15 @@ func (w *writer) machineHead(m page.MachineHead, width float64) piece {
 	first := w.set.para(m.Name, name, width)
 	rest := width - most - gap
 	if rest > 14*rem && first.height < 1.8*rem*1.15 {
-		text := w.set.para(m.Text, small, rest)
+		text := w.set.para(m.Text, w.small, rest)
 		// Both stand on one base line.
-		drop := (name.size*name.leading - small.size*small.leading) * rem * .62
+		drop := (name.size*name.leading - w.small.size*w.small.leading) * rem * .62
 		return piece{height: max(first.height, text.height+drop) + .15*rem, draw: func(ctx layout.DrawContext, x, y float64) {
 			first.draw(ctx, x, y)
 			text.draw(ctx, x+most+gap, y-drop)
 		}}
 	}
-	text := w.set.para(m.Text, small, width)
+	text := w.set.para(m.Text, w.small, width)
 	return piece{height: first.height + text.height + .15*rem, draw: func(ctx layout.DrawContext, x, y float64) {
 		first.draw(ctx, x, y)
 		text.draw(ctx, x, y-first.height)
@@ -331,17 +339,17 @@ func (w *writer) machineHead(m page.MachineHead, width float64) piece {
 // finding lays out a finding with its chain. The pieces stay together on one
 // page unless they are higher than one.
 func (w *writer) finding(f page.Finding, width float64) []piece {
-	title := w.set.para(plainText(f.Title), h3, width)
+	title := w.set.para(plainText(f.Title), w.h3, width)
 	var metas []placed
 	x, y := 0.0, title.height+.1*rem
-	rowHeight := small.size * small.leading * rem
+	rowHeight := w.small.size * w.small.leading * rem
 	for _, m := range f.Meta {
-		_, most := w.set.widths(m, small)
+		_, most := w.set.widths(m, w.small)
 		most = min(most, width)
 		if x > 0 && x+most > width {
 			x, y = 0, y+rowHeight
 		}
-		p := w.set.para(m, small, most+1)
+		p := w.set.para(m, w.small, most+1)
 		metas = append(metas, placed{x, y, p.draw})
 		if p.height > rowHeight*1.5 {
 			y += p.height - rowHeight
@@ -489,9 +497,15 @@ func wireLine(ctx layout.DrawContext, x, y1, y2 float64, hex string, thick float
 // chart draws the plots under each other, with the labels of the scale at the
 // left and the names of the lines at the right.
 func (w *writer) chart(c *page.Chart, width float64) piece {
-	const left, gap, right = 1.9 * rem, .55 * rem, 7.6 * rem
+	left, gap, right := 1.9*rem, .55*rem, 7.6*rem
+	if w.plain {
+		left, gap = 0, 0
+	}
 	plotWidth := width - left - right - 2*gap
-	label := look{size: .86, leading: 1, colour: page.ColourInk2, tabular: true}
+	label := look{size: .86, leading: 1, colour: w.small.colour, tabular: true}
+	if w.plain {
+		label.size = 1.02
+	}
 	y := 0.0
 	var draws []placed
 	add := func(x, y float64, f func(layout.DrawContext, float64, float64)) {
@@ -506,6 +520,9 @@ func (w *writer) chart(c *page.Chart, width float64) piece {
 		if i > 0 {
 			y += 1.1 * rem
 		}
+		if p.Caption == "" {
+			y -= .55 * rem
+		}
 		cap := w.set.para([]page.Span{{Text: p.Caption + " "}, {Text: p.Sub, Style: page.Quiet}}, look{size: .92, leading: 1.4, colour: page.ColourInk, weight: medium}, width)
 		if p.Sub == "" {
 			cap = w.set.para(plainText(p.Caption), look{size: .92, leading: 1.4, colour: page.ColourInk, weight: medium}, width)
@@ -515,6 +532,9 @@ func (w *writer) chart(c *page.Chart, width float64) piece {
 		height := 8.4 * rem
 		if width < w.paper.content()*.6 { // beside something else
 			height = 6.2 * rem
+		}
+		if w.plain {
+			height = 12 * rem
 		}
 		if p.Low {
 			height = 3.1 * rem
@@ -587,6 +607,9 @@ func (w *writer) chart(c *page.Chart, width float64) piece {
 				s.RestoreState()
 			}
 			for _, d := range p.Dots {
+				if d.Fill == "" {
+					continue
+				}
 				s, ink := ctx.Stream, colour(page.FillColour(d.Fill))
 				s.SaveState()
 				s.SetFillColorRGB(1, 1, 1)
@@ -599,13 +622,16 @@ func (w *writer) chart(c *page.Chart, width float64) piece {
 			}
 		})
 		strongLabel := label
-		strongLabel.weight, strongLabel.colour = semibold, page.ColourInk
+		strongLabel.weight, strongLabel.colour = semibold, w.body.colour
 		for _, d := range p.Dots {
 			if d.Text == "" {
 				continue
 			}
 			_, most := w.set.widths(plainText(d.Text), strongLabel)
 			at := top + height*(1-d.Y) - 1.5*rem
+			if d.Fill == "" {
+				at += .25 * rem
+			}
 			x := px + d.X*plotWidth - most/2
 			if d.Below {
 				at, x = top+height*(1-d.Y)+.55*rem, px+d.X*plotWidth
@@ -613,7 +639,7 @@ func (w *writer) chart(c *page.Chart, width float64) piece {
 			text(d.Text, strongLabel, x, at, most+2, layout.AlignLeft)
 		}
 		for _, e := range p.Ends {
-			q := w.set.para([]page.Span{{Text: e.Strong, Style: page.Strong}, {Text: " " + e.Text}}, look{size: .86, leading: 1.2, colour: page.ColourInk2, tabular: true}, right)
+			q := w.set.para([]page.Span{{Text: e.Strong, Style: page.Strong}, {Text: " " + e.Text}}, look{size: label.size, leading: 1.2, colour: label.colour, tabular: true}, right)
 			add(px+plotWidth+gap+2, min(max(top+height*(1-e.Y)-half*1.2, top-half), top+height-half), q.draw)
 		}
 		y += height

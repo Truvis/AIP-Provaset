@@ -1261,6 +1261,16 @@ func (UnimplementedReports) Draft(context.Context, Principal, ReportDefinition, 
 	return
 }
 
+func (UnimplementedReports) Show(context.Context, Principal, ReportDefinition, ReportFormat) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.Show")
+	return
+}
+
+func (UnimplementedReports) ShowMade(context.Context, Principal, string) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.ShowMade")
+	return
+}
+
 func (UnimplementedReports) Sent(context.Context, Principal, SentFilter) (_ []ReportDelivery, err error) {
 	err = NotImplemented("Reports.Sent")
 	return
@@ -1348,6 +1358,16 @@ func (UnimplementedReports) Brand(context.Context, Principal, string) (_ Brand, 
 
 func (UnimplementedReports) BrandLogo(context.Context, Principal, string) (_ []byte, _ string, err error) {
 	err = NotImplemented("Reports.BrandLogo")
+	return
+}
+
+func (UnimplementedReports) AllData(context.Context, Principal, ReportFormat, io.Writer) (_ ReportFile, err error) {
+	err = NotImplemented("Reports.AllData")
+	return
+}
+
+func (UnimplementedReports) ShowBrand(context.Context, Principal, BrandInput) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.ShowBrand")
 	return
 }
 

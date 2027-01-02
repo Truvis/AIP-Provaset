@@ -18,8 +18,11 @@ const ReportCustom ReportType = "custom"
 // ReportTypes, which a form can offer by themselves.
 const ReportBrief ReportType = "brief"
 
-// AllReportTypes are the nine types, the custom one and the threat brief.
-func AllReportTypes() []ReportType { return append(ReportTypes(), ReportCustom, ReportBrief) }
+// AllReportTypes are all of them: those of ReportKinds and the two that begin elsewhere, and
+// the nine of before with the custom one and the threat brief.
+func AllReportTypes() []ReportType {
+	return slices.Concat(ReportKinds(), []ReportType{ReportThing, ReportFlaw}, ReportTypes(), []ReportType{ReportCustom, ReportBrief})
+}
 
 // ReportText is the name of a part that is a text of the person who makes the
 // report.

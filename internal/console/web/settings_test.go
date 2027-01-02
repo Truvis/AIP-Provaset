@@ -18,7 +18,7 @@ const aID = `[a-z2-7]{26}`
 // settingsPages are where the walk over the area begins: the list and each of its entries.
 var settingsPages = []string{"/settings", "/settings/discovery", "/settings/logins", "/settings/logins/new", "/settings/logins/new?how=own", "/settings/logins/refused", "/settings/logins/host-keys", "/settings/users", "/settings/users/new", "/settings/teams/new",
 	"/settings/content", "/settings/content/checks", "/settings/content/checks?origin=feed", "/settings/content/checks?quality=unread", "/settings/content/gaps", "/settings/content/links", "/settings/content/links/new", "/settings/content/links/import", "/settings/due-dates", "/settings/notifications",
-	"/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook", "/settings/reports", "/settings/api", "/settings/api/tokens/new", "/settings/api/screens/new", "/settings/appearance", "/settings/logs", "/settings/logs?of=console", "/settings/audit", "/settings/about",
+	"/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook", "/settings/reports/brands", "/settings/api", "/settings/api/tokens/new", "/settings/api/screens/new", "/settings/appearance", "/settings/logs", "/settings/logs?of=console", "/settings/audit", "/settings/about",
 	"/account", "/account/password", "/account/totp", "/reauth"}
 
 // TestSettingsPages is the walk over the area. It is the first test of it.
@@ -75,7 +75,7 @@ func TestSettingsList(t *testing.T) {
 		}
 		return out
 	}
-	every := []string{"/settings/discovery", "/settings/logins", "/settings/users", "/settings/content", "/settings/due-dates", "/settings/notifications", "/settings/reports", "/settings/api", "/settings/appearance", "/settings/logs", "/settings/audit", "/settings/about"}
+	every := []string{"/settings/discovery", "/settings/logins", "/settings/users", "/settings/content", "/settings/due-dates", "/settings/notifications", "/settings/reports/brands", "/settings/api", "/settings/appearance", "/settings/logs", "/settings/audit", "/settings/about"}
 	v := visit(t, demo.Options{}, "m.okafor")
 	if got := entries(v.get("/settings")); !slices.Equal(got, every) {
 		t.Errorf("an admin has %q", got)
@@ -344,6 +344,18 @@ func TestNotifications(t *testing.T) {
 	a = v.post("/settings/notifications", url.Values{"do": {"daily"}, "at": {"06:45"}, "zone": {"Europe/Lisbon"}}).has(t, 200)
 	if got := formOn(a, "/settings/notifications"); got.Get("at") != "06:45" || got.Get("zone") != "Europe/Lisbon" {
 		t.Errorf("the daily summary: %v", got)
+	}
+	v.post("/settings/reports", url.Values{"dom": {"fennmark.example, not a domain"}}).has(t, 422, "Nothing was saved.", "is no mail domain")
+	v.post("/settings/reports", url.Values{"dom": {"Fennmark.example, @oriel.example"}}).has(t, 200, "Saved", "Report brands")
+
+	// The usual label of a link to an own report, on the same page. A mistake in one
+	// part stores nothing of the other.
+	v.post("/settings/reports", url.Values{"dom": {"fennmark.example"}, "from": {"Threat intelligence"}, "label": {"TLP:RED"}}).has(t, 422, "Nothing was saved.", "Label")
+	v.get("/settings/reports").has(t, 200, "Report brands").hasNot(t, "retention.report_days")
+	a = v.post("/settings/reports", url.Values{"dom": {""}, "from": {"Threat intelligence"}, "label": {"TLP:GREEN"}})
+	a.has(t, 200, "Saved")
+	if !strings.Contains(a.Body, `<option value="TLP:GREEN" selected>`) || !strings.Contains(a.Body, `value="Threat intelligence"`) {
+		t.Error("the usual label is not on the page")
 	}
 	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/settings/notifications").has(t, 200, "Nobody gets a message")
 }

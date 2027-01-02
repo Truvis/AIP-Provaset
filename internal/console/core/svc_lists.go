@@ -173,9 +173,16 @@ func (s *MachineService) Export(ctx context.Context, p Principal, f MachineFilte
 			return n[0].Machines, nil
 		},
 		func(r Reader, head exportHead) (int, error) {
+			own := p.Roles.Has(RoleOperator)
 			return writeTable(w, opts.Format, "Machines", columns, head, func(cursor string) (rows [][]any, more string, err error) {
 				list, err := r.Machines(ctx, f, SortMachineName, Ascending, Page{Cursor: cursor, Limit: MaxPageSize})
 				for _, m := range list.Items {
+					if !own { // nor does a page tell them how the scanner logs in
+						m.Target = WithoutLogin(m.Target)
+						if m.LastError != "" {
+							m.LastError = ErrorKindLabel(m.Access.ErrorKind)
+						}
+					}
 					rows = append(rows, []any{m.Name, m.Target, m.OS, m.Owner, strings.Join(m.Tags, "; "), string(m.Importance), string(m.Internet), m.Enabled, AccessLabel(m.Access.Level),
 						m.VersionText(), m.Containers.Text(),
 						m.LastScanAt, m.LastGoodScanAt, m.LastError, m.CreatedAt, m.ID})

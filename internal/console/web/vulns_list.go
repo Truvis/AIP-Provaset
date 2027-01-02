@@ -18,6 +18,7 @@ import (
 
 // vulnListPage is the data of areas/vulnerabilities/vulnerabilities.html.
 type vulnListPage struct {
+	Report  string // the address that begins a report about what the list shows
 	Numbers core.VulnNumbers
 	// Start stands in the place of everything when there is nothing to list, and First
 	// while the first scan runs.
@@ -246,7 +247,7 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := vulnListPage{Numbers: list.Numbers, WaitsOnly: list.WaitsOnly || len(f.Kinds) == 1 && f.Kinds[0] == core.VulnWaits}
+	page := vulnListPage{Report: reportOfList(f, q), Numbers: list.Numbers, WaitsOnly: list.WaitsOnly || len(f.Kinds) == 1 && f.Kinds[0] == core.VulnWaits}
 	state, err := services.Dashboard.State(ctx, p)
 	if err != nil {
 		return err
@@ -324,12 +325,10 @@ func (s *Server) vulnFilters(ctx context.Context, r *Request, here listQuery, li
 		statuses = append(statuses, [2]string{string(st), st.Label()})
 	}
 	people := [][2]string{{core.VulnMe, "Me"}, {core.VulnNobody, "Nobody"}}
+	names := core.AssigneeNames(list.People)
 	for _, a := range list.People {
-		switch {
-		case a.Team != nil:
-			people = append(people, [2]string{a.Team.ID, core.Visible(a.Team.Name, 60)})
-		case a.User != nil && a.User.ID != r.Principal.UserID:
-			people = append(people, [2]string{a.User.ID, core.Visible(a.Label(), 60)})
+		if a.User == nil || a.User.ID != r.Principal.UserID {
+			people = append(people, [2]string{idOfAssignee(a), core.Visible(names[a.Key()], 80)})
 		}
 	}
 	more := [][2]string{{"late", "Late"}}

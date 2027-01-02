@@ -45,6 +45,14 @@ var dropped = map[string]string{
 	"POST /schedules/{id}/delete": "POST /scans/plans/{id}",
 	"POST /schedules/{id}/run":    "POST /scans",
 
+	"POST /reports/basket":              "GET /reports",
+	"POST /reports/builder":             "POST /reports",
+	"POST /reports/selection":           "POST /reports/{id}",
+	"POST /reports/templates/{id}/copy": "POST /reports/templates",
+	"POST /reports/brands":              "POST /settings/reports/brands",
+	"POST /reports/brands/{id}":         "POST /settings/reports/brands/{id}",
+	"POST /reports/brands/{id}/delete":  "POST /settings/reports/brands/{id}/delete",
+
 	"POST /settings/users":                 "POST /settings/users/new",
 	"POST /settings/teams":                 "POST /settings/teams/new",
 	"POST /settings/tokens":                "POST /settings/api/tokens/new",

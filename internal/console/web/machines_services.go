@@ -32,40 +32,29 @@ func (machineServicesPage) Place() string { return "/machines" }
 
 // serviceRow is a program at a port, or one without.
 type serviceRow struct {
-	Port, Proto         string
-	Name, Sub, Version  string
-	Place               string // the file, when no package brought the program
-	Reach, Icon, Class  string
-	reach               string // the value of the filter
-	User                string
-	Restart             bool
-	Waits               string // what starts it, when it does not run now
-	width, number, turn int
+	Port, Proto        string
+	Name, Sub, Version string
+	Place              string // the file, when no package brought the program
+	Reach, Icon, Class string
+	reach              string // the value of the filter
+	User               string
+	Restart            bool
+	Waits              string // what starts it, when it does not run now
+	turn               int
 }
 
-// reachWords say who gets to a port. Nobody has looked at a firewall.
-func reachWords(reach model.Reach, internet bool, ports []model.OpenPort) (text, icon, class, value string, width int) {
-	switch {
-	case reach == model.ReachAll && internet:
-		return "Everybody in the internet", "globe", "r-inet", "inet", 4
-	case reach == model.ReachAll:
-		return "The whole network", "net", "r-net", "net", 3
-	case reach == model.ReachSome:
-		var on []string
-		for _, p := range ports {
-			if !model.Loopback(p.Address) && !slices.Contains(on, p.Address) {
-				on = append(on, p.Address)
-			}
-		}
-		text := "Who reaches " + core.Visible(on[0], 50)
-		if len(on) > 1 {
-			text = "Who reaches one of " + count(len(on), "address", "addresses")
-		}
-		return text, "net", "r-net", "some", 2
-	case reach == model.ReachLocal:
-		return "Only this machine", "lock", "r-self", "self", 0
+// reachLooks are the sign and the colour of who gets to a port. The words are in core, where the
+// report about a machine takes them too.
+func reachLooks(x core.PortReach) (icon, class string) {
+	switch x {
+	case core.PortInternet:
+		return "globe", "r-inet"
+	case core.PortNetwork, core.PortSome:
+		return "net", "r-net"
+	case core.PortSelf:
+		return "lock", "r-self"
 	}
-	return "Not known", "info", "r-self", "unknown", 1
+	return "info", "r-self"
 }
 
 var reachFilter = [][2]string{{"inet", "Everybody in the internet"}, {"net", "The whole network"}, {"some", "Some addresses of this machine"}, {"self", "Only this machine"}, {"unknown", "Not known"}}
@@ -100,37 +89,15 @@ func portsOf(inv *model.Inventory) []serviceRow { return portRows(inv, false) }
 
 func portRows(inv *model.Inventory, internet bool) []serviceRow {
 	var out []serviceRow
-	add := func(p model.RunningProgram, known bool) {
-		type port struct {
-			proto  string
-			number int
+	for _, p := range core.PortRows(inv, internet) {
+		x := serviceRow{Name: "Not known", Sub: "this account may not see it"}
+		if p.Program != nil {
+			x = rowOfProgram(*p.Program)
 		}
-		var order []port
-		at := map[port][]model.OpenPort{}
-		for _, o := range p.Ports {
-			k := port{o.Proto, o.Port}
-			if at[k] == nil {
-				order = append(order, k)
-			}
-			at[k] = append(at[k], o)
-		}
-		for _, k := range order {
-			x := serviceRow{Name: "Not known", Sub: "this account may not see it"}
-			if known {
-				x = rowOfProgram(p)
-			}
-			x.Port, x.Proto, x.number = itoa(k.number), core.Visible(k.proto, 8), k.number
-			x.Reach, x.Icon, x.Class, x.reach, x.width = reachWords(model.ReachOf(at[k]), internet, at[k])
-			out = append(out, x)
-		}
+		x.Port, x.Proto, x.Reach, x.reach = itoa(p.Port), core.Visible(p.Proto, 8), p.Words(), string(p.Reach)
+		x.Icon, x.Class = reachLooks(p.Reach)
+		out = append(out, x)
 	}
-	for _, p := range inv.Programs {
-		add(p, true)
-	}
-	add(model.RunningProgram{Ports: inv.Ports}, false)
-	slices.SortStableFunc(out, func(a, b serviceRow) int {
-		return cmp.Or(b.width-a.width, a.number-b.number, strings.Compare(a.Proto, b.Proto), strings.Compare(a.Name, b.Name))
-	})
 	return out
 }
 

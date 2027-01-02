@@ -94,10 +94,10 @@ const steps = {
     await p.fill({ note: "Seen without a script." });
     await p.click("main form .go button.main, main form button.main[type=submit]");
     ok(/note/i.test(await p.text()), "a note is stored", (await p.text()).slice(0, 300));
-    await p.go("/reports/new");
-    await p.tab.check("main input[name=type][value=coverage]");
-    await p.click("main button[value=preview]");
-    ok(/What it will (?:hold|contain)/.test(await p.text()), "the preview comes with a button");
+    await p.go("/reports");
+    await p.tab.check("main .types input[value=proof]", { force: true });
+    await p.press("Show");
+    ok((await p.tab.locator(".leaf text").count()) > 20 && await p.tab.isChecked("main .types input[value=proof]"), "the preview comes with a button");
     await p.close();
   },
 
@@ -143,10 +143,7 @@ const steps = {
     const column = await p.tab.locator("main table td[data-l=Closes]").evaluateAll((l) => l.reduce((n, e) => n + Number(e.innerText.replace(/[^\d]/g, "")), 0));
     ok(said.open === list.open && column === said.closes, "the updates close what the head says", [said, column, list.open]);
     // A report of this moment.
-    await p.go("/reports/new?type=technical");
-    for (const box of await p.tab.locator("#formats input[type=checkbox]").all()) if (/json|csv/i.test(await box.getAttribute("value"))) await box.check();
-    await p.click("main .go button.main");
-    const id = last(p.tab.url());
+    const id = await p.tab.evaluate(async () => (await (await fetch("/api/v1/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "technical", title: "The findings of now", formats: ["json", "csv"] }) })).json()).reports[0].id);
     await until("the report", 240, async () => { await p.go("/reports/" + id, { look: false }); return await p.tab.locator("main a[download]").count() > 1; });
     const links = await p.tab.locator("main a[download]").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
     const json = JSON.parse((await p.file(links.find((h) => /json/.test(h)))).data.toString());

@@ -32,7 +32,7 @@ func TestFrame(t *testing.T) {
 	for path, want := range map[string][]string{
 		"/": {"/"}, "/search?q=x": nil, "/machines": {"/machines"}, "/machines/" + machineOf("web-01"): {"/machines"}, "/vulnerabilities": {"/vulnerabilities"}, "/cve/CVE-2024-6387": {"/vulnerabilities"}, "/scans": {"/scans"}, "/stop": {"/scans"}, "/scans/plans": {"/scans"},
 		"/reports": {"/reports"}, "/account": {"/account"}, "/settings/users": {"/settings", "/settings/users"}, "/settings/teams": {"/settings", "/settings/users"}, "/settings/logins/refused": {"/settings"}, "/settings/content/checks": {"/settings"},
-		"/settings/reports/brands": {"/settings", "/settings/reports"}, "/settings": {"/settings", "/settings/discovery"}, "/settings/logs?of=console": {"/settings", "/settings/logs"}, "/settings/audit": {"/settings", "/settings/audit"},
+		"/settings/reports/brands": {"/settings", "/settings/reports/brands"}, "/settings": {"/settings", "/settings/discovery"}, "/settings/logs?of=console": {"/settings", "/settings/logs"}, "/settings/audit": {"/settings", "/settings/audit"},
 	} {
 		a := v.get(path).has(t, 200)
 		var got []string

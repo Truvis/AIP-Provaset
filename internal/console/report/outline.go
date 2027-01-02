@@ -35,7 +35,11 @@ func (s *Service) Sent(ctx context.Context, p core.Principal, f core.SentFilter)
 	if err := p.Require(core.RoleViewer); err != nil {
 		return nil, err
 	}
-	return get(ctx, s, func(r core.Reader) ([]core.ReportDelivery, error) { return r.ReportDeliveries(ctx, f) })
+	list, err := get(ctx, s, func(r core.Reader) ([]core.ReportDelivery, error) { return r.ReportDeliveries(ctx, f) })
+	for i := range list {
+		list[i] = list[i].For(p)
+	}
+	return list, err
 }
 
 // draft freezes the data of a definition as Create would, and stores nothing.
@@ -50,7 +54,8 @@ func (s *Service) draft(ctx context.Context, p core.Principal, def core.ReportDe
 	if err := s.store.View(ctx, func(r core.Reader) error { return checkReferences(ctx, r, def) }); err != nil {
 		return nil, err
 	}
-	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now)
+	def.PerOwner = false // what is in all of them together
+	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now, 0)
 	return x.doc, err
 }
 
@@ -71,7 +76,7 @@ func (s *Service) Preview(ctx context.Context, p core.Principal, def core.Report
 			machines[m.Owner]++
 		}
 	}
-	owners, err := get(ctx, s, func(r core.Reader) ([]string, error) { return ownersOf(ctx, r, def.Scope) })
+	owners, err := get(ctx, s, func(r core.Reader) ([]string, error) { return ownersOf(ctx, r, def) })
 	for _, o := range owners {
 		out.Owners = append(out.Owners, core.OwnerPart{Owner: o, Machines: machines[o]})
 	}
@@ -110,6 +115,9 @@ func updatesOf(doc *frozen.Document) (n, closes int) {
 
 // outlineOf says in short what is in a document.
 func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
+	if doc.Work != nil {
+		return outlineOfWork(doc)
+	}
 	n, m := doc.Findings, doc.Machines
 	out := &core.ReportOutline{Machines: m.InScope, Checked: m.Checked, Open: n.Open + n.LeftOut, LeftOut: n.LeftOut, Accepted: n.Accepted, Exposed: n.Exposed, KnownExploited: n.ExposedKEV,
 		NotReviewed: n.NotReviewed, FromVersionData: n.FromFeed, ContentAt: doc.Content.GeneratedAt, Sections: []core.ReportPart{}}

@@ -58,6 +58,7 @@ type writer struct {
 	// marks are the bookmarks of the headings, in order.
 	marks  []mark
 	prefix string // before the names of the bookmarks
+	plain  bool   // the look of design A
 	what   string // the section, as the name of its tables
 }
 
@@ -85,14 +86,24 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) error
 	if accentForm.MatchString(p.Brand.Accent) {
 		w.accent = strings.ToLower(p.Brand.Accent[1:])
 	}
-	front := p.Front()
-	if err := w.cover(p, front); err != nil {
-		return err
+	w.plain = p.Plain
+	sections := p.Sections
+	if p.Plain {
+		w.accent = cmpAccent(w.accent, p)
+		if err := w.plainHead(p); err != nil {
+			return err
+		}
+	} else {
+		front := p.Front()
+		if err := w.cover(p, front); err != nil {
+			return err
+		}
+		sections = front.Sections
 	}
 	// The table of contents stands before the sections and is known after them.
 	head := bytes.Clone(w.b.Bytes())
 	w.b.Reset()
-	for _, s := range front.Sections {
+	for _, s := range sections {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -100,9 +111,12 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) error
 			return err
 		}
 	}
+	if p.Plain {
+		w.para("Remark", p.Source)
+	}
 	body := bytes.Clone(w.b.Bytes())
 	w.b.Reset()
-	if p.TotalRows > 0 {
+	if p.TotalRows > 0 && !p.Plain {
 		w.contents()
 	}
 	contents := bytes.Clone(w.b.Bytes())
@@ -123,14 +137,30 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) error
 	w.pack.Rels("", []ooxml.Rel{{ID: "rIdDoc", Type: "officeDocument", Target: "word/document.xml"}})
 	w.pack.Add("word/document.xml", "wordprocessingml.document.main+xml", doc.Bytes())
 	w.pack.Rels("word/document.xml", w.rels)
-	w.pack.Add("word/styles.xml", "wordprocessingml.styles+xml", []byte(styles(w.accent)))
+	look := styles
+	if p.Plain {
+		look = plainStyles
+	}
+	w.pack.Add("word/styles.xml", "wordprocessingml.styles+xml", []byte(look(w.accent)))
 	w.pack.Add("word/settings.xml", "wordprocessingml.settings+xml", []byte(settings))
 	w.fonts()
-	w.running(p)
+	if p.Plain {
+		w.plainRunning(p)
+	} else {
+		w.running(p)
+	}
 	return w.pack.Write(out, ooxml.Properties{Title: p.Title, Subject: p.Subtitle, Author: p.Brand.Name, Program: brand.Name})
 }
 
 const namespaces = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"`
+
+// cmpAccent is the colour of the lines: the ink without one of a brand.
+func cmpAccent(accent string, p *page.Page) string {
+	if p.Brand.Accent == "" {
+		return hex(page.ColourPlainInk)
+	}
+	return accent
+}
 
 func (w *writer) raw(parts ...string) {
 	for _, s := range parts {
@@ -372,7 +402,10 @@ func (w *writer) heading(level int, spans []page.Span) {
 }
 
 func (w *writer) section(s page.Section) error {
-	w.what = s.Name
+	w.what = strings.TrimSpace(s.Name)
+	if w.plain && w.what == "" { // the head says what it is
+		return w.blocks(s.Blocks)
+	}
 	w.heading(1, []page.Span{{Text: s.Name}})
 	if s.Note != "" {
 		w.para("SectionNote", []page.Span{{Text: s.Note}})

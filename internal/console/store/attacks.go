@@ -240,10 +240,13 @@ func (t *tx) CVEMachines(ctx context.Context, detectionIDs, sources []string) ([
 		machine int64
 		f       core.Finding
 	}
+	// Each half names the states of an index: "not removed" would read every finding there is.
+	const of = "detection IN (SELECT seq FROM detections WHERE id IN (SELECT value FROM json_each(?1)))"
 	findings, err := all(ctx, t, func(row scanner) (x found, err error) {
 		x.f, err = t.scanFinding(followed{row, []any{&x.machine}})
 		return x, err
-	}, "SELECT "+findingColumns+", f.machine FROM "+findingFrom+" WHERE f.detection IN (SELECT seq FROM detections WHERE id IN (SELECT value FROM json_each(?))) AND f.state != 'removed'", asJSON{notNil(detectionIDs)})
+	}, "SELECT "+findingColumns+", f.machine FROM "+findingFrom+" WHERE f.seq IN (SELECT seq FROM findings WHERE state = 'open' AND "+of+
+		" UNION ALL SELECT seq FROM findings WHERE state IN ('resolved', 'retired') AND "+of+") ORDER BY f.seq", asJSON{notNil(detectionIDs)})
 	if err != nil {
 		return nil, err
 	}

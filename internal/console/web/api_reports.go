@@ -1,7 +1,12 @@
 package web
 
 import (
+	"net/url"
 	"provaset/internal/console/core"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // customReportAPI are the routes of the API that came with the custom reports.
@@ -28,7 +33,8 @@ func (s *Server) customReportAPI() []Route {
 
 // ReportCatalogue is what a program can choose from.
 type ReportCatalogue struct {
-	// Types are the nine types, Parts the sections of a custom report.
+	// Types are the kinds of the page Reports, the two about one thing, and the nine of
+	// version 1. Parts are the sections of a custom report.
 	Types    []ReportTypeChoice   `json:"types"`
 	Parts    []core.CustomPart    `json:"parts"`
 	Columns  []ColumnChoice       `json:"columns"`
@@ -68,7 +74,7 @@ type ColumnChoice struct {
 
 func reportTypeChoices() []ReportTypeChoice {
 	out := []ReportTypeChoice{}
-	for _, t := range core.ReportTypes() {
+	for _, t := range slices.Concat(core.ReportKinds(), []core.ReportType{core.ReportThing, core.ReportFlaw}, core.ReportTypes()) {
 		out = append(out, ReportTypeChoice{Type: t, Label: core.ReportTypeLabel(t), Sections: core.ReportSections(t), Columns: append([]string{}, core.ReportColumns(t)...), Formats: core.ReportFormats(t), Period: core.DefaultPeriod(t)})
 	}
 	return out
@@ -344,4 +350,61 @@ func (s *Server) apiSaveLogo(r *Request) (any, error) {
 		return nil, err
 	}
 	return s.opts.Services.Reports.SaveLogo(r.Context(), r.Principal, b.Data)
+}
+
+// readReportFilter reads the filter of the list, for the API.
+func readReportFilter(q url.Values, now time.Time) (core.ReportFilter, error) {
+	var f core.ReportFilter
+	var problems core.Problems
+	for name, values := range q {
+		v := strings.TrimSpace(values[0])
+		if v == "" || slices.Contains(core.PageParameters(), name) {
+			continue
+		}
+		switch name {
+		case "q":
+			f.Query = v
+		case "type":
+			if f.Type = core.ReportType(v); !slices.Contains(core.AllReportTypes(), f.Type) {
+				problems.Addf("type", "There is no type of report %q.", core.Visible(v, 40))
+			}
+		case "covers":
+			if f.Covers = core.ReportCover(v); !slices.Contains(core.ReportCovers(), f.Covers) {
+				problems.Addf("covers", "A report covers all machines, an owner, a tag or a machine.")
+			}
+		case "by":
+			if v == "planned" {
+				yes := true
+				f.Planned = &yes
+			} else {
+				f.By = v
+			}
+		case "plan":
+			if f.PlanID = v; !core.ValidID(v) {
+				problems.Addf("plan", "This is no planned report.")
+			}
+		case "since":
+			today := core.DayOf(now).Time()
+			switch v {
+			case "7":
+				f.Since = today.AddDate(0, 0, -6)
+			case "30":
+				f.Since = today.AddDate(0, 0, -29)
+			case "year":
+				f.Since = time.Date(today.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+			default:
+				problems.Addf("since", "Choose 7, 30 or year.")
+			}
+		case "run":
+			ms, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || ms <= 0 {
+				problems.Addf("run", "This is no run of a report.")
+				continue
+			}
+			f.Run = time.UnixMilli(ms).UTC()
+		default:
+			problems.Addf(name, "The list of reports has no filter %q.", core.Visible(name, 40))
+		}
+	}
+	return f, problems.Err()
 }

@@ -35,6 +35,8 @@ type Document struct {
 	Handling string `json:"handling,omitempty"`
 	// Owner is set for a report about the findings of one owner.
 	Owner string `json:"owner,omitempty"`
+	// NoOwner is set for the one about what nobody owns.
+	NoOwner bool `json:"no_owner,omitempty"`
 	// Sections are the sections in their order, without the first and the
 	// last one, which are always there. Columns are the chosen columns of the
 	// list, none for all.
@@ -79,6 +81,8 @@ type Document struct {
 	Coverage   *Coverage    `json:"coverage,omitempty"`
 	Evidence   *Evidence    `json:"evidence,omitempty"`
 	Brief      *Brief       `json:"brief,omitempty"`
+	// Work is what the types of core.ReportKinds have, and nothing else of the lists above.
+	Work *Work `json:"work,omitempty"`
 
 	// MachineList has the machines of the scope, by id. The lists name a
 	// machine by its position here.
@@ -137,6 +141,13 @@ type BriefMachine struct {
 	DueAt     time.Time       `json:"due_at,omitzero"`
 	Late      bool            `json:"late,omitempty"`
 	Work      core.WorkState  `json:"work_state,omitempty"`
+	// Applies is the answer to "does it apply here", Why its reason. Trouble, Paused and
+	// ReadAt say how old the answer is. A brief of before has none of them.
+	Applies core.Answer  `json:"applies,omitempty"`
+	Why     string       `json:"why,omitempty"`
+	Trouble core.Trouble `json:"trouble,omitempty"`
+	Paused  bool         `json:"paused,omitempty"`
+	ReadAt  time.Time    `json:"read_at,omitzero"`
 }
 
 // BriefReason is why nothing is known about some machines.
@@ -232,6 +243,10 @@ type Content struct {
 	// AttacksMissing says why the lists about attacks give no answer, "" when they do and
 	// in a report from before. A number of flaws that attackers use is not a zero then.
 	AttacksMissing string `json:"attacks_missing,omitempty"`
+	// Feeds is how many lists of version data there are, and ApprovedBy who approved one of
+	// them. Both are for the reports of core.ReportKinds.
+	Feeds      int      `json:"version_lists,omitempty"`
+	ApprovedBy []string `json:"version_lists_approved_by,omitempty"`
 }
 
 // CheckedDays is how old a good scan can be for a machine to count as checked.

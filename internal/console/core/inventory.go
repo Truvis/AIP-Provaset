@@ -142,3 +142,12 @@ func (m Machine) Address() string {
 	}
 	return strings.TrimSuffix(rest[strings.LastIndexByte(rest, '@')+1:], ":22")
 }
+
+// WithoutLogin takes the name of the account out of a target: ssh://10.0.0.1:22.
+func WithoutLogin(target string) string {
+	rest, ok := strings.CutPrefix(target, "ssh://")
+	if !ok {
+		return target
+	}
+	return "ssh://" + rest[strings.LastIndexByte(rest, '@')+1:]
+}

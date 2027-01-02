@@ -229,7 +229,7 @@ func (s *VulnService) withCare(ctx context.Context, r Reader, base FindingFilter
 		switch {
 		case len(t.Care.Tasks) == 0 || t.Care.Assignee.Nobody():
 			t.Care.Assignee = x.Assignee
-		case !x.Assignee.Nobody() && x.Assignee.Label() != t.Care.Assignee.Label():
+		case !x.Assignee.Nobody() && x.Assignee.Key() != t.Care.Assignee.Key():
 			t.Care.Others++
 		}
 		t.Care.Tasks, t.Care.InTask = append(t.Care.Tasks, x.Ref()), len(cared[t.fix])
@@ -428,12 +428,14 @@ func (s *VulnService) List(ctx context.Context, p Principal, f VulnFilter, page 
 		out.Numbers = numbersOf(all, now)
 		seen := map[string]bool{}
 		for _, t := range all {
-			if a := t.Care.Assignee; !a.Nobody() && !seen[a.Label()] {
-				seen[a.Label()] = true
+			if a := t.Care.Assignee; !a.Nobody() && !seen[a.Key()] {
+				seen[a.Key()] = true
 				out.People = append(out.People, a)
 			}
 		}
-		slices.SortFunc(out.People, func(a, b Assignee) int { return strings.Compare(a.Label(), b.Label()) })
+		slices.SortFunc(out.People, func(a, b Assignee) int {
+			return cmp.Or(strings.Compare(a.Label(), b.Label()), strings.Compare(a.Key(), b.Key()))
+		})
 		texts := map[Fix]bool{}
 		if f.Query != "" {
 			fixes, err := r.VulnTexts(ctx, strings.TrimSpace(f.Query))

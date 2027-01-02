@@ -1,0 +1,22 @@
+{{/* A report in the look of design A: one page that scrolls, and that prints well. */}}
+{{define "plain"}}<div class="sheet"><header class="top"><b><bdi>{{.Title}}</bdi></b><span>{{.Date}}</span></header>
+{{if or .Brand.Logo .Brand.By}}<div class="from">{{with logo .Brand}}<img src="{{.}}" alt="">{{end}}<b><bdi>{{.Brand.Name}}</bdi></b><p>{{range $i, $l := .Brand.By}}{{if $i}}<br>{{end}}<bdi>{{$l}}</bdi>{{end}}</p></div>{{end}}
+<main><h1><bdi>{{.Says}}</bdi></h1>{{with .More}}<p class="lead">{{template "p-spans" .}}</p>{{end}}{{range .Cover}}<p class="lead">{{.}}</p>{{end}}
+{{range .Sections}}<section>{{with titled .Name}}<h2>{{.}}</h2>{{end}}{{range .Blocks}}{{template "p-block" .}}{{end}}</section>
+{{end}}<p class="source">{{template "p-spans" .Source}}</p></main>
+<footer>{{.Foot}}</footer></div>
+{{end}}
+
+{{define "p-spans"}}{{range spans .}}{{if .Mark}}<svg class="m" viewBox="0 0 16 16" aria-hidden="true">{{template "p-shapes" (shapes (marks .Mark))}}</svg>{{end}}{{if .Link}}<a href="{{.Link}}" rel="noreferrer">{{template "p-text" .}}</a>{{else}}{{template "p-text" .}}{{end}}{{end}}{{end}}
+{{define "p-text"}}{{if .Style.Has 1}}<b{{with classes .Span}} class="{{.}}"{{end}}>{{range $i, $p := .Parts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</b>{{else if classes .Span}}<span class="{{classes .Span}}">{{range $i, $p := .Parts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</span>{{else}}{{range $i, $p := .Parts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}{{end}}{{end}}
+{{define "p-shapes"}}{{range .}}{{if .Path}}<path d="{{.Path}}"{{if or .Half .Low}} class="f"{{else}} stroke-width="{{.Width}}"{{end}}/>{{else}}<circle cx="{{.X}}" cy="{{.Y}}" r="{{.R}}"{{if .Filled}} class="f"{{else}} stroke-width="{{.Width}}"{{end}}/>{{end}}{{end}}{{end}}
+
+{{define "p-block"}}{{$k := kind .}}
+{{- if eq $k "levels"}}<ul class="levels">{{range .}}<li class="l-{{.Fill}}{{if not .N}} z{{end}}"><b>{{thousands .N}}</b><i></i><span>{{.Name}}</span></li>{{end}}</ul>
+{{- else if eq $k "para"}}<p class="look{{.Look}}">{{template "p-spans" .Spans}}</p>
+{{- else if eq $k "heading"}}<h3>{{.Text}}</h3>
+{{- else if eq $k "chart"}}{{$w := weeks .}}<div class="chart"><svg width="100%" height="220" role="img" aria-label="{{.Label}}"><line x1="0" x2="100%" y1="190" y2="190"/>{{range $w.Bars}}<rect class="l-{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="1.5"/>{{end}}{{range $w.Texts}}<text{{with .Class}} class="{{.}}"{{end}} x="{{.X}}" y="{{.Y}}" text-anchor="{{.Anchor}}">{{.Text}}</text>{{end}}</svg></div><details><summary>As numbers</summary><table><thead><tr><th scope="col">Week of</th>{{range $w.Names}}<th class="r" scope="col">{{.}}</th>{{end}}</tr></thead><tbody>{{range $w.Rows}}<tr><th scope="row">{{.Day}}</th>{{range .N}}<td class="r">{{thousands .}}</td>{{end}}</tr>{{end}}</tbody></table></details>
+{{- else if eq $k "table"}}{{$t := .}}<table{{if .Narrow}} class="narrow"{{end}}>{{with .Name}}<caption>{{.}}</caption>{{end}}<thead{{if quiet .}} class="sr"{{end}}><tr>{{range .Cols}}<th scope="col"{{if .Right}} class="r"{{end}}>{{.Head}}</th>{{end}}</tr></thead><tbody>
+{{range .Rows}}{{$r := .}}{{if eq .Kind 1}}<tr class="g"><th scope="rowgroup" colspan="{{len $t.Cols}}">{{range (index .Cells 0).Lines}}{{template "p-spans" .Spans}}{{end}}</th></tr>{{else}}<tr>{{range $i, $c := .Cells}}<td{{with look $t $i $c}} class="{{.}}"{{end}}>{{with .Badge.Text}}<span class="badge l-{{$c.Badge.Fill}}">{{.}}</span>{{end}}{{with .Bar}}<svg class="bar" width="100%" height="8" aria-hidden="true">{{range bars .}}<rect class="{{.Class}}" x="{{pct .X}}" y="0" width="{{pct .W}}" height="8"/>{{end}}</svg>{{end}}{{range .Lines}}{{if .Code}}<code>{{template "p-spans" .Spans}}</code>{{else}}<div{{if .Small}} class="q"{{end}}>{{template "p-spans" .Spans}}</div>{{end}}{{end}}</td>{{end}}</tr>{{end}}
+{{end}}</tbody></table>
+{{- end}}{{end}}
