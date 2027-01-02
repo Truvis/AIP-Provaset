@@ -271,7 +271,7 @@ Give everybody an account of their own. The audit log names who did what.
 | Every 14 days at the latest | `scripts/update-content.sh`. Signed content has an end date, and after it every page warns. `get-version-data.sh` does this as well |
 | Every month | Update the machine itself and Provaset (section 11). Copy a backup to another computer. Try a restore now and then |
 
-**Checks that are built every day** and that no person has read come only when you want them: `scripts/take-daily-checks.sh`, once. The console then looks for new ones by itself. They can find more and hide nothing. In every list their titles begin with "Not reviewed", and what they say stands on their own page under Settings, Detection content. The same page leads to the form for a check that is wrong. `--off` ends it: the checks are gone when the console has started again. Run the same script again after `git pull` when a key was replaced.
+**Checks that are built every day** and that no person has read come only when you want them: `scripts/take-daily-checks.sh`, once. The console then looks for new ones by itself. They can find more and hide nothing. In every list their titles begin with "Not reviewed", a line that is rated so only because of them says it too, and what they say stands on their own page under Settings, Detection content. The same page leads to the form for a check that is wrong. `--off` ends it: the checks are gone when the console has started again. Run the same script again after `git pull` when a key was replaced.
 
 For the nights type `crontab -e` and add these two lines:
 

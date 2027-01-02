@@ -266,7 +266,7 @@ Applicability for one detection on one target. A row matches when its `ecosystem
 | affected | true, unknown or none | yes | `affected_not_exposed` | mitigation applied |
 | affected | unknown | no (false or unknown) | `affected_exposure_unknown` | lists missing facts |
 
-`missing_facts` of an `affected_exposure_unknown` finding is never empty: it names the unknown facts the condition depended on or, when the condition failed at run time, the fact the failing part read, with the error in `notes`. A condition that fails without reading any fact is an evaluation error, reported under `detections_failed`.
+`missing_facts` of an `affected_exposure_unknown` finding is never empty, but for one of a detection that no person has read whose condition was read to the end and looks shut (section 7.7). Otherwise it names the unknown facts the condition depended on or, when the condition failed at run time, the fact the failing part read, with the error in `notes`. A condition that fails without reading any fact is an evaluation error, reported under `detections_failed`.
 
 Every affected package is listed in `affected` of the finding with its source package, package manager, installed and fixed version, so that findings can be grouped by the update that ends them.
 
@@ -510,6 +510,7 @@ TLS certificates are verified. `provaset scan --probe-insecure-tls` switches tha
 | 1.3 | bundles of kind `intel` and `attacks`, for the console | 0.5.0 |
 | 1.4 | rows files of version 1.3, the table `retired`, and `attacked` in `platforms` | 0.5.0 |
 | 1.5 | a bundle of kind `kernel` | 0.5.0 |
+| 1.6 | bundles of kind `applies`, what the flaws of a release take | 0.6.0 |
 
 Every older index still loads. This engine passes over the kinds of version 1.3: the report names such a file as one that this engine does not read, and everything beside it counts.
 
@@ -523,7 +524,7 @@ Every older index still loads. This engine passes over the kinds of version 1.3:
 
 `content/withdrawn.yaml` is the reviewed list behind them. An id stands in `withdrawn` only when an entry there has `takes_back: id`, and the step that signs reads that file itself (section 9). Until engine 0.2.0 `revoked` also silenced the rows.
 
-`min_engine` is at least 0.3.0 for an index with a detection that uses a field, a fact or a format that 0.2.0 does not know, and for one with rows files of version 1.1. It is at least 0.4.0 for one with rows files of version 1.2, and at least 0.5.0 for one with rows files of version 1.3. Schema version 1.3 adds bundles of the kinds `intel` and `attacks` and needs `min_engine` 0.5.0, and so do version 1.4, which adds rows about systems and programs that are no packages, version 1.5 with the kind `kernel` and version 1.6 with the kind `applies`. An engine looks at `min_engine` before anything else, so an older one keeps its content and says that it is too old. Section 7.1 describes the bundle files, section 7.2 the tables, section 7.3 the links to threat reports, section 7.4 the data about attacks, section 7.5 the parts of the kernel, section 7.6 what flaws take.
+`min_engine` is at least 0.3.0 for an index with a detection that uses a field, a fact or a format that 0.2.0 does not know, and for one with rows files of version 1.1. It is at least 0.4.0 for one with rows files of version 1.2, and at least 0.5.0 for one with rows files of version 1.3. Schema version 1.3 adds bundles of the kinds `intel` and `attacks` and needs `min_engine` 0.5.0, and so do version 1.4, which adds rows about systems and programs that are no packages, and version 1.5 with the kind `kernel`. Version 1.6 with the kind `applies` needs 0.6.0: two states of the main branch called themselves 0.5.0, and the older one cannot read it. An index that the newer one has made, with 0.5.0 in it, is still taken. An engine looks at `min_engine` before anything else, so an older one keeps its content and says that it is too old. Section 7.1 describes the bundle files, section 7.2 the tables, section 7.3 the links to threat reports, section 7.4 the data about attacks, section 7.5 the parts of the kernel, section 7.6 what flaws take.
 
 `content/index.json.sig` is JSON: `{"key_id": "<id>", "algorithm": "ed25519", "signature": "<base64 over the exact bytes of index.json>"}`. Public keys are JSON files: `{"key_id": "...", "algorithm": "ed25519", "public_key": "<base64 of the 32 raw bytes>"}`.
 
@@ -779,7 +780,7 @@ A program writes checks every day, and GitHub publishes them without a person. W
 | The detection says | The finding |
 | --- | --- |
 | `not_affected`, `not_applicable` | Nothing. Everything stays as if the detection was not there |
-| `affected_not_exposed` | `affected_exposure_unknown`, and `automatic.held_back` has the word |
+| `affected_not_exposed` | `affected_exposure_unknown`, and `automatic.held_back` has the word. Nothing is missing then. `applies` is `only_if`, with the condition and what was read |
 | `exposed`, `affected_exposure_unknown` | A finding. One that is there already keeps its package, versions, title and severity, and gets the more urgent of the two verdicts |
 | `version_unknown` | A finding only when nothing else in the content has an answer for the flaw on this machine |
 
@@ -788,10 +789,12 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 **What of it is shown, and where.**
 
 - **Its title says it itself.** The scanner puts "Not reviewed: " before the title of every finding that only such a detection makes. So each list, page, notice, report, file and answer of the API that has the title has the mark. A title of the version data or of the first part always wins.
-- Its words, links, settings and commands stand on its own page (Settings, Detection content), below "Made automatically, not reviewed", and links there are text. Every other page says that such a check exists and leads to it. The technical report, which explains each finding, has its words too, below the same mark, and never its commands or a link. In the result of a scan they stand in `automatic`, and never among the `references` of a finding.
-- **The version that it names as repaired counts while nobody else names one** for the same package, and the entry of that update says "Not reviewed". Beside an update of a maker it is an entry of its own in `to_fix` (`unread`) and in a plan of repairs. The page of the vulnerability keeps the version of the maker, and does not count such a flaw among those that the update closes.
+- Its words, links, settings and commands stand on its own page (Settings, Detection content), below "Made automatically, not reviewed", and links there are text. Every other page says that such a check exists and leads to it. **The one sentence of its condition** goes further: "Only if at least one sshd has gssapikeyexchange on (read: gssapikeyexchange no). Not reviewed" stands wherever the answer to "Does it apply here?" stands. A sentence with a command, an address, a sign that hides or turns letters, or the claim that somebody has reviewed it does not (`internal/model/plainwords.go`). The technical report and the evidence for a finding have its words below the same mark and by the same rule, never a command or a link. They say that the check names the fixed version, whatever source it gives for that. In the result of a scan all of it stands in `automatic`, and never among the `references` of a finding.
+- **The version that it names as repaired counts while nobody else names one** for the same package, and the entry of that update says "Not reviewed". Beside an update of a maker it is an entry of its own in `to_fix` (`unread`) and in a plan of repairs. The page of the vulnerability, the list and the page of a scan keep the version of the maker, and do not count such a flaw among those that the update closes (`beyond`, and `left_counts`).
 - **"Used in attacks" comes from lists and reports about attacks.** What only the detection says sets `automatic.says_exploited`, changes no order and no colour, and stands on its page alone.
-- On the page of a CVE it calls no machine free of the flaw.
+- **Where its word is the worst one of a line, the line says so.** An entry whose severity or whose answer comes from such detections alone has "Not reviewed" beside its title, in lists, in the news of a scan, in reports and as `unread_rating` in the API. `applies.unread` of a finding says that its answer rests on one.
+- **Where the maker calls the installed version repaired, its word stands beside that of the detection**, in the reason of the answer and as `automatic.denied`.
+- On the page of a CVE it calls no machine free of the flaw. `provaset why` has its answer only where nobody else has one, and says whose it is.
 - A list shows findings of detections that nobody has read behind the others of the same verdict.
 
 **Secrets.** No detection, of either part, can request a file that is there to hold a secret: keys, `*.secrets`, `*-secrets`, files with "secret", "credential" or "passwd" in the name other than `passwd` itself, and the folders of WireGuard, IPsec, TLS keys and NetworkManager. Of what an added detection has read from a file, from sshd, from `sysctl` or from the settings of a running program, a report shows switches, numbers, addresses, paths, and words that stand in its own condition. For all else it says "(set, not shown)". The condition itself is judged with the real value.

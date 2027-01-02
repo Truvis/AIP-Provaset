@@ -144,7 +144,7 @@ Rules that follow, and where they are enforced:
 
 ### 4.1 Checks that no person has read
 
-Since engine 0.5.0 a run without a person can build checks every day and publish them (`docs/RUN-PROMPTS.md`). They come with a key of their own, and the scanner holds them to what adds a finding (`docs/SPEC.md` section 7.7). What that does not change:
+Since engine 0.6.0 a run without a person can build checks every day and publish them (`docs/RUN-PROMPTS.md`). They come with a key of their own, and the scanner holds them to what adds a finding (`docs/SPEC.md` section 7.7). What that does not change:
 
 - **They can be wrong, and then they make false alarms.** Two readers, a lab, one more reader and an attacker stand before each one. All of them are the same kind of model, so they can share a mistake.
 - **The lab shows that a check does what its form says, and not that the form is right.** What is true on a machine comes from the program's own words and from the claims that two readings share. When both turn a sentence round in the same way, the lab follows them. Against that stand: code that lays the words around a setting beside the claim and asks a third reader when they speak against each other, and a reader who gets only the sentences and the words of the program and says which machine is open (`docs/DETECTION_ENGINE.md` section 7). All of them can be wrong together.

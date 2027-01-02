@@ -346,7 +346,7 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 **Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
 
-An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first. The same holds for an index with version data: with the parts of the kernel it has the version 1.5, and with what flaws take (`provaforge bundle --with-applies`) the version 1.6.
+An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first. The same holds for an index with version data: with the parts of the kernel it has the version 1.5, and with what flaws take (`provaforge bundle --with-applies`) the version 1.6, which asks for engine 0.6.0. Consoles that were installed from `main` before 2 January 2027 call themselves 0.5.0. They keep their last content and say "the index needs engine 0.6.0, this is 0.5.0" until `scripts/update-console.sh` has run there.
 
 **Switching the links off in a console** is a setting of an admin and needs no release.
 
@@ -627,7 +627,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 
 ### 7.3 The key that may only add
 
-**What it is for.** The run of section 7.2 publishes checks that no person has read. They are signed with a key of their own. A scanner from version 0.5.0 on keeps it apart (`docs/SPEC.md` section 7.7): it takes what adds a finding, turns "not exposed" into "only if", does nothing at "not affected", and refuses everything that takes something back. Whoever steals this key, or talks the run into something, can make false alarms and cannot hide a flaw. Words, links and settings of such a check stand below the words "Made automatically, not reviewed", and no page tells anybody to change something because of it.
+**What it is for.** The run of section 7.2 publishes checks that no person has read. They are signed with a key of their own. A scanner from version 0.6.0 on keeps it apart (`docs/SPEC.md` section 7.7): it takes what adds a finding, turns "not exposed" into "only if", does nothing at "not affected", and refuses everything that takes something back. Whoever steals this key, or talks the run into something, can make false alarms and cannot hide a flaw. Words, links and settings of such a check stand below the words "Made automatically, not reviewed", and no page tells anybody to change something because of it.
 
 **Once, by the owner**
 
@@ -644,7 +644,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 | On a scanner | the trust directory | `only-add/` in the trust directory |
 | Who lets a use through | a person, each time | nobody |
 
-**Never copy a key `add-...` into the trust directory itself.** Version 0.5.0 refuses the whole directory then. Version 0.4.0 does not know the difference and would give the key every right.
+**Never copy a key `add-...` into the trust directory itself.** Version 0.6.0 refuses the whole directory then. Version 0.4.0 does not know the difference and would give the key every right.
 
 **Stopping it.**
 
