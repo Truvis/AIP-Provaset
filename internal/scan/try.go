@@ -54,6 +54,8 @@ type place struct {
 	// doubt says why the one who answers may be another program than the one of the test, "" when
 	// the machine has named it.
 	doubt func(ctx context.Context, t *realtest.Test, spot ask.Spot) string
+	// also are the other ports on which the test of the last call to service could have been asked.
+	also []int
 }
 
 // EarlierTry is a door that an earlier scan of the target has found open.
@@ -360,6 +362,11 @@ func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried
 	case model.TryOpen:
 		t.Text, t.ShutBy = c.Says.Open, c.Says.ShutBy
 	case model.TryShut:
+		if len(p.also) > 0 { // one port is asked, and the door can be open on the others
+			_, port, _ := net.SplitHostPort(spot.Address)
+			t.Result, t.Reason = model.TryNotChecked, fmt.Sprintf("the door was not open on port %s, and the machine has such a server on port %s too, where nobody has asked", port, portList(p.also))
+			return false
+		}
 		if t.Text = c.Says.Shut; !t.Reviewed {
 			// A sentence that no person has read never says that somebody cannot get in.
 			t.Title, t.Text = ask.Asked(c.Steps), ask.ShutWords(c.Test, answers)
@@ -559,6 +566,7 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 	}
 	p.subject.Address = login.Address()
 	p.service = func(ctx context.Context, test *realtest.Test) (ask.Spot, string, bool) {
+		p.also = nil
 		if !slices.ContainsFunc(test.Steps, func(x realtest.Step) bool { return x.Step != realtest.StepSSHHello }) {
 			return ask.Spot{}, "", false // the login of the scan has the answer
 		}
@@ -569,11 +577,11 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 		case !same:
 			return ask.Spot{}, "the machine does not name the address of the login as its own. Somebody translates addresses on the way, and another port there can belong to another machine", false
 		}
-		port, known, why := listener(test, listening.Listeners, address)
+		port, also, known, why := listener(test, listening.Listeners, address)
 		if why != "" {
 			return ask.Spot{}, why, listening.Listeners == nil
 		}
-		named = known
+		named, p.also = known, also
 		return ask.Spot{Address: netip.AddrPortFrom(address, uint16(port)).String(), Host: p.hostName(tr.Target), TLS: port == 443 || port == 8443}, "", false
 	}
 	return p
@@ -600,10 +608,11 @@ func hostOf(target string) string {
 // language only. A web server, a proxy or Java can speak anything there: a question of the web
 // can reach a database, or another machine behind a proxy, and block the scanner there. Ports
 // of machine controls and printers are never asked. known says whether the machine told the
-// name of the program.
-func listener(test *realtest.Test, listeners []model.Listener, address netip.Addr) (port int, known bool, why string) {
+// name of the program. also are the other ports that would have done as well: the usual ones of
+// the test, and for a program of one language each port that it has.
+func listener(test *realtest.Test, listeners []model.Listener, address netip.Addr) (port int, also []int, known bool, why string) {
 	if listeners == nil {
-		return 0, false, "nobody knows on which ports the machine listens"
+		return 0, nil, false, "nobody knows on which ports the machine listens"
 	}
 	proto := protoOf(test)
 	best, elsewhere := 0, 0
@@ -630,21 +639,25 @@ func listener(test *realtest.Test, listeners []model.Listener, address netip.Add
 		case a.Is6() && !a.Is4In6() && a.IsUnspecified() && address.Is4() && proto == "udp":
 			// "::" mostly takes IPv4 too. When it does not, nothing answers, which is said.
 		}
+		if (usual || realtest.OneLanguage(l.Process)) && !slices.Contains(also, l.Port) {
+			also = append(also, l.Port)
+		}
 		if best == 0 || usual && !slices.Contains(test.At.Ports, best) || slices.Index(test.At.Ports, l.Port) >= 0 && slices.Index(test.At.Ports, l.Port) < slices.Index(test.At.Ports, best) {
 			best, known = l.Port, named
 		}
 	}
 	switch {
 	case best > 0:
-		return best, known, ""
+		slices.Sort(also)
+		return best, slices.DeleteFunc(also, func(p int) bool { return p == best }), known, ""
 	case other != "":
-		return 0, false, other
+		return 0, nil, false, other
 	case local:
-		return 0, false, "the server listens on other addresses only, such as 127.0.0.1, and not on the one that the scanner reaches"
+		return 0, nil, false, "the server listens on other addresses only, such as 127.0.0.1, and not on the one that the scanner reaches"
 	case elsewhere > 0:
-		return 0, false, fmt.Sprintf("the server listens on port %d, and nobody knows what it speaks there", elsewhere)
+		return 0, nil, false, fmt.Sprintf("the server listens on port %d, and nobody knows what it speaks there", elsewhere)
 	}
-	return 0, false, "no server listens on port " + portList(test.At.Ports)
+	return 0, nil, false, "no server listens on port " + portList(test.At.Ports)
 }
 
 func protoOf(test *realtest.Test) string {
