@@ -142,7 +142,7 @@ else
 fi
 if [ "$docker_answers" = yes ]; then
     for image in "$SCANNER_IMAGE" "$TOOLS_IMAGE"; do
-        if have_image "$image"; then ok "image $image"; else lacks "image $image (install.sh builds it)"; fi
+        if have_image "$image"; then ok "image $image"; else lacks "image $image (install.sh gets it)"; fi
     done
     if [ -e "$DATA_DIR/$DATA_MARK" ] && have_image "$SCANNER_IMAGE"; then
         if status=$(contained --network none --user "$(scanner_uid):$(scanner_gid)" --mount "$(content_mount)" "$SCANNER_IMAGE" content status --state /state 2>/dev/null); then
