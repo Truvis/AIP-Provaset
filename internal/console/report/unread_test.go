@@ -139,3 +139,69 @@ func TestWhatNobodyHasReadInEveryFile(t *testing.T) {
 		t.Errorf("only %d titles were seen", names)
 	}
 }
+
+// The version that only a check names which nobody has read stands in no plan without a word, and
+// gives way as soon as anybody else names one for the same package.
+func TestVersionOfAnUnreadCheckInThePlan(t *testing.T) {
+	b := benchOf(t, newSampleOf(t, estate{12, 60, 4}, unreadContent(t)))
+	b.do(t, func(tx core.Tx) error { // the version data names one of them too
+		list, err := tx.Findings(ctx, core.FindingFilter{DetectionID: "CVE-2024-6387", States: []core.FindingState{core.FindingOpen}}, "", core.Ascending, core.Page{})
+		if err != nil {
+			return err
+		}
+		f := list.Items[0]
+		f.ID, f.DetectionID, f.Title, f.Origin, f.Unread, f.FixedVersion = core.NewID(), "CVE-2026-99999", "A flaw of the version data", core.OriginFeed, false, "1:0.1-1"
+		return tx.SaveFindings(ctx, []core.FindingChange{{Finding: f, New: true, Result: &model.Finding{ID: f.DetectionID, Title: f.Title, Verdict: f.Verdict},
+			Events: []core.FindingEvent{{FindingID: f.ID, At: f.OpenedAt, Kind: core.EventOpened, Cause: core.CauseMachine, ScanID: f.LastScanID, After: f.Snapshot(f.OpenedAt)}}}}, core.System("engine").Actor())
+	})
+	r := b.make(t, whole(core.ReportRemediation, b))
+	type named struct{ read, unread []string }
+	names := map[core.Fix]*named{}
+	b.view(t, func(r core.Reader) error {
+		list, err := r.Findings(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, "", core.Ascending, core.Page{Limit: 1000})
+		for _, f := range list.Items {
+			n := names[f.Fix]
+			if n == nil {
+				n = &named{}
+				names[f.Fix] = n
+			}
+			if f.Unread {
+				n.unread = append(n.unread, f.FixedVersion)
+			} else {
+				n.read = append(n.read, f.FixedVersion)
+			}
+		}
+		return err
+	})
+	marked, both := map[string]bool{}, 0
+	for _, u := range b.document(t, r).Updates {
+		n := names[u.Fix]
+		if u.Unread != (len(n.read) == 0) {
+			t.Errorf("%s: not read %v, and the findings name %+v", u.Fix.Key(), u.Unread, n)
+		}
+		if len(n.read) > 0 && len(n.unread) > 0 {
+			if both++; u.Version != "" && !slices.Contains(n.read, u.Version) {
+				t.Errorf("%s: %s is no version that anybody else names: %+v", u.Fix.Key(), u.Version, n)
+			}
+		}
+		if u.Unread {
+			marked[u.Fix.Package] = true
+		}
+	}
+	rows := b.rows(t, b.download(t, r, core.FormatCSV))
+	pkg, reviewed := slices.Index(rows[0], "source_package"), slices.Index(rows[0], "reviewed")
+	said := 0
+	for _, row := range rows[1:] {
+		if row[reviewed] == "false" {
+			if said++; !marked[row[pkg]] {
+				t.Errorf("%s is called not reviewed", row[pkg])
+			}
+		}
+	}
+	if len(marked) == 0 || said == 0 || both == 0 {
+		t.Errorf("the sample has %d updates that nobody has read, %d rows of them, and %d that somebody else names too", len(marked), said, both)
+	}
+	if html := string(b.download(t, r, core.FormatHTML)); !strings.Contains(html, "Named by a check that no person has reviewed") {
+		t.Error("the plan does not say who names the version")
+	}
+}

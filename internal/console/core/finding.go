@@ -148,6 +148,9 @@ type Finding struct {
 	// OriginFeed. That is not a review.
 	Origin     Origin `json:"origin"`
 	ApprovedBy string `json:"approved_by,omitempty"`
+	// Unread is true when nothing but a detection that no person has read has made it. Its
+	// title, its severity and its version of the repair are the words of that detection.
+	Unread bool `json:"unread,omitempty"`
 	// Package is the installed binary package or the product. Fix has the
 	// package of the version row, which is the source package for most
 	// distributions, and says what ends the finding.

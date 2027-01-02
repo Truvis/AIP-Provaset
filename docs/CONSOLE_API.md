@@ -1273,6 +1273,7 @@ type writeCounter interface {
 ```go
 type VulnContent interface {
 	ActiveDetection(id string) *model.Detection
+	Automatic(id string) bool
 	AttackSources() ([]model.AttackSource, string)
 }
 ```

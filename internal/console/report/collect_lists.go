@@ -21,6 +21,7 @@ func (c *collector) updates() {
 	}
 	groups := map[core.Fix]*frozen.Update{}
 	versions := map[core.Fix]map[string]bool{}
+	others := map[core.Fix]map[string]bool{} // versions that only detections name which nobody has read
 	machines := map[key]*frozen.UpdateMachine{}
 	owners := map[core.Fix]map[string]int{}
 	urgency := map[core.Fix]int{}
@@ -32,7 +33,7 @@ func (c *collector) updates() {
 		u := groups[x.fix]
 		if u == nil {
 			u = &frozen.Update{Fix: x.fix, Unread: true}
-			groups[x.fix], versions[x.fix], owners[x.fix] = u, map[string]bool{}, map[string]int{}
+			groups[x.fix], versions[x.fix], others[x.fix], owners[x.fix] = u, map[string]bool{}, map[string]bool{}, map[string]int{}
 		}
 		k := key{x.fix, x.machine}
 		m := machines[k]
@@ -40,8 +41,8 @@ func (c *collector) updates() {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
 			machines[k] = m
 		}
-		read := x.read()
-		u.Unread = u.Unread && !read
+		unread := x.full != nil && x.full.Unread
+		u.Unread = u.Unread && unread
 		p, n := c.pair(s), x.weight()
 		p.All, p.Exposed = n*p.All, n*p.Exposed
 		u.All, u.Exposed, m.All, m.Exposed = u.All+p.All, u.Exposed+p.Exposed, m.All+p.All, m.Exposed+p.Exposed
@@ -64,14 +65,16 @@ func (c *collector) updates() {
 			m.Detections = append(m.Detections, x.detection)
 		}
 		owners[x.fix][x.owner] += n
-		if x.fixed != "" {
+		if x.fixed != "" && unread {
+			others[x.fix][x.fixed] = true
+		} else if x.fixed != "" {
 			versions[x.fix][x.fixed] = true
 		} else if x.n > 0 {
 			for _, v := range c.fixed[x.fix.Key()] {
 				versions[x.fix][v] = true
 			}
 		}
-		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, read))
+		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, x.read()))
 	}
 	for k, m := range machines {
 		slices.Sort(m.Detections)
@@ -82,6 +85,9 @@ func (c *collector) updates() {
 		slices.SortFunc(u.Machines, func(a, b frozen.UpdateMachine) int {
 			return cmp.Or(strings.Compare(name(a.Machine), name(b.Machine)), cmp.Compare(a.Machine, b.Machine))
 		})
+		if len(versions[fix]) == 0 && len(others[fix]) > 0 { // theirs counts while nobody else names one
+			versions[fix], u.Unread = others[fix], true
+		}
 		var list []string
 		for v := range versions[fix] {
 			list = append(list, v)

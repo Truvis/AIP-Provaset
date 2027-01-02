@@ -414,3 +414,41 @@ func TestAttackedFlawsComeFirst(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 }
+
+// The version that a check names which nobody has read stands for nothing as soon as somebody else
+// names one, and says so itself when nobody does.
+func TestVersionsThatNobodyHasRead(t *testing.T) {
+	finding := func(id, fixed string, unread bool) model.Finding {
+		f := model.Finding{ID: id, Title: "Title of " + id, Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Priority: model.LevelHigh, Severity: model.Severity{Label: model.LevelHigh}, Package: "sudo", InstalledVersion: "1.0-1", FixedVersion: fixed,
+			Affected: []model.AffectedPackage{{Ecosystem: model.EcosystemDeb, Source: "sudo", Package: "sudo", InstalledVersion: "1.0-1", FixedVersion: fixed}}}
+		if unread {
+			f.Title, f.Review, f.Automatic = model.TitleUnread(f.Title), model.AutomaticReview, &model.Automatic{}
+		}
+		return f
+	}
+	for _, c := range []struct {
+		name     string
+		findings []model.Finding
+		version  string
+		unread   bool
+		says     string
+	}{
+		{"only an unread one", []model.Finding{finding("CVE-2099-0001", "999-1", true)}, "999-1", true, "Not reviewed: update sudo 1.0-1 to 999-1"},
+		{"and one of a maker", []model.Finding{finding("CVE-2099-0001", "999-1", true), finding("CVE-2099-0002", "1.1-1", false)}, "1.1-1", false, "update sudo 1.0-1 to 1.1-1"},
+		{"no version", []model.Finding{finding("CVE-2099-0001", "", true)}, "", true, "Not reviewed: no update yet from the maker: sudo 1.0-1"},
+	} {
+		u, x := Updates(c.findings), ToFix(c.findings, nil, nil, nil)
+		if len(u) != 1 || u[0].FixedVersion != c.version || u[0].Unread != c.unread {
+			t.Errorf("%s: the update is %+v", c.name, u)
+		}
+		if len(x) != 1 || x[0].FixedVersion != c.version || x[0].Unread != c.unread || toDo(&x[0]) != c.says {
+			t.Errorf("%s: %+v, %q", c.name, x, toDo(&x[0]))
+		}
+	}
+	// A program without a package: nobody is asked to change a setting because of such a check.
+	f := finding("CVE-2099-0001", "", true)
+	f.Affected = nil
+	if x := ToFix([]model.Finding{f}, nil, nil, nil); len(x) != 1 || x[0].Kind != model.ToFixOther || toDo(&x[0]) != "CVE-2099-0001 Not reviewed: Title of CVE-2099-0001" {
+		t.Errorf("%+v", x)
+	}
+}

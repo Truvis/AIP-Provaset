@@ -366,25 +366,52 @@ func (t *tx) VulnPlaces(ctx context.Context, f core.FindingFilter, things []core
 	if err != nil {
 		return out, err
 	}
-	if err := t.unreadOf(ctx, rows, out); err != nil {
-		return out, err
-	}
 	return out, t.versionsOf(ctx, f, things, rows, out)
 }
 
-// unreadOf says which things only detections name that no person has read. The title of a flaw
-// says that (model.UnreadTitle), and the one of a read detection or of version data always wins
-// over it (learnNames), so it holds for all machines.
-func (t *tx) unreadOf(ctx context.Context, rows [][2]int64, out []core.VulnPlace) error {
+// namedBy are the versions that end some fixes, divided by who names them. Only fixes are there
+// that a detection names which no person has read: all others have no second kind.
+type namedBy struct {
+	read, unread []string
+	some, other  bool // a finding has such a detection, one has another or comes from version data
+}
+
+// versions are those that count: what nobody has read names counts as long as nobody else names
+// one. unread says so, and also that nothing else has made the findings when there is no version.
+func (n *namedBy) versions() (list []string, unread bool) {
+	if list = n.read; len(list) == 0 && n.some {
+		list, unread = n.unread, len(n.unread) > 0 || !n.other
+	}
+	slices.Sort(list)
+	return slices.Compact(list), unread
+}
+
+// whoNames looks the fixes of a list up by their numbers, on all machines.
+func (t *tx) whoNames(ctx context.Context, fixes []int64) (map[int64]*namedBy, error) {
+	out := map[int64]*namedBy{}
 	_, err := all(ctx, t, func(row scanner) (x struct{}, err error) {
-		var i int
+		var fix int64
+		var version string
 		var unread bool
-		if err = row.Scan(&i, &unread); err == nil {
-			out[i].Unread = unread
+		if err = row.Scan(&fix, &version, &unread); err != nil {
+			return x, err
+		}
+		n := out[fix]
+		if n == nil {
+			n = &namedBy{some: true}
+			out[fix] = n
+		}
+		if n.other = n.other || !unread; version != "" {
+			if unread {
+				n.unread = append(n.unread, version)
+			} else {
+				n.read = append(n.read, version)
+			}
 		}
 		return x, err
-	}, withThings+"SELECT things.thing, min("+unreadTitle+") FROM things JOIN open_fix_detections o ON o.fix = things.fix JOIN detections d ON d.seq = o.detection GROUP BY 1", asJSON{rows})
-	return err
+	}, `WITH some(fix) AS MATERIALIZED (SELECT DISTINCT fix FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1 AND fix IN (SELECT value FROM json_each(?)))
+		SELECT f.fix, f.fixed_version, min(f.unread) FROM some CROSS JOIN findings f INDEXED BY findings_open_fix ON f.fix = some.fix WHERE f.state = 'open' GROUP BY 1, 2`, asJSON{fixes})
+	return out, err
 }
 
 // versionsOf fills in what the updates of some things have to reach.
@@ -401,19 +428,37 @@ func (t *tx) versionsOf(ctx context.Context, f core.FindingFilter, things []core
 			return err
 		}
 	}
-	versions := make([][]string, len(out))
-	if _, err = all(ctx, t, func(row scanner) (x struct{}, err error) {
-		var i int
-		var v string
-		if err = row.Scan(&i, &v); err == nil && v != "" {
-			versions[i] = append(versions[i], v)
-		}
-		return x, err
-	}, withThings+"SELECT DISTINCT things.thing, f.fixed_version FROM "+n.from+" JOIN things ON things.fix = f.fix WHERE"+in, append([]any{asJSON{rows}}, n.args...)...); err != nil {
+	// A version that only detections name which nobody has read counts as long as there is no other.
+	fixes, thingOf := make([]int64, len(rows)), map[int64]int{}
+	for i, r := range rows {
+		fixes[i], thingOf[r[0]] = r[0], int(r[1])
+	}
+	who, err := t.whoNames(ctx, fixes)
+	if err != nil {
 		return err
 	}
-	for i, list := range versions {
-		slices.Sort(list)
+	names := make([]namedBy, len(out))
+	for fix, n := range who {
+		x := &names[thingOf[fix]]
+		x.read, x.unread, x.some, x.other = append(x.read, n.read...), append(x.unread, n.unread...), true, x.other || n.other
+	}
+	if _, err = all(ctx, t, func(row scanner) (x struct{}, err error) {
+		var fix int64
+		var v string
+		if err = row.Scan(&fix, &v); err != nil || who[fix] != nil {
+			return x, err
+		}
+		n := &names[thingOf[fix]]
+		if n.other = true; v != "" {
+			n.read = append(n.read, v)
+		}
+		return x, err
+	}, "SELECT DISTINCT f.fix, f.fixed_version FROM "+n.from+" WHERE"+in, n.args...); err != nil {
+		return err
+	}
+	for i, x := range names {
+		var list []string
+		list, out[i].Unread = x.versions()
 		highest, ok := core.Highest(things[i].Ecosystem, list, t.compare)
 		if out[i].FixedVersion = highest; !ok {
 			out[i].Versions = list

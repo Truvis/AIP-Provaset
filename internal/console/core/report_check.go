@@ -130,7 +130,7 @@ var (
 		ReportTechnical: findingColumns,
 		ReportRemediation: {
 			"report_id", "as_of", "task", "kind", "platform", "source_package", "fixed_version", "machine_id", "machine", "address", "installed_version", "findings_closed", "exposed", "exposed_by_version", "kev", "priority", "owner",
-			"due_at", "overdue_days", "machine_checked", "last_good_scan_at", "detection_ids",
+			"due_at", "overdue_days", "machine_checked", "last_good_scan_at", "detection_ids", "reviewed",
 		},
 		ReportChanges: {
 			"report_id", "as_of", "change", "at", "machine_id", "machine", "address", "owner", "detection_id", "title", "package", "verdict_before", "verdict_after", "priority_before", "priority_after",

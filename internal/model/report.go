@@ -463,6 +463,10 @@ type ContentInfo struct {
 // AutomaticReview is the review text of a finding that only such a detection makes.
 const AutomaticReview = "made automatically, not reviewed"
 
+// Unread reports whether nothing but a detection that no person has read has made the finding. Its
+// package and its version of the repair are then those of that detection too.
+func (f *Finding) Unread() bool { return f.Automatic != nil && f.Review == AutomaticReview }
+
 // UnreadTitle stands before the title of a detection that a program has made and that no
 // person has read, wherever the title goes: into a finding, and from there into every list,
 // page, message and file. So no place can show it among the words of persons without saying
@@ -470,8 +474,17 @@ const AutomaticReview = "made automatically, not reviewed"
 // and has the mark beside it.
 const UnreadTitle = "Not reviewed: "
 
-// TitleUnread is a title with UnreadTitle before it.
-func TitleUnread(title string) string { return UnreadTitle + strings.TrimPrefix(title, UnreadTitle) }
+// TitleUnread is a title with UnreadTitle before it, no longer than a title can be.
+func TitleUnread(title string) string {
+	r := []rune(UnreadTitle + strings.TrimPrefix(title, UnreadTitle))
+	if len(r) > maxTitle {
+		r = append(r[:maxTitle-3], []rune("...")...)
+	}
+	return string(r)
+}
+
+// maxTitle is the longest title of a detection and of a finding (schema/detection.schema.json).
+const maxTitle = 200
 
 // Automatic is the statement of a detection from the part of the content that may only
 // add, after the rules for that part.

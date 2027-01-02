@@ -213,14 +213,19 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		p.Fix = things[i]
 		seen := map[*machine]bool{}
 		var versions []string
-		p.Unread = len(list) > 0 && !slices.ContainsFunc(list, func(f *finding) bool { return !strings.HasPrefix(f.Title, model.UnreadTitle) })
+		var others []string // that only checks name which nobody has read
+		read := false
 		for _, f := range list {
 			p.DueAt, p.FirstSeen = soonest(p.DueAt, f.DueAt), soonest(p.FirstSeen, f.OpenedAt)
 			if f.DueRule != core.DueByPerson {
 				p.RuleDueAt = soonest(p.RuleDueAt, f.DueAt)
 			}
-			if f.FixedVersion != "" && !slices.Contains(versions, f.FixedVersion) {
-				versions = append(versions, f.FixedVersion)
+			name := &versions
+			if read = read || !f.Unread; f.Unread {
+				name = &others
+			}
+			if f.FixedVersion != "" && !slices.Contains(*name, f.FixedVersion) {
+				*name = append(*name, f.FixedVersion)
 			}
 			if m := f.machine; !seen[m] {
 				seen[m] = true
@@ -236,6 +241,9 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		}
 		slices.SortFunc(p.Names, func(a, b core.MachineRef) int { return cmp.Or(fold(a.Name, b.Name), strings.Compare(a.ID, b.ID)) })
 		p.Names = p.Names[:min(len(p.Names), core.MaxFixNames)]
+		if len(versions) == 0 {
+			versions, p.Unread = others, len(list) > 0 && (len(others) > 0 || !read)
+		}
 		slices.Sort(versions)
 		highest, ok := core.Highest(things[i].Ecosystem, versions, vercmp.Compare)
 		if p.FixedVersion = highest; !ok {

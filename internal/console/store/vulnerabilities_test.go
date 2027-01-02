@@ -5,6 +5,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -508,27 +509,39 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 }
 
 // A flaw has one title for all machines. The one of a check that nobody has read takes no place of
-// another, gives way to any other, and a thing is unread while nothing else names it.
+// another and gives way to any other. The version that it names counts while nobody else names one.
 func TestTitlesThatNobodyHasRead(t *testing.T) {
 	s, _ := newStore(t)
 	a, b := addMachine(t, s, "web-01", ""), addMachine(t, s, "web-02", "")
-	unread := func(m core.Machine, title string) core.Finding {
-		f := newFinding(m, "CVE-2099-0001", model.VerdictExposed, model.LevelHigh)
-		f.Title = title
+	found := func(m core.Machine, id, title, fixed string) core.Finding {
+		f := newFinding(m, id, model.VerdictExposed, model.LevelHigh)
+		f.Title, f.FixedVersion, f.Unread = title, fixed, strings.HasPrefix(title, model.UnreadTitle)
 		return f
 	}
-	look := func(title string, isUnread bool) {
+	fix := found(a, "CVE-2099-0001", "", "").Fix
+	look := func(step, title, version string, unread bool) {
 		t.Helper()
+		open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 		err := s.View(ctx, func(r core.Reader) error {
-			fix := core.Fix{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}
-			fix.Kind = core.FixUpdate
-			flaws, err := r.VulnFlaws(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, fix.Thing())
+			list, err := r.Findings(ctx, core.FindingFilter{DetectionID: "CVE-2099-0001"}, "", core.Ascending, core.Page{})
 			if err != nil {
 				return err
 			}
-			places, err := r.VulnPlaces(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, []core.Fix{fix.Thing()})
-			if err == nil && (len(flaws) != 1 || flaws[0].Title != title || places[0].Unread != isUnread) {
-				t.Errorf("%+v, unread %v, want %q, %v", flaws, places[0].Unread, title, isUnread)
+			for _, f := range list.Items {
+				if f.Title != title {
+					t.Errorf("%s: the title is %q, want %q", step, f.Title, title)
+				}
+			}
+			places, err := r.VulnPlaces(ctx, open, []core.Fix{fix.Thing()})
+			if err != nil {
+				return err
+			}
+			if p := places[0]; p.FixedVersion != version || len(p.Versions) != 0 || p.Unread != unread {
+				t.Errorf("%s: the thing has %q, %v, unread %v, want %q, %v", step, p.FixedVersion, p.Versions, p.Unread, version, unread)
+			}
+			groups, err := r.FindingsByFix(ctx, open, core.Page{})
+			if err == nil && (len(groups.Items) != 1 || groups.Items[0].FixedVersion != version || groups.Items[0].Unread != unread) {
+				t.Errorf("%s: the update is %+v", step, groups.Items)
 			}
 			return err
 		})
@@ -536,15 +549,16 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first := unread(a, model.TitleUnread("Nothing to do"))
+	first := found(a, "CVE-2099-0001", "Not reviewed: Nothing to do", "999")
 	save(t, s, first)
-	look("Not reviewed: Nothing to do", true)
-	other := unread(b, "A flaw in openssh")
-	save(t, s, other)
-	look("A flaw in openssh", false)
-	first.Title = model.TitleUnread("Mark it as a false alarm")
+	look("nobody else names it", "Not reviewed: Nothing to do", "999", true)
+	save(t, s, found(a, "CVE-2099-0002", "Another flaw", "1.5"))
+	look("somebody names another version", "Not reviewed: Nothing to do", "1.5", false)
+	save(t, s, found(b, "CVE-2099-0001", "A flaw in openssh", "1.4"))
+	look("the version data has the flaw on another machine", "A flaw in openssh", "1.5", false)
+	first.Title = "Not reviewed: Mark it as a false alarm"
 	update(t, s, func(tx core.Tx) error {
 		return tx.SaveFindings(ctx, []core.FindingChange{{Finding: first, Result: &model.Finding{ID: first.DetectionID, Title: first.Title, Verdict: first.Verdict}}}, anna)
 	})
-	look("A flaw in openssh", false)
+	look("and the scan comes again", "A flaw in openssh", "1.5", false)
 }

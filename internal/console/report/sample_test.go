@@ -342,7 +342,7 @@ func (l *life) now(v model.Verdict) func(f *core.Finding) {
 
 func (s *sample) life(m core.Machine, r *model.Finding, origin core.Origin, policy *core.TargetPolicy) *life {
 	f := core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: r.ID, Title: r.Title, State: core.FindingOpen, Verdict: r.Verdict, Origin: origin, Basis: r.Basis, Severity: r.Severity.Label, Priority: r.Priority, Tier: r.Tier,
-		Reviewed: r.Reviewed, KEV: r.KEV, Package: r.Package, InstalledVersion: r.InstalledVersion, FixedVersion: r.FixedVersion, Fix: core.FixOf(r, false), Work: core.Work{State: core.WorkNone}, MissingFacts: r.MissingFacts}
+		Reviewed: r.Reviewed, Unread: r.Unread(), KEV: r.KEV, Package: r.Package, InstalledVersion: r.InstalledVersion, FixedVersion: r.FixedVersion, Fix: core.FixOf(r, false), Work: core.Work{State: core.WorkNone}, MissingFacts: r.MissingFacts}
 	if origin == core.OriginFeed {
 		f.ApprovedBy = "R. Lindqvist"
 	}

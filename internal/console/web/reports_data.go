@@ -93,7 +93,7 @@ func (s *Server) fixExport(w http.ResponseWriter, r *Request) error {
 		filter.States = []core.FindingState{core.FindingOpen}
 	}
 	f := ofUpdates(filter)
-	columns := []string{"package", "ecosystem", "platform", "fixed_version", "known_exploited", "attacks", "restart", "restart_programs", "exposed", "exposed_by_version", "machines", "closes", "detections", "priority", "owners", "due_at", "key"}
+	columns := []string{"package", "ecosystem", "platform", "fixed_version", "known_exploited", "attacks", "restart", "restart_programs", "exposed", "exposed_by_version", "machines", "closes", "detections", "priority", "owners", "due_at", "key", "reviewed"}
 	return exportList(s, w, r, exportFile[core.FixGroup]{name: "fixes", sheet: "Updates", format: format, action: "finding.export_updates", filter: core.EncodeFindingFilter(filter).Encode(), columns: columns,
 		list: func(ctx context.Context, p core.Page) (core.List[core.FixGroup], error) {
 			return s.opts.Services.Findings.Fixes(ctx, r.Principal, f, p)
@@ -104,7 +104,7 @@ func (s *Server) fixExport(w http.ResponseWriter, r *Request) error {
 				owners = append(owners, cmp.Or(o.Owner, "no owner")+" "+itoa(o.Machines))
 			}
 			restart := cmp.Or(g.Restart, &core.Restart{})
-			return []any{g.Package, string(g.Ecosystem), g.Platform(), cmp.Or(g.FixedVersion, strings.Join(g.Versions, " ")), g.KEV, string(g.Attacks), string(restart.Kind), strings.Join(restart.Names(), " "), g.Exposed, g.ByVersion, g.Machines, g.Findings, g.Detections, string(g.Priority), strings.Join(owners, ", "), g.DueAt, g.Key}
+			return []any{g.Package, string(g.Ecosystem), g.Platform(), cmp.Or(g.FixedVersion, strings.Join(g.Versions, " ")), g.KEV, string(g.Attacks), string(restart.Kind), strings.Join(restart.Names(), " "), g.Exposed, g.ByVersion, g.Machines, g.Findings, g.Detections, string(g.Priority), strings.Join(owners, ", "), g.DueAt, g.Key, !g.Unread}
 		}})
 }
 

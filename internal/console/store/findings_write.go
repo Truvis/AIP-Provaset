@@ -154,8 +154,8 @@ func (t *tx) SaveFindings(ctx context.Context, changes []core.FindingChange, by 
 
 const findingValues = `state, verdict, basis, severity, priority, priority_rank, urgency, tier, reviewed, kev, package, installed_version, fixed_version, fix, missing_json,
 	detection_sha256, opened_at, last_seen_at, last_scan, not_checked, not_checked_reason, closed_at, resolution, reopened,
-	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, origin, approved_by, shape, exception, facet`
-const findingValueCount = 40
+	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, origin, approved_by, shape, exception, facet, unread`
+const findingValueCount = 41
 const eventValues = "finding, at, kind, cause, scan, content_version, by_actor, before, after, work_json, reason, exposed_move"
 const eventValueCount = 12
 const spanValues = "finding, machine, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason, begins, closing, start_day, end_day, origin, facet"
@@ -200,12 +200,8 @@ func storable(changes []core.FindingChange) []core.FindingChange {
 	return out
 }
 
-// unreadTitle is true for a title of a detection that no person has read, and betterTitle
-// for a new title that may take the place of the one that is there.
-const (
-	unreadTitle = "d.title LIKE '" + model.UnreadTitle + "%'"
-	betterTitle = "excluded.title != '' AND (title = '' OR title LIKE '" + model.UnreadTitle + "%' OR excluded.title NOT LIKE '" + model.UnreadTitle + "%')"
-)
+// betterTitle is true for a new title that may take the place of the one that is there.
+const betterTitle = "excluded.title != '' AND (title = '' OR title LIKE '" + model.UnreadTitle + "%' OR excluded.title NOT LIKE '" + model.UnreadTitle + "%')"
 
 // learnNames makes sure that the small tables have the detections, packages,
 // fixes and snapshots of the changes, and remembers their numbers. It takes a
@@ -499,7 +495,7 @@ func (t *tx) valuesOfFinding(ctx context.Context, c core.FindingChange, shape in
 		string(f.Tier), f.Reviewed, f.KEV, pkg, f.InstalledVersion, f.FixedVersion, fix, missingFacts, f.DetectionSHA256,
 		ms(f.OpenedAt), seen, scan, f.NotChecked, f.NotCheckedReason, ms(f.ClosedAt), string(f.Resolution), f.Reopened,
 		ms(f.AcceptedUntil), ms(f.AcceptedSince), null(f.ExceptionID), string(f.Work.State), ms(f.Work.StateAt), f.Work.Owner, f.Work.Note, f.Work.TicketURL,
-		ms(f.DueAt), f.DueRule, f.DueDays, string(f.Origin), f.ApprovedBy, shape, exception, facetOf(f.Shown(), f.Priority, f.KEV, f.Reviewed, exception),
+		ms(f.DueAt), f.DueRule, f.DueDays, string(f.Origin), f.ApprovedBy, shape, exception, facetOf(f.Shown(), f.Priority, f.KEV, f.Reviewed, exception), f.Unread,
 	}, nil
 }
 

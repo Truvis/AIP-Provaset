@@ -11633,6 +11633,8 @@ components:
           type: boolean
         detection:
           type: string
+        automatic:
+          type: string
         through:
           type: string
         reviewed_by:
@@ -13155,6 +13157,8 @@ components:
           type: boolean
         automatic:
           type: boolean
+        says_exploited:
+          type: boolean
         origin:
           type: string
           enum:
@@ -14475,6 +14479,8 @@ components:
             - feed
         approved_by:
           type: string
+        unread:
+          type: boolean
         package:
           type: string
         installed_version:
@@ -22227,6 +22233,8 @@ components:
           type: array
           items:
             type: string
+        unread:
+          type: boolean
         severity:
           type: string
           enum:
@@ -22311,6 +22319,10 @@ components:
           items:
             $ref: '#/components/schemas/ShutBy'
         attacked_ids:
+          type: array
+          items:
+            type: string
+        automatic:
           type: array
           items:
             type: string
@@ -22756,6 +22768,8 @@ components:
           type: array
           items:
             type: string
+        unread:
+          type: boolean
         severity:
           type: string
           enum:

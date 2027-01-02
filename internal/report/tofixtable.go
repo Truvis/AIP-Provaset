@@ -129,8 +129,15 @@ func (t *table) shutBy(x *model.ToFix) {
 	}
 }
 
-// toDo says in words what an entry asks for.
+// toDo says in words what an entry asks for, and when nobody has read who asks.
 func toDo(x *model.ToFix) string {
+	if x.Unread && (x.Kind != model.ToFixOther || len(x.First) != 1) { // the title says it itself
+		return model.TitleUnread(whatToDo(x))
+	}
+	return whatToDo(x)
+}
+
+func whatToDo(x *model.ToFix) string {
 	name := dash(clean(x.Package, 128))
 	if x.Module != "" {
 		name += " (" + clean(x.Module, 129) + ")"

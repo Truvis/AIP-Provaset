@@ -1221,6 +1221,7 @@ func TestFindingGroups(t *testing.T) {
 	x.DueDays, z.DueDays, x.DueRule, z.DueRule = 1, 1, "r", "r"
 	other := newFinding(a, "CVE-3", model.VerdictAffectedExposureUnknown, model.LevelLow)
 	other.Fix, other.FixedVersion = core.Fix{Kind: core.FixNone, Ecosystem: "deb", Distro: "debian", Release: "12", Package: "glibc"}, ""
+	other.Unread = true
 	odd1, odd2 := newFinding(a, "CVE-4", model.VerdictVersionUnknown, model.LevelLow), newFinding(b, "CVE-4", model.VerdictVersionUnknown, model.LevelLow)
 	odd1.Fix.Package, odd2.Fix.Package = "odd", "odd"
 	odd1.FixedVersion, odd2.FixedVersion = "1.0", "not a version"
@@ -1246,7 +1247,7 @@ func TestFindingGroups(t *testing.T) {
 	})
 	unknown := &core.Restart{Kind: core.RestartUnknown}
 	same(t, "by fix", fixes, []core.FixGroup{
-		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Attacks: core.AttackUsed, Restart: unknown, Priority: model.LevelHigh, Unread: true, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
+		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Attacks: core.AttackUsed, Restart: unknown, Priority: model.LevelHigh, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
 		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Attacks: core.AttackNotKnown, Restart: unknown, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
 		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Attacks: core.AttackNotKnown, Priority: model.LevelLow, Unread: true, Owners: []core.OwnerCount{{Machines: 1}}},
 	})

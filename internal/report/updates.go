@@ -40,7 +40,10 @@ type Update struct {
 	// newer branch can have repaired one of the other flaws later.
 	FixedVersion string
 	Versions     int
-	fixed        []string
+	// Unread is true when only detections that no person has read name the version, or the whole
+	// group when there is none. Theirs does not count as soon as somebody else names one.
+	Unread        bool
+	fixed, unread []string
 	// Subscription names the service for FixSubscription.
 	Subscription string
 	// Above is true when the installed version sorts above FixedVersion and does not
@@ -131,9 +134,13 @@ func Updates(findings []model.Finding) []*Update {
 				groups[k] = u
 				out = append(out, u)
 			}
-			u.fixed = highest(scheme(f, p), u.fixed, p.FixedVersion)
-			if len(u.fixed) == 1 && u.fixed[0] == p.FixedVersion {
-				u.Above = p.InstalledIsHigher // of the highest fixed version
+			if f.Unread() {
+				u.unread = highest(scheme(f, p), u.unread, p.FixedVersion)
+			} else {
+				u.fixed = highest(scheme(f, p), u.fixed, p.FixedVersion)
+				if len(u.fixed) == 1 && u.fixed[0] == p.FixedVersion {
+					u.Above = p.InstalledIsHigher // of the highest fixed version
+				}
 			}
 			if slices.Contains(seen, u) {
 				continue
@@ -164,12 +171,23 @@ func Updates(findings []model.Finding) []*Update {
 		)
 	})
 	for _, u := range out {
+		u.fixed, u.Unread = readFirst(u.fixed, u.unread, u.Findings)
 		u.FixedVersion, u.Versions = strings.Join(u.fixed, " and "), len(u.fixed)
 		slices.SortStableFunc(u.Findings, func(a, b *model.Finding) int {
 			return cmp.Or(-cmp.Compare(urgency(a.Priority, a.KnownExploited()), urgency(b.Priority, b.KnownExploited())), compareBool(b.KnownExploited(), a.KnownExploited()), strings.Compare(a.ID, b.ID))
 		})
 	}
 	return out
+}
+
+// readFirst are the versions that somebody has named, and those of detections that nobody has read
+// only when there is no other. unread says that the second case holds, or that nothing but such
+// detections has made the findings.
+func readFirst(read, others []string, findings []*model.Finding) (versions []string, unread bool) {
+	if len(read) > 0 {
+		return read, false
+	}
+	return others, len(others) > 0 || !slices.ContainsFunc(findings, func(f *model.Finding) bool { return !f.Unread() })
 }
 
 func compareBool(a, b bool) int {

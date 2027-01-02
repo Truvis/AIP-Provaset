@@ -562,6 +562,13 @@ func (t *table) classes(groups []*Update) {
 // updateTo names the version that ends a group. Several that cannot be compared are not cut in the
 // middle: the one that is needed could be missing.
 func updateTo(u *Update) string {
+	if u.Unread && u.FixedVersion != "" {
+		return versionOf(u) + " (not reviewed)"
+	}
+	return versionOf(u)
+}
+
+func versionOf(u *Update) string {
 	if u.Above { // the fixed version is below the installed one, and no update leads there
 		return "newest build of " + clean(u.Subscription, 64)
 	}

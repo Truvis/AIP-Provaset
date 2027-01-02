@@ -51,13 +51,17 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 				continue
 			}
 			t := model.ToFix{Kind: kind, Possible: u.Potential, Package: u.Source, Module: u.Module, Installed: u.Package, Version: u.InstalledVersion}
-			var fixed []string
+			var fixed, unread []string
 			eco := model.Ecosystem("")
 			for _, f := range list {
 				for _, p := range f.Affected {
 					if u.holds(p) {
 						eco = p.Ecosystem
-						fixed = highest(scheme(f, p), fixed, p.FixedVersion)
+						if f.Unread() {
+							unread = highest(scheme(f, p), unread, p.FixedVersion)
+						} else {
+							fixed = highest(scheme(f, p), fixed, p.FixedVersion)
+						}
 						if len(fixed) == 1 && fixed[0] == p.FixedVersion {
 							t.InstalledIsHigher = p.InstalledIsHigher
 						}
@@ -68,6 +72,7 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 					}
 				}
 			}
+			fixed, t.Unread = readFirst(fixed, unread, list)
 			switch len(fixed) {
 			case 0:
 			case 1:
@@ -110,12 +115,13 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 		if len(f.Affected) > 0 || !f.Verdict.Affected() && f.Verdict != model.VerdictPotential {
 			continue
 		}
-		t := model.ToFix{Kind: model.ToFixOther, Possible: f.Verdict == model.VerdictPotential, Package: f.Package, Version: f.InstalledVersion, FixedVersion: f.FixedVersion, Title: f.Title}
+		t := model.ToFix{Kind: model.ToFixOther, Possible: f.Verdict == model.VerdictPotential, Package: f.Package, Version: f.InstalledVersion, FixedVersion: f.FixedVersion, Title: f.Title, Unread: f.Unread()}
 		switch {
 		case f.Kind == model.FindingPlatform:
 			t.Kind = model.ToFixRelease
 		case f.FixedVersion != "":
 			t.Kind = model.ToFixUpdate
+		case f.Unread(): // nobody is asked to change a setting because of it
 		case setting(f.ID) || f.Basis == model.BasisConditionMet || f.Basis == model.BasisTriedOpen:
 			t.Kind = model.ToFixSetting
 		}
