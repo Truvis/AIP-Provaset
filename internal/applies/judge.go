@@ -570,8 +570,14 @@ func (j *Judge) why(c *model.ConditionRead) string {
 	text = strings.TrimSuffix(model.PlainRead(text), ".")
 	if setting {
 		// "kernel.unprivileged_bpf_disabled 2" is long, and its last part says it.
+		// One word alone, such as the "enabled" of net.mptcp.enabled, does not.
 		if key, value, ok := strings.Cut(text, " "); ok && !strings.Contains(value, " ") {
-			text = key[strings.LastIndex(key, ".")+1:] + " " + value
+			names := strings.Split(key, ".")
+			last := len(names) - 1
+			if last > 0 && !strings.Contains(names[last], "_") {
+				last--
+			}
+			text = strings.Join(names[last:], ".") + " " + value
 		}
 	}
 	return short(text, maxWhy)

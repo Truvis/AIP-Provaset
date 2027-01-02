@@ -129,7 +129,7 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	}
 	c.blockedParts(ctx, facts, m, unknown)
 	for name := range m.OnDisk {
-		if !m.Loaded[name] && m.Blocked != nil && m.Blocked(name) {
+		if !m.Loaded[name] && m.Stopped(name) {
 			out.Blocked++
 		}
 	}
@@ -150,7 +150,7 @@ func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Ma
 	if err != nil || res.ExitCode != 0 {
 		return
 	}
-	asks := &kernelparts.Asks{Needs: map[string][]string{}}
+	asks := &kernelparts.Asks{Needs: map[string][]string{}, Hard: map[string][]string{}}
 	disk, buses := map[string]bool{}, map[string][]string{}
 	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
 		f := strings.Fields(moduleName(line))
@@ -159,6 +159,7 @@ func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Ma
 			part := strings.TrimSuffix(f[1], ":")
 			disk[part] = true
 			asks.Needs[part] = append(asks.Needs[part], f[2:]...)
+			asks.Hard[part] = f[2:]
 		case len(f) == 3 && f[0] == "A":
 			asks.Names = append(asks.Names, kernelparts.Ask{Name: strings.Fields(line)[1], Part: f[2]})
 		case len(f) == 3 && f[0] == "B":

@@ -211,7 +211,7 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 			return use(model.UseNow, model.HowBuiltIn)
 		case v == unclear && !slices.ContainsFunc(r.Needs, func(s string) bool { return k.Settings[s] == 'm' }):
 			return use(model.UseNotKnown, model.HowNoData) // no setting makes it a part here, so the one on the disk can be another one with this name
-		case k.Blocked != nil && k.Blocked(r.Part):
+		case k.Stopped(r.Part):
 			return use(model.UseBlocked, model.HowBlocked)
 		case k.LoadingOff:
 			return use(model.UseBlocked, model.HowLoadingOff)

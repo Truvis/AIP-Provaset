@@ -603,7 +603,7 @@ func (r *reader) modules() {
 			r.set(a, model.ReadValue(model.ModuleMissing, ""))
 		case k.LoadingOff:
 			r.set(a, model.ReadValue(model.ModuleBlocked, "blocked: the kernel loads nothing more"))
-		case k.Blocked != nil && k.Blocked(name):
+		case k.Stopped(name):
 			r.set(a, model.ReadValue(model.ModuleBlocked, ""))
 		default:
 			look = append(look, name)
@@ -668,7 +668,7 @@ func (r *reader) opened(k *kernelparts.Machine, names func(part string) bool) ma
 	out := map[string]bool{}
 	var open func(part string)
 	open = func(part string) {
-		if out[part] || k.Blocked != nil && k.Blocked(part) {
+		if out[part] || k.Stopped(part) {
 			return
 		}
 		out[part] = true

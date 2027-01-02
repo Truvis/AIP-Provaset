@@ -568,6 +568,16 @@ func TestReadPartsOfARealKernel(t *testing.T) {
 			t.Errorf("%s is %q here, want %q", part, v, want)
 		}
 	}
+	// The line that the content advises: the family is blocked, and so is every protocol that
+	// cannot do without it. What only wishes for it or has nothing to do with it is not.
+	m.Blocked = func(part string) bool { return part == "can" || part == "l2tp_core" }
+	shut := readings(t, nil, m, []scriptedAnswer{status("0"), {pattern: `^find /dev -maxdepth 2`, out: strings.Join(lists["nodes"], "\n") + "\n"}, {pattern: `^find -L /etc/group`, out: "> /etc/group 0\n"}}, asks...)
+	for part, want := range map[string]string{"can": model.ModuleBlocked, "can_raw": model.ModuleBlocked, "can_bcm": model.ModuleBlocked, "can_isotp": model.ModuleBlocked, "can_j1939": model.ModuleBlocked, "l2tp_ip6": model.ModuleBlocked, "udp_tunnel": model.ModuleAccounts, "sctp": model.ModuleAccounts} {
+		if v := one(shut["kmod:"+part]); v != want {
+			t.Errorf("with can and l2tp_core blocked %s is %q, want %q", part, v, want)
+		}
+	}
+	m.Blocked = nil
 	for _, part := range []string{"usb_storage", "mt7921u", "ath9k_htc", "btusb", "snd_usb_audio"} {
 		if v := one(got["kmod:"+part]); v != model.ModulePlug {
 			t.Errorf("%s waits for a plug, and it is %q here", part, v)

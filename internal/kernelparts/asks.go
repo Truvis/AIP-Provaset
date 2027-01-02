@@ -14,6 +14,9 @@ type Asks struct {
 	Names []Ask
 	// Needs are the parts that are loaded together with a part.
 	Needs map[string][]string
+	// Hard are those of them without which the part cannot be loaded at all (modules.dep). The
+	// others are wishes (modules.softdep).
+	Hard map[string][]string
 	// Ignored reports a part that modprobe leaves out when it was asked for by one of its names
 	// ("blacklist").
 	Ignored func(part string) bool
@@ -69,6 +72,19 @@ var plainRequests = []string{"bridge", "8021q", "br_netfilter", "pppoatm", "br26
 
 func begins(name string, with []string) bool {
 	return slices.ContainsFunc(with, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
+// Stopped reports whether modprobe is told not to load a part, or another one that it cannot
+// do without. modprobe loads those first, by the same lines, and gives up when one fails:
+// "install l2tp_core /bin/false" keeps l2tp_ip away too.
+func (k *Machine) Stopped(part string) bool {
+	if k.Blocked == nil {
+		return false
+	}
+	if k.Blocked(part) {
+		return true
+	}
+	return k.Asks != nil && slices.ContainsFunc(k.Asks.Hard[part], func(n string) bool { return !k.Loaded[n] && !k.BuiltIn[n] && k.Blocked(n) })
 }
 
 // DiagName reports whether a name loads the part that tells about the sockets of a family.
@@ -129,7 +145,7 @@ func (k *Machine) canLoad(part string) sure {
 
 // opens notes a part and those that are loaded with it.
 func (k *Machine) opens(part string) {
-	if k.Asks.open[part] || k.Blocked != nil && k.Blocked(part) {
+	if k.Asks.open[part] || k.Stopped(part) {
 		return
 	}
 	k.Asks.open[part] = true
