@@ -328,6 +328,17 @@ def unread(evidence: Evidence) -> list[dict[str, str]]:
     return out
 
 
+# A server that is too busy or did not answer. In an hour the page may be there.
+BUSY = re.compile(r"HTTP (?:408|425|429|5[0-9][0-9])\b|: [A-Za-z]+(?:Error|Timeout): |ends early")
+ABSENT = re.compile(r"HTTP (?:404|410)\b")
+
+
+def missed(not_read: list[dict[str, str]]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """(pages that only did not answer, pages that nobody can read or that did not fit). A page that does not exist is none."""
+    busy = [page for page in not_read if BUSY.search(page["why"])]
+    return busy, [page for page in not_read if page not in busy and not ABSENT.search(page["why"])]
+
+
 def quotes_again(work: Path, cve: str, claims: dict[str, Any]) -> list[str]:
     """Looks for every quote at its address once more, for the gate. Names the claims whose quote is gone, and nothing of the text."""
     from . import manuals

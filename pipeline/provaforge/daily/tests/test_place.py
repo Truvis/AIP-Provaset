@@ -472,12 +472,25 @@ def test_a_check_that_says_less_than_its_pages(form, why):
 
 
 def test_a_reading_that_a_person_had_to_look_at():
-    ok = {"readings": [{"reader": "a", "status": "ok"}, {"reader": "b", "status": "ok"}], "instructions_found": []}
+    ok = {"readings": [{"reader": "a", "status": "ok"}, {"reader": "b", "status": "ok"}], "instructions_found": [], "evidence": {"not_read": []}}
     assert place.reading(ok) == []
     assert "only one reading" in place.reading(ok | {"readings": [{"reader": "a", "status": "ok"}, {"reader": "b", "status": "schema_failed"}]})[0]
     assert "two readings" in place.reading(ok | {"readings": [{"reader": "a", "status": "ok"}]})[0]
     # A page that gives orders has lost its claims when the form was filled (forge/front/doubtful.py). Alone it stops nothing.
     assert place.reading(ok | {"instructions_found": [{"page": 6, "reader": "a", "what": "x"}], "unknown_settings": [{"setting": "X"}]}) == []
+
+
+@pytest.mark.parametrize(("why", "kept_back", "limit"), [
+    ("https://ubuntu.com/security/CVE-2023-51764: HTTP 504", True, False), ("https://x.org/a: HTTP 429", True, False), ("https://x.org/a: ReadTimeout: timed out", True, False), ("https://x.org/a: ConnectError: [Errno -3]", True, False),
+    ("https://ubuntu.com/security/notices/USN-8306-2: HTTP 404", False, False),
+    ("https://x.org/a: HTTP 403", False, True), ("It did not fit into the packet. No reader has seen it.", False, True), ("no text in the page", False, True),
+])  # fmt: skip
+def test_a_page_that_did_not_answer_may_name_a_condition(why, kept_back, limit):
+    """The page of Ubuntu gave HTTP 504 for two of the flaws that were tried. The check was made from the other pages, and only review.md said so, which nobody reads in a run."""
+    said = place.reading({"readings": [{"reader": "a", "status": "ok"}, {"reader": "b", "status": "ok"}], "evidence": {"not_read": [{"url": "https://x.org/a", "why": why}]}})
+    assert bool(said) is kept_back and all("did not answer" in text for text in said)
+    made = {"loud": [], "form": {}, "attempts": [], "claims": {"evidence": {"not_read": [{"url": "https://x.org/a", "why": why}]}}}
+    assert place.limits(made) == (["Nobody has read the page https://x.org/a, which a record names."] if limit else [])
 
 
 @pytest.mark.parametrize(("state", "truth", "wrong"), [("fixed-package", "not_affected", True), ("package-removed", "absent", True), ("set-to-safe", "not_exposed", True), ("not-set", "not_exposed", True), ("disabled-and-stopped", "not_exposed", False)])

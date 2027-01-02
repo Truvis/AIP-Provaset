@@ -23,7 +23,7 @@ from typing import Any
 from ...config import ENV_PROVASET_BIN
 from ...util import PipelineError, read_json, require_cve_id, rfc3339, utc_now, write_json, write_text
 from ...workdir import WorkDir
-from . import chain, manuals, orders, published, queue, readers, reopen, review
+from . import chain, manuals, orders, pages, published, queue, readers, reopen, review
 
 WAITING = 3
 
@@ -57,6 +57,8 @@ def _read(args: argparse.Namespace) -> int:
         raise PipelineError("--apart is for --way handoff with a directory of its own (--dir)")
     reader = readers.make(args.way, directory, refusal_fallback=not args.no_refusal_fallback, apart=args.apart, older=args.older_rules)
     lists = published.Files(Path(args.lists)) if args.lists else (published.Online(cache, offline=args.offline) if args.other_builds else None)
+    for page in pages.missed(pages.unread(pages.load(work, cve)[0]))[0]:
+        print(f"not read: {page['why'][:200]}. Start \"provaforge research\" and \"provaforge rows\" for this flaw once more before anybody reads. \"place\" keeps a check back when a page did not answer")
     try:
         form = chain.run(work, cve, reader, published=lists, scanner=_scanner(args.provaset_bin) if lists else None,
                        manual=manuals.fetcher(cache, offline=args.offline) if args.manuals else None,

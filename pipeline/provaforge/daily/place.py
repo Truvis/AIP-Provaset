@@ -13,7 +13,7 @@ What keeps a check back here, although the gate lets it through for a person to 
 - it says no more than the version, or the pages name a condition that it does not read
 - it said "yes" about a machine that is repaired, or shut by the condition itself
 - a reader who sees only the words of the pages and of the program calls a machine something else
-- one of the two readings could not be used
+- one of the two readings could not be used, or a page that a record names did not answer, so nobody knows what it says
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from ..forge import contracts, library
 from ..forge.back import engine, gate
 from ..forge.back.container import Lab, LabError
 from ..forge.back.scanner import REPO, Scanner
-from ..forge.front import witness
+from ..forge.front import pages, witness
 from ..onlyadds import MAX_BYTES, claims
 from ..util import PipelineError, read_json
 from . import attack
@@ -97,6 +97,7 @@ def reading(document: dict[str, Any]) -> list[str]:
     out = [f"the answer of reader {r['reader']} could not be used, so only one reading stands behind it" for r in document["readings"] if r["reader"] in ("a", "b") and r["status"] != "ok"]
     if not {"a", "b"} <= {r["reader"] for r in document["readings"]}:
         out.append("two readings are needed")
+    out += [f"a page did not answer, so nobody knows whether it names a condition: {page['why'][:160]}. Get the pages again and start the step with the readings once more" for page in pages.missed(document["evidence"]["not_read"])[0][:2]]
     return out
 
 
@@ -193,6 +194,7 @@ def limits(made: dict[str, Any]) -> list[str]:
     out = ["It also says yes when the program is switched off and its settings are open."] if off else []
     out += ["In a file system that does not run, an old kernel beside the repaired one counts as open."] if len(off) < len(made["loud"]) else []
     out += made["form"].get("known_limits", [])
+    out += [f"Nobody has read the page {page['url'][:120]}, which a record names." for page in pages.missed(made["claims"]["evidence"]["not_read"])[1][:3]]
     out += [f"{one['because'].rstrip('.')}." for one in made["attempts"] if one.get("says") == "safe" and one["truth"] == "open" and "exposed" in one["answers"].values()]
     return list(dict.fromkeys(out))[:16]
 
