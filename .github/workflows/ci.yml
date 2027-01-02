@@ -205,7 +205,12 @@ jobs:
       - name: Build the machines
         run: |
           for m in ssh-vuln rpm rhel-minor; do
-            docker build -q -f "lab/fixtures/$m/Dockerfile" -t "provaset-lab/$m:lab" lab/fixtures
+            # Once more, when a public server did not answer.
+            for wait in 30 60 0; do
+              docker build -q -f "lab/fixtures/$m/Dockerfile" -t "provaset-lab/$m:lab" lab/fixtures && break
+              [ "$wait" -gt 0 ] || exit 1
+              sleep "$wait"
+            done
           done
       - name: Run it with the detections of the repository, with the race detector
         run: make console-e2e CONSOLE_E2E_ARGS="-race"
