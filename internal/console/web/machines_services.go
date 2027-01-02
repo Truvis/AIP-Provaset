@@ -132,7 +132,7 @@ func likelyAt(inv *model.Inventory, proto string, port int) int {
 
 // rowOfProgram is what a program says about itself.
 func rowOfProgram(p model.RunningProgram) serviceRow {
-	x := serviceRow{Name: core.Visible(p.Name, 80), Version: core.Visible(p.Version, 80), User: cmp.Or(core.Visible(p.Account, 40), "Not known"), Restart: p.Old && !p.Gone, Older: p.OldFile && !p.Gone, Gone: p.Gone, Place: core.Visible(p.Place, 200), NoPackage: p.NoPackage}
+	x := serviceRow{Name: core.Visible(p.Name, 80), Version: core.Visible(p.Version, 80), User: core.Visible(p.Account, 40), Restart: p.Old && !p.Gone, Older: p.OldFile && !p.Gone, Gone: p.Gone, Place: core.Visible(p.Place, 200), NoPackage: p.NoPackage}
 	var sub []string
 	if p.Package != "" && (p.Package != p.Name || p.ByName) {
 		name := core.Visible(p.Package, 80)
@@ -191,7 +191,7 @@ func servicesOf(m core.Machine, inv *model.Inventory) services {
 		for _, k := range order {
 			x, reach := rowOfProgram(p), reachWords(m, on[k])
 			if at < 0 {
-				x = serviceRow{Name: "Not known", Sub: why, User: "Not known"}
+				x = serviceRow{Name: "Not known", Sub: why}
 				if i := likelyAt(inv, k.proto, k.number); i >= 0 {
 					x, shown[i] = rowOfProgram(inv.Programs[i]), true
 					x.Likely = true

@@ -9570,6 +9570,8 @@ components:
           type: integer
         value:
           type: string
+        hidden:
+          type: integer
         reason:
           type: string
         detections:
@@ -12112,6 +12114,8 @@ components:
             - added
             - removed
             - changed
+            - waits_for_restart
+            - restarted
         name:
           type: string
         from:
@@ -15346,6 +15350,8 @@ components:
             - others_run
             - at_start
             - offline
+        old:
+          type: boolean
     IssueGroup:
       type: object
       required:
@@ -16292,6 +16298,10 @@ components:
                 - unknown
             - type: "null"
         owner:
+          anyOf:
+            - type: string
+            - type: "null"
+        address:
           anyOf:
             - type: string
             - type: "null"
@@ -19057,6 +19067,8 @@ components:
           type: string
         place:
           type: string
+        no_package:
+          type: boolean
         account:
           type: string
         processes:
@@ -19101,6 +19113,14 @@ components:
           items:
             $ref: '#/components/schemas/OpenPort'
         old:
+          type: boolean
+        old_file:
+          type: boolean
+        gone:
+          type: boolean
+        ports_hidden:
+          type: boolean
+        by_name:
           type: boolean
     SavedFilter:
       type: object
@@ -21482,6 +21502,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VulnMachine'
+        asked_for:
+          type: boolean
         hosts_page:
           type: integer
         host_answers:
