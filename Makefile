@@ -90,7 +90,7 @@ CREATED  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 DOCKER_BUILD_ARGS ?=
 
 # Extra options for the two runs of the lab harness and for the demo.
-E2E_ARGS  ?=
+E2E_ARGS  ?= --fixtures 'ssh-*,cups-*,nginx-vuln-*,nginx-own-unit,nginx-fixed-on,nginx-backport,alpine,rpm'
 COVERAGE_ARGS ?=
 CONSOLE_E2E_ARGS ?=
 CONSOLE_BROWSER_ARGS ?=
@@ -382,8 +382,9 @@ e2e: e2e-detections e2e-coverage
 
 ## e2e-detections: the sample detections on their fixtures (lab/expected.yaml)
 # Signs a copy of content/ again first, so the lab always tests the detections
-# as they are now. E2E_ARGS passes options through, for example
-# E2E_ARGS="--fixtures ssh-vuln --modes docker".
+# as they are now. Without E2E_ARGS these are the first 21 fixtures, in all modes. All 411 fit on
+# no ordinary machine at once: E2E_ARGS="--part 3/12 --inside --modes docker,user,rootfs" takes a
+# twelfth of them, and GitHub runs the parts side by side. E2E_ARGS="--fixtures ssh-vuln" takes one.
 e2e-detections: build dev-keys
 	$(MAKE) --no-print-directory content-release-dev DEV_CONTENT=$(E2E_CONTENT) BATCH=
 	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(E2E_CONTENT) $(E2E_ARGS)

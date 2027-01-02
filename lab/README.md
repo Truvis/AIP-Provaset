@@ -247,6 +247,7 @@ Needs Docker with BuildKit and a Python 3.11 or later with the pipeline installe
 make docker                 # the scanner image, provaset:dev
 make e2e                    # builds bin/provaset, signs dist/e2e-content and dist/lab-content, runs both parts
 make e2e-detections         # the first part, make e2e-coverage the second
+make e2e-detections E2E_ARGS="--part 3/12 --inside --modes docker,user,rootfs"   # a twelfth of all 411 fixtures
 make demo                   # the two loops
 
 lab/e2e.py --dry-run        # everything that needs no scanner
@@ -259,6 +260,8 @@ python3 lab/selftest.py     # the harness against the stand-in; --all for every 
 Exit code 0 means every check passed, 1 that at least one did not, 2 that the harness could not run or was stopped. `lab/.out/` (git-ignored) gets `results.json`, the build logs and the scanner's output for every scan.
 
 `e2e.py` reads the signed content from the directory that `--content` names. `make e2e` signs one for each part before it starts, so bundles that you signed into `dist/content` do not change the results. On its own the script uses `dist/content`.
+
+`make e2e` takes the first 21 fixtures, in every mode. All 411 at once fit on no ordinary machine, because their containers run side by side. `--part N/M` takes one of M equal parts, and the workflow `ci` runs twelve of them on twelve computers when the lab is asked for.
 
 The exported file systems need about 150 MB per fixture under `lab/.out` until the run ends. On a full disk use `--fixtures` to run a few at a time.
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import copy
+import fnmatch
 import io
 import json
 import os
@@ -23,6 +24,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import yaml  # noqa: E402
 
 import e2e  # noqa: E402
 
@@ -1041,6 +1044,26 @@ class ConfigFilesTest(unittest.TestCase):
                 self.assertEqual(path.read_text(), states[path.stem]["configuration"] + "\n", path)
                 found += 1
         self.assertGreater(found, 50)
+
+    def test_the_parts_are_all_of_it_and_nothing_twice(self):
+        names = [{"name": str(n)} for n in range(411)]
+        for of in (1, 2, 12, 410, 411, 500):
+            parts = [e2e.part_of(names, e2e.part(f"{n}/{of}")) for n in range(1, of + 1)]
+            self.assertEqual([fx for one in parts for fx in one], names)
+            self.assertLessEqual(max(map(len, parts)) - min(map(len, parts)), 1)
+        for wrong in ("", "0/3", "4/3", "1", "a/b", "-1/3", "1/3/5"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                e2e.part(wrong)
+
+    def test_the_first_fixtures_are_those_of_make_e2e_and_github_runs_every_part(self):
+        root = e2e.REPO_DIR
+        pattern = re.search(r"^E2E_ARGS  \?= --fixtures '([^']*)'$", (root / "Makefile").read_text(encoding="utf-8"), re.M)[1].split(",")
+        names = [fx["name"] for fx in e2e.load_fixtures(e2e.LAB_DIR / "fixtures" / "fixtures.yaml")]
+        self.assertEqual([n for n in names if any(fnmatch.fnmatchcase(n, p) for p in pattern)], names[:21])
+        job = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["checks-lab"]
+        parts = job["strategy"]["matrix"]["part"]
+        self.assertEqual(parts, list(range(1, len(parts) + 1)))
+        self.assertIn(f"--part ${{{{ matrix.part }}}}/{len(parts)} ", job["steps"][-1]["run"])
 
     def test_fixtures_that_share_an_image(self):
         for fx in self.fixtures:
