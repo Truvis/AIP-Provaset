@@ -99,7 +99,7 @@ def test_the_lane_leaves_to_the_daily_agent_what_is_on_its_list(content, listed)
     ask = asking([("CVE-2021-0001", "2021-01-01"), ("CVE-2021-0002", "2021-01-01"), ("CVE-2021-0003", "2021-01-01")], {"apache2": ["CVE-2021-0001"]})
     got = backlog.make(content, DAY, ask, path=path)
     assert ids(got) == ["CVE-2021-0002", "CVE-2021-0003"] and got["left"]["on the list of the daily agent"] == 1
-    assert not any("UBUNTU-" in url for url in ask.asked), "nobody is asked about flaws that are not for this lane"
+    assert set(ask.asked) == {worklist.KEV, worklist.DEBIAN_TRACKER_DATA_URL}, "nobody is asked about single flaws that are not for this lane"
     assert got["work"][1]["lab"] == ["mongod"] and "a setting decides: zlib is on. It comes shut" in got["work"][1]["why"] and got["work"][1]["source"] == "attacked"
     assert "2. CVE-2021-0003 (attacked)" in backlog.text(got)
 
@@ -109,7 +109,7 @@ def test_a_flaw_that_is_settled_or_claimed_is_not_taken(content, listed):  # noq
     for name, exposure, names in (("CVE-2021-0001", {"any": []}, []), ("CVE-2021-0002", None, []), ("CVE-2021-0003", None, ["A Person"])):
         (content / f"detections/{name}.json").write_text(json.dumps({"id": name, "exposure": exposure, "provenance": {"reviewed_by": names}}))
     (content / "added/detections/CVE-2021-0004.json").write_text("{}")
-    ledger.add(line("CVE-2021-0005", again="2027-03-01", needs=["a-page"], run="backlog", **{"from": "attacked"}), content / "ledger.jsonl")
+    ledger.add(line("CVE-2021-0005", again="2027-03-01", needs=["another-machine"], run="backlog", **{"from": "attacked"}), content / "ledger.jsonl")
     claimed = {"id": "CVE-2021-0006", "day": "2027-01-02", "run": "daily", "from": "attacked", "state": "put_off", "claimed": True, "why": "The run works on it.", "again": "2027-01-09"}
     got = backlog.make(content, DAY, asking([], {}), more=[claimed], path=path)
     assert ids(got) == ["CVE-2021-0002", "CVE-2021-0007"], "a check that looks at the version alone and that nobody has read is no answer about the setting"

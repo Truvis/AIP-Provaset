@@ -240,18 +240,6 @@ def online(work: Path) -> Callable[[str], Any]:
     return ask
 
 
-def once(ask: Callable[[str], Any]) -> Callable[[str], Any]:
-    """Asks for each address one time, so that a list can be made again in the same minute."""
-    there: dict[str, Any] = {}
-
-    def again(url: str) -> Any:
-        if url not in there:
-            there[url] = ask(url)
-        return there[url]
-
-    return again
-
-
 def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterable[Path] = (), first: Iterable[Candidate] = (), more: Iterable[dict[str, Any]] = (), most: int = MOST) -> dict[str, Any]:
     """{"day", "since", "work", "spare", "by_code", "later"}. first: the older checks that a weekly run has to open again. more: lines of branches that are not in main yet.
 

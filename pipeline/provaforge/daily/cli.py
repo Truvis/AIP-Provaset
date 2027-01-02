@@ -11,7 +11,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .. import ledger
 from ..config import ENV_SCHEMA_DIR
@@ -46,13 +46,25 @@ def _hosts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _once(ask: Callable[[str], Any]) -> Callable[[str], Any]:
+    """Asks for each address one time, so that a list can be made again in the same minute."""
+    there: dict[str, Any] = {}
+
+    def again(url: str) -> Any:
+        if url not in there:
+            there[url] = ask(url)
+        return there[url]
+
+    return again
+
+
 def _worklist(args: argparse.Namespace) -> int:
     ledger.read(args.content / "ledger.jsonl")
     first = []
     if args.again:
         for line in json.loads(args.again.read_text(encoding="utf-8")):
             first.append(worklist.Candidate(line["id"], line["from"], line["why"]))
-    ask, lane, here = worklist.once(worklist.online(args.work)), args.run in ledger.LANES, tree.branch()
+    ask, lane, here = _once(worklist.online(args.work)), args.run in ledger.LANES, tree.branch()
     hub = None if lane else _hub(args)
     said = ""
 

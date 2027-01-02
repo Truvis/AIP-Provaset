@@ -202,8 +202,8 @@ def candidates(some: list[dict[str, Any]], most: int) -> list[worklist.Candidate
 def make(content: Path, day: date, ask: Callable[[str], Any], *, more: Iterable[dict[str, Any]] = (), most: int = OF_LANES, path: Path = PATH) -> dict[str, Any]:
     """The list of the lane, in the form of worklist.make."""
     more = list(more)
-    # Its own list needs the large file of Debian and CISA's list. Ubuntu is asked about new flaws alone, and those belong to the daily agent either way.
-    own = worklist.make(content, day, lambda url: None if "/UBUNTU-" in url else ask(url), more=more, most=0)["own"]
+    # What stands on its own list follows from CISA's list and the large file of Debian. What else it asks about single flaws only sorts them.
+    own = worklist.make(content, day, lambda url: ask(url) if url in (worklist.KEV, worklist.DEBIAN_TRACKER_DATA_URL) else None, more=more, most=0)["own"]
     some, left = batches(content, day, own, more, path)
     work = candidates(some, room(content, day, more, most))
     return {"day": day.isoformat(), "lane": "backlog", "made": read(path)[0]["made"], "work": [asdict(one) for one in work], "spare": [], "by_code": [], "left": left,
