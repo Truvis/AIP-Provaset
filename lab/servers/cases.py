@@ -190,7 +190,7 @@ AVAHI = [
     Case("a blank behind the sign means no", avahi(server="use-ipv6= yes\nenable-dbus=yes\n", wide_area="enable-wide-area= yes\n")),
     Case("the first of two lines counts", avahi(server="use-ipv6=no\nuse-ipv6=yes\nallow-interfaces=lo\nallow-interfaces=eth0\n")),
     Case("the first of two groups counts", {"/etc/avahi/avahi-daemon.conf": "[server]\nuse-ipv6=no\n[publish]\n[server]\nuse-ipv6=yes\n"}),
-    Case("nobody on the bus", avahi(server="enable-dbus=no\n")),
+    Case("nobody on the bus", avahi(server="enable-dbus=no\n") | unit("avahi-daemon", "[Service]\nType=simple\nBusName=\n")),  # systemd waits for its name there
     Case("the bus, if it is there", avahi(server="enable-dbus=warn\n")),
     Case("accounts add no services", avahi(server="enable-dbus=yes\n", publish="disable-user-service-publishing=yes\n")),
     Case("nothing is published", avahi(server="enable-dbus=yes\n", publish="disable-publishing=yes\n")),

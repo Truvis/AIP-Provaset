@@ -63,7 +63,7 @@ class Machine:
         return s.replace("@main", self.main).replace("@exe", self.exe).replace("@socket", self.sock).replace("@/", self.late + "/")
 
     def put(self, case: c.Case) -> None:
-        sh(f"rm -rf {LOST}; rm -rf {KEPT}; tar xf /root/lab-kept.tar -C /; rm -rf /var/log/lab/* /var/log/syslog /var/log/messages")
+        sh(f"rm -rf {LOST}; rm -rf {KEPT}; tar xf /root/lab-kept.tar -C /; rm -rf /var/log/lab/* /var/log/syslog /var/log/messages /var/log/lab.log")
         for path, text in case.files.items():
             path = self.fill(path)
             run("docker", "exec", "-i", NAME, "sh", "-c", 'umask 022; mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", path, text=self.fill(text))
@@ -136,7 +136,7 @@ def truth_rsyslog(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
     out["listens.imdtls"] = "nowhere"
     # systemd hands its socket over whether rsyslog reads it or not. So a message has to come through it.
     sh("for s in /run/systemd/journal/syslog /dev/log /run/lab.sock; do [ -S $s ] && timeout 2 logger -u $s lab-knock-$(basename $s).; done; sleep 0.7")
-    out["log-socket"] = used("yes" in sh("grep -rqs 'lab-knock-\\(syslog\\|lab.sock\\)' /var/log/syslog /var/log/messages && echo yes"))
+    out["log-socket"] = used("yes" in sh("grep -rqs 'lab-knock-\\(syslog\\|lab.sock\\)' /var/log/syslog /var/log/messages /var/log/lab.log && echo yes"))
     out["messages-to-users"] = used("[builtin:omusrmsg" in dump)
     out["file-names-from-messages"] = used(bool(re.search(r"dynafile:\s+'|ACTION \d+ \[builtin:omfile:-?\?", dump)))
     own = [t for t in re.findall(r"Template: Name='([^']*)' \[[^]]*Format", dump) if not t.startswith(" ")]
@@ -146,8 +146,8 @@ def truth_rsyslog(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
     return out
 
 
-def question(address: str, name: str = "lab-question.example") -> bool:
-    """Whether a DNS server answers from here."""
+def question(address: str, name: str = "localhost") -> bool:
+    """Whether a DNS server answers from here. It knows this name itself, so no other server has a say."""
     head = struct.pack(">HHHHHH", 0x1234, 0x0100, 1, 0, 0, 0)
     body = b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
