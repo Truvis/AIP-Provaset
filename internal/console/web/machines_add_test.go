@@ -267,7 +267,7 @@ func TestImportMachines(t *testing.T) {
 		t.Errorf("the template is %q", a.Body)
 	}
 	// Lines without a first one that names the columns, as the page shows them.
-	v.post("/machines/import", url.Values{"lines": {"shop-03,10.20.0.73,Web,shop\nshop-04,nowhere at all,Web,shop"}, "dkey": {"none"}}).has(t, 200, "Add 1 machine", "2 lines, 1 is left out", "shop-03", "Line 2:")
+	v.post("/machines/import", url.Values{"lines": {"shop-03,10.20.0.73,Web,shop\nshop-04,nowhere at all,Web,shop\nshop-05,,Web,shop"}, "dkey": {"none"}}).has(t, 200, "Add 1 machine", "3 lines, 2 are left out", "shop-03", "Line 2:", "NoneWebLine 3:")
 	// The numbers are those of the lines that were pasted, on the page and in the file.
 	twice := url.Values{"lines": {"shop-10,10.20.99.110,Web,shop\nshop-11,8.8.8.8,Web,shop\nshop-12,10.20.99.110,Web,\"shop, internet\""}, "dkey": {"none"}}
 	v.post("/machines/import", twice).has(t, 200, "Add 1 machine", "Line 2: It is in no network that Provaset may scan.", "Line 3: Line 1 has the same address.", "Which networks Provaset may scan", "may only reach 10.0.0.0/8")
