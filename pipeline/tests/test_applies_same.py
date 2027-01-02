@@ -8,7 +8,7 @@ import textwrap
 
 import pytest
 
-from provaforge.applies import carry, ccode, repair, same
+from provaforge.applies import carry, ccode, places, repair, same
 from provaforge.applies.debian import Source, read_settings
 from provaforge.util import parse_json
 
@@ -187,6 +187,34 @@ def test_the_places_of_a_repair():
     assert found["net/new.c"].is_new
 
 
+def places_of(diff, tree):
+    """What places writes down for a repair in a source."""
+    def code(path):
+        return ccode.Code(tree[path])
+
+    found = repair.touched(diff)
+    names = places.wanted_names([found], tree.__contains__)
+    defines = {name: {path for path, text in tree.items() if name in text} for name in names}
+    return places.make(found, code, tree.get, defines)
+
+
+def test_a_file_with_another_name_needs_the_same_lines():
+    """fs/ntfs3 has a function ntfs_put_super like fs/ntfs, and another driver behind it."""
+    diff = ("diff --git a/fs/ntfs/super.c b/fs/ntfs/super.c\n--- a/fs/ntfs/super.c\n+++ b/fs/ntfs/super.c\n@@ -9,6 +9,5 @@ static void ntfs_put_super(struct super_block *sb)\n"
+            " \tstruct ntfs_volume *vol = NTFS_SB(sb);\n \n-\tntfs_commit_inode(vol->vol_ino);\n+\tntfs_commit(vol);\n \tiput(vol->vol_ino);\n }\n")
+    own = "static void ntfs_put_super(struct super_block *sb)\n{\n\tstruct ntfs_volume *vol = NTFS_SB(sb);\n\n\tntfs_commit_inode(vol->vol_ino);\n\tiput(vol->vol_ino);\n}\n"
+    stranger = "static void ntfs_put_super(struct super_block *sb)\n{\n\tstruct ntfs_sb_info *sbi = sb->s_fs_info;\n\n\tntfs_set_state(sbi, NTFS_DIRTY_CLEAR);\n\tput_ntfs(sbi);\n}\n"
+    assert places_of(diff, {"fs/ntfs/super.c": own}) == ({"fs/ntfs/super.c": ["ntfs_put_super"]}, [], {})
+    assert places_of(diff, {"fs/old/super.c": own}) == ({"fs/old/super.c": ["ntfs_put_super"]}, [], {"fs/ntfs/super.c": "fs/old/super.c"})
+    assert places_of(diff, {"fs/ntfs3/super.c": stranger}) == ({}, ["fs/ntfs/super.c"], {})
+    assert places_of(diff, {}) == ({}, ["fs/ntfs/super.c"], {})
+
+
+def test_the_files_of_the_change_that_brings_a_flaw_in():
+    one = "diff --git a/fs/a.c b/fs/a.c\n--- a/fs/a.c\n+++ b/fs/a.c\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/MAINTAINERS b/MAINTAINERS\ndiff --git a/tools/a.c b/tools/a.c\ndiff --git a/fs/Kconfig b/fs/Kconfig\n"
+    assert places.brought_by([one, "diff --git a/fs/b/Makefile b/fs/b/Makefile\nnew file mode 100644\n"]) == ["fs/Kconfig", "fs/a.c", "fs/b/Makefile"]
+
+
 def test_a_macro_is_not_the_function_in_front_of_it():
     inside = "diff --git a/a.h b/a.h\n--- a/a.h\n+++ b/a.h\n@@ -9,4 +9,4 @@ static inline int before(void)\n \tint x;\t\\\n-\tx = 1;\t\\\n+\tx = 2;\t\\\n \tx; })\n"
     assert repair.touched(inside)["a.h"].unsure
@@ -273,7 +301,7 @@ RULES = {"2099-0001": {"6.12": [{"needs": ["NET", "THING"], "part": "thing"}]}}
 
 
 def source(version, tree, settings=None, taken_in=()):
-    return Source(version, {p: hashlib.sha256(t.encode()).hexdigest() for p, t in tree.items()}, {p: t.encode() for p, t in tree.items()}, {"THING": "m", **(settings or {})}, frozenset(taken_in))
+    return Source(version, {p: hashlib.sha256(t.encode()).hexdigest() for p, t in tree.items()}, {p: t.encode() for p, t in tree.items()}, {"NET": "y", "THING": "m", **(settings or {})}, frozenset(taken_in))
 
 
 def shown(takes, change=None, *, place=PLACE, tree=TREE, settings=None, gates=GATES, taken_in=(), rules=RULES):
@@ -340,7 +368,17 @@ def test_an_unknown_place_needs_the_same_file_and_nobody_new():
         assert shown(["the-gate"], harmless, place=place)
         assert shown(["the-gate"], swap("net/user.c", "return a;", "return thing_start(NULL);"), place=place)
     assert shown(["the-gate"], place=None) == ["no list says in which files the flaw is"]
-    assert shown(["the-gate"], place=same.Place("0" * 40, {}, ("net/newer.c",)))
+    newer = same.Place("0" * 40, {}, ("net/newer.c", "tools/newer.c"))
+    assert shown(["the-gate"], place=newer) == ["net/newer.c is not in this source, and nobody wrote down in which file the code is"]
+    for change in ({"net/newer.c": "int a;\n"}, {"drivers/newer.c": "int a;\n"}):  # its code has to be read now
+        assert "was not in the source before" in shown(["the-gate"], change, place=newer)[0]
+
+
+def test_a_file_whose_code_was_found_in_another_one_comes():
+    place = same.Place("0" * 40, {"net/thing.c": ["flawed"]}, instead={"net/newer.c": "net/thing.c"}, came_with=())
+    for name in ("the-gate", "the-part", "thing-option", "in-the-source"):
+        assert shown([name], place=place) == [], name
+        assert shown([name], {"net/newer.c": "int a;\n"}, place=place), name
 
 
 def test_a_file_that_another_one_takes_in_has_no_secrets():
@@ -371,6 +409,22 @@ def test_a_gate_that_nobody_wrote_down_or_that_was_read_again():
     assert shown(["no-ciphers"], swap("net/user.c", "return a;", "dev->tlsdev_ops = a; return a;"))
 
 
+def test_who_goes_around_a_gate():
+    """make_it hands out what the gate is about, and asks nobody. Whoever calls it is the gate."""
+    gate = {"files": {"kernel/gate.c": ["sysctl_gate", "ask_gate", "door@ask_gate"]}, "gives": ["make_it"]}
+    tree = {**TREE, "kernel/gate.c": TREE["kernel/gate.c"] + "int make_it(void)\n{\n\treturn 1;\n}\n\nint door(void)\n{\n\tif (!ask_gate())\n\t\treturn -EPERM;\n\treturn make_it();\n}\n"}
+    gates = {"gates": {"the-gate": gate}}
+    assert shown(["the-gate"], tree=tree, gates=gates) == []
+    around = {"net/user.c": TREE["net/user.c"].replace("return a;", "return make_it();")}
+    assert shown(["the-gate"], around, tree=tree, gates={"gates": {"the-gate": {**gate, "gives": []}}}) == []
+    assert shown(["the-gate"], around, tree=tree, gates=gates) == ["net/user.c: other_user changed, and it has to do with make_it, which is behind the gate of the-gate"]
+    # In the file of the gate too, when it is none of its pieces. What comes after the question of a listed one has passed.
+    assert shown(["the-gate"], {"kernel/gate.c": tree["kernel/gate.c"] + "int beside(void)\n{\n\treturn make_it();\n}\n"}, tree=tree, gates=gates)
+    assert shown(["the-gate"], {"kernel/gate.c": tree["kernel/gate.c"].replace("return make_it();", "a = 1;\n\treturn make_it();")}, tree=tree, gates=gates) == []
+    # A name with a mistake in it would be asked for and never found.
+    assert shown(["the-gate"], tree=tree, gates={"gates": {"the-gate": {**gate, "gives": ["mkae_it"]}}})
+
+
 def test_one_of_several_conditions_needs_all_of_them():
     changed = swap("kernel/gate.c", "return sysctl_gate;", "return 0;")
     assert shown([["a-card", "the-gate"]], changed) and shown(["a-card"], changed) == []
@@ -388,8 +442,31 @@ def test_the_part_of_the_kernel(what, change, stops):
         assert bool(shown([name], change)) is stops, (what, name)
 
 
-def test_a_new_way_to_ask_for_a_part():
-    asks = swap("net/user.c", "return a;", 'request_module("net-thing-%d", a); return a;')
+@pytest.mark.parametrize(("what", "change"), [
+    ("the function goes into a file of the kernel itself", {"net/thing.c": CODE.replace("static int flawed(struct thing *t)\n{\n\treturn t->a;\n}\n", ""), "net/core.c": TREE["net/core.c"] + "int flawed(struct thing *t)\n{\n\treturn t->a;\n}\n"}),
+    ("another file has the function too now", {"net/core.c": TREE["net/core.c"] + "static int flawed(struct thing *t)\n{\n\treturn t->a;\n}\n"}),
+    ("another file with code takes the whole file in", {"net/user.c": '#include "thing.c"\n' + TREE["net/user.c"]}),
+    ("a build rule of another directory names its object", {"kernel/Makefile": "obj-y += gate.o ../net/thing.o\n"}),
+    ("a build rule of another directory names its directory", {"kernel/Makefile": "obj-y += gate.o ../net/\n"}),
+    ("a build rule with a variable names an object like it", {"kernel/Makefile": "obj-y += gate.o $(srctree)/net/thing.o\n"}),
+    ("the file cannot be taken apart any more, so the function can be anywhere", {"net/thing.c": CODE + "}\n"}),
+])
+def test_code_that_leaves_its_part(what, change):
+    tree = {**TREE, "kernel/Makefile": "obj-y += gate.o\n"}
+    for name in ("the-part", "built", "thing-option"):
+        assert shown([name], change, tree=tree), (what, name)
+        assert shown([name], {"kernel/Makefile": "obj-y += gate.o other.o ../arch/thing.o\n"}, tree=tree) == [], "another file with its name"
+
+
+def test_nobody_knows_the_function_and_one_of_the_file_is_gone():
+    unknown = same.Place("0" * 40, {"net/thing.c": None})
+    assert shown(["the-part"], swap("net/thing.c", "return t->a;", "return t->a + 1;"), place=unknown) == []
+    assert shown(["the-part"], {"net/thing.c": CODE.replace("static int flawed(struct thing *t)\n{\n\treturn t->a;\n}\n", "")}, place=unknown)
+
+
+@pytest.mark.parametrize("asks", ['request_module("net-thing-%d", a); return a;', "if (a && symbol_request(thing_start)) return 1; return a;", "return dvb_attach(thing_start, a);"])
+def test_a_new_way_to_ask_for_a_part(asks):
+    asks = swap("net/user.c", "return a;", asks)
     assert shown(["the-part"], asks)
     assert shown(["built"], asks) == []  # what is not built is not loaded, whoever asks
     header = {**TREE, "net/thing.h": "static inline int flawed_too(void)\n{\n\treturn 1;\n}\n"}
@@ -403,19 +480,43 @@ def test_an_option_inside_of_a_file():
     assert shown(["inner-option"]) == []
     assert shown(["inner-option"], swap("net/thing.c", "return a;", "return a + 1;")) == []
     assert shown(["inner-option"], swap("net/thing.c", "return t->a;", "return t->a + 1;"))
+    # The question for INNER stands in a caller far away, and goes away there.
+    far = {**TREE, "net/core.c": TREE["net/core.c"].replace("elsewhere(void)\n{\n", "elsewhere(void)\n{\n\tif (!IS_ENABLED(CONFIG_INNER))\n\t\treturn 0;\n")}
+    assert shown(["inner-option"], tree=far) == []
+    assert shown(["inner-option"], {"net/core.c": TREE["net/core.c"]}, tree=far) == ["net/core.c: elsewhere changed, and it asks for CONFIG_INNER"]
+    assert shown(["inner-option"], {"net/core.c": TREE["net/core.c"]}, tree=far, settings={"THING": "not set"}) == [], "no file of the flaw is in this kernel at all"
+    assert shown(["inner-option"], {"net/core.c": TREE["net/core.c"]}, tree=far, settings={"THING": "not set"}, rules={"2099-0001": {"6.12": [{"needs": ["THING"], "unsure": True}]}})
     other = same.Place("0" * 40, {"arch/s390/a.c": ["b"]})
     assert shown(["another-processor"], {"arch/s390/a.c": "int b;\n"}, tree={**TREE, "arch/s390/a.c": "int c;\n"}, place=other) == []
     assert shown(["another-processor"], swap("net/thing.c", "return t->a;", "return t->a + 1;"))
 
 
+NEW_FUNCTION = "int brand_new(void)\n{\n\treturn 1;\n}\n"
+
+
 def test_code_that_is_not_in_the_source():
-    absent = same.Place("0" * 40, {}, ("net/newer.c",))
+    absent = same.Place("0" * 40, {}, ("net/newer.c",), came_with=("net/newer.c",))
     assert shown(["in-the-source"], place=absent) == []
     assert shown(["in-the-source"], {"net/newer.c": "int a;\n"}, place=absent)
     assert shown(["in-the-source"], {"drivers/newer.c": "int a;\n"}, place=absent)  # the code can come in another folder
-    function = same.Place("0" * 40, {"net/thing.c": ["brand_new"]})
+    function = same.Place("0" * 40, {"net/thing.c": ["brand_new"]}, came_with=("net/core.c",))
     assert shown(["in-the-source"], swap("net/thing.c", "return a;", "return a + 1;"), place=function) == []
-    assert shown(["in-the-source"], {"net/thing.c": CODE + "int brand_new(void)\n{\n\treturn 1;\n}\n"}, place=function)
+    assert shown(["in-the-source"], {"net/thing.c": CODE + NEW_FUNCTION}, place=function)
+
+
+def test_what_brings_a_flaw_in_can_stand_in_another_file():
+    """The function of the repair is there for long, and is no flaw until somebody takes over a change of another file."""
+    place = same.Place("0" * 40, {"net/thing.c": ["flawed"]}, came_with=("net/core.c", "net/Makefile.new", "net/late.c"))
+    assert shown(["in-the-source"], place=place) == []
+    why = shown(["in-the-source"], swap("net/core.c", "elsewhere(void)\n{\n\treturn 1;", "elsewhere(void)\n{\n\treturn 2;"), place=place)
+    assert why == ["net/core.c changed, and the flaw came in with a change of this file"]
+    for change in ({"net/late.c": "int a;\n"}, {"drivers/late.c": "int a;\n"}, {"net/Makefile.new": "obj-y += a.o\n"}):
+        assert shown(["in-the-source"], change, place=place), change
+    assert shown(["in-the-source"], {"net/new/Makefile.new": "obj-y += a.o\n"}, place=place) == [], "every directory has a file with build rules"
+    # What leads to the function and what it uses counts as for every other flaw.
+    assert shown(["in-the-source"], swap("net/user.c", "return a;", "return thing_start(NULL);"), place=place)
+    # Nobody knows what brings it in, so nobody can say that it did not come.
+    assert shown(["in-the-source"], place=same.Place("0" * 40, {"net/thing.c": ["brand_new"]})) == ["nobody wrote down with which change the flaw came in"]
 
 
 def test_what_nobody_has_read_says_nothing_that_could_be_wrong():
@@ -437,12 +538,15 @@ def test_places_and_gates_fit_the_flaws():
         assert re.fullmatch(r"(?:[0-9a-f]{40})?", place.repair), cve  # "" for a flaw that the kernel developers have never repaired
         for path, pieces in place.files.items():
             assert not path.startswith("/") and ".." not in path and (pieces is None or pieces == sorted(set(pieces))), cve
-    for line in flaws.values():
+        assert not place.instead.keys() & {*place.files, *place.missing} and set(place.instead.values()) <= set(place.files), cve
+    for cve, line in flaws.items():
         for name in {n for names in line["all"] for n in ([names] if isinstance(names, str) else names)}:
             fact = (conditions[name].get("fact") or {}).get("fact")
             if fact not in (None, "kernel_part", "kernel_config", "build"):
                 assert name in loaded["gates"]["gates"], f"write down where the kernel asks for {name}: docs/AUTHORING.md section 9"
+            if fact == "build":
+                assert loaded["places"][cve].came_with, f"write down which files the change that brought CVE-{cve} in has: docs/AUTHORING.md section 9"
     for name, gate in loaded["gates"]["gates"].items():
-        assert conditions[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "without", "read_again"}, name
+        assert conditions[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "gives", "without", "read_again"}, name
     # What was carried is carried for a build that somebody has compared, so the newest one is the same for all of them.
     assert max(carry.known_of(lines, "linux"), key=carry.debian.order) != "6.12.122-1"

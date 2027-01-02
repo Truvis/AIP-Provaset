@@ -27,6 +27,12 @@ class Touched:
     unsure: int = 0  # changed lines of which the diff does not say where they are
     said: bool = False  # it changes what a file says about the functions of another one
     is_new: bool = False  # the whole file
+    lines: set[str] = field(default_factory=set)  # those that the diff shows as they were, when they say something
+
+
+def lines_of(text: str) -> set[str]:
+    """The lines of a text with two words or more, without the room in front."""
+    return {flat for line in text.splitlines() if len(re.findall(r"\w+", flat := " ".join(line.split()))) > 1}
 
 
 def name_at(line: str) -> str | None:
@@ -74,6 +80,8 @@ def touched(diff: str) -> dict[str, Touched]:
             at.before |= {here} if here else set()
         elif at is not None and line[:1] in (" ", "+", "-"):
             sign, text = line[0], line[1:]
+            if sign != "+":
+                at.lines |= lines_of(text)
             start, said = name_at(text), False
             if start is not None and not (start == "" and here and text.rstrip().endswith((",", "\\"))):
                 if text.rstrip().endswith(";") and "(" in text and "=" not in text and not text.startswith("#"):

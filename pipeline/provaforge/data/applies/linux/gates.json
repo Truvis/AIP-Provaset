@@ -1,5 +1,5 @@
 {
- "about": "Where the kernel asks for a condition: the file and its pieces. provaforge.applies.same compares them in two builds. A condition of the kernel that is missing here is never carried. Behind an @ stands the word that a long function has in its last question: what comes after it has passed. 'without' names words that a file may not have. 'read_again' names builds for which somebody has read and proven a changed gate again.",
+ "about": "Where the kernel asks for a condition: the file and its pieces. provaforge.applies.same compares them in two builds. A condition of the kernel that is missing here is never carried. Behind an @ stands the word that a long function has in its last question: what comes after it has passed. 'gives' names the functions behind the question, which hand out what the condition is about: when somebody else calls one of them since the last build, he may have gone around the question. 'without' names words that a file may not have. 'read_again' names builds for which somebody has read and proven a changed gate again.",
  "gates": {
   "account-here": {
    "asks": "An ordinary account is enough, so no piece of the kernel asks for more",
@@ -29,8 +29,18 @@
     ],
     "include/linux/capability.h": [
      "bpf_capable"
-    ]
-   }
+    ],
+    "kernel/bpf/verifier.c": []
+   },
+   "gives": [
+    "__sys_bpf",
+    "bpf_btf_load",
+    "bpf_check",
+    "bpf_prog_load",
+    "bpf_token_create",
+    "kern_sys_bpf",
+    "map_create"
+   ]
   },
   "bpf-right-given": {
    "asks": "CAP_BPF and CAP_SYS_ADMIN, asked for by the system call bpf",
@@ -60,8 +70,18 @@
     ],
     "include/linux/capability.h": [
      "bpf_capable"
-    ]
-   }
+    ],
+    "kernel/bpf/verifier.c": []
+   },
+   "gives": [
+    "__sys_bpf",
+    "bpf_btf_load",
+    "bpf_check",
+    "bpf_prog_load",
+    "bpf_token_create",
+    "kern_sys_bpf",
+    "map_create"
+   ]
   },
   "card-of-a-virtual-machine": {
    "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
@@ -139,7 +159,14 @@
      "FAST_COMMIT",
      "EXT4_FEATURE_COMPAT_FAST_COMMIT"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "ext4-options-data-journal": {
    "asks": "What the disk was made with, or an option that root gives when it is mounted",
@@ -158,7 +185,14 @@
      "ext4_param_data",
      "ext4_check_opt_consistency"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "ext4-options-ea-inode": {
    "asks": "What the disk was made with, or an option that root gives when it is mounted",
@@ -181,7 +215,14 @@
      "EA_INODE",
      "EXT4_FEATURE_INCOMPAT_EA_INODE"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "ext4-options-fast-commit": {
    "asks": "What the disk was made with, or an option that root gives when it is mounted",
@@ -204,7 +245,14 @@
      "FAST_COMMIT",
      "EXT4_FEATURE_COMPAT_FAST_COMMIT"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "ext4-options-inline-data": {
    "asks": "What the disk was made with, or an option that root gives when it is mounted",
@@ -227,7 +275,14 @@
      "INLINE_DATA",
      "EXT4_FEATURE_INCOMPAT_INLINE_DATA"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "ext4-options-no-extents": {
    "asks": "What the disk was made with, or an option that root gives when it is mounted",
@@ -246,7 +301,14 @@
      "ext4_param_data",
      "ext4_check_opt_consistency"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "ext4-options-outer-journal": {
    "asks": "What the disk was made with, or an option that root gives when it is mounted",
@@ -265,7 +327,14 @@
      "ext4_param_data",
      "ext4_check_opt_consistency"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "folders-of-the-host": {
    "asks": "Who may mount, and that virtiofs is not open to accounts",
@@ -282,7 +351,14 @@
     "fs/fuse/virtio_fs.c": [
      "virtio_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "fuse-tools-installed": {
    "asks": "Who may mount FUSE: root, a program with its rights, and an account in a space of users of its own",
@@ -299,7 +375,14 @@
     "fs/fuse/inode.c": [
      "fuse_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "gpio-chip": {
    "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
@@ -323,7 +406,11 @@
      "io_uring_allowed",
      "io_uring_setup"
     ]
-   }
+   },
+   "gives": [
+    "io_uring_create",
+    "io_uring_setup"
+   ]
   },
   "ipsec-set-up": {
    "asks": "The rules and states of IPsec that the machine has. No piece of the kernel asks for a right or a setting",
@@ -395,7 +482,14 @@
     "fs/erofs/super.c": [
      "erofs_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "network-disks-nfs": {
    "asks": "Who may mount, and that NFS is not open to accounts",
@@ -413,7 +507,14 @@
      "nfs_fs_type",
      "nfs4_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "network-disks-nvme": {
    "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
@@ -435,7 +536,14 @@
      "cifs_fs_type",
      "smb3_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "network-right-given": {
    "asks": "Who may change the network of the machine: the capabilities, and the places where messages of netlink and sockets ask for them",
@@ -507,7 +615,15 @@
     "net/ipv4/devinet.c": [
      "devinet_ioctl"
     ]
-   }
+   },
+   "gives": [
+    "genl_family_rcv_msg_doit",
+    "genl_family_rcv_msg_dumpit",
+    "genl_rcv_msg",
+    "nfnetlink_rcv_batch",
+    "rtnetlink_rcv",
+    "rtnl_newlink"
+   ]
   },
   "own-networks-for-accounts": {
    "asks": "kernel.unprivileged_userns_clone, a patch of Debian, and whoever makes a space of users or a network",
@@ -529,7 +645,16 @@
     "net/core/net_namespace.c": [
      "copy_net_ns"
     ]
-   }
+   },
+   "gives": [
+    "copy_namespaces",
+    "copy_net_ns",
+    "create_new_namespaces",
+    "create_user_ns",
+    "set_cred_user_ns",
+    "unshare_nsproxy_namespaces",
+    "unshare_userns"
+   ]
   },
   "perf-for-accounts": {
    "asks": "kernel.perf_event_paranoid, asked for by the system call perf_event_open",
@@ -548,8 +673,15 @@
     ],
     "include/linux/capability.h": [
      "perfmon_capable"
-    ]
-   }
+    ],
+    "kernel/events/hw_breakpoint.c": []
+   },
+   "gives": [
+    "perf_event_alloc",
+    "perf_event_create_kernel_counter",
+    "perf_event_open",
+    "register_user_hw_breakpoint"
+   ]
   },
   "perf-right-given": {
    "asks": "CAP_PERFMON and CAP_SYS_ADMIN, asked for by the system call perf_event_open",
@@ -576,8 +708,15 @@
     ],
     "include/linux/capability.h": [
      "perfmon_capable"
-    ]
-   }
+    ],
+    "kernel/events/hw_breakpoint.c": []
+   },
+   "gives": [
+    "perf_event_alloc",
+    "perf_event_create_kernel_counter",
+    "perf_event_open",
+    "register_user_hw_breakpoint"
+   ]
   },
   "perf-tools-installed": {
    "asks": "A package of the machine. No piece of the kernel asks for a right or a setting",
@@ -613,7 +752,14 @@
     "fs/btrfs/super.c": [
      "btrfs_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rare-file-systems-f2fs": {
    "asks": "Who may mount, and that this file system is not open to accounts",
@@ -630,7 +776,14 @@
     "fs/f2fs/super.c": [
      "f2fs_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rare-file-systems-hfs": {
    "asks": "Who may mount, and that this file system is not open to accounts",
@@ -647,7 +800,14 @@
     "fs/hfs/super.c": [
      "hfs_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rare-file-systems-jfs": {
    "asks": "Who may mount, and that this file system is not open to accounts",
@@ -664,7 +824,14 @@
     "fs/jfs/super.c": [
      "jfs_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rare-file-systems-ocfs2": {
    "asks": "Who may mount, and that this file system is not open to accounts",
@@ -681,7 +848,14 @@
     "fs/ocfs2/super.c": [
      "ocfs2_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rare-file-systems-xfs": {
    "asks": "Who may mount, and that this file system is not open to accounts",
@@ -698,7 +872,14 @@
     "fs/xfs/xfs_super.c": [
      "xfs_fs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rare-file-systems-zonefs": {
    "asks": "Who may mount, and that this file system is not open to accounts",
@@ -715,7 +896,14 @@
     "fs/zonefs/super.c": [
      "zonefs_type"
     ]
-   }
+   },
+   "gives": [
+    "do_mount",
+    "do_new_mount",
+    "do_new_mount_fc",
+    "path_mount",
+    "vfs_kern_mount"
+   ]
   },
   "rsa-of-an-amd-processor": {
    "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
@@ -809,7 +997,12 @@
      "copy_namespaces",
      "unshare_nsproxy_namespaces"
     ]
-   }
+   },
+   "gives": [
+    "create_user_ns",
+    "set_cred_user_ns",
+    "unshare_userns"
+   ]
   },
   "vrf-set-up": {
    "asks": "Whether a packet came through a card below a VRF",

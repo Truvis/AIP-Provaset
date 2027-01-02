@@ -8,10 +8,13 @@ where the kernel asks for the condition has changed. So three things are compare
        uses (ccode.py). A file that is the same byte for byte needs no such look.
     2. What leads to them from other files: no changed piece of the whole source names a function that leads to the flaw,
        and no function that they call in another file has changed.
-    3. The gate: the pieces of the kernel that ask for the condition (gates.json).
+    3. The gate: the pieces of the kernel that ask for the condition (gates.json), and nobody new calls behind it what it
+       gives away.
 
 A condition that says in which part of the kernel a flaw is needs less. Code of a part that is not there does not run,
-whatever stands in it. Here the build rules have to be the same, and the ways in which the kernel asks for parts.
+whatever stands in it. Here the build rules have to be the same, the code has to stay in its file, and the ways in which
+the kernel asks for parts. A condition that says "the code is not in this source" needs more than the place of the repair:
+what brings a flaw in often stands in another file, so the files of the change that brought it in have to be the same too.
 
 What nobody can show is not carried. A way through a third file that did not change is not followed: see docs/LIMITS.md.
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 import difflib
 import gzip
 import json
+import posixpath
 import re
 from collections import defaultdict
 from collections.abc import Iterable
@@ -40,10 +44,11 @@ DATA = Path(__file__).parent.parent / "data" / "applies"
 # The parts of the kernel behind the words of the fact kernel_service (internal/applies/facts.go).
 SERVICES = {"ksmbd": r"ksmbd", "nfsd": r"nfsd", "target": r"target_core_\w+|iscsi_target_mod", "nvmet": r"nvmet(?:_\w+)?", "rds": r"rds(?:_\w+)?", "rtrs": r"rtrs_\w+"}
 _RULES = re.compile(r"(?:^|/)(?:Makefile|Kbuild)[^/]*$|\.mk$")
-_ASKS = re.compile(r"\b(?:__|try_then_)?request_module(?:_nowait)?\s*\([^;]*?\)\s*[;)]")
+_ASKS = re.compile(r"\b(?:(?:__|try_then_)?request_module(?:_nowait)?|symbol_request|dvb_attach)\s*\([^;]*?\)\s*[;)]")
 _TAKES_IN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.M)
 _OPTION = re.compile(r"\bCONFIG_(\w+?)(?:_MODULE)?\b")
 _X86 = re.compile(r"arch/(?!x86/)[a-z0-9]+/")
+_BUILT = re.compile(r"([^\s:=]*?[A-Za-z0-9_+-]+)(?:\.o\b|/(?=\s|$))")  # what a build rule names: an object, or a directory
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,11 @@ class Place:
     repair: str  # the commit of the kernel developers. "" when there is none, and a reader has found the place
     files: dict[str, list[str] | None]  # a file to the pieces that the repair touches. None: nobody knows which
     missing: tuple[str, ...] = ()  # files that the build does not have
+    # Files that the build does not have, and whose code somebody has found in another file of it. When one of them comes, the
+    # code can have come with it.
+    instead: dict[str, str] = field(default_factory=dict)
+    # The files of the change that brought the flaw in, for a flaw that is not in this source. None: nobody knows them.
+    came_with: tuple[str, ...] | None = None
 
     def code(self) -> dict[str, list[str] | None]:
         return {path: names for path, names in self.files.items() if not outside(path)}
@@ -74,7 +84,8 @@ class Shown:
 def read_places(path: Path) -> dict[str, Place]:
     out = {}
     for line in map(parse_json, path.read_bytes().splitlines()):
-        out[line["id"]] = Place(line["repair"], line["files"], tuple(line.get("missing", ())))
+        came = line.get("came_with")
+        out[line["id"]] = Place(line["repair"], line["files"], tuple(line.get("missing", ())), line.get("instead", {}), None if came is None else tuple(came))
     return out
 
 
@@ -102,10 +113,19 @@ class Compared:
         self.mentioned: dict[str, set[tuple[str, str]]] = defaultdict(set)
         self.moved: dict[str, set[str] | None] = {}  # file to the names of its pieces that changed. None: it cannot be taken apart
         self.asks: dict[str, list[str]] = {}  # a file to its new ways to ask for a part of the kernel
-        self.takes: dict[str, set[str]] = defaultdict(set)  # a header to the files that take it in now and did not before
+        self.takes: dict[str, set[str]] = defaultdict(set)  # a file with code to the files that take it in now and did not before
+        self.defined: dict[str, set[str]] = defaultdict(set)  # the name of a function to the files that have it since this build
+        self.builds: dict[str, set[str]] = defaultdict(set)  # an object or a directory to the changed files with a build rule about it
         for path in self.changed:
             if path.endswith(CODE):
                 self._look(path)
+            elif _RULES.search(path):
+                lines = [set((s.text(path) or "").splitlines()) for s in (old, new)]
+                text = "\n".join(lines[0] ^ lines[1])
+                for name in _BUILT.findall(text):
+                    self.builds[_object(path, name)].add(path)
+                for name in _OPTION.findall(text):
+                    self.mentioned[f"CONFIG_{name}"].add((path, "a build rule"))
             elif path.endswith(OTHER_CODE):  # the lines that differ can name a function too, such as a new system call
                 lines = [set((s.text(path) or "").splitlines()) for s in (old, new)]
                 for word in set(re.findall(r"[A-Za-z_]\w*", "\n".join(lines[0] ^ lines[1]))):
@@ -137,10 +157,13 @@ class Compared:
                 for word in set(re.findall(r"[A-Za-z_]\w*", text or "")):
                     self.mentioned[word].add((path, "?"))
                     self.made[word].add(path)
+                    self.defined[word].add(path)
             return
         old, new = (c.texts() if c else {} for c in codes)
         keys = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
         self.moved[path] = {name for key in keys for name in key[1:]}
+        for name in {n for key in new.keys() - old.keys() if key[0] in ("function", "macro") for n in key[1:]}:
+            self.defined[name].add(path)
         for code in codes:
             for piece in code.pieces if code else ():
                 if piece.key in keys:
@@ -159,9 +182,9 @@ class Compared:
 
     def ways(self, place: Place) -> Shown:
         """Whether the flaw, what leads to it and what this uses are the same."""
-        out = Shown()
+        out = self._come(place)
         for path in place.missing:
-            if path not in self.new.digests and not outside(path) and path.endswith(CODE):
+            if path not in out.files and not outside(path) and path.endswith(CODE):
                 out.no(f"{path} is not in this source, and nobody wrote down in which file the code is", path)
         # A repair of a function often gives a type a new field. The way to the flaw is the one to the function then, and the
         # type only has to be the same.
@@ -200,6 +223,18 @@ class Compared:
                 calls |= {c for i in way for c in code.pieces[i].calls}
                 options |= {o for i in near for o in _OPTION.findall(code.pieces[i].text)}
             self._from_outside(out, path, leading, calls - own, options)
+        return out
+
+    def _come(self, place: Place) -> Shown:
+        """Whether a file of the repair that the source did not have is there now. Its code has to be read then."""
+        out = Shown()
+        for path in dict.fromkeys((*place.missing, *place.instead)):
+            if outside(path):
+                continue
+            if path in self.new.digests:
+                out.no(f"{path} was not in the source before and is now" if path not in self.old.digests else f"{path} is in the source, and nobody wrote down which part of it has the flaw", path)
+            elif other := self._with_name(path):
+                out.no(f"{path} was not in the source before, and {other} is now", path, other)
         return out
 
     def _from_outside(self, out: Shown, path: str, leading: set[str], calls: set[str], options: set[str]) -> None:
@@ -248,32 +283,59 @@ class Compared:
                 used = {o for name, last in names.items() for text in _asking(codes[1], name, last) for o in _OPTION.findall(text)}  # type: ignore[arg-type]
                 if found := used & self.options:
                     out.no(f"the gate of {condition} has another setting: {_some('CONFIG_' + o for o in found)}", path)
+        # What a gate gives away behind its question: whoever calls that without asking goes around the gate.
+        for name in gate.get("gives", ()):
+            if not any((code := self.code(self.old, path)) is not None and name in code.by_name for path in gate["files"]):
+                out.no(f"the gate of {condition} is not where it was: no file of it has {name}", *gate["files"])
+            for where, piece in sorted(self.mentioned.get(name, ())):
+                if piece not in {listed.partition("@")[0] for listed in gate["files"].get(where, ())}:
+                    out.no(f"{where}: {piece} changed, and it has to do with {name}, which is behind the gate of {condition}", where)
         return out
 
     # -- the part of the kernel that a flaw is in ------------------------------------------------
 
-    def part(self, place: Place, *, asked: bool = True) -> Shown:
-        """Whether the files of a flaw are in the same part of the kernel. asked: also whether the kernel asks for its parts in the same ways."""
-        out = Shown()
+    def part(self, place: Place, *, parts: Iterable[str] = (), asked: bool = True) -> Shown:
+        """Whether the code of a flaw is in the same part of the kernel. parts are the names of this part, when somebody knows them.
+        asked: also whether the kernel asks for its parts in the same ways."""
         code = place.code()
         if (code or place.missing) and all(_X86.match(path) for path in (*code, *place.missing)):  # for other processors, and the kernel is for this one
-            return out
-        for path in place.missing:
-            if not outside(path) and (path in self.new.digests or self._with_name(path)):
-                out.no(f"{path} was not in the source before and is now", path)
+            return Shown()
+        out = self._come(place)
         if not code:
             out.no("nobody knows in which file of this source the flaw is", *place.missing)
-        for path in code:
+        for path, names in code.items():
             if path not in self.old.digests or path not in self.new.digests:
                 out.no(f"{path} is gone", path)
                 continue
             for rules in self._rules_beside(path):
                 out.no(f"{rules} changed, and it says in which part of the kernel {path} is", rules)
-            if path.endswith(".h") and (more := self.takes.get(path.rpartition("/")[2])):
+            if more := self.takes.get(path.rpartition("/")[2]):
                 out.no(f"{_some(more)} takes in {path} now", path, *more)
+            self._stays(out, path, names, parts)
         for path, found in self.asks.items() if asked else ():
             out.no(f"{path} asks for a part of the kernel in a new way: {found[0][:80]}", path)
         return out
+
+    def _stays(self, out: Shown, path: str, names: list[str] | None, parts: Iterable[str]) -> None:
+        """Whether the code of a flaw is still in its file, and nobody else builds or has it."""
+        folder = path.rpartition("/")[0]
+        mine = {path.rpartition(".")[0], *(f"{folder}/{part}" for part in parts), *(folder.rsplit("/", n)[0] for n in range(folder.count("/") + 1))}
+        for name in {one for whole in mine for one in (_object("", whole), "*" + _object("", whole.rpartition("/")[2]))}:
+            for rules in sorted(self.builds.get(name, ())):
+                out.no(f"{rules} changed, and it has a rule about {name.removeprefix('*')}, where {path} is", rules)
+        if path in self._changed and path.endswith(CODE):
+            codes = [self.code(s, path) for s in (self.old, self.new)]
+            if None in codes:
+                out.no(f"{path} changed and cannot be taken apart, so nobody knows whether the flaw is still in it", path)
+            else:
+                # Without the names of the repair every function of the file can be the one.
+                mine = codes[0].by_name.keys() if names is None else names  # type: ignore[union-attr]
+                runs = {n for n in mine if any(_runs(codes[0].pieces[i]) for i in codes[0].named([n]))}  # type: ignore[union-attr]
+                if gone := runs - codes[1].by_name.keys():  # type: ignore[union-attr]
+                    out.no(f"{path} has no {_some(gone)} any more, and nobody knows where the code is now", path)
+        for name in names or ():
+            if others := self.defined.get(name, set()) - {path}:
+                out.no(f"{_some(others)} has a function {name} now, like {path}", path, *others)
 
     def _rules_beside(self, path: str) -> Iterable[str]:
         """Changed files with build rules in the directory of a file and in those above it."""
@@ -288,11 +350,14 @@ class Compared:
 
     def option(self, cve: str, place: Place, option: str) -> Shown:
         """Whether the code of a flaw is in no kernel without a setting."""
-        out = self.part(place, asked=False)
+        out = self.part(place, parts=self._parts(cve), asked=False)
         code = place.code()
         rules = self.rules.get(cve, {}).get(series(self.new.version)) or []
         if rules and all(option in rule.get("needs", ()) or option in rule.get("piece", ()) for rule in rules):
             return out
+        settings = self.new.settings
+        if rules and settings is not None and all(not rule.get("unsure") and any(settings.get(s, "n") not in ("y", "m") for s in (*rule.get("needs", ()), *rule.get("piece", ()))) for rule in rules):
+            return out  # with the settings of this build no file of the flaw is in the kernel, whatever stands in it
         if option == "X86" and all(_X86.match(path) for path in (*code, *place.missing)):  # code for other processors, whatever it is
             return Shown()
         for path, names in code.items():
@@ -302,20 +367,38 @@ class Compared:
             before = self.code(self.old, path)
             if moved is None or names is None or before is None or not all(n in before.by_name for n in names) or set(names) & moved:
                 out.no(f"{path}: {_some(set(names or ()) & (moved or set())) or 'the code of the flaw'} changed, and nobody can say whether it still needs CONFIG_{option}", path)
+        # The question for the setting can stand in a function that leads to the flaw from far away.
+        for where, piece in sorted({*self.mentioned.get(f"CONFIG_{option}", ()), *self.mentioned.get(f"CONFIG_{option}_MODULE", ())}):
+            out.no(f"{where}: {piece} changed, and it asks for CONFIG_{option}", where)
         return out
 
     def not_here(self, place: Place) -> Shown:
         """Whether a source that did not have the code of a flaw still does not have it."""
-        out = Shown()
-        for path in place.missing:
-            if path in self.new.digests or self._with_name(path):
-                out.no(f"{path} was not in the source before and is now", path)
-        for path, names in place.code().items():
+        out = self._come(place)
+        if place.came_with is None:
+            out.no("nobody wrote down with which change the flaw came in", *place.code(), *place.missing)
+        for path in place.came_with or ():
             if path in self._changed:
-                codes = [self.code(s, path) for s in (self.old, self.new)]
-                if not names or None in codes or any(n in c.by_name for c in codes for n in names):  # type: ignore[union-attr]
-                    out.no(f"{path} changed, and nobody can say whether it has the code of the flaw now", path)
+                out.no(f"{path} changed, and the flaw came in with a change of this file", path)
+            elif path not in self.old.digests and path.endswith(CODE) and (other := self._with_name(path)):
+                out.no(f"{other} is in the source now, and the flaw came in with a file of this name", other)
+        here: dict[str, list[str] | None] = {}  # the function of the repair is there, and what makes it a flaw is not
+        for path, names in place.code().items():
+            codes = [self.code(s, path) for s in (self.old, self.new)]
+            there = not names or None in codes or any(n in c.by_name for c in codes for n in names)  # type: ignore[union-attr]
+            if path in self._changed and there:
+                out.no(f"{path} changed, and nobody can say whether it has the code of the flaw now", path)
+            elif there and path.endswith(CODE):
+                here[path] = names
+        if here:
+            found = self.ways(Place(place.repair, here))
+            for text in found.why:
+                out.no(text)
+            out.files |= found.files
         return out
+
+    def _parts(self, cve: str) -> set[str]:
+        return {rule["part"] for rule in self.rules.get(cve, {}).get(series(self.new.version)) or [] if rule.get("part")}
 
     def _is_in(self, cve: str, fact: dict[str, Any]) -> bool:
         """Whether a flaw is in the one part of the kernel that a condition names, and in no other."""
@@ -323,10 +406,10 @@ class Compared:
         rules = self.rules.get(cve, {}).get(series(self.new.version)) or []
         return bool(rules) and all(re.fullmatch(name, rule.get("part", "")) for rule in rules)
 
-    def _with_name(self, path: str) -> bool:
-        """A new file with the same name somewhere else: the code can have come that way."""
+    def _with_name(self, path: str) -> str:
+        """A new file with the same name somewhere else: the code can have come that way. "" for none."""
         base = "/" + path.rpartition("/")[2]
-        return any(p.endswith(base) and p not in self.old.digests for p in self._changed)
+        return next((p for p in self.changed if p.endswith(base) and p not in self.old.digests), "")
 
     def difference(self, path: str) -> str:
         """The lines of a file that differ, as a diff. "" when it is the same, or is not in the kernel."""
@@ -351,7 +434,7 @@ class Compared:
                 out.no("no list says in which files the flaw is")
                 return out
             if fact == "kernel_part" or fact in ("kmod", "kernel_service") and self._is_in(cve, condition["fact"]):
-                found = self.part(place, asked=set(condition.get("shut", ())) != {"not in this build"})
+                found = self.part(place, parts=self._parts(cve), asked=set(condition.get("shut", ())) != {"not in this build"})
             elif fact == "kernel_config":
                 found = self.option(cve, place, condition["fact"]["name"])
             elif fact == "build":
@@ -369,6 +452,12 @@ class Compared:
                 out.no(text)
             out.files |= found.files
         return out
+
+
+def _object(rules: str, name: str) -> str:
+    """The path of what a build rule names, as seen from the top. One with a variable in it counts for every directory: "*" stands in front."""
+    place = posixpath.normpath(posixpath.join(posixpath.dirname(rules), name)) if "$" not in name else "*" + name.rpartition("/")[2]
+    return place.replace("-", "_")
 
 
 def _apart(text: str | None) -> Code | None:

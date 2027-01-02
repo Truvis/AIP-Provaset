@@ -2,7 +2,11 @@
 
 The kernel developers say for each of their CVE records which commit repairs it. Its diff names the functions. They are
 looked up in the source of the build that somebody has read, and where a file has another name there, in the file that
-has these functions. So the next build can be compared without asking anybody again (same.py).
+has these functions and at least half of the lines that the diff shows. The name alone proves nothing: fs/ntfs3 has
+functions with the names of fs/ntfs. So the next build can be compared without asking anybody again (same.py).
+
+Of a flaw that is not in the source the commits that brought it in are looked up too, and the files that they change: the
+code of the repair can stand there for long, and is no flaw until somebody takes over the rest.
 
     python -m provaforge.applies places pipeline/provaforge/data/applies/debian-13.jsonl --read 6.12.122-1 --work DIR
 
@@ -35,6 +39,8 @@ DIFF = "https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux/+/
 PAGE = "https://git.kernel.org/stable/c/{commit}"
 MAX_DIFF = 4 * 1024 * 1024
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+_FIRST = "1da177e4c3f41524e886b7f1b8a0c1fc7321cac2"  # the beginning of the history: it changes every file
+_MATTERS = re.compile(r"\.(?:c|h|S|rs|inc|mk|tbl)$|(?:^|/)(?:Makefile|Kbuild|Kconfig)[^/]*$")
 
 
 @dataclass(frozen=True)
@@ -45,6 +51,7 @@ class Record:
     text: str
     repair: str  # the commit for the series of the kernel that was read when there is one, and else the one for the newest kernel
     files: tuple[str, ...]
+    brought: tuple[str, ...] = ()  # the commits that brought the flaw in, as far as somebody has found them
 
 
 def records(work: Path, cves: Iterable[str], kernel: str, *, offline: bool = False) -> dict[str, Record]:
@@ -79,7 +86,8 @@ def records(work: Path, cves: Iterable[str], kernel: str, *, offline: bool = Fal
         if not _COMMIT.fullmatch(commit):
             continue
         files = sorted({f for a in cna.get("affected", []) for f in a.get("programFiles") or []})
-        out[cve] = Record(cna.get("title", ""), (cna.get("descriptions") or [{"value": ""}])[0]["value"], commit, tuple(files))
+        brought = {c[1] for c in commits if len(c) == 4 and (c[3] == commit or c[0].startswith(kernel + ".")) and _COMMIT.fullmatch(c[1]) and c[1] != _FIRST}
+        out[cve] = Record(cna.get("title", ""), (cna.get("descriptions") or [{"value": ""}])[0]["value"], commit, tuple(files), tuple(sorted(brought)))
     return out
 
 
@@ -106,18 +114,22 @@ def diff(work: Path, downloads: Downloads, commit: str) -> str:
     return path.read_bytes().decode("utf-8", "replace")
 
 
-def make(found: dict[str, repair.Touched], code: Callable[[str], Code | None], has: Callable[[str], bool], defines: dict[str, set[str]]) -> tuple[dict[str, list[str] | None], list[str]]:
-    """(file to the pieces that the repair touches, files that are not there). defines: a name to the files of the source that make it."""
+def make(
+    found: dict[str, repair.Touched], code: Callable[[str], Code | None], text: Callable[[str], str | None], defines: dict[str, set[str]],
+) -> tuple[dict[str, list[str] | None], list[str], dict[str, str]]:
+    """(file to the pieces that the repair touches, files that are not there, those of them whose code is in another file).
+
+    text gives None for a file that is not there. defines: a name to the files of the source that make it."""
     files: dict[str, list[str] | None] = {}
-    missing = []
+    missing, instead = [], {}
     for path, touched in sorted(found.items()):
         if touched.is_new or debian.outside(path):
             continue
         names = sorted(touched.names)
-        if has(path):
+        if text(path) is not None:
             files[path] = None if touched.unsure else names
             continue
-        # The same code in a file with another name: every piece that the source has is in this one file.
+        # The same code in a file with another name: every piece that the source has is in this one file, and so are the lines.
         places: dict[str, set[str]] = defaultdict(set)
         for name in names:
             for where in defines.get(name, ()):
@@ -125,13 +137,19 @@ def make(found: dict[str, repair.Touched], code: Callable[[str], Code | None], h
                     places[where].add(name)
         there = set().union(*places.values()) if places else set()
         where = [p for p, n in places.items() if n == there]
-        if len(where) == 1 and there:
+        if len(where) == 1 and 2 * len(touched.lines & repair.lines_of(text(where[0]) or "")) >= len(touched.lines) > 0:
             files[where[0]] = sorted(set(files.get(where[0]) or ()) | set(names)) if not touched.unsure and files.get(where[0], []) is not None else None
+            instead[path] = where[0]
         elif path.endswith((".c", ".h")):
             missing.append(path)
     if not any(files.values()):  # it adds something and changes nothing that is there, so nobody knows where the flaw is
         files = {path: None if path.endswith((".c", ".h")) else names for path, names in files.items()}
-    return files, missing
+    return files, missing, instead
+
+
+def brought_by(diffs: Iterable[str]) -> list[str]:
+    """The files of the kernel that some commits change."""
+    return sorted({path for text in diffs for path in re.findall(r"^diff --git a/.+ b/(.+)$", text, re.M) if _MATTERS.search(path) and not debian.outside(path)})
 
 
 def wanted_names(found: Iterable[dict[str, repair.Touched]], has: Callable[[str], bool]) -> set[str]:
@@ -139,25 +157,45 @@ def wanted_names(found: Iterable[dict[str, repair.Touched]], has: Callable[[str]
 
 
 def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] | None = None, offline: bool = False, source: Path | None = None) -> dict[str, Any]:
-    """Write the places of the flaws that were read for a version and have none yet."""
+    """Write the places of the flaws that were read for a version and have none yet, and what brought a flaw in that is not in the source."""
     lines = [parse_json(line) for line in file.read_bytes().splitlines()]
     conditions = lines[0]["conditions"]
     there = {line["id"]: line for line in map(parse_json, kept.read_bytes().splitlines())} if kept.is_file() else {}
-    flaws = {"CVE-" + cve for line in lines[1 + conditions :] if line["package"] == debian.PACKAGE and version in line["versions"] for cve in line["ids"]} - {"CVE-" + cve for cve in there}
+    mine = [line for line in lines[1 + conditions :] if line["package"] == debian.PACKAGE and version in line["versions"]]
+    flaws = {"CVE-" + cve for line in mine for cve in line["ids"]} - {"CVE-" + cve for cve in there}
+    build = {c["condition"] for c in lines[1 : 1 + conditions] if (c.get("fact") or {}).get("fact") == "build"}
+    absent = {"CVE-" + cve for line in mine if build.intersection(n for names in line["all"] for n in ([names] if isinstance(names, str) else names)) for cve in line["ids"] if "came_with" not in there.get(cve, ())}
     if only is not None:
-        flaws &= only
-    told = records(work, flaws, debian.series(version), offline=offline)
+        flaws, absent = flaws & only, absent & only
+    told = records(work, flaws | absent, debian.series(version), offline=offline)
     downloads = Downloads(work / "feeds", offline=offline, pause_seconds=1)
+    touched, came, path = {}, {}, source
     try:
-        touched = {}
         for cve, record in sorted(told.items()):
             try:
-                touched[cve] = repair.touched(diff(work, downloads, record.repair))
+                if cve in flaws:
+                    touched[cve] = repair.touched(diff(work, downloads, record.repair))
+                if cve in absent and record.brought:
+                    came[cve] = brought_by([diff(work, downloads, commit) for commit in record.brought])
             except FeedError as exc:
                 info(f"{cve}: {exc}")
-        path = source or downloads.path(downloads.get(debian.older(version).source, debian.MAX_PACKAGE))
+        if touched and path is None:
+            path = downloads.path(downloads.get(debian.older(version).source, debian.MAX_PACKAGE))
     finally:
         downloads.close()
+    if touched:
+        assert path is not None
+        there.update(_look_up(path, version, touched, told))
+    for cve, files in came.items():
+        if cve[4:] in there:
+            there[cve[4:]]["came_with"] = files
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("".join(json.dumps(there[cve], separators=(",", ":"), sort_keys=True) + "\n" for cve in sorted(there, key=lambda c: [int(n) for n in c.split("-")])), encoding="utf-8")
+    return {"flaws": len(flaws), "with_a_record": len(told), "places": len(touched), "without": sorted(flaws - touched.keys()), "brought_by_nobody_knows": sorted(absent - came.keys())}
+
+
+def _look_up(path: Path, version: str, touched: dict[str, dict[str, repair.Touched]], told: dict[str, Record]) -> dict[str, dict[str, Any]]:
+    """The places of some flaws in a source."""
     paths = {p for one in touched.values() for p in one}
     whole = debian.read(path, version, lambda name, *_: name in paths)
     names = wanted_names(touched.values(), whole.digests.__contains__)
@@ -172,12 +210,11 @@ def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] |
                 codes[where] = None
         return codes[where]
 
+    out = {}
     for cve, one in touched.items():
-        files, missing = make(one, code, whole.digests.__contains__, defines)
-        there[cve[4:]] = {"id": cve[4:], "repair": told[cve].repair, "files": files, **({"missing": missing} if missing else {})}
-    kept.parent.mkdir(parents=True, exist_ok=True)
-    kept.write_text("".join(json.dumps(there[cve], separators=(",", ":"), sort_keys=True) + "\n" for cve in sorted(there, key=lambda c: [int(n) for n in c.split("-")])), encoding="utf-8")
-    return {"flaws": len(flaws), "with_a_record": len(told), "places": len(touched), "without": sorted(flaws - touched.keys())}
+        files, missing, instead = make(one, code, whole.text, defines)
+        out[cve[4:]] = {"id": cve[4:], "repair": told[cve].repair, "files": files, **({"missing": missing} if missing else {}), **({"instead": instead} if instead else {})}
+    return out
 
 
 def _defines(path: Path, version: str, names: set[str], into: Source) -> dict[str, set[str]]:
