@@ -35,6 +35,7 @@ const (
 //     them yet (core.NewMachine).
 type addKind struct {
 	Value, Name, Sub, Icon string
+	Say                    string // in a sentence
 	// input puts what was typed into a new machine.
 	input func(form *Form, in *core.NewMachine)
 	// is reports whether a stored machine is one of this kind.
@@ -43,18 +44,28 @@ type addKind struct {
 
 func addKinds(mounts []string) []addKind {
 	kinds := []addKind{
-		{Value: "linux", Name: "Linux", Sub: "Over SSH", Icon: "server", is: func(m core.Machine) bool { return m.Kind == core.AccessSSH },
+		{Value: "linux", Name: "Linux", Say: "Linux over SSH", Sub: "Over SSH", Icon: "server", is: func(m core.Machine) bool { return m.Kind == core.AccessSSH },
 			input: func(form *Form, in *core.NewMachine) {
 				in.Kind, in.Address, in.User = core.AccessSSH, form.Get("addr"), form.Get("user")
 			}},
-		{Value: "web", Name: "Web address", Sub: "Without a login", Icon: "globe", is: func(m core.Machine) bool { return m.Kind == core.AccessWeb },
+		{Value: "web", Name: "Web address", Say: "a web address", Sub: "Without a login", Icon: "globe", is: func(m core.Machine) bool { return m.Kind == core.AccessWeb },
 			input: func(form *Form, in *core.NewMachine) { in.Kind, in.URL = core.AccessWeb, form.Get("url") }},
 	}
 	if len(mounts) > 0 { // the configuration names them
-		kinds = append(kinds, addKind{Value: "disk", Name: "Mounted disk", Sub: "Nothing runs on it", Icon: "box", is: func(m core.Machine) bool { return m.Kind == core.AccessRootfs },
+		kinds = append(kinds, addKind{Value: "disk", Name: "Mounted disk", Say: "a mounted disk", Sub: "Nothing runs on it", Icon: "box", is: func(m core.Machine) bool { return m.Kind == core.AccessRootfs },
 			input: func(form *Form, in *core.NewMachine) { in.Kind, in.Mount = core.AccessRootfs, form.Get("mount") }})
 	}
 	return kinds
+}
+
+// kindsSaid names what can be added: "Linux over SSH or a web address".
+func kindsSaid(mounts []string) string {
+	var all []string
+	for _, k := range addKinds(mounts) {
+		all = append(all, k.Say)
+	}
+	n := len(all)
+	return strings.Join(all[:n-1], ", ") + " or " + all[n-1]
 }
 
 // addPage is the data of areas/machines/machine-add.html.
@@ -93,6 +104,7 @@ type addFirst struct {
 	Owner      Field
 	Port, User Field
 	Tags       Field
+	Internet   Field
 	More       bool
 	Like       string
 	// There is the machine that has this address already.
@@ -250,7 +262,7 @@ func (s *Server) addForm(w http.ResponseWriter, r *Request, status int, form *Fo
 	if err != nil {
 		return err
 	}
-	for _, x := range [][3]string{{"addr", "address", "the address"}, {"url", "url", "the web address"}, {"mount", "mount", "the disk"}, {"mname", "name", "the name"}, {"mowner", "owner", "the owner"}, {"mtags", "tags", "the tags"}, {"user", "user", "the user"}, {"port", "port", "the port"}} {
+	for _, x := range [][3]string{{"addr", "address", "the address"}, {"url", "url", "the web address"}, {"mount", "mount", "the disk"}, {"mname", "name", "the name"}, {"mowner", "owner", "the owner"}, {"mtags", "tags", "the tags"}, {"user", "user", "the user"}, {"port", "port", "the port"}, {"internet", "internet", "whether the internet reaches it"}} {
 		form.Name(x[0], x[1], x[2])
 	}
 	x := &addFirst{Kinds: addKinds(mounts), Like: form.Get("like"),
@@ -261,6 +273,8 @@ func (s *Server) addForm(w http.ResponseWriter, r *Request, status int, form *Fo
 		User: form.Field(Field{ID: "user", Label: "User on the machine", Plain: true, MaxLength: 32, Autocomplete: "off", Placeholder: core.DefaultSSHUser}),
 		Tags: form.Field(Field{ID: "mtags", Label: "Tags", Placeholder: "shop, internet"}),
 	}
+	form.Set("internet", "unknown")
+	x.Internet = form.Field(Field{ID: "internet", Label: "Reachable from the internet", Type: "select", Options: clone(internetOptions)})
 	x.Kind = cmp.Or(form.Get("kind"), x.Kinds[0].Value)
 	if !slices.ContainsFunc(x.Kinds, func(k addKind) bool { return k.Value == x.Kind }) {
 		x.Kind = x.Kinds[0].Value
@@ -274,7 +288,7 @@ func (s *Server) addForm(w http.ResponseWriter, r *Request, status int, form *Fo
 		return err
 	}
 	x.There = s.addedBefore(r, form)
-	x.More = form.Has("port") && form.Get("port") != "22" || form.Has("user") || form.Has("mtags") || form.Error("port")+form.Error("user")+form.Error("mtags") != ""
+	x.More = form.Has("port") && form.Get("port") != "22" || form.Has("user") || form.Has("mtags") || form.Get("internet") != "unknown" || form.Error("port")+form.Error("user")+form.Error("mtags") != ""
 	page := &addPage{Form: form, First: x, List: s.mayOpen(p, "/machines/import"), Steps: addSteps(nil, "", stepAddress), Title: "Add a machine", Back: "/machines", BackText: "Machines"}
 	title := page.Title
 	if status != http.StatusOK {
@@ -299,7 +313,7 @@ func (s *Server) machineCreate(w http.ResponseWriter, r *Request) error {
 	if i < 0 {
 		return core.Invalidf("kind", "Choose what kind of machine it is.")
 	}
-	in := core.NewMachine{Name: form.Get("mname"), Owner: form.Get("mowner"), Tags: splitTags(form.Get("mtags"))}
+	in := core.NewMachine{Name: form.Get("mname"), Owner: form.Get("mowner"), Tags: splitTags(form.Get("mtags")), Internet: core.Reach(form.Get("internet"))}
 	kinds[i].input(form, &in)
 	form.Lead = "The machine was not added."
 	if port := form.Get("port"); port != "" && in.Kind == core.AccessSSH {

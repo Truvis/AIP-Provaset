@@ -235,7 +235,7 @@ func (s inUse) Contents(ctx context.Context, p core.Principal, id string) (core.
 	if err != nil {
 		return core.MachineContents{}, err
 	}
-	return w.contentsOf(m), nil
+	return w.contentsOf(m).For(p), nil
 }
 
 func (s inUse) Changes(ctx context.Context, p core.Principal, id string, pg core.Page) (core.List[core.ContentsChanges], error) {
@@ -269,7 +269,7 @@ func (s inUse) ExportContents(ctx context.Context, p core.Principal, id string, 
 	if err != nil {
 		return 0, err
 	}
-	n, err := core.WriteContents(out, w.contentsOf(m).Inventory, list)
+	n, err := core.WriteContents(out, w.contentsOf(m).For(p).Inventory, list)
 	if err == nil {
 		w.record(p, core.ActionContentsExport, "machine", m.ID, m.Name, map[string]string{"list": string(list)})
 	}

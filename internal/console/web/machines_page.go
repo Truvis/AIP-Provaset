@@ -38,7 +38,7 @@ type machineTop struct {
 	// Running is the scan that has it now.
 	Running *Result
 	// Notes are what somebody has to know before reading on: why it was not scanned, and why
-	// a list can have holes. The first tab shows them.
+	// a list can have holes. The tabs that say what is open show them.
 	Trouble *Result
 	Notes   []string
 
@@ -134,9 +134,6 @@ func (t *machineTop) facts(now time.Time, line core.MachineLine) {
 		scanned = "Last scanned " + onDay(now, m.LastGoodScanAt)
 	}
 	t.State = append(t.State, scanned)
-	if !m.Enabled && !m.DisabledAt.IsZero() {
-		t.State = append(t.State, "Paused since "+longOrShort(now, m.DisabledAt))
-	}
 	if c := m.Containers; c.Open() && c.Count > 0 {
 		t.State = append(t.State, count(c.Count, "container", "containers")+", not scanned")
 	} else if c.Open() {
@@ -146,13 +143,18 @@ func (t *machineTop) facts(now time.Time, line core.MachineLine) {
 	if standing != core.StandingRead {
 		t.Pill = standingWords[standing]
 	}
-	// Numbers stand there when a scan has read it once. What a later one could not read is
-	// not worse or better by that, and the list below has the same.
-	if !m.LastGoodScanAt.IsZero() && (standing != core.StandingNotCompared || t.vulns.Severities.Total()+t.vulns.Waiting > 0) {
+	if hasNumbers(m, standing, t.vulns) {
 		mid := newScale(t.vulns.Severities, "")
 		mid.Waiting, mid.WaitingWord = t.vulns.Waiting, "Waiting"
 		t.Mid = &mid
 	}
+}
+
+// hasNumbers reports whether a machine shows its numbers. Zeros say that somebody has looked:
+// one that was not scanned, not compared or paused has numbers only when something is known to
+// be there. What a later scan could not read is not worse or better by that.
+func hasNumbers(m core.Machine, standing core.MachineStanding, on core.MachineVulns) bool {
+	return !m.LastGoodScanAt.IsZero() && (standing == core.StandingRead || on.Severities.Total()+on.Waiting > 0)
 }
 
 // onDay is a day in a sentence: "today, 05:02", "on 12 December".
@@ -198,7 +200,10 @@ func (t *machineTop) trouble(now time.Time, line core.MachineLine, operator bool
 		}
 	}
 	if !m.Enabled {
-		t.Trouble = &Result{Icon: "clock", Lead: "Nobody scans it: it is paused", Text: older}
+		t.Trouble = &Result{Icon: "clock", Lead: "Nobody scans it", Text: older}
+		if !m.DisabledAt.IsZero() {
+			t.Trouble.Lead += " since " + longOrShort(now, m.DisabledAt)
+		}
 		if operator {
 			t.Trouble.Href, t.Trouble.Link = t.Href+"/edit", "Edit"
 		}
@@ -273,7 +278,8 @@ func (t *machineTop) tabs(current string) {
 		vulns = t.vulns.Severities.Total() + t.vulns.Waiting
 	}
 	if inv := t.have.Inventory; t.have.Measured && inv != nil {
-		software, services = len(inv.Packages), len(portsOf(inv))+len(withoutPort(inv))
+		all := servicesOf(t.machine, inv)
+		software, services = len(inv.Packages), len(all.Ports)+len(all.Others)
 	}
 	tab("Vulnerabilities", "", tabVulns, vulns)
 	tab("Software", "", tabSoftware, software)
@@ -332,7 +338,7 @@ func (s *Server) machineShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	for _, v := range list.Items {
-		page.Rows = append(page.Rows, newVulnRow(r.Now, v))
+		page.Rows = append(page.Rows, top.vulnRow(r.Now, v))
 	}
 	if list.Total > core.VulnPageSize {
 		page.Foot = here.pageOf(list.Page, core.VulnPageSize, len(list.Items), list.Total)
@@ -346,16 +352,23 @@ func (s *Server) machineShow(w http.ResponseWriter, r *Request) error {
 		if page.Rows = nil; len(q["sev"]) == 0 { // the head has zeros and "2 Waiting", and so has the list
 			page.Filters.Chips = nil
 		}
-	} else if list.WaitsTotal > 0 && page.Foot.Next == "" {
+	} else if list.WaitsTotal > 0 { // on every page: the head counts them, and somebody looks for them
 		page.Waits = &vulnWaits{Total: list.WaitsTotal, Applies: list.WaitsApply, Open: len(list.Items) == 0 || q.Get("waits") != "", Words: waitWords(list.WaitsTotal, list.WaitsFor)}
 		for _, v := range list.Waits {
-			page.Waits.Rows = append(page.Waits.Rows, newVulnRow(r.Now, v))
+			page.Waits.Rows = append(page.Waits.Rows, top.vulnRow(r.Now, v))
 		}
 		if list.WaitsTotal > len(list.Waits) {
 			page.Waits.All = here.with("kind", string(core.VulnWaits))
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "machine-vulns", top.Name, page)
+}
+
+// vulnRow is a row whose link keeps the machine.
+func (t *machineTop) vulnRow(now time.Time, v core.Vulnerability) vulnRow {
+	x := newVulnRow(now, v)
+	x.Href = vulnHrefOn(v.Key, t.ID)
+	return x
 }
 
 // nothing is what stands in the place of an empty list. A tick needs a good scan of today or
@@ -397,8 +410,6 @@ type machineSoftwarePage struct {
 	Nothing string
 	Foot    PageOf
 	Start   *Empty
-	// Holes says that the scan could not see everything that runs.
-	Holes string
 }
 
 func (machineSoftwarePage) Place() string { return "/machines" }
@@ -406,9 +417,13 @@ func (machineSoftwarePage) Place() string { return "/machines" }
 type softwareRow struct {
 	Name, Sub, Version, Use string
 	Runs                    bool // now
+	Old                     bool // something still runs with the version before this one
 	Thing                   *core.PackageThing
 	Href                    string
 	N, Of                   string // CVEs, as in the lists of vulnerabilities
+	// None is what stands there without one: "None" only for what was compared.
+	None     string
+	NoneHref string
 }
 
 func (s *Server) machineSoftware(w http.ResponseWriter, r *Request) error {
@@ -447,10 +462,17 @@ func (s *Server) machineSoftware(w http.ResponseWriter, r *Request) error {
 		if p.InUse != "" {
 			x.Use = (&model.Use{State: model.UseNow, How: p.InUse}).Words()
 			x.Runs = p.InUse == model.HowRuns || p.InUse == model.HowLoaded
+			if x.Old = p.Old; p.Old {
+				x.Use = "The old version still runs"
+			}
 		}
 		if thing, open := things.Packages[source]; open {
-			x.Thing, x.Href = &thing, vulnHref(thing.Key)
-			x.N, x.Of = cveCount(core.Vulnerability{Kind: thing.Kind, Fix: core.Fix{Kind: thing.Fix}, CVEs: thing.CVEs})
+			x.Thing, x.Href = &thing, vulnHrefOn(thing.Key, top.ID)
+			if x.N, x.Of = cveCount(core.Vulnerability{Kind: thing.Kind, Fix: core.Fix{Kind: thing.Fix}, CVEs: thing.CVEs}); thing.Things > 1 {
+				x.Href = address(top.Href, url.Values{"q": {source}})
+			}
+		} else {
+			x.None, x.NoneHref = top.noVulnerability(p.Name, source, things)
 		}
 		if find != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Source+" "+p.Version), find) || slices.Contains(q["is"], "used") && x.Use == "" || slices.Contains(q["is"], "open") && x.Thing == nil {
 			continue
@@ -481,9 +503,30 @@ func (s *Server) machineSoftware(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	if !inv.Complete {
-		page.Holes = "Not everything that runs could be seen, so more can be in use."
+		page.Notes = append(page.Notes, "Not everything that runs could be seen, so more can be in use.")
 	}
 	return s.Render(w, r, http.StatusOK, "machine-software", title, page)
+}
+
+// noVulnerability is what stands beside a package without an open one. "None" is a statement: it
+// needs version data that was compared, and nothing that somebody has decided to live with.
+func (t *machineTop) noVulnerability(name, source string, things core.MachineThings) (text, href string) {
+	if d, decided := things.Decided[source]; decided {
+		return d.Status.Label(), vulnHrefOn(d.Key, t.ID)
+	}
+	m := t.machine
+	if m.VersionState.Blind() || m.VersionState == core.VersionUnused {
+		return "Not compared", ""
+	}
+	if v := m.Versions; v != nil {
+		if slices.ContainsFunc(v.NotChecked, func(n model.NotChecked) bool { return n.Package == source || n.Package == name }) {
+			return "Not compared", ""
+		}
+		if v.NotCheckedN > len(v.NotChecked) { // this one can be among those that are not named
+			return "Not known", ""
+		}
+	}
+	return "None", ""
 }
 
 // softwareRows is the number of rows of a page.

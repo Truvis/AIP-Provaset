@@ -83,7 +83,7 @@ func TestProgramsByTheirNames(t *testing.T) {
 	if p := programNamed(t, r, "sshd", "root"); p.Package != "openssh-server" || p.ByName || !p.PortsHidden { // its service names the file
 		t.Errorf("sshd: %+v", p)
 	}
-	if p := programNamed(t, r, "odd", "root"); p.Package != "" || p.ByName {
+	if p := programNamed(t, r, "odd", "root"); p.Package != "" || p.ByName || p.NoPackage {
 		t.Errorf("a name that no package has: %+v", p)
 	}
 	for _, p := range r.Programs {
@@ -145,7 +145,7 @@ func TestProgramsWithoutTheirFile(t *testing.T) {
 		t.Errorf("after an update: %+v", p)
 	}
 	tool := programNamed(t, r, "tool", "1000")
-	if !tool.Old || !tool.OldFile || !tool.Gone || tool.Place != "/opt/app/tool" {
+	if !tool.Old || !tool.OldFile || !tool.Gone || tool.Place != "/opt/app/tool" || !tool.NoPackage {
 		t.Errorf("its file was deleted: %+v", tool)
 	}
 	uses := map[string]bool{}

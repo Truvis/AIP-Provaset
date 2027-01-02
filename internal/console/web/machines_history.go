@@ -43,7 +43,9 @@ type historyLine struct {
 	Rest []historyLine
 }
 
-const noChange = "No change"
+// noChange is said of a scan that found and closed nothing. It is about the vulnerabilities: what
+// runs can have changed all the same, and not all of that is compared.
+const noChange = "Same vulnerabilities"
 
 // Limits of what stands under one scan.
 const (
@@ -180,7 +182,7 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 	var fresh, gone int
 	var lines []historyLine
 	for _, c := range things {
-		l := historyLine{at: at, Href: vulnHref(c.Key), Link: "Open"}
+		l := historyLine{at: at, Href: vulnHrefOn(c.Key, x.Target.Machine.ID), Link: "Open"}
 		cves := count(c.CVEs, "CVE", "CVEs")
 		switch c.Step {
 		case core.ThingNew:
@@ -203,6 +205,7 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 		case core.ThingLess:
 			l.Icon, l.Text, l.Sub, l.order = "check", "Less: "+c.Name, count(c.CVEs, "CVE is gone", "CVEs are gone"), 500
 		}
+		l.order += max(0, c.Severity.Rank()) // the worst one first
 		lines = append(lines, l)
 	}
 	var said []string
@@ -217,17 +220,17 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 		head.Text = "First scan"
 	case first:
 		head.Text, head.Sub = "First scan", num(fresh)+" to fix or waiting"
-	case len(said) == 0 && len(things) == 0 && seen.N == 0:
+	case len(said) == 0 && len(things) == 0 && seen.N == 0 && !x.Target.VersionState.Blind(): // who compared nothing says nothing
 		head.Sub = noChange
 	default:
 		head.Sub = strings.Join(said, ", ")
 	}
-	if lost := x.Target.Lost; len(lost) > 0 {
-		var names []string
-		for _, fact := range lost {
-			names = append(names, sourceName(fact))
+	if names := lostNames(x.Target.Lost); len(names) > 0 {
+		l := historyLine{at: at, order: 1000 - 1, Icon: "no-read", Text: "Cannot be read any more: " + someNames(names, 3)}
+		if to := "/settings/logins/refused/" + x.Target.Machine.ID; s.mayOpen(r.Principal, to) {
+			l.Href, l.Link = to, "See why"
 		}
-		lines = append(lines, historyLine{at: at, order: 1000 - 1, Icon: "no-read", Text: "Cannot be read any more: " + someNames(names, 3)})
+		lines = append(lines, l)
 		if head.Sub == noChange {
 			head.Sub = ""
 		}
@@ -235,6 +238,20 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 	slices.SortStableFunc(lines, func(a, b historyLine) int { return b.order - a.order })
 	out := append([]historyLine{head}, folded(lines, historyThings, "vulnerability", "vulnerabilities")...)
 	return append(out, folded(changesOf(at, seen), historyChanges, "change", "changes")...)
+}
+
+// lostNames are the things that a scan could read no more. The settings of a server are read where
+// it is started: when that went well, and only another one can run that nobody sees, the settings
+// were not lost.
+func lostNames(lost []string) []string {
+	var out []string
+	for _, fact := range lost {
+		if slices.Contains(lost, "instances."+fact+".complete") && !slices.Contains(lost, "instances."+fact) {
+			continue
+		}
+		out = append(out, sourceName(fact))
+	}
+	return out
 }
 
 // targetWhy says why a scan has read nothing of a machine.
@@ -279,6 +296,12 @@ func changesOf(at time.Time, c core.ContentsChanges) []historyLine {
 				l.Text, l.Sub = name+" runs now", to
 			case core.ContentsWent:
 				l.Text, l.Sub = name+" does not run any more", from
+			case core.ContentsWaits:
+				if l.Icon, l.Text = "restart", name+" waits for a restart"; from != "" {
+					l.Sub = from + " still runs, " + to + " is installed"
+				}
+			case core.ContentsAgain:
+				l.Icon, l.Text, l.Sub = "restart", name+" was restarted", to
 			default:
 				l.Text, l.Sub, l.Icon = name+" runs in another version", from+" to "+to, "restart"
 			}
@@ -317,7 +340,7 @@ func (s *Server) historyOfPeople(r *Request, id, name string, from, until time.T
 	}
 	var out []historyLine
 	for _, e := range list {
-		if e.At.Before(from) || !e.At.Before(until) {
+		if e.At.Before(from) || !e.At.Before(until) || strings.Contains(e.ID, "/"+string(core.ActionMachineCreate)+"/") { // "Added by" is the last line already
 			continue
 		}
 		// The page is about this machine, so its name does not stand there again.

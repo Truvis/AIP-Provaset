@@ -5,7 +5,7 @@
 <fieldset class="kinds k{{len .Kinds}}"><legend class="sr">What kind of machine</legend>{{range .Kinds}}<label class="kind"><input type="radio" name="kind" value="{{.Value}}"{{if eq .Value $.First.Kind}} checked{{end}}>{{template "icon" (mark "" .Icon "")}}<b>{{.Name}}</b><small>{{.Sub}}</small></label>{{end}}</fieldset>
 <div class="addr-f if-login">{{template "fld" .Addr}}{{template "fld" .Port}}</div><div class="if-web">{{template "fld" .URL}}</div>{{if .Mount.Options}}<div class="if-disk">{{template "fld" .Mount}}</div>{{end}}
 <div class="two-f">{{template "fld" .Name}}{{template "fld" .Owner}}</div>
-<details class="more"{{if .More}} open{{end}}><summary>{{template "i-fold"}}More</summary><div class="form"><div class="two-f"><div class="if-login">{{template "fld" .User}}</div>{{template "fld" .Tags}}</div></div></details>
+<details class="more"{{if .More}} open{{end}}><summary>{{template "i-fold"}}More</summary><div class="form"><div class="two-f"><div class="if-login">{{template "fld" .User}}</div>{{template "fld" .Tags}}</div>{{template "fld" .Internet}}</div></details>
 <div class="next"><button class="btn main" type="submit">{{template "i-right"}}Next</button></div></form>{{end}}{{end}}
 
 {{define "add-let-in"}}{{$id := .ID}}{{with .LetIn}}{{template "refused" $.Form}}

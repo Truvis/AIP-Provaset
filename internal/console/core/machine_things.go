@@ -13,9 +13,12 @@ import (
 
 // PackageThing is the thing to fix that a source package of a machine belongs to.
 type PackageThing struct {
-	Key      string      `json:"key"`
-	Kind     VulnKind    `json:"kind"`
+	Key  string   `json:"key"`
+	Kind VulnKind `json:"kind"`
+	// Severity is the worst of everything that is open in the package: an update and a setting
+	// are two things. Things is how many there are, and the rest is about the first of them.
 	Severity model.Level `json:"severity"`
+	Things   int         `json:"things"`
 	// Fix is what is left to do. FixRestart says that the repaired version is installed and
 	// that the old one still runs.
 	Fix FixKind `json:"fix"`
@@ -25,14 +28,22 @@ type PackageThing struct {
 
 // MachineThings are the things to fix on one machine.
 type MachineThings struct {
-	// Packages has them by the name of the source package.
+	// Packages has them by the name of the source package. Decided has those of which
+	// everything open was accepted, or called a false alarm: their flaws are still there.
 	Packages map[string]PackageThing `json:"packages"`
+	Decided  map[string]DecidedThing `json:"decided"`
 	// Kernel is the fix of its kernel, "" when nothing is open there.
 	Kernel FixKind `json:"kernel,omitempty"`
 }
 
+// DecidedThing is a thing that somebody has decided about.
+type DecidedThing struct {
+	Key    string     `json:"key"`
+	Status VulnStatus `json:"status"`
+}
+
 func (s *VulnService) OnMachine(ctx context.Context, p Principal, machineID string) (MachineThings, error) {
-	out := MachineThings{Packages: map[string]PackageThing{}}
+	out := MachineThings{Packages: map[string]PackageThing{}, Decided: map[string]DecidedThing{}}
 	if err := p.Require(RoleViewer); err != nil {
 		return out, err
 	}
@@ -42,17 +53,29 @@ func (s *VulnService) OnMachine(ctx context.Context, p Principal, machineID stri
 		if err != nil {
 			return out, err
 		}
-		of := map[string]Fix{}
+		of, rankOf := map[string]Fix{}, map[string]int{} // the first one of each package, and its own severity
 		for fix, t := range things {
-			if t.decided() || fix.Package == "" {
+			if fix.Package == "" {
+				continue
+			}
+			if t.decided() {
+				if old, known := out.Decided[fix.Package]; !known || old.Status != VulnAccepted && t.Status == VulnAccepted {
+					out.Decided[fix.Package] = DecidedThing{Key: t.Key, Status: t.Status}
+				}
 				continue
 			}
 			// An update and a setting of one package: what somebody installs comes first, and
-			// then the worse one.
-			if old, known := out.Packages[fix.Package]; !known || old.Kind != VulnUpdate && t.Kind == VulnUpdate || old.Kind == t.Kind && t.Severity.Rank() > old.Severity.Rank() {
-				out.Packages[fix.Package] = PackageThing{Key: t.Key, Kind: t.Kind, Severity: t.Severity, Fix: t.Fix.Kind}
-				of[fix.Package] = fix
+			// then the worse one. The severity is that of the worst.
+			old, known := out.Packages[fix.Package]
+			next := old
+			if !known || old.Kind != VulnUpdate && t.Kind == VulnUpdate || old.Kind == t.Kind && t.Severity.Rank() > rankOf[fix.Package] {
+				next = PackageThing{Key: t.Key, Kind: t.Kind, Fix: t.Fix.Kind}
+				of[fix.Package], rankOf[fix.Package] = fix, t.Severity.Rank()
 			}
+			if next.Severity, next.Things = t.Severity, old.Things+1; known && old.Severity.Rank() > t.Severity.Rank() {
+				next.Severity = old.Severity
+			}
+			out.Packages[fix.Package] = next
 			if t.Fix.Kernel() {
 				out.Kernel = t.Fix.Kind
 			}
@@ -103,8 +126,9 @@ type ThingChange struct {
 	Name   string    `json:"name"`
 	// Waits is true for what its maker has not repaired yet.
 	Waits bool `json:"waits,omitempty"`
-	// CVEs came or went with this scan.
-	CVEs int `json:"cves"`
+	// CVEs came or went with this scan, and Severity is that of the worst of them.
+	CVEs     int         `json:"cves"`
+	Severity model.Level `json:"severity,omitempty"`
 	// Gone is true when nothing was repaired: the package was removed, or the content says now
 	// that the machine does not have the flaw.
 	Gone bool `json:"gone,omitempty"`
@@ -120,6 +144,8 @@ type MachineEventRow struct {
 	Updated int
 	// Flaw is the title of a flaw of it, for a setting.
 	Flaw string
+	// Severity is that of its worst flaw in this row.
+	Severity model.Level
 }
 
 // HistoryOf says what every scan of a machine changed about what is to be fixed there, the
@@ -146,13 +172,13 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				thing := x.Fix.Thing()
 				y := sum[thing]
 				if y == nil {
-					y = &MachineEventRow{ScanID: x.ScanID, At: x.At, Fix: x.Fix, Flaw: x.Flaw}
+					y = &MachineEventRow{ScanID: x.ScanID, At: x.At, Fix: x.Fix, Flaw: x.Flaw, Severity: model.LevelUnknown}
 					sum[thing], order = y, append(order, thing)
 				}
 				if y.Fix.Kind.Waits() && !x.Fix.Kind.Waits() {
 					y.Fix = x.Fix
 				}
-				y.Opened, y.Closed, y.Updated = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated
+				y.Opened, y.Closed, y.Updated, y.Severity = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated, worseLevel(y.Severity, x.Severity)
 			}
 			for _, thing := range order {
 				x := sum[thing]
@@ -161,7 +187,7 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				open[thing] = now
 				v := Vulnerability{Fix: x.Fix, Name: ProgramName(thing.Package), Flaw: x.Flaw}
 				v.say("")
-				c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Step: ThingNew}
+				c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Severity: x.Severity, Step: ThingNew}
 				if c.Waits {
 					c.Name = v.Name
 				}

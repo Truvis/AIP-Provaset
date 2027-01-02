@@ -198,9 +198,11 @@ type RunningProgram struct {
 	With    string `json:"with,omitempty"`
 	Package string `json:"package,omitempty"`
 	Version string `json:"version,omitempty"` // of the package
-	// Place is the file, for a program that no package brought.
-	Place   string `json:"place,omitempty"`
-	Account string `json:"account,omitempty"`
+	// Place is the file, for a program of which no package is known. NoPackage says that the
+	// package manager was asked and that none has brought it.
+	Place     string `json:"place,omitempty"`
+	NoPackage bool   `json:"no_package,omitempty"`
+	Account   string `json:"account,omitempty"`
 	// Processes is how many run. 0 is a program that waits to be started.
 	Processes int       `json:"processes"`
 	Since     time.Time `json:"since,omitzero"` // the start of the oldest one

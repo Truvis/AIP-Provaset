@@ -266,16 +266,43 @@ func TestRowsOfServices(t *testing.T) {
 		{Name: "agent", Place: "/opt/agent/bin/agent", Account: "root", Processes: 1, Ports: []model.OpenPort{{Proto: "udp", Port: 4789, Address: "10.0.0.4"}}},
 		{Name: "certbot", Package: "certbot", Version: "2.1.0-4", Starts: model.HowScheduled},
 	}, Ports: []model.OpenPort{{Proto: "tcp", Port: 9100, Address: "0.0.0.0"}}}
-	var got []string
-	for _, x := range portRows(inv, false) {
-		got = append(got, x.Port+" "+x.Name+" "+x.Reach)
+	at := func(target string, internet core.Reach) core.Machine {
+		return core.Machine{Kind: core.AccessSSH, Target: "ssh://provaset@" + target, Internet: internet}
 	}
-	want := []string{"80 nginx The whole network", "443 nginx The whole network", "9100 Not known The whole network", "4789 agent Who reaches 10.0.0.4", "5432 postgres Only this machine"}
+	inside := at("10.0.0.4:22", core.ReachUnknown)
+	var got []string
+	for _, x := range servicesOf(inside, inv).Ports {
+		got = append(got, x.Port+" "+x.Name+" "+x.Reach+" "+x.If)
+	}
+	const unless = " If no firewall stops it"
+	want := []string{"80 nginx The whole network" + unless, "443 nginx The whole network" + unless, "9100 No program of this machine The whole network" + unless, "4789 agent Who reaches 10.0.0.4" + unless, "5432 postgres Only this machine "}
 	if !slices.Equal(got, want) {
 		t.Errorf("the ports: %q", got)
 	}
-	if x := portRows(inv, true)[0]; x.Reach != "Everybody in the internet" {
-		t.Errorf("on the internet: %+v", x)
+	// Who reaches it: what somebody has said, and else whether the address is a public one.
+	for _, tc := range []struct {
+		m     core.Machine
+		ports []string
+		want  string
+	}{
+		{at("10.0.0.4:22", core.ReachYes), []string{"0.0.0.0"}, "Everybody in the internet"},
+		{at("203.0.113.9:22", core.ReachUnknown), []string{"0.0.0.0"}, "Everybody in the internet"},
+		{at("203.0.113.9:22", core.ReachNo), []string{"0.0.0.0"}, "The whole network"},
+		{at("203.0.113.9:22", core.ReachUnknown), []string{"127.0.0.1"}, "Only this machine"},
+		{at("web-01.example.com:22", core.ReachUnknown), []string{"::"}, "The whole network"},
+		{at("[2001:db8::9]:22", core.ReachUnknown), []string{"::"}, "Everybody in the internet"},
+		{at("100.64.3.1:22", core.ReachUnknown), []string{"0.0.0.0"}, "The whole network"},
+		{inside, []string{"10.0.0.4", "203.0.113.9"}, "Everybody in the internet"},
+		{inside, []string{"10.0.0.4", "10.0.0.5"}, "Who reaches 10.0.0.4 or 10.0.0.5"},
+		{inside, []string{"10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.7"}, "Who reaches 10.0.0.4, 10.0.0.5 or 2 more"},
+	} {
+		var ports []model.OpenPort
+		for _, a := range tc.ports {
+			ports = append(ports, model.OpenPort{Proto: "tcp", Port: 80, Address: a})
+		}
+		if x := reachWords(tc.m, ports); x.Reach != tc.want || (x.If == "") != (tc.want == "Only this machine") {
+			t.Errorf("%s (%s) at %v: %q %q, want %q", tc.m.Target, tc.m.Internet, tc.ports, x.Reach, x.If, tc.want)
+		}
 	}
 	var page machineServicesPage
 	if page.restart(inv, false); page.Restart == nil || page.Restart.Lead != "Restart nginx" || page.Command == nil {
@@ -285,7 +312,7 @@ func TestRowsOfServices(t *testing.T) {
 	if page.restart(inv, true); page.Restart == nil || page.Restart.Lead != "Restart the machine" {
 		t.Errorf("after an update of the kernel: %+v", page.Restart)
 	}
-	others := withoutPort(inv)
+	others := servicesOf(inside, inv).Others
 	if len(others) != 2 || others[0].Name != "Linux kernel" || others[1].Waits != "Started by a timer" {
 		t.Errorf("without a port: %+v", others)
 	}
@@ -294,6 +321,86 @@ func TestRowsOfServices(t *testing.T) {
 	page = machineServicesPage{}
 	if page.restart(inv, false); page.Command != nil {
 		t.Errorf("the command has %+v", page.Command)
+	}
+}
+
+// The command restarts what it can, and the page names what it leaves out. A program whose file
+// is gone was not updated, and a restart would stop it for good.
+func TestRestartOfServices(t *testing.T) {
+	old := func(name, unit string) model.RunningProgram {
+		return model.RunningProgram{Name: name, Unit: unit, Processes: 1, Old: true}
+	}
+	gone := old("worker", "worker.service")
+	gone.OldFile, gone.Gone = true, true
+	text := func(c *Command) (s string) {
+		if c != nil {
+			for _, p := range c.Parts {
+				s += p.Text
+			}
+		}
+		return s
+	}
+	for name, tc := range map[string]struct {
+		programs                  []model.RunningProgram
+		lead, command, left, gone string
+	}{
+		"after an update": {[]model.RunningProgram{old("sshd", "ssh.service"), old("postgres", "postgresql@.service")}, "Restart sshd and postgres", "sudo systemctl restart ssh.service 'postgresql@*.service'", "", ""},
+		"of a library that all use": {[]model.RunningProgram{old("sshd", "ssh.service"), old("agetty", "getty@.service"), old("systemd", ""), old("dbus-daemon", "dbus.service"), old("job", "")}, "Restart sshd, agetty, systemd and 2 more", "sudo systemctl restart ssh.service",
+			"Restart the machine for agetty, systemd and dbus-daemon. No service starts job, so restart it by hand.", ""},
+		"only the bus":     {[]model.RunningProgram{old("dbus-daemon", "dbus.service")}, "Restart the machine", "sudo reboot", "", ""},
+		"a file is gone":   {[]model.RunningProgram{gone}, "", "", "", "The file of worker is gone"},
+		"both":             {[]model.RunningProgram{gone, old("nginx", "nginx.service")}, "Restart nginx", "sudo systemctl restart nginx.service", "", "The file of worker is gone"},
+		"without systemd":  {[]model.RunningProgram{old("sshd", "")}, "Restart sshd", "", "", ""},
+		"nothing of these": {[]model.RunningProgram{{Name: "sshd", Unit: "ssh.service", Processes: 1}}, "", "", "", ""},
+	} {
+		var page machineServicesPage
+		page.restart(&model.Inventory{Programs: tc.programs}, false)
+		lead, file := "", ""
+		if page.Restart != nil {
+			lead = page.Restart.Lead
+		}
+		if page.Gone != nil {
+			file = page.Gone.Lead
+		}
+		if lead != tc.lead || text(page.Command) != tc.command || page.Left != tc.left || file != tc.gone {
+			t.Errorf("%s: %q, %q, %q, %q", name, lead, text(page.Command), page.Left, file)
+		}
+	}
+}
+
+// What an account may not see is not said as if it was not there: a port has the one program
+// that every system starts at it, marked as likely, and the others stand under "Programs".
+func TestServicesOfAnOrdinaryAccount(t *testing.T) {
+	hidden := func(name, pkg, version, account string) model.RunningProgram {
+		return model.RunningProgram{Name: name, Package: pkg, Version: version, Account: account, Processes: 1, PortsHidden: true, ByName: name != "sshd"}
+	}
+	open := func(ports ...int) (out []model.OpenPort) {
+		for _, p := range ports {
+			out = append(out, model.OpenPort{Proto: "tcp", Address: "0.0.0.0", Port: p})
+		}
+		return out
+	}
+	inv := &model.Inventory{Programs: []model.RunningProgram{hidden("sshd", "openssh-server", "1:9.2", "root"), hidden("mariadbd", "mariadb-server-core", "1:10.11", "mysql"), hidden("cron", "cron", "3.0", "root"), hidden("nginx", "nginx", "1.22", "www-data"), hidden("nginx", "nginx", "1.22", "root"), hidden("apache2", "apache2-bin", "2.4", "root")},
+		Ports: open(22, 3306, 80, 9999), NotKnown: []string{"this account may not look into 6 of 6 programs that run"}}
+	m := core.Machine{Kind: core.AccessSSH, Target: "ssh://provaset@10.0.0.4:22"}
+	all := servicesOf(m, inv)
+	var ports, others []string
+	for _, x := range all.Ports {
+		ports = append(ports, fmt.Sprint(x.Port, " ", x.Name, " ", x.Version, " ", x.Likely))
+	}
+	for _, x := range all.Others {
+		others = append(others, x.Name+" "+x.User+": "+x.Sub)
+	}
+	if want := []string{"22 sshd 1:9.2 true", "80 Not known  false", "3306 mariadbd 1:10.11 true", "9999 Not known  false"}; !slices.Equal(ports, want) { // two web servers run, and nobody knows which of them has port 80
+		t.Errorf("ports: %q, want %q", ports, want)
+	}
+	if want := []string{"cron root: likely from cron, port not known", "nginx www-data: likely from nginx, port not known", "nginx root: likely from nginx, port not known", "apache2 root: likely from apache2-bin, port not known"}; !slices.Equal(others, want) || !all.Hidden {
+		t.Errorf("others: %q, want %q", others, want)
+	}
+	// Root sees everything: a port without a program has none.
+	m.Target = "ssh://root@10.0.0.4:22"
+	if x := servicesOf(m, &model.Inventory{Complete: true, Ports: open(42229)}).Ports[0]; x.Name != "No program of this machine" || x.Sub != "" {
+		t.Errorf("as root: %+v", x)
 	}
 }
 

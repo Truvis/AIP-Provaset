@@ -22,15 +22,29 @@ func TestCompareContents(t *testing.T) {
 	}
 	newer := ssh
 	newer.Version = "9.3"
+	waiting := newer // the update is installed, and nobody has started it again
+	waiting.Old, waiting.OldFile = true, true
+	library := ssh
+	library.Old = true
+	gone := ssh
+	gone.Old, gone.OldFile, gone.Gone = true, true, true
+	unit := func(p model.RunningProgram) model.RunningProgram { p.Unit = "x.service"; return p }
+	strange := model.RunningProgram{Name: "pricing-tool", Place: "/srv/bin/pricing-tool", NoPackage: true, Account: "root", Processes: 1}
 	for name, x := range map[string]struct {
 		before, now *MachineContents
 		want        string
 	}{
-		"nothing":               {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", redis, ssh), ""},
-		"a program came":        {one(true, "6.1", "ext4", ssh), one(true, "6.1", "ext4 vsock", ssh, redis, waits), "port added tcp 127.0.0.1:6379 redis-server|program added redis-server 7.0|kernel_part added vsock "},
-		"a program went":        {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", newer), "port removed tcp 127.0.0.1:6379 |program removed redis-server |program changed sshd 9.3"},
-		"nobody saw all before": {one(false, "6.1", "", ssh), one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), ""},
-		"nobody sees all now":   {one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), one(false, "6.1", "", ssh), ""},
+		"an update without a restart": {one(true, "6.1", "", ssh), one(true, "6.1", "", waiting), "program waits_for_restart sshd 9.3"},
+		"still without a restart":     {one(true, "6.1", "", waiting), one(true, "6.1", "", waiting), ""},
+		"the restart after it":        {one(true, "6.1", "", waiting), one(true, "6.1", "", newer), "program restarted sshd 9.3"},
+		"an update of a library":      {one(true, "6.1", "", ssh), one(true, "6.1", "", library), "program waits_for_restart sshd 9.2"},
+		"its file was deleted":        {one(true, "6.1", "", ssh), one(true, "6.1", "", gone), ""},
+		"a program of no package":     {one(true, "6.1", "", unit(ssh)), one(true, "6.1", "", unit(ssh), strange), "program added pricing-tool "},
+		"nothing":                     {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", redis, ssh), ""},
+		"a program came":              {one(true, "6.1", "ext4", ssh), one(true, "6.1", "ext4 vsock", ssh, redis, waits), "port added tcp 127.0.0.1:6379 redis-server|program added redis-server 7.0|kernel_part added vsock "},
+		"a program went":              {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", newer), "port removed tcp 127.0.0.1:6379 |program removed redis-server |program changed sshd 9.3"},
+		"nobody saw all before":       {one(false, "6.1", "", ssh), one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), ""},
+		"nobody sees all now":         {one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), one(false, "6.1", "", ssh), ""},
 		"somebody logged in": {one(true, "6.1", "", model.RunningProgram{Name: "sshd", Processes: 1, Unit: "ssh.service"}),
 			one(true, "6.1", "", model.RunningProgram{Name: "sshd", Processes: 1, Unit: "ssh.service"}, model.RunningProgram{Name: "bash", Processes: 1}), ""},
 		"an account that sees names alone": {one(false, "6.1", "", ssh), one(false, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), "program added cron "},
@@ -72,7 +86,7 @@ func TestWriteContents(t *testing.T) {
 	}
 	for list, want := range map[ContentsKind]string{
 		ContentsPackage: "package,version,source,arch,maker,in_use\r\n'=cmd(),1,'=cmd(),,\"Example, Inc.\",\r\nlibssl3,3.0,openssl,,,runs\r\n",
-		ContentsProgram: "program,with,package,version,place,account,processes,since,service,starts,ports,older_than_update\r\nsshd,,openssh-server,9.2,,root,2,2026-12-01T00:00:00Z,,,tcp [::]:22,false\r\n",
+		ContentsProgram: "program,with,package,version,place,account,processes,since,service,starts,ports,older_than_update,file_is_gone\r\nsshd,,openssh-server,9.2,,root,2,2026-12-01T00:00:00Z,,,tcp [::]:22,false,false\r\n",
 		ContentsPort:    "protocol,address,port,program,package,account\r\ntcp,::,22,sshd,openssh-server,root\r\nudp,10.0.0.1,53,,,\r\n",
 	} {
 		var b bytes.Buffer
@@ -117,5 +131,20 @@ func TestStoredReportKeepsUse(t *testing.T) {
 		if got, want := fmt.Sprint(f.InUse), fmt.Sprint(list[i].InUse); (f.InUse == nil) != (list[i].InUse == nil) || f.InUse != nil && *f.InUse != *list[i].InUse {
 			t.Errorf("%s: %s, want %s", f.ID, got, want)
 		}
+	}
+}
+
+// Where a file lies is for those who may see it in the logs too.
+func TestPlaceIsForOperators(t *testing.T) {
+	all := MachineContents{Inventory: &model.Inventory{Programs: []model.RunningProgram{{Name: "pricing-tool", Place: "/srv/project-x/pricing-tool", NoPackage: true}}}, Users: []PackageUsers{{Package: "log4j", Places: []string{"/opt/customer"}}}}
+	for _, role := range []Role{RoleViewer, RoleReviewer, RoleAuditor, RoleContributor, RoleOperator, RoleAdmin} {
+		got := all.For(Principal{Roles: Roles{role}})
+		want := role == RoleOperator || role == RoleAdmin
+		if p := got.Inventory.Programs[0]; (p.Place != "") != want || !p.NoPackage || (len(got.Users[0].Places) > 0) != want {
+			t.Errorf("%s: %+v %+v", role, p, got.Users)
+		}
+	}
+	if all.Inventory.Programs[0].Place == "" || len(all.Users[0].Places) == 0 {
+		t.Error("what is stored was changed")
 	}
 }

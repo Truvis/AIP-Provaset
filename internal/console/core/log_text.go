@@ -50,6 +50,12 @@ func FactTitle(name string) string {
 	case "instances":
 		return "Places that start a server"
 	}
+	if program, ok := strings.CutPrefix(name, "instances."); ok {
+		if of, other := strings.CutSuffix(program, ".complete"); other {
+			return "Whether another " + Visible(of, 60) + " runs"
+		}
+		return "Where " + Visible(program, 60) + " is started"
+	}
 	file, ok := FactFile(name)
 	if !ok {
 		if head, _, found := strings.Cut(name, "."); found && head != name {

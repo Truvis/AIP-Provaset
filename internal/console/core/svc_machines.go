@@ -235,12 +235,16 @@ type edit struct {
 	importance              *Importance
 	internet                *Reach
 	owner                   *string
+	address                 *string
 	user                    *string
 	port                    *int
 }
 
-// way returns the target of a machine with another account or port.
+// way returns the target of a machine with another address, account or port.
 func (e edit) way(m Machine) (string, error) {
+	if m.Kind == AccessWeb {
+		return webTarget(*e.address)
+	}
 	u, err := url.Parse(m.Target)
 	if err != nil {
 		return "", err
@@ -250,6 +254,9 @@ func (e edit) way(m Machine) (string, error) {
 		if in.Port, err = strconv.Atoi(port); err != nil {
 			return "", err
 		}
+	}
+	if e.address != nil {
+		in.Address = *e.address
 	}
 	if e.user != nil {
 		in.User = *e.user
@@ -318,8 +325,11 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 		e.credential = nil
 	}
 	was := m.Target
-	if e.user != nil || e.port != nil {
-		if m.Kind != AccessSSH {
+	if e.address != nil || e.user != nil || e.port != nil {
+		switch {
+		case m.Kind == AccessRootfs && e.address != nil:
+			return false, Invalidf("address", "A mounted disk has no address.")
+		case m.Kind != AccessSSH && (e.user != nil || e.port != nil):
 			return false, Invalidf("port", "Only a machine that is reached over SSH has an account and a port.")
 		}
 		if m.Target, err = e.way(m); err != nil {
@@ -329,7 +339,14 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 			if old, ok, err := machineAt(ctx, tx, m); err != nil {
 				return false, err
 			} else if ok {
-				return false, &Error{Code: CodeConflict, Field: "port", Message: "The machine " + old.Name + " has this address and this port already."}
+				field := "port"
+				if e.address != nil {
+					field = "address"
+				}
+				return false, &Error{Code: CodeConflict, Field: field, Message: "The machine " + old.Name + " has this address and this port already."}
+			}
+			if host := targetHost(m.Target); m.Name == targetHost(was) && (e.name == nil || *e.name == m.Name) { // it has the name of its address
+				e.name = &host
 			}
 		}
 	}
@@ -364,8 +381,20 @@ func (s *MachineService) Update(ctx context.Context, p Principal, id string, in 
 	if err := checkID(id, "machine"); err != nil {
 		return Machine{}, err
 	}
-	e := edit{credential: in.CredentialID, notes: in.Notes, enabled: in.Enabled}
+	e := edit{credential: in.CredentialID, notes: in.Notes, enabled: in.Enabled, address: in.Address}
 	var problems Problems
+	if in.Address != nil {
+		m, err := query(ctx, s.Store, func(ctx context.Context, r Reader) (Machine, error) { return live(ctx, r, id) })
+		if err != nil {
+			return Machine{}, err
+		}
+		if m.Kind != AccessRootfs {
+			m.Target, err = edit{address: in.Address}.way(m)
+			if problems.Add(err); err == nil {
+				problems.Add(s.reachable(ctx, m))
+			}
+		}
+	}
 	if in.Name != nil {
 		name, err := checkName("name", "The name of a machine", *in.Name)
 		problems.Add(err)

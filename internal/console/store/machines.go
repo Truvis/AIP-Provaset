@@ -450,6 +450,16 @@ func (t *tx) UpdateMachine(ctx context.Context, m core.Machine, by core.Actor, w
 		}
 		return err
 	}
+	if !core.SamePlace(was.Target, m.Target) {
+		// A key that waits was shown at the address before, and nobody knows who answers now. One
+		// that was confirmed stays: the machine is the same one as long as it has it.
+		if _, err := t.exec(ctx, "DELETE FROM host_keys WHERE machine_id = ? AND state = 'pending'", m.ID); err != nil {
+			return err
+		}
+		if err := t.sumHostKeys(ctx, m.ID); err != nil {
+			return err
+		}
+	}
 	if err := t.setTags(ctx, m.ID, m.Tags); err != nil {
 		return err
 	}

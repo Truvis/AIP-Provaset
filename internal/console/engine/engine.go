@@ -660,7 +660,9 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 		read.Sources = append(read.Sources, web)
 	}
 	out.results, out.inventory, out.old, out.services, out.took, out.read, out.uses = results, inventory, old, services, took, &read, uses
-	out.contents = core.ContentsOf(&out.report, s.ID, time.Time{})
+	if out.contents = core.ContentsOf(&out.report, s.ID, time.Time{}); out.contents != nil {
+		out.old = core.WithOldOf(out.old, out.contents.Inventory) // a detection looks at a few programs only
+	}
 	return out
 }
 

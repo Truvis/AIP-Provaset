@@ -1,12 +1,10 @@
 package demo
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/csv"
 	"fmt"
 	"io"
 	"net/netip"
@@ -222,8 +220,19 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 		}
 		m.Name = strings.TrimSpace(*in.Name)
 	}
-	if in.User != nil || in.Port != nil {
+	if in.Address != nil && m.Kind == core.AccessWeb {
+		old := m.Target
+		m.Target = ""
+		target, err := w.target(&core.NewMachine{Kind: core.AccessWeb, URL: *in.Address})
+		if m.Target = target; err != nil {
+			m.Target = old
+			return core.Machine{}, err
+		}
+	} else if in.Address != nil || in.User != nil || in.Port != nil {
 		to := core.NewMachine{Kind: core.AccessSSH, Address: m.address, User: m.Account(), Port: 22}
+		if in.Address != nil {
+			to.Address = strings.TrimSpace(*in.Address)
+		}
 		if i := strings.LastIndexByte(m.Target, ':'); i > 0 {
 			if port, err := strconv.Atoi(m.Target[i+1:]); err == nil {
 				to.Port = port
@@ -247,6 +256,12 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 			m.Target = old
 			return core.Machine{}, err
 		}
+		if m.address = to.Address; !core.SamePlace(old, target) {
+			w.hostKeys = slices.DeleteFunc(w.hostKeys, func(k core.HostKey) bool { return k.Machine.ID == m.ID && k.State == core.HostKeyPending })
+			if m.HostKey == core.HostKeyWaiting {
+				m.HostKey, m.waiting = core.HostKeyNone, time.Time{}
+			}
+		}
 	}
 	if in.Tags != nil {
 		m.Tags = append([]string{}, *in.Tags...)
@@ -254,8 +269,15 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 	if in.Notes != nil {
 		m.Notes = *in.Notes
 	}
+	was := m.Machine
 	w.changeMachine(m, core.MachineBulkChange{CredentialID: in.CredentialID, Enabled: in.Enabled, Importance: in.Importance, Internet: in.Internet, Owner: in.Owner})
-	w.record(p, "machine.change", "machine", m.ID, m.Name, nil)
+	details := map[string]string{}
+	for key, x := range map[string][2]string{"owner": {was.Owner, m.Owner}, "importance": {string(was.Importance), string(m.Importance)}, "internet": {string(was.Internet), string(m.Internet)}, "credential": {was.CredentialName, m.CredentialName}, "enabled": {strconv.FormatBool(was.Enabled), strconv.FormatBool(m.Enabled)}} {
+		if x[0] != x[1] {
+			details[key] = x[1]
+		}
+	}
+	w.record(p, core.ActionMachineUpdate, "machine", m.ID, m.Name, details)
 	return m.Machine, nil
 }
 
@@ -346,7 +368,7 @@ func (s machines) ChangeMany(ctx context.Context, p core.Principal, sel core.Mac
 	for _, m := range ms {
 		w.changeMachine(m, change)
 	}
-	w.record(p, "machine.change", "machine", "", itoa(len(ms))+" machines", nil)
+	w.record(p, core.ActionMachineUpdate, "machine", "", itoa(len(ms))+" machines", nil)
 	return len(ms), nil
 }
 
@@ -372,30 +394,11 @@ func (w *World) credentialNamed(name string) (core.Credential, bool) {
 }
 
 func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPreview, error) {
-	data, err := io.ReadAll(file)
+	lines, ignored, err := core.ReadImport(file)
 	if err != nil {
 		return core.ImportPreview{}, err
 	}
-	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return core.ImportPreview{}, core.Invalidf("csv", "The file is not written in UTF-8. Save it again as \"CSV UTF-8\".")
-	}
-	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
-	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
-	rows, err := r.ReadAll()
-	if err != nil || len(rows) == 0 || !slices.Contains(rows[0], "address") {
-		first := ""
-		if len(rows) > 0 {
-			first = strings.Join(rows[0], ",")
-		}
-		return core.ImportPreview{}, core.Invalidf("csv", "This file cannot be read as a list. Its first line is %s. The first line has to name the columns, separated by commas, and a column address has to be there.", core.Visible(first, 100))
-	}
-	columns := core.ImportColumns()
-	var out core.ImportPreview
-	for _, c := range rows[0] {
-		if !slices.Contains(columns, c) {
-			out.Ignored = append(out.Ignored, core.Visible(c, 40))
-		}
-	}
+	out := core.ImportPreview{Ignored: ignored}
 	filled := core.Credential{}
 	if opts.CredentialID != "" {
 		i, err := find(w.credentials, "SSH key", func(c core.Credential) bool { return c.ID == opts.CredentialID })
@@ -408,25 +411,12 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 		return out, core.Invalidf("tag", "A tag has at most %d characters.", core.MaxTagLength)
 	}
 	seen := map[string]int{}
-	for i, row := range rows[1:] {
-		cell := func(name string) string {
-			if k := slices.Index(rows[0], name); k >= 0 && k < len(row) {
-				return strings.TrimSpace(row[k])
-			}
-			return ""
-		}
-		l := core.ImportLine{Line: i + 2, CredentialName: cell("credential"), Input: core.NewMachine{Kind: core.AccessSSH, Name: cell("name"), Address: cell("address"), User: cell("user"), Owner: cell("owner"), Importance: core.Importance(cell("importance")), Internet: core.Reach(cell("internet")),
-			Tags: strings.FieldsFunc(cell("tags"), func(r rune) bool { return r == ';' || r == ' ' })}}
+	for _, l := range lines {
 		problem := func(field, format string, args ...any) {
 			l.Problems = append(l.Problems, core.FieldError{Field: field, Message: fmt.Sprintf(format, args...)})
 		}
 		if opts.Tag != "" && !slices.Contains(l.Input.Tags, opts.Tag) {
 			l.Input.Tags = append(l.Input.Tags, opts.Tag)
-		}
-		if port := cell("port"); port != "" {
-			if l.Input.Port, err = strconv.Atoi(port); err != nil {
-				problem("port", "The port is a number from 1 to 65535.")
-			}
 		}
 		switch c, ok := w.credentialNamed(l.CredentialName); {
 		case l.CredentialName == "":
@@ -443,7 +433,7 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 		if l.Target = target; target != "" {
 			if at := seen[target]; at > 0 {
 				problem("address", "Line %d has the same address.", at)
-			} else {
+			} else if len(l.Problems) == 0 {
 				seen[target] = l.Line
 			}
 		}
@@ -453,9 +443,6 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 			out.Bad++
 		}
 		out.Lines = append(out.Lines, l)
-	}
-	if len(out.Lines) == 0 {
-		return out, core.Invalidf("csv", "The file names the columns and no machine.")
 	}
 	return out, nil
 }

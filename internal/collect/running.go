@@ -1116,7 +1116,7 @@ func (r *runLook) fact() *model.RunningFact {
 		key := strings.Join([]string{name, with, pkg, place, account, unit}, "\x00")
 		g := r.groups[key]
 		if g == nil {
-			g = &model.RunningProgram{Name: name, With: with, Package: pkg, Place: place, Account: account, Unit: unit}
+			g = &model.RunningProgram{Name: name, With: with, Package: pkg, Place: place, NoPackage: place != "" && !r.ownersHidden, Account: account, Unit: unit}
 			if pkg != "" {
 				g.Version = r.c.facts.Pkg[pkg].Version
 			}

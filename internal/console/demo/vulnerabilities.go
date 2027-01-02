@@ -152,8 +152,11 @@ func (t *deskTx) MachineEvents(ctx context.Context, machineID string) ([]core.Ma
 			k := key{e.ScanID, e.At.UnixMilli(), f.Fix}
 			x := rows[k]
 			if x == nil {
-				x = &core.MachineEventRow{ScanID: e.ScanID, At: e.At, Fix: f.Fix, Flaw: f.Title}
+				x = &core.MachineEventRow{ScanID: e.ScanID, At: e.At, Fix: f.Fix, Flaw: f.Title, Severity: model.LevelUnknown}
 				rows[k] = x
+			}
+			if f.Severity.Rank() > x.Severity.Rank() {
+				x.Severity = f.Severity
 			}
 			if opened {
 				x.Opened++
@@ -272,7 +275,7 @@ func (t *deskTx) VulnOnMachines(ctx context.Context, q core.FindingFilter) ([]co
 			x.counting = x.any
 		}
 		if x.work {
-			for _, l := range append(model.Levels(), model.LevelUnknown) {
+			for _, l := range model.Levels() {
 				if l.Rank() == x.counting {
 					one.Severity = l
 				}
