@@ -108,6 +108,7 @@ type vulnOther struct {
 	Answer          core.Answer
 	Text, Href, Why string
 	Keep            string
+	More            bool // not one CVE but the number of the others
 }
 
 // vulnFlaws are the CVEs.
@@ -740,7 +741,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		for _, y := range h.Others {
 			z := vulnOther{Answer: y.Answer, Text: core.Visible(y.ID, 60), Why: y.Why, Keep: core.Visible(y.Keep, 200)}
 			if y.ID == "" {
-				z.Text, z.Href = count(y.N, "more CVE", "more CVEs"), here.with("ans", string(y.Answer))
+				z.More, z.Text, z.Href = true, count(y.N, "more CVE", "more CVEs"), here.with("ans", string(y.Answer))
 			} else if core.IsCVE(y.ID) {
 				z.Href = flawHref(y.ID)
 			}

@@ -38,7 +38,7 @@ func (s *Server) vulnerabilitiesMoved() []Moved {
 		{From: "/fixes/{key}/export", Access: viewer, Find: s.dataMoved("update")},
 		{From: "/exceptions", Access: viewer, To: "/vulnerabilities?st=accepted"},
 		{From: "/exceptions/export", Access: viewer, Find: s.dataMoved("exceptions")},
-		{From: "/exceptions/new", Access: operator, To: "/vulnerabilities"},
+		{From: "/exceptions/new", Access: operator, Find: s.acceptMoved},
 		{From: "/exceptions/{id}", Access: viewer, Find: s.ofException},
 		{From: "/cve", Access: viewer, Find: s.cveMoved},
 		{From: "/tasks", Access: viewer, Find: s.tasksMoved},
