@@ -213,10 +213,11 @@ func (t *tx) VulnUnread(ctx context.Context, f core.FindingFilter) ([]core.VulnU
 	return keep(t, "unread things", f, "", "", func() ([]core.VulnUnread, error) { return t.vulnUnread(ctx, f) })
 }
 
-// vulnUnread reads the findings that two small indexes name, one by one. There are none before
+// vulnUnread reads the findings that three small indexes name, one by one. There are none before
 // somebody trusts a key that may only add.
 func (t *tx) vulnUnread(ctx context.Context, f core.FindingFilter) ([]core.VulnUnread, error) {
-	const some = `SELECT seq FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1 UNION SELECT seq FROM findings INDEXED BY findings_open_answer_unread WHERE state = 'open' AND answer_unread = 1`
+	const some = `SELECT seq FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1 UNION SELECT seq FROM findings INDEXED BY findings_open_answer_unread WHERE state = 'open' AND answer_unread = 1
+		UNION SELECT seq FROM findings INDEXED BY findings_open_rating_unread WHERE state = 'open' AND rating_unread = 1`
 	f.States = []core.FindingState{core.FindingOpen}
 	only := f
 	only.States, only.Machines, only.Tags, only.Owners, only.NoOwner = nil, nil, nil, nil, false
@@ -227,7 +228,7 @@ func (t *tx) vulnUnread(ctx context.Context, f core.FindingFilter) ([]core.VulnU
 			return nil, err
 		}
 	}
-	const columns = "f.fix, f.answer, f.unread, f.facet"
+	const columns = "f.fix, f.answer, f.unread, f.answer_unread, f.rating_unread, f.facet"
 	from, args := "", []any{}
 	if owned || !emptyFilter(only) {
 		var err error
@@ -242,11 +243,11 @@ func (t *tx) vulnUnread(ctx context.Context, f core.FindingFilter) ([]core.VulnU
 	return all(ctx, t, func(row scanner) (x core.VulnUnread, err error) {
 		var fix string
 		var answer, level int
-		err = row.Scan(&fix, &answer, &level, &x.Own, &x.N)
+		err = row.Scan(&fix, &answer, &level, &x.Own, &x.Says, &x.Rates, &x.N)
 		x.Fix, _ = core.FixFromStored(fix)
 		x.Answer, x.Severity = core.AnswerAt(answer), levelOfRank(level)
 		return x, err
-	}, "SELECT (SELECT fix FROM fixes WHERE seq = f.fix), f.answer, "+rankOfFacet+", f.unread, count(*) FROM "+from+" GROUP BY f.fix, 2, 3, 4", args...)
+	}, "SELECT (SELECT fix FROM fixes WHERE seq = f.fix), f.answer, "+rankOfFacet+", f.unread, max(f.unread, f.answer_unread), max(f.unread, f.rating_unread), count(*) FROM "+from+" GROUP BY f.fix, 2, 3, 4, 5, 6", args...)
 }
 
 func (t *tx) VulnLater(ctx context.Context, f core.FindingFilter, thing core.Fix, versions []string) ([]core.VulnFlaw, error) {
@@ -264,6 +265,32 @@ func (t *tx) VulnLater(ctx context.Context, f core.FindingFilter, thing core.Fix
 		x.Answer = core.AnswerAt(answer)
 		return x, err
 	}, "SELECT d.id, min(f.answer) FROM "+from+" JOIN detections d ON d.seq = f.detection WHERE f.fixed_version IN (SELECT value FROM json_each(?)) GROUP BY d.id", append(args, asJSON{versions})...)
+}
+
+func (t *tx) VulnYesUnread(ctx context.Context, f core.FindingFilter, things []core.Fix) ([]map[string]int, error) {
+	out := make([]map[string]int, len(things))
+	rows, err := t.thingsIn(ctx, things)
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
+	yes := fmt.Sprint(model.AnswerYes.Place())
+	from, args, err := t.findingRows(ctx, notClosed(f), "f.fix, f.detection, f.fixed_version, f.unread, f.answer_unread", " AND f.fix IN "+fixesIn(rows)+" AND f.answer = "+yes, "findings_open_fix")
+	if err != nil {
+		return nil, err
+	}
+	_, err = all(ctx, t, func(row scanner) (x struct{}, err error) {
+		var thing, n int
+		var version string
+		if err = row.Scan(&thing, &version, &n); err == nil {
+			if out[thing] == nil {
+				out[thing] = map[string]int{}
+			}
+			out[thing][version] = n
+		}
+		return x, err
+	}, withThings+"SELECT thing, version, count(*) FROM (SELECT things.thing AS thing, max(f.fixed_version) AS version FROM "+from+" JOIN things ON things.fix = f.fix GROUP BY things.thing, f.detection HAVING min(max(f.unread, f.answer_unread)) = 1) GROUP BY 1, 2",
+		append([]any{asJSON{rows}}, args...)...)
+	return out, err
 }
 
 // machinesIn are the conditions of a filter about machines m: their ids, tags and owners.
@@ -369,14 +396,14 @@ func (t *tx) MachineEvents(ctx context.Context, machineID string) ([]core.Machin
 	return all(ctx, t, func(row scanner) (x core.MachineEventRow, err error) {
 		var fix string
 		var severity int
-		err = row.Scan(orEmpty{&x.ScanID}, at{&x.At}, &fix, &x.Opened, &x.Closed, &x.Updated, &x.Ruled, &x.RuledBy, &x.Flaw, &severity)
+		err = row.Scan(orEmpty{&x.ScanID}, at{&x.At}, &fix, &x.Opened, &x.Closed, &x.Updated, &x.Ruled, &x.RuledBy, &x.Dropped, &x.Unread, &x.Flaw, &severity)
 		x.Fix, _ = core.FixFromStored(fix)
 		x.Severity = levelOfRank(severity)
 		return x, err
-	}, `SELECT (SELECT id FROM scans WHERE seq = g.scan), g.at, (SELECT fix FROM fixes WHERE seq = g.fix), g.opened, g.closed, g.updated, g.ruled, g.ruled_by, (SELECT title FROM detections WHERE seq = g.detection), g.severity
+	}, `SELECT (SELECT id FROM scans WHERE seq = g.scan), g.at, (SELECT fix FROM fixes WHERE seq = g.fix), g.opened, g.closed, g.updated, g.ruled, g.ruled_by, g.dropped, g.unread, (SELECT title FROM detections WHERE seq = g.detection), g.severity
 		FROM (SELECT e.scan AS scan, e.at AS at, f.fix AS fix, sum(e.kind IN ('opened', 'reopened')) AS opened, sum(e.kind IN ('resolved', 'retired')) AS closed,
 				sum(e.kind = 'resolved' AND f.resolution IN ('`+string(core.ResolvedFixedVersion)+`', '`+string(core.ResolvedRelease)+`')) AS updated,
-				sum(e.kind = 'resolved' AND e.cause IN ('access', 'content')) AS ruled, max(CASE WHEN e.kind = 'resolved' AND e.cause IN ('access', 'content') THEN e.cause ELSE '' END) AS ruled_by, max(f.detection) AS detection, max(`+rankOfFacet+`) AS severity
+				sum(e.kind = 'resolved' AND e.cause IN ('access', 'content')) AS ruled, max(CASE WHEN e.kind = 'resolved' AND e.cause IN ('access', 'content') THEN e.cause ELSE '' END) AS ruled_by, sum(e.kind = 'retired') AS dropped, sum(f.unread) AS unread, max(f.detection) AS detection, max(`+rankOfFacet+`) AS severity
 			FROM findings f JOIN finding_events e INDEXED BY finding_events_finding ON e.finding = f.seq
 			WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND e.kind IN ('opened', 'reopened', 'resolved', 'retired') GROUP BY e.at, e.scan, f.fix) g ORDER BY g.at`, machineID)
 }
@@ -659,6 +686,14 @@ func (t *tx) firstFix(ctx context.Context, rows [][2]int64, machine int64, thing
 	return "", err
 }
 
+// ruledOutRow is Resolution.RuledOut for a finding f, and repairedOr a number of those findings that
+// were repaired, or of all when none was.
+const ruledOutRow = "f.resolution IN ('" + string(core.ResolvedRuledOut) + "', '" + string(core.ResolvedNotAffected) + "')"
+
+func repairedOr(what string) string {
+	return "coalesce(nullif(" + what + " FILTER (WHERE NOT " + ruledOutRow + "), 0), " + what + ")"
+}
+
 func (t *tx) VulnClosedOn(ctx context.Context, thing core.Fix, since time.Time) ([]core.VulnClosed, error) {
 	rows, err := t.thingsIn(ctx, []core.Fix{thing})
 	if err != nil || len(rows) == 0 {
@@ -675,15 +710,15 @@ func (t *tx) VulnClosedOn(ctx context.Context, thing core.Fix, since time.Time) 
 		var level int
 		err = row.Scan(&fix, &c.Machine.ID, &c.Machine.Name, at{&c.At}, &c.Version, &c.Resolution, &c.CVEs, &level, &c.Attacked)
 		c.Fix, _ = core.FixFromStored(fix)
-		c.Severity, c.Machines = levelOfRank(level), 1
+		c.Severity, c.Machines, c.RuledOut = levelOfRank(level), 1, c.Resolution.RuledOut()
 		return c, err
 	}, withThings+`SELECT x.fix, m.id, m.name, g.at, coalesce((`+closedVersionOf+`), ''), f.resolution, g.flaws, g.level, g.kev
-		FROM (SELECT f.machine AS machine, max(f.closed_at) AS at, count(DISTINCT f.detection) AS flaws, max(`+rankOfFacet+`) AS level, max(`+kevOfFacet+`) AS kev FROM findings f INDEXED BY findings_closed JOIN things ON things.fix = f.fix
+		FROM (SELECT f.machine AS machine, `+repairedOr("max(f.closed_at)")+` AS at, `+repairedOr("count(DISTINCT f.detection)")+` AS flaws, max(`+rankOfFacet+`) AS level, max(`+kevOfFacet+`) AS kev FROM findings f INDEXED BY findings_closed JOIN things ON things.fix = f.fix
 			WHERE f.state IN ('resolved', 'retired') AND f.state = 'resolved' AND f.closed_at >= ?
 				AND NOT EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = f.machine AND o.fix IN (SELECT seq FROM fixes WHERE fix IN (SELECT value FROM json_each(?))))
 			GROUP BY f.machine) g
 		JOIN machines m ON m.seq = g.machine AND m.removed_at = 0
-		JOIN findings f ON f.seq = (SELECT y.seq FROM findings y JOIN things ON things.fix = y.fix WHERE y.machine = g.machine AND y.state = 'resolved' AND y.closed_at = g.at LIMIT 1)
+		JOIN findings f ON f.seq = (SELECT f.seq FROM findings f JOIN things ON things.fix = f.fix WHERE f.machine = g.machine AND f.state = 'resolved' AND f.closed_at = g.at ORDER BY `+ruledOutRow+` LIMIT 1)
 		JOIN fixes x ON x.seq = f.fix ORDER BY g.at DESC, m.name`, asJSON{rows}, ms(since), asJSON{work})
 }
 
@@ -692,19 +727,19 @@ const closedVersionOf = `SELECT json_extract(s.snapshot, '$.installed_version') 
 
 func (t *tx) VulnClosedAll(ctx context.Context, f core.FindingFilter, since time.Time) ([]core.VulnClosed, error) {
 	f.States, f.ClosedSince = []core.FindingState{core.FindingResolved}, since
-	from, args, err := t.findingRows(ctx, f, "f.fix, f.machine, f.closed_at, f.facet, f.detection", "", "")
+	from, args, err := t.findingRows(ctx, f, "f.fix, f.machine, f.closed_at, f.facet, f.detection, f.resolution", "", "")
 	if err != nil {
 		return nil, err
 	}
 	return all(ctx, t, func(row scanner) (c core.VulnClosed, err error) {
 		var fix string
 		var level int
-		err = row.Scan(&fix, &c.Machine.ID, &c.Machine.Name, at{&c.At}, &c.Machines, &c.CVEs, &level, &c.Attacked)
+		err = row.Scan(&fix, &c.Machine.ID, &c.Machine.Name, at{&c.At}, &c.Machines, &c.CVEs, &level, &c.Attacked, &c.RuledOut)
 		c.Fix, _ = core.FixFromStored(fix)
 		c.Severity = levelOfRank(level)
 		return c, err
-	}, "SELECT (SELECT fix FROM fixes WHERE seq = g.fix), m.id, m.name, g.at, g.machines, g.flaws, g.level, g.kev FROM (SELECT f.fix AS fix, max(f.closed_at) AS at, f.machine AS machine, count(DISTINCT f.machine) AS machines, count(DISTINCT f.detection) AS flaws, max("+
-		rankOfFacet+") AS level, max("+kevOfFacet+") AS kev FROM "+from+" GROUP BY f.fix) g JOIN machines m ON m.seq = g.machine ORDER BY g.at DESC", args...)
+	}, "SELECT (SELECT fix FROM fixes WHERE seq = g.fix), m.id, m.name, g.at, g.machines, g.flaws, g.level, g.kev, g.ruled FROM (SELECT f.fix AS fix, "+repairedOr("max(f.closed_at)")+" AS at, f.machine AS machine, "+repairedOr("count(DISTINCT f.machine)")+" AS machines, "+repairedOr("count(DISTINCT f.detection)")+" AS flaws, max("+
+		rankOfFacet+") AS level, max("+kevOfFacet+") AS kev, min("+ruledOutRow+") AS ruled FROM "+from+" GROUP BY f.fix) g JOIN machines m ON m.seq = g.machine ORDER BY g.at DESC", args...)
 }
 
 func (t *tx) VulnComments(ctx context.Context, thing core.Fix, limit int) ([]core.Comment, error) {

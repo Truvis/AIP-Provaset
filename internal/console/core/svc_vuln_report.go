@@ -95,6 +95,8 @@ type VulnReport struct {
 	Keys map[string]bool
 	// Answers counts Rows by their answer, all of them.
 	Answers AnswerCounts
+	// AnswersUnread are those of Answers that only a check gives which no person has read.
+	AnswersUnread AnswerCounts
 	// People are who has something, the one with the most first. Nobody comes last.
 	People []VulnTally
 	// Free are critical or high and nobody has them. First is the one that is late the longest.
@@ -170,7 +172,9 @@ func (s *VulnService) Report(ctx context.Context, r Reader, q VulnReportQuery) (
 			if !t.DueAt.IsZero() {
 				out.Dated++
 			}
-			out.Answers.Add(t.Answer, 1)
+			if out.Answers.Add(t.Answer, 1); t.unreadAnswer() {
+				out.AnswersUnread.Add(t.Answer, 1)
+			}
 			key := t.Care.Assignee.Key()
 			if people[key] == nil {
 				people[key] = &VulnTally{Assignee: t.Care.Assignee}
@@ -636,7 +640,7 @@ func (s *VulnService) Proven(ctx context.Context, r Reader, machines []string, f
 	var out []VulnProof
 	for _, c := range closed {
 		fix := c.Fix.Thing()
-		if found[fix] {
+		if found[fix] || c.RuledOut {
 			continue
 		}
 		found[fix] = true
@@ -646,7 +650,7 @@ func (s *VulnService) Proven(ctx context.Context, r Reader, machines []string, f
 		}
 		x := VulnProof{Key: fix.Key(), Kind: c.Fix.Work(), System: FixSystem(fix), Severity: model.LevelUnknown}
 		for _, y := range on {
-			if !y.At.Before(to) || machines != nil && !inside[y.Machine.ID] {
+			if y.RuledOut || !y.At.Before(to) || machines != nil && !inside[y.Machine.ID] {
 				continue
 			}
 			x.On, x.CVEs, x.Attacked = append(x.On, y.VulnDone), max(x.CVEs, y.CVEs), x.Attacked || y.Attacked

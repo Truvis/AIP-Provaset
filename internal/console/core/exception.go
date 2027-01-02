@@ -71,11 +71,14 @@ const (
 	EndOutOfScope EndReason = "out_of_scope"
 	// EndMachineRemoved: the machine was deleted.
 	EndMachineRemoved EndReason = "machine_removed"
+	// EndConfirmed: it was accepted while only a check had found it that no person has read, and now
+	// somebody else says that the flaw is there.
+	EndConfirmed EndReason = "confirmed"
 )
 
 // EndReasons returns every reason.
 func EndReasons() []EndReason {
-	return []EndReason{EndExpired, EndRevoked, EndWorse, EndClosed, EndDetectionChanged, EndOutOfScope, EndMachineRemoved}
+	return []EndReason{EndExpired, EndRevoked, EndWorse, EndClosed, EndDetectionChanged, EndOutOfScope, EndMachineRemoved, EndConfirmed}
 }
 
 // Exception is an accepted risk or a false alarm. It hides nothing: the
@@ -109,6 +112,9 @@ type Exception struct {
 	// finding that is worse is not covered.
 	Exposed     bool        `json:"exposed"`
 	MaxPriority model.Level `json:"max_priority"`
+	// Unread is true when only a check that no person has read had found the flaw then. What
+	// somebody else finds is not covered.
+	Unread bool `json:"unread,omitempty"`
 	// Findings is how many it covers now. Earlier is how often the same was
 	// accepted before, which shows an exception that never ends.
 	Findings int `json:"findings"`
@@ -126,8 +132,8 @@ func (x Exception) InForce(now time.Time) bool { return x.EndedAt.IsZero() && x.
 
 // Covers reports whether an exception in force applies to an open finding on
 // a machine with these tags. It does not when the finding is worse than what
-// the person saw, or when a false alarm was about another version of the
-// detection.
+// the person saw, when a false alarm was about another version of the
+// detection, or when only a check had found it that no person has read, and now somebody else has.
 func (x Exception) Covers(f Finding, tags []string) bool {
 	switch {
 	case f.State != FindingOpen || f.DetectionID != x.DetectionID:
@@ -138,7 +144,7 @@ func (x Exception) Covers(f Finding, tags []string) bool {
 		return false
 	case x.Kind == ExceptionFalseAlarm && differ(x.DetectionSHA256, f.DetectionSHA256):
 		return false
-	case !x.Exposed && f.Verdict.Actionable():
+	case !x.Exposed && f.Verdict.Actionable(), x.Unread && !f.Unread:
 		return false
 	}
 	return f.Priority.Rank() <= x.MaxPriority.Rank()

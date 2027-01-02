@@ -2,6 +2,8 @@ package ask
 
 import (
 	"net"
+	"slices"
+	"strconv"
 	"strings"
 
 	"provaset/internal/realtest"
@@ -59,6 +61,83 @@ func describe(s realtest.Step, spot Spot) string {
 		}
 	}
 	return s.Step
+}
+
+// Asked is the question of a test in the words of the engine, for a test that no person has read.
+func Asked(steps []realtest.Step) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	switch s := steps[0]; s.Step {
+	case realtest.StepSSHHello:
+		return "What does the SSH server offer?"
+	case realtest.StepTLSHello:
+		return "What does the web server offer before the page?"
+	case realtest.StepHTTP:
+		return "What does the web server say to " + s.Method + " " + s.Path + "?"
+	case realtest.StepTCPAsk:
+		switch s.Phrase {
+		case realtest.PhraseRedisPing:
+			return "What does Redis say to PING without a login?"
+		case realtest.PhraseMongoHello, realtest.PhraseMongoHelloZ:
+			return "What does MongoDB offer before a login?"
+		case realtest.PhraseSMTPEhlo:
+			return "What does the mail server offer?"
+		}
+	case realtest.StepUDPAsk:
+		return "What does the name server say about names of others?"
+	case realtest.StepKernelAsk:
+		switch s.Question {
+		case realtest.QuestionUserNS:
+			return "What does the kernel say when this account wants users of its own?"
+		case realtest.QuestionUserNet:
+			return "What does the kernel say when this account wants a network of its own?"
+		case realtest.QuestionBPF:
+			return "What does the kernel say when this account loads a BPF program?"
+		case realtest.QuestionPerf, realtest.QuestionPerfK:
+			return "What does the kernel say when this account measures a program?"
+		case realtest.QuestionIOUring:
+			return "What does the kernel say when this account wants an io_uring?"
+		case realtest.QuestionSocket:
+			return "What does the kernel say when this account wants a socket of the family " + s.Family + "?"
+		}
+	}
+	return "What does the machine say to " + steps[0].Step + "?"
+}
+
+// maxShutWords is how many words of one answer ShutWords names.
+const maxShutWords = 4
+
+// ShutWords says what a door that was shut for the scanner answered, in the words of the engine. It
+// is for a test that no person has read: what its own sentence says about the flaw would stand
+// beside a finding, and could be wrong.
+func ShutWords(t *realtest.Test, answers map[string]realtest.Answer) string {
+	var said []string
+	for _, field := range t.ShutWhen.Fields() {
+		step, name, _ := strings.Cut(field, ".")
+		words := answers[step].Fields[name]
+		if len(words) == 0 {
+			continue
+		}
+		shown := slices.Clone(words[:min(len(words), maxShutWords)])
+		for i := range shown {
+			shown[i] = clip(shown[i], 24)
+		}
+		text := strings.ReplaceAll(name, "_", " ") + " " + strings.Join(shown, ", ")
+		if more := len(words) - len(shown); more > 0 {
+			text += " and " + strconv.Itoa(more) + " more"
+		}
+		said = append(said, text)
+	}
+	const rest = ". It can be another one for others, and it closes nothing."
+	return "The answer was: " + clip(strings.Join(said, "; "), 200-len(rest)-len("The answer was: ")) + rest
+}
+
+func clip(s string, most int) string {
+	if len(s) <= most {
+		return s
+	}
+	return strings.ToValidUTF8(s[:most-3], "") + "..."
 }
 
 // Repeat is a line that a person can type to see the same answer, "" when there is none.

@@ -126,7 +126,7 @@ func NewContent(opts ContentOptions) *Content {
 	}
 	if c.opts.load == nil {
 		c.opts.load = func() (*content.Set, error) {
-			return content.LoadActiveChecked(opts.StateDir, scan.Validate, scan.Checks())
+			return content.LoadActiveChecked(opts.StateDir, opts.TrustDir, scan.Validate, scan.Checks())
 		}
 	}
 	return c
@@ -454,6 +454,12 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 			// The new set verified and could not be stored. This is the one
 			// before it, which nothing had loaded yet.
 			c.use(set, c.activatedAt(), nil)
+		}
+		if before != nil {
+			if rest := before.set.WithoutUntrusted(c.opts.TrustDir); rest != nil {
+				c.use(rest, before.since, before.catalogue)
+				c.log.Info("the automatic detections do not count any more: their key is not trusted")
+			}
 		}
 		c.log.Error("the content pull failed", "error", err)
 		problem := &core.Error{Code: core.CodeUnavailable, Message: "The content could not be pulled, and the content that was in use stays in use. " + pullProblem(err), Err: err}

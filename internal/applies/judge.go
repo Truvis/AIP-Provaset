@@ -180,8 +180,9 @@ func (j *Judge) Mark(findings []model.Finding) []model.ConditionRead {
 // Each of its packages has an answer of its own, and so has a program that no package brought.
 // What nobody has read for one of them, nobody has read, whatever a line says about another one.
 //
-// A detection that no person has read counts where nobody else has said what the flaw takes. Then
-// it says more than "nobody has read this flaw yet", and it says who wrote it.
+// A detection that no person has read counts where nobody else has said what the flaw takes, and
+// it never makes an answer less urgent: where somebody else has found the flaw too, the answer
+// without the detection stays when it is the more urgent one.
 func (j *Judge) Of(f *model.Finding) *model.Applies {
 	out := j.of(f)
 	if f.Automatic != nil && f.Automatic.Denied != nil && strings.HasSuffix(out.Why, model.UnreadWhy) {
@@ -192,7 +193,11 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 	if out.Unread = f.Unread(); f.Automatic != nil && f.Automatic.Before != nil {
 		before := *f.Automatic.Before
 		before.InUse = f.InUse
-		out.Unread = j.of(&before).Answer != out.Answer
+		if was := j.of(&before); was.Answer.Rank() > out.Answer.Rank() {
+			out = was
+		} else {
+			out.Unread = was.Answer != out.Answer
+		}
 	}
 	return out
 }

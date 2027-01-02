@@ -183,12 +183,15 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 		head.Icon, head.Text, head.Sub = "alert", "Not scanned", core.Visible(targetWhy(x.Target), 160)
 		return []historyLine{head}
 	}
-	var fresh, gone, ruled int
+	var fresh, gone, ruled, dropped int
 	var lines []historyLine
 	things = slices.Clone(things) // of two that are as severe, the one with more CVEs comes first
 	slices.SortStableFunc(things, func(a, b core.ThingChange) int { return b.CVEs - a.CVEs })
 	for _, c := range things {
-		l := historyLine{at: at, Href: vulnHrefOn(c.Key, x.Target.Machine.ID), Link: "Open"}
+		l := historyLine{at: at}
+		if !c.NoPage {
+			l.Href, l.Link = vulnHrefOn(c.Key, x.Target.Machine.ID), "Open"
+		}
 		cves := count(c.CVEs, "CVE", "CVEs")
 		switch c.Step {
 		case core.ThingNew:
@@ -210,6 +213,12 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 			if c.Gone {
 				l.Text, l.Sub = "Gone: "+c.Name, "Not on this machine any more"
 			}
+		case core.ThingDropped:
+			dropped++
+			l.Icon, l.Text, l.Sub, l.order = "info", "Not looked for any more: "+c.Name, "The content says nothing about it now", 900
+			if c.Unread {
+				l.Sub = "The check was taken back"
+			}
 		case core.ThingMore:
 			l.Icon, l.Text, l.Sub, l.order = "plus", "More in "+c.Name, cves, 500
 			if !c.Waits {
@@ -217,6 +226,9 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 			}
 		case core.ThingLess:
 			l.Icon, l.Text, l.Sub, l.order = "check", "Less: "+c.Name, count(c.CVEs, "CVE is gone", "CVEs are gone"), 500
+		}
+		if c.Unread && c.Step != core.ThingDropped && c.RuledOut == "" {
+			l.Sub += ". Not reviewed"
 		}
 		l.order += max(0, c.Severity.Rank()) // the worst one first
 		lines = append(lines, l)
@@ -230,6 +242,9 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 	}
 	if ruled > 0 {
 		said = append(said, num(ruled)+" ruled out")
+	}
+	if dropped > 0 {
+		said = append(said, num(dropped)+" not looked for any more")
 	}
 	switch {
 	case first && len(said) == 0:

@@ -580,7 +580,7 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 	}
 	first := found(a, "CVE-2099-0001", "Not reviewed: Nothing to do", "999")
 	save(t, s, first)
-	rests("one of its own", core.FindingFilter{}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerNotChecked}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerNotChecked, Severity: model.LevelHigh, Own: true, N: 1}})
+	rests("one of its own", core.FindingFilter{}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerNotChecked}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerNotChecked, Severity: model.LevelHigh, Own: true, Says: true, Rates: true, N: 1}})
 	look("nobody else names it", "Not reviewed: Nothing to do", "999", true, 0)
 	save(t, s, found(a, "CVE-2099-0002", "Another flaw", "1.5"))
 	look("somebody names another version", "Not reviewed: Nothing to do", "1.5", false, 1, "1.5")
@@ -592,9 +592,9 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 		}
 		return tx.SaveUse(ctx, a.ID, map[string]core.SeenUse{"CVE-2099-0001": {Applies: &model.Applies{Answer: core.AnswerOnlyIf, Why: "it is on. Not reviewed", Unread: true}}, "CVE-2099-0002": {Applies: &model.Applies{Answer: core.AnswerYes, Why: "it is on"}}})
 	})
-	rests("and the answers of both", core.FindingFilter{}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerOnlyIf}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, N: 1}, {Fix: fix, Answer: core.AnswerOnlyIf, Severity: model.LevelHigh, Own: true, N: 1}})
-	rests("on the other machine", core.FindingFilter{Machines: []string{b.ID}}, nil, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, N: 1}})
-	rests("of nobody", core.FindingFilter{NoOwner: true}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerOnlyIf}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, N: 1}, {Fix: fix, Answer: core.AnswerOnlyIf, Severity: model.LevelHigh, Own: true, N: 1}})
+	rests("and the answers of both", core.FindingFilter{}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerOnlyIf}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, Says: true, N: 1}, {Fix: fix, Answer: core.AnswerOnlyIf, Severity: model.LevelHigh, Own: true, Says: true, Rates: true, N: 1}})
+	rests("on the other machine", core.FindingFilter{Machines: []string{b.ID}}, nil, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, Says: true, N: 1}})
+	rests("of nobody", core.FindingFilter{NoOwner: true}, []core.VulnFlaw{{ID: "CVE-2099-0001", Answer: core.AnswerOnlyIf}}, []core.VulnUnread{{Fix: fix, Answer: core.AnswerYes, Severity: model.LevelHigh, Says: true, N: 1}, {Fix: fix, Answer: core.AnswerOnlyIf, Severity: model.LevelHigh, Own: true, Says: true, Rates: true, N: 1}})
 	first.Title = "Not reviewed: Mark it as a false alarm"
 	update(t, s, func(tx core.Tx) error {
 		return tx.SaveFindings(ctx, []core.FindingChange{{Finding: first, Result: &model.Finding{ID: first.DetectionID, Title: first.Title, Verdict: first.Verdict}}}, anna)

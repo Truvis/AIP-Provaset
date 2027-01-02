@@ -407,6 +407,9 @@ func (s scanned) seen(c *FindingChange, r DetectionResult) {
 			reason = EndDetectionChanged
 		case Worse(before, n.Snapshot(s.At)):
 			reason = EndWorse
+		case cur.Unread && !n.Unread:
+			// Who accepted it knew it from a check that nobody has read.
+			reason = EndConfirmed
 		}
 		if reason != "" {
 			// The change comes first, so that the history reads in order.
@@ -453,14 +456,18 @@ func (s scanned) resolve(c *FindingChange, r DetectionResult) (changed bool) {
 	}
 	f := r.Finding
 	before := cur.Snapshot(s.At)
+	cause := s.cause(cur, &Finding{DetectionSHA256: n.DetectionSHA256}, f)
 	n.State, n.Resolution = FindingResolved, ResolutionOf(f, s.Compare)
+	if !cause.repairs() && slices.Contains([]Resolution{ResolvedFixedVersion, ResolvedBelowIntroduced, ResolvedOther}, n.Resolution) {
+		n.Resolution = ResolvedRuledOut
+	}
 	if cur.State == FindingOpen { // a retired finding was closed before
 		n.ClosedAt = s.At
 	}
 	after := *n
 	// The history shows the version that resolved it.
 	after.InstalledVersion = f.InstalledVersion
-	c.Events = append(c.Events, s.event(EventResolved, s.cause(cur, &after, f), &before, after, string(n.Resolution)))
+	c.Events = append(c.Events, s.event(EventResolved, cause, &before, after, string(n.Resolution)))
 	s.close(c)
 	return true
 }
@@ -502,7 +509,7 @@ func (s scanned) take(n *Finding, r DetectionResult) {
 		n.Origin = OriginDetection
 	}
 	entry, listed := s.entry(n.DetectionID)
-	n.Title, n.Unread = f.Title, f.Unread()
+	n.Title, n.Unread, n.UnreadRating = f.Title, f.Unread(), f.UnreadRates()
 	n.Verdict, n.Basis = f.Verdict, f.Basis
 	n.Severity, n.Priority = f.Severity.Label, f.Priority
 	n.Tier, n.Reviewed, n.KEV = f.Tier, f.Reviewed, f.KnownExploited() || s.Used != nil && s.Used(n.DetectionID)

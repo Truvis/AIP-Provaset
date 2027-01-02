@@ -755,6 +755,9 @@ func (n *counter) add(x *info) {
 		if core.EndedSupport(x.detection) {
 			f.Ended += w
 		}
+		if x.full != nil && (x.full.Unread || x.full.Applies != nil && x.full.Applies.Unread) {
+			f.ExposedUnread += w
+		}
 		if s.kev {
 			f.ExposedKEV += w
 		}

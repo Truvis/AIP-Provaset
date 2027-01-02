@@ -121,6 +121,9 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	if f.Status == core.FindingResolved && f.Resolution != core.ResolvedFixedVersion {
 		page.Head = "Gone, checked by a scan"
 	}
+	if f.Status == core.FindingResolved && f.Resolution.RuledOut() {
+		page.Head = "Ruled out"
+	}
 	if f.Status == core.FindingRetired {
 		page.Answer = "The detection is no longer in the content, so nobody checks this any more. This is not a fix: the flaw can still be here."
 		if last != nil && last.Reason != "" {

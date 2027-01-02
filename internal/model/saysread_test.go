@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The scan says why a question is open, and the report, the API and every page have this
 // sentence. A setting that is not in its file is no file that could not be opened: whoever gives
@@ -26,5 +29,24 @@ func TestWhyAQuestionIsOpen(t *testing.T) {
 		if c.want != "" && f.NotReadWords() != c.want {
 			t.Errorf("%s: a report says %q, want %q", c.name, f.NotReadWords(), c.want)
 		}
+	}
+}
+
+// Every file that a detection of the part that may only add can ask for keeps its whole name, with
+// and without a setting behind it.
+func TestFileBehindAFact(t *testing.T) {
+	for _, file := range addedFiles {
+		file = strings.ReplaceAll(file, "*.conf", "demo.conf")
+		for _, name := range []string{"ssh.service", "cups.socket", "fstrim.timer"} {
+			file := strings.ReplaceAll(file, "*", name)
+			for _, more := range []string{"", ".mode"} {
+				if got := FactFilePath("kv." + file + more); got != file {
+					t.Errorf("kv.%s%s: %q", file, more, got)
+				}
+			}
+		}
+	}
+	if got := FactFilePath("kv./etc/nsswitch.conf.service"); got != "/etc/nsswitch.conf" {
+		t.Errorf("%q", got)
 	}
 }

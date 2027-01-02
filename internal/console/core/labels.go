@@ -63,6 +63,8 @@ func ResolutionLabel(r Resolution) string {
 		return "The server no longer announces an affected version. This does not prove a fix"
 	case ResolvedRelease:
 		return "The machine runs a release that gets security fixes"
+	case ResolvedRuledOut:
+		return "Ruled out, the machine is as it was"
 	}
 	return "The detection no longer applies"
 }
@@ -175,6 +177,8 @@ func EndReasonLabel(r EndReason) string {
 		return "The machine lost the tag"
 	case EndMachineRemoved:
 		return "The machine was deleted"
+	case EndConfirmed:
+		return "The flaw was confirmed"
 	}
 	return "Unknown reason"
 }

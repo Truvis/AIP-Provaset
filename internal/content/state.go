@@ -612,21 +612,24 @@ func LoadActive(stateDir string) (*Set, error) {
 }
 
 // LoadActiveChecked is LoadActive and Set.Revalidate in one step, for the start
-// of a scan. name is what PullOptions.Checks says. A file that passed the same
+// of a scan. The part that may only add counts only while its key is in trustDir. Without a
+// directory nobody can tell, and the last pull decides. name is what PullOptions.Checks says. A file that passed the same
 // checks of the same program before, at a pull or at an earlier start, is not
 // checked again: its digest is compared with the index as always, and the state
 // directory remembers the rest (checks.go).
-func LoadActiveChecked(stateDir string, v Validator, name string) (*Set, error) {
+func LoadActiveChecked(stateDir, trustDir string, v Validator, name string) (*Set, error) {
 	if v == nil {
 		return nil, errors.New("content.LoadActiveChecked: nil validator")
 	}
-	return loadBoth(stateDir, time.Now(), checks{validate: v, name: name})
+	return loadBoth(stateDir, time.Now(), checks{validate: v, name: name, trustDir: trustDir})
 }
 
 // checks are the checks of a load. The zero value checks the schema alone.
 type checks struct {
 	validate Validator
 	name     string
+	// trustDir has the keys that may only add, "" when nobody has named it.
+	trustDir string
 	// adds is set for the part that may only add: its real tests count as read by nobody.
 	adds bool
 	// keep is set when the last pull was cut off: it has checked files that this set does not

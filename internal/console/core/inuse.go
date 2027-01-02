@@ -37,6 +37,8 @@ type FixUse struct {
 	// none does. Highest is the highest one of all.
 	Severity model.Level `json:"severity"`
 	Highest  model.Level `json:"highest"`
+	// Unread is true when nobody but detections that no person has read has found anything of it.
+	Unread bool `json:"unread,omitempty"`
 	// Flaws counts the different flaws by their use. A flaw on several machines counts in its
 	// most urgent state, so the sum is the number of flaws and not of findings. Applies counts
 	// in the same way.
@@ -560,7 +562,7 @@ type InUseWriter interface {
 // UseOfFindings is what the open findings of one group say about use and about what applies.
 // The store counts in SQL and gives the same answer.
 func UseOfFindings(list []Finding) *FixUse {
-	out := &FixUse{Severity: model.LevelUnknown, Highest: model.LevelUnknown}
+	out := &FixUse{Severity: model.LevelUnknown, Highest: model.LevelUnknown, Unread: len(list) > 0}
 	type flaw struct {
 		id       string
 		state    model.UseState
@@ -571,6 +573,7 @@ func UseOfFindings(list []Finding) *FixUse {
 	flaws, machines := map[string]*flaw{}, map[string]bool{}
 	rest := model.LevelUnknown
 	for _, f := range list {
+		out.Unread = out.Unread && f.Unread
 		level := f.Priority
 		if f.KEV && level.Rank() <= 0 {
 			level = model.LevelCritical // attacked, and nobody has rated it
@@ -634,7 +637,7 @@ func SortToDo(list []FixGroup) {
 	slices.SortStableFunc(list, func(a, b FixGroup) int {
 		x, y := a.InUse, b.InUse
 		attacked := func(u *FixUse) bool { return u.AttackedApplies.Counting() > 0 }
-		return cmp.Or(yes(y.Now)-yes(x.Now), yes(attacked(y))-yes(attacked(x)), y.Severity.Rank()-x.Severity.Rank(), y.Answer.Rank()-x.Answer.Rank(), yes(a.Kind == FixNone)-yes(b.Kind == FixNone),
+		return cmp.Or(yes(y.Now)-yes(x.Now), yes(attacked(y) && !y.Unread)-yes(attacked(x) && !x.Unread), y.Severity.Rank()-x.Severity.Rank(), yes(x.Unread)-yes(y.Unread), yes(attacked(y))-yes(attacked(x)), y.Answer.Rank()-x.Answer.Rank(), yes(a.Kind == FixNone)-yes(b.Kind == FixNone),
 			y.Applies.Counting()-x.Applies.Counting(), b.Findings-a.Findings)
 	})
 }

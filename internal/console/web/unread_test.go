@@ -121,6 +121,18 @@ func TestPagesOfAnUnreadCheck(t *testing.T) {
 	if file.Status != 200 || !strings.Contains(file.Body, "("+core.AutomaticDetection+")") || strings.Contains(file.Body, "curl") || strings.Contains(strings.ReplaceAll(file.Body, model.TitleUnread(demo.UnreadName), ""), demo.UnreadName) {
 		t.Errorf("status %d\n%s", file.Status, file.Body)
 	}
+	// Nobody reads the words of the check as those of the vendor or of its list.
+	words := strings.Join(strings.Fields(file.Body), " ")
+	for _, want := range []string{", as an automatic check says. Not reviewed", "An automatic check, not reviewed, says that the flaw is fixed in", "Named by the check alone."} {
+		if !strings.Contains(words, want) {
+			t.Errorf("%q is not in\n%s", want, file.Body)
+		}
+	}
+	for _, bad := range []string{"as the vendor says", "tracker says"} {
+		if strings.Contains(words, bad) {
+			t.Errorf("%q is in\n%s", bad, file.Body)
+		}
+	}
 }
 
 // The API gives the words of a check that nobody has read only inside of an answer that says so, and

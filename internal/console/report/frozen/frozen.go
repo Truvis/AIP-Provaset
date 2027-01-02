@@ -333,6 +333,8 @@ type FindingNumbers struct {
 	// Ended are those of Exposed that are no flaw: a release, a program or a device gets no
 	// security fixes any more. 0 in a report from before.
 	Ended int `json:"exposed_without_support,omitempty"`
+	// ExposedUnread are those of Exposed that only a check says which no person has read.
+	ExposedUnread int `json:"exposed_not_reviewed,omitempty"`
 	// UsedFlaws are the flaws of KEV, each counted once. UsedOn are the machines
 	// that have one of them: UsedProven where it is exposed, the others by their
 	// version. On UsedMaybe more machines nobody can tell. All are 0 in a report

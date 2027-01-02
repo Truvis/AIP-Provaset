@@ -12,7 +12,7 @@ const exceptionFrom = "exceptions x LEFT JOIN findings f ON f.seq = x.finding LE
 const exceptionColumns = `x.id, x.kind, x.scope, x.detection_id, f.id, m.id, m.name, x.tag, x.reason, x.fault, x.ticket_url, x.created_by, x.created_at, x.expires_at,
 	(SELECT json_group_array(json_object('at', at, 'by', json(by_actor), 'reason', reason, 'from', from_at, 'to', to_at)) FROM
 		(SELECT * FROM exception_extensions WHERE exception_id = x.id ORDER BY seq)),
-	x.detection_sha256, x.exposed, x.max_priority, (SELECT count(*) FROM exception_findings c WHERE c.exception_id = x.id AND c.until = 0),
+	x.detection_sha256, x.exposed, x.max_priority, x.unread, (SELECT count(*) FROM exception_findings c WHERE c.exception_id = x.id AND c.until = 0),
 	(SELECT count(*) FROM exceptions e WHERE e.detection_id = x.detection_id AND e.scope = x.scope AND e.tag = x.tag AND e.finding IS x.finding AND e.created_at < x.created_at),
 	x.ended_at, x.ended_by, x.end_reason, coalesce(d.title, ''), coalesce((SELECT k.kev FROM findings k WHERE k.detection = d.seq AND k.state = 'open' LIMIT 1),
 		(SELECT k.kev FROM findings k WHERE k.detection = d.seq AND k.state IN ('resolved', 'retired') LIMIT 1), 0),
@@ -29,7 +29,7 @@ func scanException(row scanner) (core.Exception, error) {
 		To     int64      `json:"to"`
 	}
 	err := row.Scan(&x.ID, &x.Kind, &x.Scope, &x.DetectionID, orEmpty{&x.FindingID}, orEmpty{&m.ID}, orEmpty{&m.Name}, &x.Tag, &x.Reason, &x.Fault, &x.TicketURL, fromJSON{&x.CreatedBy},
-		at{&x.CreatedAt}, at{&x.ExpiresAt}, fromJSON{&extensions}, &x.DetectionSHA256, &x.Exposed, &x.MaxPriority, &x.Findings, &x.Earlier,
+		at{&x.CreatedAt}, at{&x.ExpiresAt}, fromJSON{&extensions}, &x.DetectionSHA256, &x.Exposed, &x.MaxPriority, &x.Unread, &x.Findings, &x.Earlier,
 		at{&x.EndedAt}, fromJSON{&x.EndedBy}, &x.EndReason, &x.Title, &x.KEV, &x.Returned)
 	if m.ID != "" {
 		x.Machine = &m
@@ -144,7 +144,7 @@ func (t *tx) InsertException(ctx context.Context, x core.Exception) (int, error)
 		return 0, err
 	}
 	var cover []core.Finding
-	x.MaxPriority, x.Exposed = "", false
+	x.MaxPriority, x.Exposed, x.Unread = "", false, true
 	for _, f := range fs {
 		if f.ExceptionID != "" {
 			continue
@@ -153,7 +153,7 @@ func (t *tx) InsertException(ctx context.Context, x core.Exception) (int, error)
 		if x.MaxPriority == "" || f.Priority.Rank() > x.MaxPriority.Rank() {
 			x.MaxPriority = f.Priority
 		}
-		x.Exposed = x.Exposed || f.Verdict.Actionable()
+		x.Exposed, x.Unread = x.Exposed || f.Verdict.Actionable(), x.Unread && f.Unread
 		if x.DetectionSHA256 == "" {
 			x.DetectionSHA256 = f.DetectionSHA256
 		}
@@ -171,10 +171,10 @@ func (t *tx) InsertException(ctx context.Context, x core.Exception) (int, error)
 			return 0, err
 		}
 	}
-	if _, err := t.exec(ctx, `INSERT INTO exceptions (id, kind, scope, detection_id, finding, tag, reason, fault, ticket_url, created_by, created_at, expires_at, detection_sha256, exposed, max_priority)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	if _, err := t.exec(ctx, `INSERT INTO exceptions (id, kind, scope, detection_id, finding, tag, reason, fault, ticket_url, created_by, created_at, expires_at, detection_sha256, exposed, max_priority, unread)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		x.ID, string(x.Kind), string(x.Scope), x.DetectionID, finding, x.Tag, x.Reason, string(x.Fault), x.TicketURL, actor(x.CreatedBy), ms(x.CreatedAt), ms(x.ExpiresAt),
-		x.DetectionSHA256, x.Exposed, string(x.MaxPriority)); err != nil {
+		x.DetectionSHA256, x.Exposed, string(x.MaxPriority), x.Unread); err != nil {
 		return 0, taken(err, "", "The same exception is in force already.")
 	}
 	n := 0

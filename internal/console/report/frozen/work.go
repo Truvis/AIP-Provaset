@@ -22,6 +22,8 @@ type Work struct {
 	// fixed by the answer to "does it apply here".
 	Numbers  core.VulnNumbers  `json:"numbers"`
 	ByAnswer core.AnswerCounts `json:"by_answer"`
+	// ByAnswerUnread are those of ByAnswer whose answer only a check gives that no person has read.
+	ByAnswerUnread core.AnswerCounts `json:"by_answer_unread,omitzero"`
 	// Rows are the things to fix in the order of the list, Total how many there are. Waits
 	// wait for their maker, WaitsFor is set when it is one for all.
 	Rows       []core.VulnRow `json:"rows,omitempty"`

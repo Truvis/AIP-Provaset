@@ -132,7 +132,7 @@ func newService(cfg *config, rules *policy.Rules, stderr io.Writer, now func() t
 		return content.Pull(ctx, pullOptions(c.Source, c.AddedSource, c.TrustDir, c.StateDir, time.Duration(c.MaxContentAge), now))
 	}
 	s.load = func() (*content.Set, error) {
-		return content.LoadActiveChecked(c.StateDir, scan.Validate, scan.Checks())
+		return content.LoadActiveChecked(c.StateDir, c.TrustDir, scan.Validate, scan.Checks())
 	}
 	opts := scan.Options{Strict: cfg.Scan.Strict, NoThreatReports: !cfg.Scan.ThreatReports, Warn: s.log, Now: now, Rules: rules,
 		OnTried: func(target string, t model.Tried) {

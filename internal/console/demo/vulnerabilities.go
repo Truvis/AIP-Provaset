@@ -64,8 +64,8 @@ func (t *deskTx) VulnUnread(ctx context.Context, q core.FindingFilter) ([]core.V
 	list, err := w.matching(q)
 	n := map[core.VulnUnread]int{}
 	for _, f := range list {
-		if f.Unread || f.Applies != nil && f.Applies.Unread {
-			n[core.VulnUnread{Fix: f.Fix, Answer: f.Answer(), Severity: f.Severity, Own: f.Unread}]++
+		if x := (core.VulnUnread{Fix: f.Fix, Answer: f.Answer(), Severity: f.Severity, Own: f.Unread, Says: f.Unread || f.Applies != nil && f.Applies.Unread, Rates: f.Unread || f.UnreadRating}); x.Says || x.Rates {
+			n[x]++
 		}
 	}
 	out := make([]core.VulnUnread, 0, len(n))
@@ -84,6 +84,32 @@ func (t *deskTx) VulnLater(ctx context.Context, q core.FindingFilter, thing core
 		return nil, err
 	}
 	return w.eachFlaw(slices.DeleteFunc(lists[0], func(f *finding) bool { return !f.Unread || !slices.Contains(versions, f.FixedVersion) })), nil
+}
+
+func (t *deskTx) VulnYesUnread(ctx context.Context, q core.FindingFilter, things []core.Fix) ([]map[string]int, error) {
+	w, done := t.open(ctx)
+	defer done()
+	out := make([]map[string]int, len(things))
+	lists, err := w.ofThings(q, things)
+	if err != nil {
+		return nil, err
+	}
+	for i, list := range lists {
+		version, others := map[string]string{}, map[string]bool{}
+		for _, f := range list {
+			if f.Answer() == core.AnswerYes {
+				version[f.DetectionID] = max(version[f.DetectionID], f.FixedVersion)
+				others[f.DetectionID] = others[f.DetectionID] || !f.Unread && (f.Applies == nil || !f.Applies.Unread)
+			}
+		}
+		out[i] = map[string]int{}
+		for id, v := range version {
+			if !others[id] {
+				out[i][v]++
+			}
+		}
+	}
+	return out, nil
 }
 
 func (t *deskTx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
@@ -186,10 +212,12 @@ func (t *deskTx) MachineEvents(ctx context.Context, machineID string) ([]core.Ma
 			if f.Severity.Rank() > x.Severity.Rank() {
 				x.Severity = f.Severity
 			}
+			x.Unread += btoi(f.Unread)
 			if opened {
 				x.Opened++
 			} else {
 				x.Closed++
+				x.Dropped += btoi(e.Kind == core.EventRetired)
 				x.Updated += btoi(e.Kind == core.EventResolved && (f.Resolution == core.ResolvedFixedVersion || f.Resolution == core.ResolvedRelease))
 				if e.Kind == core.EventResolved && (e.Cause == core.CauseAccess || e.Cause == core.CauseContent) {
 					x.Ruled, x.RuledBy = x.Ruled+1, max(x.RuledBy, e.Cause)
@@ -439,9 +467,12 @@ func (t *deskTx) VulnClosedOn(ctx context.Context, thing core.Fix, since time.Ti
 			open[f.machine] = open[f.machine] || !f.Fix.Kind.Waits()
 		case x.State == core.FindingResolved && !x.ClosedAt.Before(since):
 			c := last[f.machine]
-			if c == nil {
-				c = &core.VulnClosed{Fix: f.Fix, VulnDone: core.VulnDone{Machine: f.machine.Ref()}, Machines: 1}
+			ruled := x.Resolution.RuledOut()
+			if c == nil || c.RuledOut && !ruled { // what was repaired counts alone
+				c = &core.VulnClosed{Fix: f.Fix, VulnDone: core.VulnDone{Machine: f.machine.Ref()}, Machines: 1, RuledOut: ruled}
 				last[f.machine] = c
+			} else if ruled && !c.RuledOut {
+				continue
 			}
 			if c.CVEs++; x.ClosedAt.After(c.At) {
 				c.At, c.Version, c.Resolution = x.ClosedAt, x.ClosedVersion, x.Resolution
@@ -472,10 +503,12 @@ func (t *deskTx) VulnClosedAll(ctx context.Context, q core.FindingFilter, since 
 	at := map[core.Fix]*core.VulnClosed{}
 	machines, flaws := map[core.Fix]map[*machine]bool{}, map[core.Fix]map[string]bool{}
 	for _, f := range list {
-		c := at[f.Fix]
-		if c == nil {
-			c = &core.VulnClosed{Fix: f.Fix}
+		c, ruled := at[f.Fix], f.Resolution.RuledOut()
+		if c == nil || c.RuledOut && !ruled {
+			c = &core.VulnClosed{Fix: f.Fix, RuledOut: ruled}
 			at[f.Fix], machines[f.Fix], flaws[f.Fix] = c, map[*machine]bool{}, map[string]bool{}
+		} else if ruled && !c.RuledOut {
+			continue
 		}
 		machines[f.Fix][f.machine], flaws[f.Fix][f.DetectionID] = true, true
 		if c.Machines, c.CVEs = len(machines[f.Fix]), len(flaws[f.Fix]); f.ClosedAt.After(c.At) {

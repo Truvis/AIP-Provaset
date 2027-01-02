@@ -284,6 +284,10 @@ type Earlier struct {
 	// finding (model.Automatic without TookOver). Only such a finding can end because that
 	// part says that the flaw is not there any more.
 	Added bool
+	// TookOver is true when such a detection holds the finding now and something else made it.
+	// Closed is true when it is not open. An open one that is neither Added nor TookOver is that
+	// of somebody else, and while nobody could look at it, it stays as it is.
+	TookOver, Closed bool
 }
 
 // answers collects the results of one target until it is known whether the

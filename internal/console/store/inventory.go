@@ -201,12 +201,16 @@ func (t *tx) InstalledPackages(ctx context.Context, fix core.Fix, machineID stri
 func (t *tx) EarlierFindings(ctx context.Context, machineID string) ([]core.EarlierFinding, error) {
 	return all(ctx, t, func(row scanner) (f core.EarlierFinding, err error) {
 		var fix string
-		err = row.Scan(&f.DetectionID, &f.Origin, &fix, &f.Added)
+		err = row.Scan(&f.DetectionID, &f.Origin, &fix, &f.Closed, &f.Added, &f.TookOver, &f.Feed)
 		f.Fix, _ = core.FixFromStored(fix)
 		return f, err
-	}, `SELECT d.id, f.origin, x.fix, CASE WHEN f.origin = 'detection' AND f.reviewed = 0 THEN coalesce((SELECT json_type(r.result_json, '$.automatic') IS NOT NULL AND json_type(r.result_json, '$.automatic.took_over') IS NULL
-			FROM finding_results r WHERE r.finding = f.seq), 0) ELSE 0 END
-		FROM findings f JOIN detections d ON d.seq = f.detection JOIN fixes x ON x.seq = f.fix WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND f.state != 'removed'`, machineID)
+	}, `SELECT id, origin, fix, closed, automatic AND NOT took_over, took_over,
+			origin = 'feed' OR took_over AND EXISTS (SELECT 1 FROM finding_events e JOIN snapshots s ON s.seq = e.before
+				WHERE e.finding = l.seq AND e.kind = 'changed' AND json_extract(s.snapshot, '$.origin') = 'feed' AND json_extract(s.snapshot, '$.state') = 'open')
+		FROM (SELECT f.seq AS seq, d.id AS id, f.origin AS origin, x.fix AS fix, f.state != 'open' AS closed,
+				r.result_json IS NOT NULL AND json_type(r.result_json, '$.automatic') IS NOT NULL AS automatic, r.result_json IS NOT NULL AND json_type(r.result_json, '$.automatic.took_over') IS NOT NULL AS took_over
+			FROM findings f JOIN detections d ON d.seq = f.detection JOIN fixes x ON x.seq = f.fix LEFT JOIN finding_results r ON r.finding = f.seq AND f.origin = 'detection' AND f.reviewed = 0
+			WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND f.state != 'removed') l`, machineID)
 }
 
 func (t *tx) FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]core.Finding, error) {

@@ -222,7 +222,8 @@ func (b *builder) headline() (string, []Span) {
 		return done(says)
 	}
 	// What can be fixed and what waits are both open. So the number of those to fix is never
-	// called the number of the open ones, and "none is critical" counts both.
+	// called the number of the open ones, and "none is critical" counts both. What nobody has rated
+	// can be critical, so it is said in the place of it.
 	says := vulns(n.ToFix) + " to fix"
 	switch c := n.Severities.Critical; {
 	case n.ToFix == 0:
@@ -230,7 +231,12 @@ func (b *builder) headline() (string, []Span) {
 	case len(w.Severities) > 0:
 	case c > 0:
 		says = num(c) + " critical " + is(c, "vulnerability", "vulnerabilities") + " to fix"
-	case n.WaitingBy.Critical == 0:
+		if x := n.Severities.NotRated; x > 0 {
+			says += ", " + num(x) + " " + is(x, "is", "are") + " not rated"
+		}
+	case n.Severities.NotRated > 0:
+		says += is(n.ToFix, ", and it is not rated", ", "+num(n.Severities.NotRated)+" "+is(n.Severities.NotRated, "is", "are")+" not rated")
+	case n.WaitingBy.Critical+n.WaitingBy.NotRated == 0:
 		says += is(n.ToFix, ", and it is not critical", ", none is critical")
 	}
 	add(b.filterWords())
@@ -1129,6 +1135,11 @@ func (b *builder) partApplies() Section {
 		}
 		why := map[core.Answer]string{core.AnswerYes: "Everything that the flaw takes is there", core.AnswerNotChecked: "Something could not be read, or only the version is known", core.AnswerOnlyIf: "Something has to happen first",
 			core.AnswerProtected: "A setting stands in the way", core.AnswerNotInUse: "Nothing uses it"}[a]
+		if u := w.ByAnswerUnread.Get(a); u == n {
+			why += ". Not reviewed"
+		} else if u > 0 {
+			why += ". " + num(u) + " not reviewed"
+		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(answerSpan(a)), cell(quiet(why)), cell(strong(num(n)))}})
 	}
 	return Section{Blocks: []Block{t}}

@@ -126,7 +126,11 @@ func (s *Server) evidenceOf(r *Request, id string) (text, name string, err error
 	out.value("Machine", f.Machine.Name+", "+cmp.Or(f.OS, "system not known"))
 	out.value("Answer", shownLabel(page.Shown))
 	out.value("In words", page.Head+". "+page.Answer)
-	out.value("Severity", string(f.Severity)+", as the vendor says")
+	said := ", as the vendor says"
+	if f.Unread || f.UnreadRating {
+		said = ", as an automatic check says. Not reviewed"
+	}
+	out.value("Severity", string(f.Severity)+said)
 	out.value("Priority", string(f.Priority))
 	if page.CVSS != "" {
 		out.value("Score", "CVSS "+page.CVSSVersion+", "+page.CVSS+" "+strings.Join(page.Vector, ""))
@@ -306,7 +310,7 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 		case row.Fixed != "":
 			what = "says that the flaw is fixed in " + row.Fixed
 		}
-		out.value("Version", feedName(row)+" "+what+", for "+row.Package+" on "+rowSystem(row, page.Machine.OS)+".")
+		out.value("Version", whoSaysRow(page.Result, row)+" "+what+", for "+row.Package+" on "+rowSystem(row, page.Machine.OS)+".")
 		out.value("", "")
 	}
 	switch {
@@ -367,8 +371,9 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 		out.text(3, strings.TrimSpace(more+" "+when))
 	}
 	if d != nil && f.Origin != core.OriginFeed {
+		more := map[bool]string{true: byTheCheck}[page.Result.Unread()]
 		for _, x := range d.Provenance.Sources {
-			source(x.URL, x.SHA256, x.FetchedAt, "")
+			source(x.URL, x.SHA256, x.FetchedAt, more)
 		}
 	}
 	if row != nil && row.Source.URL != "" && !(d != nil && slices.ContainsFunc(d.Provenance.Sources, func(x model.SourceRef) bool { return x.URL == row.Source.URL })) {
@@ -380,7 +385,11 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 		if f.Origin != core.OriginFeed {
 			read = time.Time{}
 		}
-		source(row.Source.URL, "", read, feedName(row)+", licence "+cmp.Or(row.Source.Licence, "unstated")+".")
+		more := feedName(row) + ", licence " + cmp.Or(row.Source.Licence, "unstated") + "."
+		if page.Result.Unread() {
+			more = byTheCheck
+		}
+		source(row.Source.URL, "", read, more)
 	}
 	if n == 0 {
 		out.text(0, "No source is kept with this answer.")
@@ -389,6 +398,9 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 	}
 	return nil
 }
+
+// byTheCheck stands at a source of a check that no person has read.
+const byTheCheck = "Named by the check alone."
 
 func (e *evidenceText) condition(name string, c *model.Condition) {
 	e.value(name, c.Description)
