@@ -101,6 +101,11 @@ func hideFromAccount(inv *model.Inventory) {
 		inv.Ports, p.Ports = append(inv.Ports, p.Ports...), nil
 		p.PortsHidden, p.ByName = true, p.Package != "" && p.Name != "sshd"
 	}
+	for i := range inv.Packages { // which libraries a program uses, its owner and root see
+		if strings.HasPrefix(inv.Packages[i].Name, "lib") {
+			inv.Packages[i].InUse = ""
+		}
+	}
 	inv.Ports = append(inv.Ports, model.OpenPort{Proto: "tcp", Address: "0.0.0.0", Port: 8096})
 	n := itoa(len(inv.Programs))
 	inv.Complete, inv.NotKnown = false, []string{"this account may not look into " + n + " of " + n + " programs that run, so it is not known what they use"}
