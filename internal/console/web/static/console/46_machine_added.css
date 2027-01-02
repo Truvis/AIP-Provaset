@@ -3,6 +3,10 @@
 /* the list */
 td.ip{font-size:13px} td.last small.of{white-space:nowrap} td.last b{font-weight:600} .ml .mi{min-width:0} .ml .mi>svg{flex:none} .ml .under{display:none}
 @media (min-width:721px){.ml td.wide{width:100%;max-width:0} .ml .mi a.row{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ml .oneline{display:block;max-width:190px;white-space:nowrap;text-overflow:ellipsis} .ml .hp .oneline{max-width:120px}}
+/* Between a phone and a wide screen the name keeps the room that it needs. */
+@media (min-width:721px) and (max-width:1279px){.sw .c-ver{width:200px} .sw .c-use2{width:196px} .sw .c-vu2{width:180px} .t-sv .c-port{width:100px} .t-sv .c-ver{width:190px} .t-sv .c-reach{width:200px} .t-sv .c-ver2{width:390px} .t-sv .c-user{width:112px} .imp .c-prob{width:290px} .imp .c-own2{width:110px}}
+@media (min-width:721px) and (max-width:1000px){table.st:is(.sw,.t-sv,.imp){display:table} .sw .c-ver{width:174px} .sw .c-use2{width:156px} .sw .c-vu2{width:160px} .t-sv .c-port{width:82px} .t-sv .c-ver{width:162px} .t-sv .c-reach{width:158px} .t-sv .c-ver2{width:320px} .t-sv .c-user{width:92px}}
+@media (min-width:1101px) and (max-width:1300px){.ml.mt .c-sys{width:136px}}
 @media (min-width:721px) and (max-width:1300px){.ml :is(th,td).hp,.ml .c-own{display:none} .bar-t .chips{flex:1 1 0;flex-wrap:wrap;min-width:0}}
 @media (min-width:721px) and (max-width:1100px){.ml :is(th,td):is(.ip,.sys),.ml :is(.c-ip,.c-sys){display:none} .ml .under{display:block;padding-left:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .on .pickbar{display:none} .on form:has([data-pick]:checked) .pickbar{display:flex} tr:has([data-pick]:checked){background:var(--tint)}
