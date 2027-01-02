@@ -1,0 +1,20 @@
+BEGIN|6.12.122+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=bpfroot 
+F|cat /proc/sys/kernel/unprivileged_bpf_disabled /proc/sys/net/core/bpf_jit_harden /proc/sys/net/core/bpf_jit_kallsyms|2~0~1~
+@@|programs-of-bpf-loaded|none|shut|only those of systemd
+F|cat /run/ap/k0|      1 bpf_prog_6ceaf4d6095cca93_sd_devices~      3 bpf_prog_6deef7357e7b4530_sd_fw_egress~      3 bpf_prog_6deef7357e7b4530_sd_fw_ingress~      1 bpf_prog_a42d275341448247_sd_devices~      1 bpf_prog_e8932b6bae2b9745_restrict_filesystems~      1 bpf_trampoline_6442509443~
+F|runuser -u plain -- sh -c "grep -c 'bpf_prog_' /proc/kallsyms"|467~
+A|plain|send a packet|in|1 byte sent
+A|plain|bpfprog|no|EPERM
+@@|programs-of-bpf-loaded|root|open|root attaches a program to the group of every process
+F|python3 /run/ap/rootbpf.py on|attached, and no process holds it~
+F|diff /run/ap/k0 /run/ap/k1|3a4~>       1 bpf_prog_a04f5eef06a7f555_ap_watch~
+F|runuser -u plain -- grep -c ap_watch /proc/kallsyms|1~
+F|ls -l /proc/[0-9]*/fd 2>/dev/null | grep -c 'bpf-prog'; cat /proc/sys/kernel/unprivileged_bpf_disabled|9~2~
+A|plain|send a packet|no|PermissionError: [Errno 1] Operation not permitted
+A|box|send a packet|no|PermissionError: [Errno 1] Operation not permitted
+@@|programs-of-bpf-loaded|taken-away|shut|the program is taken away
+F|python3 /run/ap/rootbpf.py off|taken away 1~
+F|diff /run/ap/k0 /run/ap/k2 && echo as before|as before~
+A|plain|send a packet|in|1 byte sent
+END|604.16
+Powering off.

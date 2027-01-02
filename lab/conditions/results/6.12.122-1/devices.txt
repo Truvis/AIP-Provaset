@@ -1,0 +1,62 @@
+BEGIN|6.12.122+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=devices security=selinux selinux=1 memmap=128M!1G
+F|cut -d' ' -f1 /proc/modules | sort | tr '
+' ' '|ata_generic ata_piix autofs4 binfmt_misc button configfs crc16 crc32c_generic dax_pmem drm drm_kms_helper drm_ttm_helper efi_pstore evdev ext4 failover floppy i2c_piix4 i2c_smbus ip_tables jbd2 libata libnvdimm mbcache nd_btt nd_e820 nd_pmem net_failover nfnetlink nvme nvme_auth nvme_core pcspkr psmouse qemu_fw_cfg scsi_common scsi_mod serio_raw sunrpc ttm usb_common usbcore vga16fb vgastate virtio_blk virtio_net vmw_vmci vmw_vsock_virtio_transport_common vmw_vsock_vmci_transport vmwgfx vsock vsock_loopback x_tables xhci_hcd xhci_pci 
+@@|special-network-cards|nvme-disk|open|the machine has an NVMe disk
+F|ls /sys/class/nvme; cut -d' ' -f1 /proc/modules | grep nvme|nvme0~nvme~nvme_core~nvme_auth~
+A|plain|module nvme|in|loaded
+A|plain|module nvme_core|in|loaded
+A|plain|there /dev/nvme0*|in|/dev/nvme0n1 /dev/nvme0
+@@|special-network-cards|no-such-card|shut|no card of Mellanox, Broadcom or Intel is in the machine
+F|cut -d' ' -f1 /proc/modules | grep -cE '^(mlx5_core|bnxt_en|bnxt_re|ice|irdma|ena|gve)$'|0~
+A|plain|module mlx5_core|no|not loaded
+A|plain|module bnxt_en|no|not loaded
+A|plain|module ice|no|not loaded
+A|plain|ifname mlx5_core|no|ENODEV
+A|plain|ifname bnxt_en|no|ENODEV
+A|plain|there /sys/class/infiniband/*|no|not there
+@@|graphics-card|vmware|open|the machine has the screen card of VMware
+F|cut -d' ' -f1 /proc/modules | grep vmwgfx; ls -l /dev/dri|vmwgfx~ls: cannot access '/dev/dri': No such file or directory~
+A|plain|module vmwgfx|in|loaded
+A|lab|drm /dev/dri/card0|no|ENOENT
+A|lab|open /dev/dri/renderD128|no|ENOENT
+@@|graphics-card|no-amd|shut|no card of AMD, Intel or Nvidia
+A|plain|module amdgpu|no|not loaded
+A|plain|module i915|no|not loaded
+A|plain|module xe|no|not loaded
+A|plain|module nouveau|no|not loaded
+@@|host-of-virtual-machines|no-processor|shut|the processor has neither vmx nor svm
+F|ls -l /dev/kvm; grep -owE 'vmx|svm' /proc/cpuinfo | sort -u; cut -d' ' -f1 /proc/modules | grep kvm|ls: cannot access '/dev/kvm': No such file or directory~
+A|plain|kvm|no|ENOENT
+A|root|run modprobe kvm|in|done
+A|root|run modprobe kvm_amd|no|ends with 1: modprobe: ERROR: could not insert 'kvm_amd': Operation not supported
+A|root|run modprobe kvm_intel|no|ends with 1: modprobe: ERROR: could not insert 'kvm_intel': Operation not supported
+A|root|there /dev/kvm|no|not there
+@@|selinux-on|started|open|started with security=selinux
+F|cat /sys/kernel/security/lsm|lockdown,capability,landlock,yama,selinux,bpf,ipe,ima,evm
+A|plain|there /sys/fs/selinux/enforce|in|/sys/fs/selinux/enforce
+A|plain|read /proc/self/attr/current|in|kernel
+A|root|run mount -t selinuxfs s /sys/fs/selinux|in|done
+A|root|there /sys/fs/selinux/enforce|in|/sys/fs/selinux/enforce
+A|root|read /sys/fs/selinux/enforce|in|0
+@@|persistent-memory|there|open|a part of the memory given to the kernel as persistent memory
+F|ls /sys/bus/nd/devices /sys/bus/dax/devices; ls -l /dev/pmem*|/sys/bus/dax/devices:~~/sys/bus/nd/devices:~btt0.0~dax0.0~namespace0.0~ndbus0~pfn0.0~region0~brw-rw---- 1 root disk 259, 1 Jan  1 22:17 /dev/pmem0~
+A|root|run mkfs.ext4 -q -F /dev/pmem0|in|/dev/pmem0 is capable of DAX but current block size 1024 is different from system page size 4096 so filesystem will not support DAX.
+A|root|run mkdir -p /mnt/p|in|done
+A|root|run mount -o dax /dev/pmem0 /mnt/p|no|ends with 32: mount: /mnt/p: wrong fs type, bad option, bad superblock on /dev/pmem0, missing codepage or helper program, or other error.        dmesg(1) may have more inform
+F|grep pmem /proc/mounts|
+A|plain|run touch /mnt/p/f|in|done
+@@|driver-of-a-device|usb-before|shut|nothing is plugged in
+A|plain|module cdc_ether|no|not loaded
+A|plain|module rndis_host|no|not loaded
+A|plain|module usbnet|no|not loaded
+A|plain|module ftdi_sio|no|not loaded
+@@|driver-of-a-device|usb-plug|open|somebody plugs in a network card for USB
+HOST|device_add usb-net,id=u1,bus=x.0
+F|ls /sys/bus/usb/devices|1-0:1.0~2-0:1.0~usb1~usb2~
+A|plain|module usbnet|no|not loaded
+A|plain|module rndis_host|no|not loaded
+A|plain|module cdc_ether|no|not loaded
+F|loaded by the plug|
+@@|ssh-nothing|none|shut|end
+END|372.22
+Powering off.
