@@ -1,0 +1,7 @@
+Package: squid3-common
+Status: install ok installed
+Maintainer: lab <lab@invalid>
+Architecture: amd64
+Source: squid3
+Version: 3.4.8-6+deb8u9
+Description: package entry for a test, without a program

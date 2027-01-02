@@ -1,0 +1,39 @@
+# CVE-2026-106585. No release of Debian has the repair yet, so "repaired" is OpenSSH 10.6 from source.
+logs: [/var/log/sshd.log]
+states:
+  - kind: open
+    name: Debian 12 as it comes
+    software: ["dpkg-query -W openssh-server"]
+    expected: open
+    finding: true
+    row: true
+  - kind: shut
+    name: Debian 12 with Compression no
+    start:
+      - echo 'Compression no' >> /etc/ssh/sshd_config
+      - /usr/sbin/sshd -E /var/log/sshd.log
+    software: ["dpkg-query -W openssh-server", "/usr/sbin/sshd -T | grep ^compression"]
+    expected: shut
+    finding: true
+    row: true
+  - kind: other
+    name: Dropbear 2022.83 with compression, and no OpenSSH on the machine
+    install: 
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends dropbear-bin >/dev/null 2>&1 && apt-get purge -y -qq openssh-server openssh-client openssh-sftp-server >/dev/null 2>&1
+    start:
+      - mkdir -p /etc/dropbear && dropbear -R -E -p 22 2> /var/log/sshd.log
+    software: ["dpkg-query -W dropbear-bin"]
+    expected: open
+    finding: false
+  - kind: repaired
+    name: OpenSSH 10.6 from source, and no package of OpenSSH
+    install:
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc make libc6-dev zlib1g-dev libssl-dev curl >/dev/null 2>&1 && cd /tmp && curl -sSfO http://ftp.fr.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.6p1.tar.gz && sha256sum openssh-10.6p1.tar.gz && tar xf openssh-10.6p1.tar.gz && cd openssh-10.6p1 && ./configure --prefix=/opt/ssh --with-privsep-path=/run/sshd >/dev/null && make -s -j2 >/dev/null 2>&1 && make -s install >/dev/null 2>&1 && cd / && rm -rf /tmp/openssh* && apt-get purge -y -qq openssh-server openssh-sftp-server openssh-client gcc make libc6-dev >/dev/null 2>&1 && apt-get autoremove -y -qq >/dev/null 2>&1
+    start: 
+      - usermod -p '*' scan && (getent passwd sshd >/dev/null || useradd -r -d /run/sshd -s /usr/sbin/nologin sshd) && mkdir -p /run/sshd && /opt/ssh/sbin/sshd -E /var/log/sshd.log
+    software: ["/opt/ssh/sbin/sshd -V 2>&1"]
+    expected: open
+    finding: false
+not_proven:
+  - "Red Hat, SUSE, Ubuntu and Alpine: the offer is read in the same way, and no machine of theirs was asked"
+  - Whether an account can reach the flaw after its login. The offer is what was read

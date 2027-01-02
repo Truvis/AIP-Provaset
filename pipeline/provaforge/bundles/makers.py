@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, register, schemas
-from ..cvelist import devices, vectors
+from ..cvelist import vectors
 from ..cvelist.schemes import parse
 from ..microsoft import products
 from ..util import parse_json
@@ -29,7 +29,6 @@ FORMAT = "1.3"
 CVE_LIST, MICROSOFT = "cve-list", "msrc-cvrf"
 WINDOWS = "windows"
 _LISTS = ("ranges", "repaired", "unknown", "unless")
-_MAX_PROBES = 400  # versions that are tried for one changed flaw
 
 Said = dict[str, Any]  # what one line says about one flaw: the line with nothing else in it
 
@@ -239,49 +238,3 @@ def _line(package: str, cve: str, said: Said, like: dict[str, Any]) -> dict[str,
         else:
             out[key] = [{**item, "ids": [cve]} for item in value] if isinstance(value, list) else [cve]
     return out
-
-
-def _number(build: str) -> list[int]:
-    return [int(part) for part in build.split(".")]
-
-
-def weaker(old: Statements, new: Statements, package: str, cve: str, was: Said, now: Said) -> str:
-    """A version whose machine had a finding by the old file and does not by the new one, "" when there is none.
-
-    A finding that ends because a repair came out is no such change: the old file named none.
-    """
-    if old.header["ecosystem"] == WINDOWS:
-        for key in (FIXED, "hotpatch"):
-            before, after = was.get(key), now.get(key)
-            if before and (after or key == FIXED):
-                a, b = next(iter(before)), next(iter(after)) if after else ""
-                if not b or _number(b) < _number(a):
-                    return a
-        return ""
-    lines = {}
-    for name, file, said in (("old", old, was), ("new", new, now)):
-        like = next((x for x in file.lines if x["package"] == package), {})
-        lines[name] = _line(package, cve, said, like)
-    bounds = sorted({*vectors.bounds(lines["old"]), *vectors.bounds(lines["new"])})
-    probes = dict.fromkeys(v for bound in bounds for v in (bound, *vectors.beside(bound)))
-    for version in list(probes)[:_MAX_PROBES]:
-        a, b = (_answer(file.header, lines[name], version, cve) for name, file in (("old", old), ("new", new)))
-        if a == devices.AFFECTED and b != devices.AFFECTED and not _got_a_fix(was, now):
-            return version
-    return ""
-
-
-def _got_a_fix(was: Said, now: Said) -> bool:
-    """The old line had no repair at all, and the new one names one."""
-    open_ = any("fixed" not in item for item in was.get("ranges", [])) or "unfixed" in was
-    return open_ and (any("fixed" in item for item in now.get("ranges", [])) or FIXED in now or "repaired" in now)
-
-
-def _answer(head: dict[str, Any], line: dict[str, Any], version: str, cve: str) -> str:
-    if "name" not in head:
-        return devices.judge(line, line.get("scheme", head["scheme"]), version).get(cve, devices.UNKNOWN)
-    if head["scheme"] == "kb":
-        said = products.judge(head, [line], branch=line["package"], kbs=[version])
-    else:
-        said = products.judge(head, [line], version)
-    return (said or {}).get(cve, devices.UNKNOWN)

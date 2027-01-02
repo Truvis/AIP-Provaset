@@ -350,9 +350,11 @@ type sshTransport struct {
 
 	// line knows when the connection has ended. See lost.go.
 	line *watched
-	mu   sync.Mutex
-	lost error // why no further command can work
-	late int   // questions in a row that passed their time limit
+	// hello is how the server began. See hello.go.
+	hello *helloTap
+	mu    sync.Mutex
+	lost  error // why no further command can work
+	late  int   // questions in a row that passed their time limit
 
 	// maxRest is the longest rest, 0 for none, and next the moment before which
 	// no command is sent. See rest.go.
@@ -421,13 +423,14 @@ func connectSSH(conn net.Conn, t sshTarget, cfg *ssh.ClientConfig) (*sshTranspor
 		_ = conn.SetDeadline(time.Now().Add(cfg.Timeout))
 	}
 	line := &watched{Conn: conn, ended: make(chan struct{})}
-	cc, chans, reqs, err := ssh.NewClientConn(&greeted{Conn: line}, t.hostPort(), cfg)
+	first := &greeted{Conn: line}
+	cc, chans, reqs, err := ssh.NewClientConn(first, t.hostPort(), cfg)
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	tr := &sshTransport{id: t.id(), user: t.user, client: ssh.NewClient(cc, chans, reqs), line: line, limit: timeLimit{patient: true}}
+	tr := &sshTransport{id: t.id(), user: t.user, client: ssh.NewClient(cc, chans, reqs), line: line, hello: &first.hello, limit: timeLimit{patient: true}}
 	tr.remoteFS = remoteFS{run: tr.run}
 	go func() { // SSH can end before TCP does: a message that says so, or a damaged one
 		_ = tr.client.Wait()
@@ -464,7 +467,7 @@ func (s *sshTransport) runCapped(ctx context.Context, argv []string, maxOut int6
 // run is the one way in which a command goes to the machine. What keeps the
 // machine from harm and the scan from a wrong picture belongs here.
 func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	return s.limit.run(ctx, argv, timeout, maxOut, s.send)
+	return through(ctx, s, argv, maxOut, func() (*CommandResult, error) { return s.limit.run(ctx, argv, timeout, maxOut, s.send) })
 }
 
 func (s *sshTransport) send(ctx context.Context, prefix, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {

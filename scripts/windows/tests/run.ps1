@@ -47,6 +47,17 @@ $r = Start-Script 'Record-Provaset' $m @('-WhatIf', '-Folder', $dir)
 Check ($r.Code -eq 0 -and $r.Text -match 'Nothing was read' -and $r.Text -match 'It will read') '-WhatIf shows the plan and stops'
 $r = Start-Script 'Record-Provaset' 'no-such-machine' @('-WhatIf')
 Check ($r.Text -notmatch 'answers') '-WhatIf reads nothing'
+# An administrator who starts a file that others can change is told so, before the question. Nobody else is.
+$told = ConvertFrom-Json -AsHashtable ([IO.File]::ReadAllText("$here/machines/$m.json"))
+$safe = @{ owner = 'S-1-5-32-544'; rules = @(, @('Allow', 'S-1-5-32-544', 2032127)) }
+foreach ($try in @('a safe folder', $safe, 'administrator', $false), @('a folder below C:\', @{ owner = 'S-1-5-32-544'; rules = @($safe.rules + , @('Allow', 'S-1-5-11', 1245631)) }, 'administrator', $true), @('the same, as an ordinary user', @{ owner = 'S-1-5-32-544'; rules = @(, @('Allow', 'S-1-5-11', 1245631)) }, 'standard', $false)) {
+    if (-not $told['acl']) { $told.acl = @{} }
+    $told.account = $try[2]; $told.acl["$Out"] = $try[1]; $told.acl["$Out/Record-Provaset.ps1"] = $safe
+    [IO.File]::WriteAllText("$Out/open.json", (ConvertTo-Json -Depth 12 $told))
+    $r = Start-Script 'Record-Provaset' '../../../out/open' @('-WhatIf', '-Folder', $dir)
+    Check ($r.Code -eq 0 -and ($r.Text -match 'other accounts of this machine can change this script') -eq $try[3]) "the script lies in $($try[0]): said $($try[3])"
+}
+Remove-Item "$Out/open.json"
 foreach ($answer in 'no', '', 'maybe') {
     $r = Start-Script 'Record-Provaset' $m @('-Folder', $dir) $answer
     Check ($r.Code -eq 1 -and $r.Text -match 'Nothing was read and nothing was written') "the answer '$answer' stops before reading"
@@ -361,6 +372,33 @@ foreach ($right in 0x2, 0x4, 0x40, 0x10000, 0x40000, 0x80000, 0x10000000, 0x4000
 Check (-not (Test-Rule 'S-1-5-18' @(, @('Allow', 'S-1-5-32-545', 0x1200A9)))) 'the right to read is no danger'
 Check (-not (Test-Rule 'S-1-5-18' @(, @('Deny', 'S-1-5-32-545', 0x1F01FF)))) 'a rule that forbids is no danger'
 $Machine.acl[$path] = $good
+# Several places at once: each file counts, also in a folder that is safe.
+$folder = 'C:\ProgramData\Provaset'; $safe = $Machine.acl[$folder]
+$Machine.acl[$path] = @{ owner = 'S-1-5-21-1-2-3-1001'; rules = @() }
+Check ((Read-PvsGuard -Path $folder, $path).value -eq $true) 'a file that belongs to a person in a folder that is safe'
+$Machine.acl[$path] = $good; $Machine.acl["$folder\facts.new"] = @{ owner = 'S-1-5-18'; rules = @(, @('Allow', 'S-1-5-32-545', 2)) }
+$guard = (Get-PvsAnswers -Account 'administrator')['guard.facts_writable_by_others']
+Check ($guard.state -eq 'ok' -and $guard.value -eq $true) 'a half-made file that somebody else may write is seen by the reader'
+$Machine.acl.Remove("$folder\facts.new")
+Check ((Read-PvsGuard -Path $folder, $path, "$folder\facts.new").value -eq $false) 'a file that is not there is no danger'
+$Machine.acl.Remove($folder); Check ((Read-PvsGuard -Path $folder, $path).state -eq 'missing') 'without the folder there is nothing to say'
+$Machine.acl[$folder] = 'refused'; Check ((Read-PvsGuard -Path $folder, $path).state -eq 'refused') 'a place that is refused is no "nobody may"'
+$Machine.acl[$path] = @{ owner = 'S-1-5-21-1-2-3-1001'; rules = @() }; Check ((Read-PvsGuard -Path $folder, $path).value -eq $true) 'one place refused and one open: open'
+$Machine.acl[$path] = $good; $Machine.acl[$folder] = $safe
+
+# 4a. The scan account gets a profile at its first login. It is no person whose programs nobody knows.
+$list = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+$scan = 'S-1-5-21-1111111111-2222222222-3333333333-1005'
+$before = (Read-PvsUserPrograms).value.away
+$Machine.registry["$list\$scan"] = @{}
+$ours = 'Provaset scan account, made by its set-up'
+foreach ($try in @(@{ sid = $scan; about = $ours }, 0, 'ours'), @(@{ sid = $scan; about = 'my own' }, 1, 'an account of somebody with this name'), @(@{ sid = 'S-1-5-21-1111111111-2222222222-3333333333-1006'; about = $ours }, 1, 'ours, and another person is away'), @($null, 1, 'nobody knows'), @('refused', 1, 'the question is refused')) {
+    $Machine['scan_account'] = $try[0]
+    $a = Read-PvsUserPrograms
+    Check ($a.state -eq 'ok' -and $a.value.away -eq $before + $try[1]) "an account with a profile that is not signed in: $($try[2]) counts $($try[1])"
+}
+$Machine.registry.Remove("$list\$scan"); $Machine.Remove('scan_account')
+Check ([IO.File]::ReadAllText("$windows/Prepare-ProvasetTarget.ps1").Contains("`$PvtMark = '$ours'")) 'the description is the one that the set-up writes'
 
 # 5. The last look for secrets.
 foreach ($text in '"x":"PVS-MARKER-7431"', '-----BEGIN OPENSSH', '"password": "abc"', 'pwd=abc', '$6$abc$def', 'set psksecret ENC abc', 'https://me:word@host', 'me@example.org', 'S-1-5-21-1-2', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE', 'C:\\Users') { Check ([bool](Find-PvsSecret -Text $text)) "seen as a secret: $text" }
@@ -483,6 +521,76 @@ foreach ($evil in 'Set-ItemProperty HKLM:\x y 1', 'Restart-Computer', 'Invoke-Ex
     Check (@(Find-Danger $changed).Count -gt 0) "this would be found: $evil"
 }
 
+# 8a. The same promise for the scripts of a machine that is scanned over SSH. Send- and Save- run there again and again, one
+# for the account of the scanner and one as SYSTEM. Prepare- changes the machine after a question. Each list is complete:
+# a new name here needs a person who looks at it, and a name that is no longer used goes.
+$lists = [ordered]@{
+    'Send-ProvasetFacts'      = @{
+        commands = 'New-Object', 'Set-StrictMode'
+        methods  = '.Close', '.GetAccessControl', '.GetAccessRules', '.GetOwner', '.GetType', '.ReadToEnd', '.ToString', '.Write', '[Environment]::GetFolderPath', '[System.IO.File]::Exists', '[System.IO.File]::Open', '[System.IO.File]::ReadAllText'
+    }
+    'Save-ProvasetFacts'      = @{
+        commands = '& "$PSScriptRoot\Read-ProvasetFacts.ps1"', 'New-Object', 'Set-StrictMode'
+        methods  = '.Close', '.Flush', '.GetBytes', '.GetType', '.Write', '[Environment]::GetFolderPath', '[string]::Join', '[System.IO.File]::Delete', '[System.IO.File]::Exists', '[System.IO.File]::Move', '[System.IO.File]::Replace', '[System.IO.File]::WriteAllText'
+    }
+    'Prepare-ProvasetTarget' = @{
+        # First those that only read or show something, then those that change the machine
+        commands = @('ConvertFrom-Json', 'ConvertTo-Json', 'ForEach-Object', 'Get-Acl', 'Get-CimInstance', 'Get-ExecutionPolicy', 'Get-LocalGroup', 'Get-LocalGroupMember', 'Get-LocalUser', 'Get-NetFirewallPortFilter', 'Get-NetFirewallProfile', 'Get-NetFirewallRule', 'Get-NetIPAddress', 'Get-NetTCPConnection', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo', 'Get-WindowsCapability', 'New-Object', 'Read-Host', 'Select-Object', 'Set-StrictMode', 'Sort-Object', 'Start-Sleep', 'Where-Object', 'Write-Host'
+            '& $Program @Arguments 2>&1', 'Add-LocalGroupMember', 'Add-WindowsCapability', 'Disable-NetFirewallRule', 'Enable-NetFirewallRule', 'New-LocalUser', 'New-NetFirewallRule', 'Register-ScheduledTask', 'Remove-CimInstance', 'Remove-LocalUser', 'Remove-NetFirewallRule', 'Remove-WindowsCapability', 'Restart-Service', 'Set-CimInstance', 'Set-Service', 'Start-ScheduledTask', 'Start-Service', 'Stop-ScheduledTask', 'Stop-Service', 'Unregister-ScheduledTask')
+        methods  = @('.AppendChar', '.Close', '.Connect', '.Contains', '.ContainsKey', '.Dispose', '.GetAccessRules', '.GetAddressBytes', '.GetBytes', '.GetFolder', '.GetOwner', '.GetPreamble', '.GetString', '.GetValue', '.IsInRole', '.LastIndexOf', '.MakeReadOnly', '.OpenSubKey', '.Replace', '.ShouldProcess', '.Split', '.StartsWith', '.Substring', '.ToLocalTime', '.ToLowerInvariant', '.ToString', '.Translate', '.Trim', '.TrimEnd', '[Array]::Clear', '[Convert]::FromBase64String', '[Convert]::ToBase64String', '[datetime]::ParseExact', '[Environment]::GetFolderPath', '[Math]::Max', '[Math]::Min', '[Math]::Pow', '[Microsoft.Win32.RegistryKey]::OpenBaseKey', '[regex]::Match', '[regex]::Matches', '[string]::Join', '[System.IO.Directory]::Exists', '[System.IO.Directory]::GetFileSystemEntries', '[System.IO.File]::Exists', '[System.IO.File]::GetAttributes', '[System.IO.File]::ReadAllBytes', '[System.IO.Path]::GetFileName', '[System.Net.IPAddress]::Parse', '[System.Net.IPAddress]::TryParse', '[System.Security.Cryptography.RandomNumberGenerator]::Create', '[System.Security.Principal.WindowsIdentity]::GetCurrent', '[System.Text.Encoding]::GetEncoding'
+            '.DeleteFolder', '.Flush', '.SetSecurityDescriptorSddlForm', '[System.IO.Directory]::CreateDirectory', '[System.IO.Directory]::Delete', '[System.IO.Directory]::SetAccessControl', '[System.IO.File]::SetAccessControl', '.Write', '[System.IO.File]::Delete', '[System.IO.File]::Move', '[System.IO.File]::Replace')
+    }
+}
+function Get-Used {
+    param($Tree)
+    $own = @($Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+    $commands = foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) { $name = $n.GetCommandName(); if (-not $name) { $n.Extent.Text } elseif ($name -notin $own) { $name } }
+    $methods = foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) { $(if ($n.Static) { $n.Expression.Extent.Text + '::' } else { '.' }) + $n.Member.Extent.Text }
+    return @{ commands = @($commands | Sort-Object -Unique); methods = @($methods | Sort-Object -Unique) }
+}
+foreach ($name in $lists.Keys) {
+    $problems = $null
+    $its = [System.Management.Automation.Language.Parser]::ParseFile("$windows/$name.ps1", [ref]$null, [ref]$problems)
+    Check ($problems.Count -eq 0) "$name`: it can be read"
+    $used = Get-Used $its
+    foreach ($kind in 'commands', 'methods') {
+        $difference = @(Compare-Object @($lists[$name][$kind] | Sort-Object -Unique) $used[$kind] -CaseSensitive | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+        Check ($difference.Count -eq 0) "$name`: its $kind are the ones of the list. $difference"
+    }
+    $text = [IO.File]::ReadAllText("$windows/$name.ps1")
+    # The name of the list of keys of administrators stands there once, to see whether somebody uses it. It goes to nothing that writes.
+    if ($name -eq 'Prepare-ProvasetTarget') {
+        Check (@([regex]::Matches($text, 'administrators_authorized_keys')).Count -eq 1 -and $text -notmatch '(Set|Write|Move|Remove|Restore|Grant)-Pvt\w+[^\n]*PvtAdminKeys') "$name`: the keys of administrators are looked for and never touched"
+        $text = $text.Replace('$PvtAdminKeys = ''administrators_authorized_keys''', '')
+    }
+    foreach ($word in 'EncodedCommand', 'Bypass', 'Unrestricted', 'Hidden', 'Invoke-Expression', 'Invoke-WebRequest', 'WebClient', 'DownloadString', 'FromBase64String($Pvt', 'Add-Type', 'Reflection', 'SpecialAccounts', 'LocalAccountTokenFilterPolicy', 'administrators_authorized_keys', 'Set-MpPreference', 'Set-ExecutionPolicy') { Check (-not $text.Contains($word)) "$name`: no '$word'" }
+    Check ($text -cnotmatch '[^\x00-\x7F]' -and -not $text.Contains("`t")) "$name`: plain letters only"
+    $objects = @($its.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'New-Object' }, $true) | ForEach-Object { $_.Extent.Text } | Where-Object { $_ -match 'ComObject' -and $_ -ne "New-Object -ComObject 'Schedule.Service'" })
+    Check ($objects.Count -eq 0) "$name`: no other foreign object $objects"
+}
+$tree = [System.Management.Automation.Language.Parser]::ParseFile("$windows/Prepare-ProvasetTarget.ps1", [ref]$null, [ref]$null)
+# It starts four programs: icacls, secedit, and sshd and ssh-keygen where the service lies.
+$programs = @($tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Invoke-PvtProgram' }, $true) | ForEach-Object { $_.CommandElements[2].Extent.Text } | Sort-Object -Unique)
+Check ("$programs" -ceq '((Get-PvtPlace ''system'') + ''\secedit.exe'') $Sshd $tool') "Prepare-ProvasetTarget: it starts no other program: $programs"
+$tools = @($tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$tool' }, $true) | ForEach-Object { $_.Right.Extent.Text } | Sort-Object -Unique)
+Check ($tools.Count -eq 2 -and $tools[0] -match "icacls\.exe'$" -and $tools[1] -match "ssh-keygen\.exe'$") 'Prepare-ProvasetTarget: icacls and ssh-keygen are the other two'
+foreach ($part in 'Send', 'Save', 'Read') {
+    $inside = @($tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq "`$Pvt${part}Facts" }, $true))
+    Check ($inside.Count -eq 1 -and $inside[0].Right.Expression.Value + "`n" -ceq [IO.File]::ReadAllText("$windows/$part-ProvasetFacts.ps1")) "Prepare-ProvasetTarget holds $part-ProvasetFacts.ps1 word for word (tests/same_reader.py)"
+}
+
+# 8b. Every command comes from Windows itself: the first line of each script says so, before anything else runs.
+$evil = New-Item -ItemType Directory "$Out/evil/Planted" -Force
+[IO.File]::WriteAllText("$evil/Planted.psm1", "function Get-NetTCPConnection { 'PLANTED' }`nExport-ModuleMember -Function Get-NetTCPConnection`n")
+Check ((& $pwsh -NoProfile -Command "`$env:PSModulePath = '$Out/evil'; Get-NetTCPConnection" 2>&1 | Out-String) -match 'PLANTED') 'a planted module would be taken'
+foreach ($name in 'Read-ProvasetFacts', 'Record-Provaset', 'Save-ProvasetFacts', 'Send-ProvasetFacts', 'Prepare-ProvasetTarget') {
+    $its = [System.Management.Automation.Language.Parser]::ParseFile("$windows/$name.ps1", [ref]$null, [ref]$null)
+    $first = $its.EndBlock.Statements[0].Extent.Text
+    Check ($first -ceq '$env:PSModulePath = "$PSHOME\Modules"') "$name`: its first line keeps foreign modules out"
+    $text = (& $pwsh -NoProfile -Command "`$env:PSModulePath = '$Out/evil'; $first; Get-NetTCPConnection" 2>&1 | Out-String)
+    Check ($text -notmatch 'PLANTED' -and $text -match 'Get-NetTCPConnection') "$name`: the planted module is not found"
+}
+
 # 9. Static check against what the PowerShell of four versions of Windows knows.
 if (Test-Path /mod/PSScriptAnalyzer) {
     Import-Module /mod/PSScriptAnalyzer/PSScriptAnalyzer.psd1
@@ -492,10 +600,16 @@ if (Test-Path /mod/PSScriptAnalyzer) {
         IncludeRules = @('PSUseCompatibleCommands', 'PSUseCompatibleSyntax', 'PSUseCompatibleTypes')
         Rules        = @{ PSUseCompatibleCommands = @{ Enable = $true; TargetProfiles = $profiles; IgnoreCommands = @('Get-MpComputerStatus') }; PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('4.0', '5.1') }; PSUseCompatibleTypes = @{ Enable = $true; TargetProfiles = $profiles } }
     }
-    foreach ($name in 'Read-ProvasetFacts', 'Record-Provaset') {
-        $found = @(Invoke-ScriptAnalyzer -Path "$windows/$name.ps1" -Settings $compat)
+    foreach ($name in 'Read-ProvasetFacts', 'Record-Provaset', 'Send-ProvasetFacts', 'Save-ProvasetFacts', 'Prepare-ProvasetTarget') {
+        # Prepare- needs Windows Server 2019 or Windows 10 1809: the two of them are in the list
+        $settings = $compat
+        if ($name -like 'Prepare-*') {
+            $new = @($profiles | Where-Object { $_ -match '17763' })
+            $settings = @{ IncludeRules = $compat.IncludeRules; Rules = @{ PSUseCompatibleCommands = @{ Enable = $true; TargetProfiles = $new }; PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') }; PSUseCompatibleTypes = @{ Enable = $true; TargetProfiles = $new } } }
+        }
+        $found = @(Invoke-ScriptAnalyzer -Path "$windows/$name.ps1" -Settings $settings)
         $found | ForEach-Object { "     line $($_.Line) $($_.RuleName): $($_.Message)" }
-        Check ($found.Count -eq 0) "$name`: nothing that PowerShell 4.0 or 5.1 does not know"
+        Check ($found.Count -eq 0) "$name`: nothing that the PowerShell of its Windows does not know"
         $found = @(Invoke-ScriptAnalyzer -Path "$windows/$name.ps1" -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseSingularNouns, PSUseShouldProcessForStateChangingFunctions)
         $found | ForEach-Object { "     line $($_.Line) $($_.RuleName): $($_.Message)" }
         Check ($found.Count -eq 0) "$name`: no warning of the analyzer"

@@ -96,10 +96,12 @@ func (d *dockerTransport) execPrefix() []string {
 }
 
 func (d *dockerTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	begin := time.Now()
-	res, err := d.limit.run(ctx, argv, timeout, maxOut, d.send)
-	ran(d.log, begin, argv, res, err)
-	return res, err
+	return through(ctx, d, argv, maxOut, func() (*CommandResult, error) {
+		begin := time.Now()
+		res, err := d.limit.run(ctx, argv, timeout, maxOut, d.send)
+		ran(d.log, begin, argv, res, err)
+		return res, err
+	})
 }
 
 func (d *dockerTransport) send(ctx context.Context, prefix, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {

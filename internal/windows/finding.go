@@ -41,6 +41,7 @@ func (f *File) Findings(r *Result, os *model.OSFact) []*model.Finding {
 		}
 		if h.Setting {
 			e.Evidence, e.Basis = append(slices.Clone(evidence), h.Evidence...), model.BasisConditionMet
+			e.Reason.Read = h.Why
 		}
 		e.Normalize()
 		out = append(out, e)

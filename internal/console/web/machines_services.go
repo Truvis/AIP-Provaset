@@ -32,6 +32,10 @@ type machineServicesPage struct {
 	// Holes says what nobody could see, and SeeAll leads to what would change that.
 	Holes  string
 	SeeAll string
+	// Open is what flaws need and is there, and Shut the rest of what was asked.
+	Open, Shut []openRow
+	// Tried are the real tests of the last good scan.
+	Tried []TriedRow
 }
 
 func (machineServicesPage) Place() string { return "/machines" }
@@ -155,6 +159,9 @@ func (s *Server) machineServices(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	page := &machineServicesPage{machineTop: top}
+	page.Open, page.Shut = openHere(top.have.Conditions)
+	grounds := core.Grounds{At: top.have.At, Tried: top.have.Tried}
+	page.Tried = triedRows(r.Now, grounds.All(), "")
 	title := top.Name + ", services"
 	inv := top.have.Inventory
 	if !top.have.Measured || inv == nil {

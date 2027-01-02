@@ -484,7 +484,7 @@ func (s *Server) hostKeyForm(w http.ResponseWriter, r *Request, status int, m co
 		return nil
 	}
 	name := core.Visible(m.Name, core.MaxMachineName)
-	page := &hostKeyPage{Form: form, ID: m.ID, Name: name, Title: "Confirm the host key of " + name, Text: "Provaset logs in as soon as you have confirmed it.", Value: shown.ID + "/" + shown.Fingerprint, Changed: trusted != nil, Refused: refused, Print: printCommand(shown.Type), Operator: p.Roles.Has(core.RoleOperator)}
+	page := &hostKeyPage{Form: form, ID: m.ID, Name: name, Title: "Confirm the host key of " + name, Text: "Provaset logs in as soon as you have confirmed it.", Value: shown.ID + "/" + shown.Fingerprint, Changed: trusted != nil, Refused: refused, Print: printCommandOf(m, shown.Type), Operator: p.Roles.Has(core.RoleOperator)}
 	if page.May = page.Operator; m.CredentialID == "" {
 		page.Text = "It has no login yet. Choose one when the key is confirmed."
 	}

@@ -18,11 +18,11 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
 | Set the variable `PROVAFORGE_RELEASE_ENABLED` to `true` after every setting above is in place, and not before | Settings, Variables | `content-release` and `content-deliver` do nothing without it. A new repository has no protected branch, no reviewed detection and no key, so a release could only fail |
 | Set the variable `PROVAFORGE_INTEL_ENABLED` to `true` when you want the links to threat reports refreshed every day | Settings, Variables | `content-intel` does nothing without it. It needs no secret and calls no model |
-| Set the variable `PROVAFORGE_VERSION_DATA_ENABLED` to `true` when you want new version data offered each day | Settings, Variables | `version-data` does nothing without it. It reads about 700 MB from the publishers in each run, and it approves nothing (section 3.6) |
+| Set the variable `PROVAFORGE_VERSION_DATA_ENABLED` to `true` when you want new version data offered each day | Settings, Variables | `version-data` does nothing without it. It reads about 700 MB from the publishers in each run, and it approves nothing (section 3.9) |
 | Leave the branches `content-live`, `version-data/next`, `version-data/offer` and `content-release/next` without protection against force pushes. Let only the workflows and the people who release push to them | Branch rules | The workflows replace them. Nothing on them is believed without a signature or an approval, but whoever changes `content-live` can keep updates away |
 | Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
 
-**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The required review stays: you give it on the page of the pull request, after your last push (section 3.6, step 7). Pull requests with your own changes need a second person or an exception for administrators. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
+**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The required review stays: you give it on the page of the pull request, after your last push (section 3.9, step 7). Pull requests with your own changes need a second person or an exception for administrators. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
 
 None of this was tried on GitHub yet, because Actions could not run when it was written. The words of the settings are those of GitHub's documentation.
 
@@ -123,13 +123,13 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 ### 3.2 In the repository, with the release key
 
 1. Finish section 1, with the variable `PROVAFORGE_RELEASE_ENABLED` as its last step, and section 2.2. The public key must be merged as `content/keys/<key id>.json` before the first signing run. The run stops when the key in the secret has no reviewed public key in the repository.
-2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
+2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The 19 detections name nobody today, so the first real release needs their review first.
 3. Start the release: merge a change under `content/detections/`, of `content/intel/tti.json` or of `content/intel/provaset.json`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
 6. Review that pull request: its branch is `content-release/next` of this repository and not of a fork, the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
 7. Merge. Do not edit either file by hand and do not let a merge tool rewrite them: the signature covers the exact bytes of `index.json`.
-8. The merge starts `content-deliver`. It puts the release with all its files on the branch `content-live`, from which scanners pull (section 3.8). Wait until it is done.
+8. The merge starts `content-deliver`. It puts the release with all its files on the branch `content-live`, from which scanners pull (section 3.11). Wait until it is done.
 9. On one scanner, pull and check:
 
    ```sh
@@ -154,7 +154,7 @@ On a trusted machine without GitHub Actions, `make content-release` does all of 
 
 Every index has an `expires_at`, 14 days after it was built unless the release was given another value. When it passes and no newer index was published, scanners keep working, mark the content stale in every report and switch to strict mode. Release again before the expiry even when no detection changed: start `content-release` by hand. A calendar reminder a few days before `expires_at` is enough for a prototype.
 
-Version data ages with the content. A release at least every 14 days with data of the same day keeps both fresh (section 3.6).
+Version data ages with the content. A release at least every 14 days with data of the same day keeps both fresh (section 3.9).
 
 ### 3.4 Row bundles, for your own lab
 
@@ -180,7 +180,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 5. *How old each list is.*
 6. *Open these rows.* One row of each kind of change, then the worst ones, and some by lot, ten in all. Open each page and compare. One that is wrong means that the reader of that list is wrong: stop, and do not approve.
 
-**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Compare the numbers yourself: half a list is visible nowhere else.
+**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Programs, Windows and network devices have one line for each kind, and a file of theirs that is a quarter below is over the limit. A file that is not there at all is named under "What is unusual". Files about programs, Windows and devices that are new in a later batch have the same table under "What came, went and changed". Compare the numbers yourself: half a list is visible nowhere else.
 
 **The limits**, for one release with its minor releases:
 
@@ -192,20 +192,23 @@ Without the second step nobody has approved the batch, the index names nobody, a
 | Ubuntu: rows that are gone. Ubuntu has no words for "not affected" and takes the row away | 500 rows |
 | Debian sid: fixes in a version that the package already had | 200 rows |
 | Packages of the kernel, for Ubuntu, Red Hat and Alpine | 1% of the rows of the release, for each kind |
+| One file about Windows, a device, programs or libraries: flaws of which some version is told less than before | 10 flaws of each kind, and a tenth of the file |
+| The tables in such a file by which versions are placed: the months, days and hotpatches of Windows, the order of updates, the way in which versions are compared | none, but for an update that came out since |
 | A row of a minor release of Red Hat that takes back what the row of the major release says | none |
 | Lower severities, and entries that left the list of exploited flaws | 1% of the list, and more than 20 |
 
-They come from four weeks of real lists of Debian and Ubuntu (`docs/research/version_data_changes.md`). For Red Hat and Alpine nobody has counted. **Approve often.** After a day almost nothing is over a limit. After a week the newest Ubuntu usually is, because more than 10% of its list is new.
+They come from four weeks of real lists of Debian and Ubuntu, and for everything that is no package from five weeks of the CVE List and one week of all makers (`docs/research/version_data_changes.md`). For Red Hat and Alpine nobody has counted. **Approve often.** After a day almost nothing is over a limit. After a week the newest Ubuntu usually is, because more than 10% of its list is new.
 
 **All details** stand behind it, for the case that something looks odd:
 
 1. *Gate.* "STOPPED" stands there when something is over a limit.
 2. *Feeds.* "old bundles kept" means that a feed was not read. The reason stands next to it. The batch can be released, and hosts of that platform get older data.
 3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. A row of a minor release of Red Hat stands here when it says less than the row of the major release, because the scanner asks the minor release first. *Undetermined before, not affected now* is the same for a flaw about which nobody knew. Open the source page of some of them, and of every one that concerns software you know to be exposed.
+   **Windows, devices, programs and libraries.** One flaw has statements there about many versions, and nobody sees from two lines whether one was taken away. So the old and the new file are asked about the same versions, with the rule of the scanner, and what a version is told less stands here with that version as an example. "Called repaired in a version that was known before, and the list named no repair until now" is the one to look at first: a repair in an old version hides a flaw on every machine and looks like good news.
 4. *Got a fix*, *Fixes in a version that the package already had* and *Packages with their first fix.* A fixed version that is too low ends the finding on every host, as if the row were gone, and so does the version that is in the archive today when it is not the fix. Open the source page of every fix in a version that the package already had, and of some of the first fixes. A version that looks like nothing the package ever had is a reason to stop.
 5. *Packages that lost their list of published versions* and *Older versions that a release is now said to have published.* The scanner believes "not affected" only about a build that can come from the release. On an ordinary day both lists are empty.
 6. *Titles and severities* and *Known exploited CVEs.* Red Hat lowers a severity now and then, and an entry hardly ever leaves the KEV data. Look up every one that left it.
-7. *Rows drawn by lot.* Fifty of them, in case you want more than the three on the first page.
+7. *Rows drawn by lot.* Fifty of them, and one from each file about something else than packages, in case you want more than the three on the first page.
 8. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
 **The parts of the kernel.** `make content-bundle` also takes the file that says in which part of the kernel each flaw is, from `pipeline/provaforge/data/kernel`. It brings no finding and ends none. To renew it before a release: `python -m provaforge.kernelparts DIRECTORY --work WORK` in `pipeline`, then copy `kernel.jsonl.gz` there. The section "Parts of the kernel" of the report shows the builds that the rules were held against. A line with "nothing" there means that no machine with this kernel is told "not in this build".
@@ -229,6 +232,7 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
 | The rows of SUSE grow to more than three times their number and stop the gate | The first run after 2026-12-26: open flaws are in them again | Look at the numbers and take them with `--accept-move`, once |
 | "These rows of SUSE come from the records of its updates alone" | The OVAL files on ftp.suse.com could not be read, and there were no older rows | The reports say that flaws without an update are not listed. Run again. The next good run puts the whole rows in place |
+| "a version about which nobody knew is not affected now" for many flaws of one file, right after an update of this program | A new rule or a new line in a table of this program decides what was open before | Read in the changelog what changed, look at some of the flaws, and accept it once |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
 | "105 files about something else than packages are new" stands under *Gate*, and nothing stops | The first run after `make content-gather` | Look at some of the rows drawn by lot. A new file about a program, Windows or a device takes no finding away: a version is affected when one file says so |
@@ -270,7 +274,7 @@ The sources are asked at the same time, each one politely. Every step is a proce
 
 `work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
 
-**In the repository** the workflow `version-rows` does this each night. It is off like the others, until the variable `PROVAFORGE_VERSION_DATA_ENABLED` is `true`. It needs no secret, holds a token that can only read, and leaves its work in the cache of the default branch. The run that makes the batch restores the newest cache and adds `--gathered work/gather`.
+**In the repository** the workflow `version-data` does this each day, before it makes the batch (section 3.9). So a batch that is offered there has the same four kinds as the one that `scripts/get-version-data.sh` makes, by the same two programs. It holds a token that can only read while it does that. What the makers said stays in the cache of the default branch, and the next run goes on there. After 160 minutes the run makes the batch with what it has, and the change report names every maker that it did not get to. GitHub deletes a cache that nobody used for seven days. Then the next run asks for everything again.
 
 ### 3.5 End of support of a release
 
@@ -317,7 +321,7 @@ cd pipeline && python -m provaforge.attacked --content DIR --before last.json --
 
 After a change of the register run `make sources-doc`. `make content-lists` makes the lists in `dist/lists`, and `report.md` there says what is new (`pipeline/README.md`, section "Lists").
 
-### 3.6 Links to threat reports
+### 3.7 Links to threat reports
 
 `content/intel/tti.json` links CVEs to the reports of TRUV.IS that prove their exploitation (`docs/INTEL.md`). It is made by a program and reviewed by a person. Never edit it: the release refuses a file that `provaforge intel` did not write.
 
@@ -342,13 +346,13 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 **Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
 
-An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first.
+An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first. The same holds for an index with version data: with the parts of the kernel it has the version 1.5, and with what flaws take (`provaforge bundle --with-applies`) the version 1.6.
 
 **Switching the links off in a console** is a setting of an admin and needs no release.
 
 When a run says that the site was built earlier than the links in use, or that many reports are missing, the site was being rebuilt or restored. Run it again later. `--accept-missing` is for the day on which reports were really taken down.
 
-### 3.7 Lists about attacks
+### 3.8 Lists about attacks
 
 `make content-bundle` brings them along: the catalogue of CISA, its assessments (Vulnrichment), ATT&CK and the mapping of techniques. The two lists of CISA change every day and count for 14 days. When they are older, every console says "not known" for flaws that are not on the list, and says why. So they need a release at least every week, better every day:
 
@@ -373,7 +377,7 @@ PYTHONPATH=pipeline python3 -m provaforge.cli attacks notes --content content   
 make lint-intel
 ```
 
-### 3.6 Version data in a release: one person, at every batch
+### 3.9 Version data in a release: one person, at every batch
 
 One person's look at the summary of the changes is enough to release new version data. That is the decision of the product owner of 26 December 2026 (`docs/COVERAGE.md` section 1). The look itself cannot be left out, and no program can do it.
 
@@ -381,7 +385,7 @@ Once: finish sections 1, 2.2 and 3.2, then set `PROVAFORGE_VERSION_DATA_ENABLED`
 
 At every batch:
 
-1. **Open the pull request** "Version data of <day>: approve or refuse". The workflow `version-data` makes it each day and renews it until somebody approves. Its text is the summary (section 3.4 says what each part means). Open the rows that it names.
+1. **Open the pull request** "Version data of <day>: approve or refuse". The workflow `version-data` makes it each day and renews it until somebody approves. The first run takes one to two hours, because it asks the makers of programs, Windows and network devices for some 5,000 documents, and later ones about half an hour. Its text is the summary (section 3.4 says what each part means). Open the rows that it names.
 2. **Get its branch.** The second line also replaces an older offer that you had here:
 
    ```sh
@@ -431,16 +435,17 @@ An approval is a folder `content/approvals/<id>/` with two files: `report.md`, a
 | "an approval was merged since this run began", "another release was merged since this run began" | A run of `version-data` worked for some minutes while you merged. It offers nothing then | Nothing. The next run offers what fits |
 | "is merged and not on content-live yet" | `content-deliver` has not run or has failed | Start it by hand |
 
-### 3.7 When released version data is wrong
+### 3.10 When released version data is wrong
 
 Scanners never go back to an older release, and a file of version data never to an older day. So every correction is a new release:
 
 - **One row is wrong:** an entry with `takes_back: row` in `content/withdrawn.yaml` (section 5), merged, then `content-release` by hand. It needs no new batch. **One CVE is wrong everywhere:** `takes_back: id`.
 - **The data of one system is wrong:** start `content-release` by hand with the file in `drop_bundles`, for example `rows/debian-12.jsonl.gz`. A batch that is approved and waits stays out of this release and needs a new approval. Until a later batch brings it back, every report on such a machine says that there is no version data for its release, and its findings from version data are closed as "check gone". They are not called repaired.
+- **A condition is wrong, and machines are called "Protected" or "Not in use" that are not:** take the file out today, `applies/<system>-<release>.jsonl.gz` in `drop_bundles`, for example `applies/debian-13.jsonl.gz`. From the next scan on no flaw of that release is called "Protected" or "Not in use" because of it: they are "Not checked", or what the scan sees in use. A detection and the build rules of the kernel keep their own answers. Then correct the condition (`pipeline/README.md`), make a batch, approve and release it. Nothing was closed by the wrong answer, so nothing has to be opened again.
 - **The list is right again:** start `version-data`, approve, release. When everything was taken out, this is a first batch again: its page has no comparison, so look at the size of each list (section 3.4).
 - **The end date has passed:** scanners go on, mark every report as stale and are strict. `content-deliver` refuses an expired release. Start `content-release`, merge, and it delivers the new one.
 
-### 3.8 Where scanners pull from
+### 3.11 Where scanners pull from
 
 `https://raw.githubusercontent.com/OWNER/REPO/content-live/content`, or any folder or https address with the same files. For a private repository the scanner needs a token that can read it, in `PROVASET_CONTENT_TOKEN`. That token can read the whole repository, the source code too. So customers need another place: a repository or a web server of its own that shows the folder `content` of the branch (`git clone --depth 1 --branch content-live`).
 
@@ -563,6 +568,79 @@ A candidate is `blocked` when the two drafting runs disagree. The pipeline recor
 A candidate is `no_rows` when the structured feeds give no version row for a package in scope. The pipeline never invents one.
 
 Set `PROVAFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the workflow cannot be started by mistake.
+
+### 7.1 The detection engine, by hand-off
+
+This is how the engine is run today. An agent in a session, or a person, answers the questions. No key and no money is needed. `docs/DETECTION_ENGINE.md` is the contract, `pipeline/README.md` has every option.
+
+```sh
+make build && export PROVASET_BIN=$PWD/bin/provaset
+provaforge research --id CVE-2023-51764 --work work --scope my-scope.yaml     # pages and feeds
+provaforge rows --id CVE-2023-51764 --work work --scope my-scope.yaml
+cd pipeline
+python -m provaforge.forge read --work ../work --id CVE-2023-51764 --way handoff --dir ../../readers --apart --other-builds --check-names
+```
+
+1. The last command makes two folders and stops with exit status 3: `readers/a/<CVE>/reading-a` and `readers/b/<CVE>/reading-b`.
+2. **Start one fresh agent for each folder, with this order and no more:** "In the folder below there is one task. The README.md in it says how." Give it the folder and nothing else. It must not see the repository, the other folder, or an earlier discussion of the flaw. Two agents that know what the other wrote are one reader. Do not tell them what you expect.
+3. Run the same command again. It checks the answers and compares them. When it stops with exit status 3 again, a question for a third reading stands in `readers/third/<CVE>/question-qNN`. A third fresh agent answers it. Repeat until the exit status is 0.
+4. Build, attack and prove:
+
+```sh
+python -m provaforge.forge build --work ../work --id CVE-2023-51764
+python -m provaforge.forge dates ../work/CVE-2023-51764/forge/rows.json --lists ../work/lists      # days of fixes, change logs of CentOS Stream
+python -m provaforge.forge back CVE-2023-51764 --work ../work --lists ../work/lists --lab
+```
+
+5. Read `work/<CVE>/forge/review.md`. Its list for a person comes first: open differences (`decide` settles one), what the readers say is missing, settings that the manual does not know. The decision is in `score.json`.
+
+| Decision | What to do |
+| --- | --- |
+| `accept_for_review` | The check stands in `detection/accepted/`. Review it with `docs/AUTHORING.md` section 8, then put it into `content/detections` on a branch. A person fills `reviewed_by` |
+| `fall_back` | The version rows stand in `detection/fallback/` and can be used. The reason says what kept the condition back. Mostly it is a program that the lab has no recipe for |
+| `refuse` | Not even the rows can be used. The reason names the build or the row. Repair the feed or ask a person |
+
+**The lists have to be complete before `back` runs.** `--other-builds` reads snapshot.debian.org, api.launchpad.net and gitlab.com. `back --lists` reads files. `lab/tools/published_versions.py --cache work/lists` fetches those of Debian and Ubuntu, `dates` the rest.
+
+**After a change of the rules for readers** old answers are void, and `read` asks again. `--older-rules` takes them all the same, to measure the engine. A check for a release needs answers to the rules of today, and the page says so.
+
+**After a new class of attacks** run it against the checks that exist: `python -m provaforge.forge attack --lists ../work/lists --lab --out ../work/attacked.json`. Exit status 1 means that a released check calls an open machine safe. For builds between two minor releases of Red Hat, `widen` adds the missing rows.
+
+### 7.2 The detection engine alone, every day
+
+Not set up. The parts exist, and nobody has let them run without a person. What is needed, in this order:
+
+| Needed | Why | State |
+| --- | --- | --- |
+| **A key of a provider**, in a secret of its own that no other job can read | `--way batch` and `--way api` | The code was tried with the SDK over a transport in memory. No live call was made. The account needs 30-day data retention for Claude Opus 5.6 |
+| **A second blind trial over the API** | The readings so far came from agents in a session. The same rules can give other answers over the API | Not done. About 10 dollars for 20 flaws |
+| **Limits on money** | A queue that repeats an error can spend without end | A monthly limit in the console of the provider, which the engine cannot raise. The engine has no counter of its own for a day, and one has to be built: the number of flaws per run, and a stop when the token counts in `readings/*.json` pass a sum |
+| **A lab machine** with Docker, 4 cores, 16 GB of memory and 60 GB of disk, that does nothing else | Proof and attacks. `back --lab` waits while the load is above 12, so on a shared machine a flaw can take hours | None. It needs no key, no way into the network of a customer, and no signing key |
+| **A timer** | `discover`, `research` and `rows` for new flaws, then `read --way batch` (sends), some hours later the same command (fetches), then the questions, `build`, `back` | The commands exist, the job does not. Exit status 3 means "come back later" |
+| **A place for the results** | Pull requests with the check and `review.md` | `provaforge publish` knows the files of the older way only |
+| **A person, every working day** | Reads the pages, settles differences, fills `reviewed_by`, looks at `queue` and at the work orders | Nobody is named |
+
+**What it costs, estimated and not measured.** The packets of the 21 flaws of both trials have about 50,000 characters each, that is about 12,000 tokens, and the answers about 4,000. With the prices of December 2026 (4 dollars for a million tokens in, 20 out) and as much thinking as answer, two readings and the usual one or two questions come to about 0.50 dollars for a flaw, or 0.25 in a batch. Ten flaws a day are then about 75 dollars a month in batches. The largest packet of the trial had twice the size of the average one. Read the real numbers in `readings/*.json` before you raise a limit.
+
+**What must stay as it is:** the model gets text and a form, and no tool, network, shell or key. The job that calls the model has no right to write to the repository, the job that opens the pull request has no key of the provider, and neither can sign. Nothing is released without the name of a person.
+
+### 7.3 The part that may only add
+
+Checks that a program has made, and the real tests, can go to the scanners without a person who reads them. What they say can add a finding and never hide one (`docs/SPEC.md` section 7.7, `docs/REAL_TESTS.md` section 9). It is off. To switch it on:
+
+| Step | Where |
+| --- | --- |
+| Make a key of its own, whose id begins with `add-`: `provaforge keygen --out <dir> --key-id add-2027`. Keep it apart from the key for releases | A machine of your own |
+| Commit its public half as `content/keys/only-add/<key id>.json` | A pull request that a person reads |
+| Make the environment `content-added`. It allows the default branch only, and asks nobody. Put the private key there as `PROVAFORGE_ADDING_KEY` | Settings, Environments |
+| Protect the default branch: the check `only-adds` has to be green, and a pull request needs the approval of a person. Let nothing merge by itself before both are there | Settings, Branches |
+| Set the variable `PROVAFORGE_ADDED_ENABLED` to `true` | Settings, Variables |
+| Put the public key into `only-add/` of the trust directory of each scanner and console. Without it they ask for nothing | Each scanner |
+| A scanner whose version data is made on its own machine (`scripts/get-version-data.sh`) has content of its own. Let `content.added_source` name the content on GitHub | The configuration |
+
+`content-added` then signs the part after each merge that touches it, and once a day, because the part ends after 14 days. **What `only-adds` cannot see** is a pull request of the run that calls itself something else. Against that stands the person who has to approve everything that is not of the run.
+
+**To end a bad check,** put its id into `content/withdrawn.yaml`. A bad test ends when its file is gone from `content/tests/`. Both hold for a scanner with its first pull after the part is signed again. The quickest way is to take the public key out of the trust directory: then nothing of the part counts any more.
 
 ## 8. Operating a scanner
 

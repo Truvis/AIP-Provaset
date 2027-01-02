@@ -1,0 +1,42 @@
+id: rule-text
+version: 1
+status: ready
+name: A rule whose text matches a pattern
+f4: []
+reader_view: >-
+  Choose this when a kind of line that can stand many times (a rewrite rule, a proxy rule, a listener address, an access
+  rule) is dangerous only when its text has a certain form.
+facts: [instances, httpd, nginx, xmlconf]
+form:
+  - {slot: program, type: program, required: false, one_of: reader, from: [precondition.program], ask: "Which server program reads the rules?"}
+  - {slot: file, type: file, required: false, one_of: reader, from: [place.place], ask: "In which file do the rules stand, on each platform the documents name?"}
+  - {slot: rules, type: rules, required: true, from: [precondition.setting, precondition.values], ask: "Which kind of line is dangerous, and what has its text to look like? Give examples from the documents of lines that are open and lines that are not."}
+  - {slot: examples, type: examples, required: true, from: [precondition.quote, safe_when.quote], ask: "Which complete example lines do the documents give, and does each of them open the flaw?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, {{rules}}) || (any_instance({{program}}, i, {{any_rule}}) ? {{unknown}} : false)'
+  of_file: '{{rules}}'
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known, of_program], proof: "No instance has a line of this kind at all. A line that is there and does not match gives unknown, because the pattern may miss a form."}
+highest_tier: T3
+never_says:
+  - Not exposed because a rule does not match the pattern.
+  - What a file says that only parts of a site read, such as .htaccess.
+  - Whether a request can reach the rule.
+states:
+  sets: [rows, setting, server]
+  extra:
+    - {id: harmless-rule-of-the-same-kind, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [not_affected, exposed], level: container}
+    - {id: harmless-rule-first, covers: set_twice, make: {setting: safe_then_vulnerable}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [not_affected, affected_not_exposed], level: container}
+    - {id: no-rule-of-this-kind, covers: default, make: {setting: not_set}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [exposed, not_affected], level: container}
+  without: {}
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: systemd, notes: "One machine for each example line of the form, in the main file and in an include."}
+texts:
+  met: "{{program_name}} has a rule of the form that opens the flaw."
+  not_met: "No {{program_name}} that runs or starts has a rule of this kind."
+  description: "A line of the kind {{rule_names}} has the form that opens the flaw. Lines of this kind in another form give unknown."
+example:
+  program: nginx
+  rules: [{key: rewrite, match: [{argument: 1, pattern: "\\$\\d.*\\$\\d"}]}]
+  examples: [{key: rewrite, args: ["^/((.*))$", "/x?a=$1&b=$2", "redirect"], open: true}, {key: rewrite, args: ["^/old$", "/new", "last"], open: false}]
+  carriers: [{package: nginx, manager: dpkg, epoch: null}]

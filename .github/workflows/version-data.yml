@@ -9,7 +9,8 @@
 # 3.6). Merged without that, the pull request releases nothing.
 #
 # The work is split so that no job holds more than it needs:
-#   read    reads the public lists, about 700 MB. No secret, no login, and a token
+#   read    asks the makers of programs, Windows and network devices, then reads
+#           the lists of the Linux distributions. No secret, no login, and a token
 #           that can only read. It parses what others wrote.
 #   offer   has a token that can write and never sees the lists. It makes the
 #           report again from the files, so the text of the pull request is what
@@ -17,7 +18,16 @@
 #           get into it in two places only, and in quotation marks: why a list was
 #           not taken, and what a list said that has no row.
 #
-# The files of the batch, about 10 MB, go on the branch version-data/next. It has
+# The batch has the same four kinds of data as scripts/get-version-data.sh makes
+# on the machine of an owner, by the same two programs: provaforge gather and
+# provaforge bundle. The makers give some 5,000 small documents, asked for one
+# after the other with a pause. That takes one to two hours the first time and
+# some minutes after that. What was fetched stays in the cache of the default
+# branch, under a new key at every run, and the next run goes on there. A maker
+# that does not answer holds up nothing: what he said before stays in the batch,
+# and the change report names him.
+#
+# The files of the batch, about 25 MB, go on the branch version-data/next. It has
 # no history, and the next offer replaces it. The pull request comes from
 # version-data/offer. A batch that a person has approved is never replaced before
 # it is released.
@@ -31,7 +41,7 @@ on:
   workflow_dispatch:
     inputs:
       accept_move:
-        description: "Lists that may shrink by more than a tenth, separated by spaces, for example rows/debian-12 (docs/RUNBOOK.md section 3.4). Whoever approves accepts it once more"
+        description: "Lists that may shrink by more than a tenth, separated by spaces, for example rows/debian-12, kernel.jsonl.gz, attacks/cisa-kev or maker-tomcat (docs/RUNBOOK.md section 3.4). Whoever approves accepts it once more"
         type: string
         default: ""
 
@@ -49,7 +59,7 @@ jobs:
       vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 240
     permissions:
       contents: read
     outputs:
@@ -79,6 +89,39 @@ jobs:
         env:
           PYTHONPATH: pipeline
         run: python -m provaforge.cli collect --no-fetch
+      - name: Get what the makers said in the last run
+        if: steps.may.outputs.offer == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: work/gather
+          key: gathered-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gathered-
+      # Exit status 1 means that some maker did not answer. What he said before
+      # stays in use, and the change report names him. After 160 minutes the run
+      # goes on with what it has, and the next one continues there.
+      - name: Ask the makers of programs, Windows and network devices for what is new
+        if: steps.may.outputs.offer == 'true'
+        env:
+          PYTHONPATH: pipeline
+          IN_ACCEPT: ${{ inputs.accept_move }}
+        run: |
+          set -f
+          set --
+          for group in $IN_ACCEPT; do
+            if printf '%s' "$group" | grep -Eq '^maker-[a-z0-9-]{1,32}$'; then set -- "$@" --accept-move "$group"; fi
+          done
+          code=0
+          timeout --signal=INT --kill-after=60 160m python -m provaforge.cli gather --work work/gather "$@" > "$RUNNER_TEMP/gathered.json" || code=$?
+          if [ "$code" -gt 1 ]; then
+            echo "::warning::the makers were not asked to the end (status $code). The next run goes on there"
+          fi
+          jq -r '.sources[]? | select(.status != "new") | "::warning::\(.name): \(.message)"' "$RUNNER_TEMP/gathered.json" || true
+      - name: Keep what the makers said for the next run
+        if: always() && steps.may.outputs.offer == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: work/gather
+          key: gathered-${{ github.run_id }}-${{ github.run_attempt }}
       # Exit status 1 means that the batch is complete and that a person has to
       # look at something first: a list that could not be read, or a change that
       # is over a limit. Both stand on the first page of the report.
@@ -92,13 +135,21 @@ jobs:
           set -f
           set --
           for group in $IN_ACCEPT; do
-            if ! printf '%s' "$group" | grep -Eq '^(rows/[a-z0-9-]{1,32}-[A-Za-z0-9.]{1,32}(\.jsonl\.gz)?|meta|signals\.json\.gz)$'; then
+            # The list of a maker of programs: its rows are made again from it.
+            if printf '%s' "$group" | grep -Eq '^maker-[a-z0-9-]{1,32}$'; then group="rows/$group-all"; fi
+            # The name of a file with or without its end, in every kind that signing takes, and
+            # the two names for more than one file.
+            case "$group" in
+              meta|new|*.gz) path="$group" ;;
+              *) path="$group.jsonl.gz" ;;
+            esac
+            if [ "$group" != meta ] && [ "$group" != new ] && ! printf '%s' "$path" | grep -Eq '^(rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|applies/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$'; then
               echo "::error::not the name of a list: rejected"; exit 1
             fi
             set -- "$@" --accept-move "$group"
           done
           code=0
-          python -m provaforge.cli bundle --content content --out "$RUNNER_TEMP/batch" --downloads "$RUNNER_TEMP/lists" "$@" || code=$?
+          python -m provaforge.cli bundle --content content --gathered work/gather --with-kernel-parts --with-applies --out "$RUNNER_TEMP/batch" --downloads "$RUNNER_TEMP/lists" "$@" || code=$?
           if [ "$code" -gt 1 ]; then exit "$code"; fi
           echo "made=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

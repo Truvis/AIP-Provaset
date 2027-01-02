@@ -247,7 +247,7 @@ func (b *builder) flowTable() []Block {
 }
 
 func (b *builder) periodFlow() Section {
-	return Section{Note: "Every line of the sum has its cause.", Blocks: b.flowTable()}
+	return Section{Blocks: b.flowTable()}
 }
 
 // share draws one whole in two parts, met and not met.
@@ -304,13 +304,13 @@ func (b *builder) ruleSentence() string {
 		}
 		parts = append(parts, num(r.Days)+" for "+lowerFirst(vis(r.Name, 60)))
 	}
-	return "The rule: " + list(parts) + ". Set on " + b.longDay(p.From) + ". The clock starts when a scan first sees the finding."
+	return "The rule: " + list(parts) + ". Set on " + b.longDay(p.From) + ". It counts from the scan that first sees a finding."
 }
 
 func (b *builder) targetsShort() Section { return Section{Blocks: b.inTime()} }
 
 func (b *builder) flowAndTargets() Section {
-	return Section{Key: "period_flow", Name: "In the period", Note: "Every line of the sum has its cause.", Blocks: []Block{Columns{
+	return Section{Key: "period_flow", Name: "In the period", Blocks: []Block{Columns{
 		Left:  append([]Block{Heading{"What changed"}}, b.flowTable()...),
 		Right: append([]Block{Heading{"In time"}}, b.inTime()...),
 	}}}
@@ -440,18 +440,22 @@ func (b *builder) notChecked() Section {
 	}
 	s.Note += " All names are in the report Coverage."
 	t := &Table{Cols: []Col{{Head: "Why", Share: 1.2}, {Head: "Machines", Right: true, Fit: true}, {Head: "For example", Share: 1}, {Head: "Oldest good scan", Right: true, Fit: true}}}
+	shown := 2
+	if len(d.NotChecked) > 3 { // each row on one line, or the summary needs a third page
+		shown = 1
+	}
 	for i, r := range d.NotChecked {
 		if i == 5 {
 			break
 		}
 		var names []Span
-		for k, m := range r.Machines[:min(len(r.Machines), 2)] {
+		for k, m := range r.Machines[:min(len(r.Machines), shown)] {
 			if k > 0 {
 				names = append(names, plain(", "))
 			}
 			names = append(names, Span{Text: shortName(d.MachineList[m].Name), Style: Strong | Loose})
 		}
-		if more := len(r.Machines) - 2; more > 0 {
+		if more := len(r.Machines) - shown; more > 0 {
 			names = append(names, plain(" and "+num(more)+" more"))
 		}
 		last := "Never"

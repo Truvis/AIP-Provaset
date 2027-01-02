@@ -209,6 +209,9 @@ func (s *MachineService) Create(ctx context.Context, p Principal, in NewMachine)
 		} else if ok {
 			return alreadyThere(old.Kind, old.Name)
 		}
+		if err := mayChangeTags(ctx, tx, p, now, nil, d.machine.Tags); err != nil {
+			return err
+		}
 		if err := tx.InsertMachine(ctx, d.machine); err != nil {
 			return err
 		}
@@ -253,6 +256,9 @@ func (e edit) way(m Machine) (string, error) {
 		return "", err
 	}
 	in := NewMachine{Kind: AccessSSH, Address: u.Hostname(), User: u.User.Username(), Port: 22}
+	if m.Windows() { // it stays one
+		in.System = SystemWindows
+	}
 	if port := u.Port(); port != "" {
 		if in.Port, err = strconv.Atoi(port); err != nil {
 			return "", err
@@ -327,7 +333,7 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 		}
 		e.credential = nil
 	}
-	was := m.Target
+	was, tags := m.Target, m.Tags
 	if e.address != nil || e.user != nil || e.port != nil {
 		switch {
 		case m.Kind == AccessRootfs && e.address != nil:
@@ -359,6 +365,9 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 	}
 	if m.Target != was {
 		details["target"] = Visible(m.Target, 200)
+	}
+	if err := mayChangeTags(ctx, tx, p, now, tags, m.Tags); err != nil {
+		return false, err
 	}
 	if id := details["credential"]; id != "" {
 		c, err := tx.Credential(ctx, id)

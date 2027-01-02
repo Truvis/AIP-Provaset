@@ -20,7 +20,7 @@ func TestContentPage(t *testing.T) {
 	const page = "/settings/content"
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get(page).has(t, 200, "Version 42", "Up to date", "Checks", "Approved byVersion dataNobody yet", "From", "Sources 7", "CISA, known exploited", "Used in attacks", "24 Dec", "Links to own reports 4", "Versions of before, and the key", "Only content that one of these keys has signed is used.")
-	a.hasNot(t, "Update now", "Add a link", "touches", "Does it apply here")
+	a.hasNot(t, "Update now", "Add a link", "Does it apply here", "Automatic checks")
 	v.checkPage(a)
 	v.post(page+"/pull", nil).has(t, 403)
 	v.post(page+"/threat-reports", url.Values{"threat_reports": {"on"}}).has(t, 403)
@@ -106,6 +106,34 @@ func TestSourcesOfContent(t *testing.T) {
 	about.hasNot(t, "msrc-cvrf", "cisa-ssvc", "CISA list of exploited flaws")
 	v.checkPage(a)
 	v.checkPage(about)
+}
+
+// What is new in the content since design A was drawn: the file about what flaws need is a source, a
+// detection that nobody has read says so, and the part that may only add has its line.
+func TestNewKindsOfContent(t *testing.T) {
+	if got := feedGives(core.FeedStatus{Kinds: []model.BundleKind{model.BundleApplies}}); got == "" {
+		t.Error("the conditions of flaws have no row among the sources")
+	}
+	for _, c := range []struct {
+		in    *model.AddedInfo
+		shown bool
+		value string
+		bad   bool
+	}{
+		{nil, false, "", false},
+		{&model.AddedInfo{Status: model.BundleCurrent, DetectionsLoaded: 12, GeneratedAt: demo.Now}, true, "12", false},
+		{&model.AddedInfo{Status: model.BundleLastGood, DetectionsLoaded: 12, GeneratedAt: demo.Now, Reason: "the signature does not fit"}, true, "12", true},
+		{&model.AddedInfo{Status: model.BundleMissing, Reason: "there is none at the source"}, true, "None", true},
+	} {
+		if row, shown := automaticRow(demo.Now, c.in); shown != c.shown || row.Value != c.value || row.Bad != c.bad {
+			t.Errorf("%+v: %+v, %v", c.in, row, shown)
+		}
+	}
+	p := &checkPage{}
+	p.facts(core.DetectionDetail{Row: core.DetectionRow{Origin: core.OriginDetection, Automatic: true}})
+	if len(p.Facts) == 0 || p.Facts[0].Text != core.AutomaticDetection {
+		t.Errorf("the page of an automatic check says %+v", p.Facts)
+	}
 }
 
 // changedContent answers with a state of the content that the sample does not have. setContent puts it

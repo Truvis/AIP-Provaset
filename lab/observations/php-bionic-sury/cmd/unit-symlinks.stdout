@@ -1,0 +1,4 @@
+/etc/systemd/system/timers.target.wants/apt-daily-upgrade.timer -> /lib/systemd/system/apt-daily-upgrade.timer
+/etc/systemd/system/timers.target.wants/apt-daily.timer -> /lib/systemd/system/apt-daily.timer
+/etc/systemd/system/timers.target.wants/fstrim.timer -> /lib/systemd/system/fstrim.timer
+/etc/systemd/system/timers.target.wants/motd-news.timer -> /lib/systemd/system/motd-news.timer

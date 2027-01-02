@@ -96,7 +96,7 @@ func aWorld(t *testing.T, machines []worldMachine) (*client, map[string]string) 
 			return tx.MarkScanned(ctx, m.ID, core.ScanMark{At: m.LastScanAt, ScanID: scan.ID, Error: m.LastError, Access: m.Access})
 		}))
 		var changes []core.FindingChange
-		uses := map[string]model.Use{}
+		uses := map[string]core.SeenUse{}
 		for _, f := range x.flaws {
 			opened := now.AddDate(0, 0, -10)
 			y := core.Finding{ID: core.NewID(), Machine: m.Ref(), Kind: m.Kind, OS: m.OS, DetectionID: f.id, Title: "Flaw in " + f.pkg, State: core.FindingOpen, Status: core.FindingOpen, Verdict: model.VerdictExposed, Origin: core.OriginFeed, Basis: model.BasisUnconditional, Severity: f.level, Priority: f.level, Tier: model.TierT2, Package: f.pkg, InstalledVersion: "1.0-1", FixedVersion: "1.1-1",
@@ -107,7 +107,7 @@ func aWorld(t *testing.T, machines []worldMachine) (*client, map[string]string) 
 			if f.kind == core.FixSetting {
 				y.Origin, y.Basis, y.Tier = core.OriginDetection, model.BasisConditionMet, model.TierT1
 			}
-			uses[f.id] = model.Use{State: model.UseNow, How: model.HowRuns, Part: "sshd"}
+			uses[f.id] = core.SeenUse{Use: &model.Use{State: model.UseNow, How: model.HowRuns, Part: "sshd"}}
 			changes = append(changes, core.FindingChange{Finding: y, New: true, Result: &model.Finding{ID: y.DetectionID, Title: y.Title, Verdict: y.Verdict, Package: y.Package, InstalledVersion: y.InstalledVersion, FixedVersion: y.FixedVersion},
 				Events: []core.FindingEvent{{FindingID: y.ID, At: opened, Kind: core.EventOpened, Cause: core.CauseMachine, ScanID: scan.ID, After: y.Snapshot(opened)}}})
 		}

@@ -105,6 +105,8 @@ type info struct {
 	// n is set for a sum: that many open findings that are alike. It has no
 	// id, no detection and no full.
 	n int
+	// answer says whether the flaw applies on the machine.
+	answer core.Answer
 }
 
 // weight is the number of findings that x stands for.
@@ -442,7 +444,7 @@ func (c *collector) readMachines() error {
 // addressOf takes the account name out of a target: a report names no account
 // of a machine.
 func addressOf(target string) string {
-	rest, ssh := strings.CutPrefix(target, "ssh://")
+	rest, ssh := core.CutSSH(target)
 	if !ssh {
 		return target
 	}
@@ -586,7 +588,7 @@ func (c *collector) readSums() (err error) {
 			if !c.ofOwner(s.Owner) {
 				continue
 			}
-			c.sums = append(c.sums, &info{n: s.N, machine: i, owner: s.Owner, pkg: s.Fix.Package, fix: s.Fix, openedAt: s.OpenedAt, firstSeen: s.OpenedAt, dueAt: s.DueAt, dueDays: s.DueDays, state: core.FindingOpen,
+			c.sums = append(c.sums, &info{n: s.N, machine: i, owner: s.Owner, pkg: s.Fix.Package, fix: s.Fix, openedAt: s.OpenedAt, firstSeen: s.OpenedAt, dueAt: s.DueAt, dueDays: s.DueDays, state: core.FindingOpen, answer: s.Answer,
 				approved: s.ApprovedBy, now: snap{open: true, verdict: core.ExposedByVersion, priority: s.Priority, installed: s.InstalledVersion}})
 		}
 	}
@@ -718,6 +720,11 @@ func (n *counter) add(x *info) {
 		return
 	}
 	f.Open += w
+	if answer := x.answer; x.full != nil {
+		f.Applies.Add(x.full.Answer(), w)
+	} else {
+		f.Applies.Add(answer, w)
+	}
 	c.doc.MachineList[x.machine].Open += w
 	n.openOn[x.machine] = true
 	if v := n.byVerdict[s.verdict]; v != nil {

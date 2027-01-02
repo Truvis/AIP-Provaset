@@ -2,8 +2,10 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -231,4 +233,110 @@ func (b bulkTree) readMany(ctx context.Context, paths []string, max int64) map[s
 		out[strings.TrimPrefix(p, b.root)] = data
 	}
 	return out
+}
+
+// Requests that name many files look at them together. The facts are those of one by one.
+func TestManyRequestedFiles(t *testing.T) {
+	files := map[string]string{
+		"etc/os-release": "ID=debian\nVERSION_ID=12\n", "etc/app/tls.key": "password MARKER\n", "etc/app/out.conf": "-> ../../srv/out.conf", "srv/out.conf": "a MARKER\n",
+		"etc/app/tokey.conf": "-> tls.key", "etc/app/nowhere.conf": "-> none", "etc/app/link.conf": "-> 01.conf", "etc/app/exec": "x",
+	}
+	reqs := []model.FactRequest{{Fact: model.FactFile, Path: "/etc/app/exec"}, {Fact: model.FactFile, Path: "/etc/none/of/this"}, {Fact: model.FactFile, Path: "/etc/app"}}
+	for i := range 60 {
+		files[fmt.Sprintf("etc/app/%02d.conf", i)] = fmt.Sprintf("Port %d\n", 1000+i)
+		reqs = append(reqs, model.FactRequest{Fact: model.FactKV, Path: fmt.Sprintf("/etc/app/%02d.conf", i), Format: model.KVSpace},
+			model.FactRequest{Fact: model.FactFile, Path: fmt.Sprintf("/etc/app/%02d.conf", i)})
+	}
+	for _, name := range []string{"out", "tokey", "nowhere", "link", "missing"} {
+		reqs = append(reqs, model.FactRequest{Fact: model.FactKV, Path: "/etc/app/" + name + ".conf", Format: model.KVSpace})
+	}
+	root := writeTree(t, files)
+	openWay(t, root)
+	if err := os.Chmod(root+"/etc/app/exec", os.ModeSetuid|0o711); err != nil {
+		t.Fatal(err)
+	}
+	run := func(bulk bool) (*model.Facts, int) {
+		count := 0
+		tree := &remoteTree{fakeTransport: liveTree(t, root, nil), fs: countingFS(t, &count), root: root}
+		if bulk {
+			return collectOK(t, bulkTree{tree}, reqs...), count
+		}
+		return collectOK(t, tree, reqs...), count
+	}
+	single, many := run(false)
+	batch, few := run(true)
+	single.Target, batch.Target = nil, nil
+	if !reflect.DeepEqual(single, batch) {
+		t.Errorf("one by one %+v\ntogether %+v", single, batch)
+	}
+	if len(batch.KV) != 62 || batch.KV["/etc/app/link.conf"]["port"][0] != "1001" || batch.File["/etc/app/exec"].Mode != "4711" || batch.File["/etc/none/of/this"].Exists {
+		t.Errorf("%d files, %+v", len(batch.KV), batch.File["/etc/app/exec"])
+	}
+	noMarker(t, batch)
+	wantUnknown(t, batch, "kv./etc/app/tokey.conf", "deny list")
+	wantUnknown(t, batch, "kv./etc/app/out.conf", "outside the allowed paths")
+	wantUnknown(t, batch, "kv./etc/app/nowhere.conf", "link to a file that is not there")
+	if few > 50 || many < 250 {
+		t.Errorf("%d commands together, %d one by one", few, many)
+	}
+}
+
+func (b bulkTree) realPaths(ctx context.Context, paths []string) []string {
+	below := make([]string, len(paths))
+	for i, p := range paths {
+		below[i] = b.root + p
+	}
+	out := b.fs.realPaths(ctx, below)
+	for i, p := range out {
+		out[i] = strings.TrimPrefix(p, b.root)
+	}
+	return out
+}
+
+// A part of a scan that is on a ration gets so many commands and no more. The one that runs is
+// not cut off, and the connection is as good as before for everybody else.
+func TestRation(t *testing.T) {
+	limit := timeLimit{}
+	sent := 0
+	slow := false
+	send := func(context.Context, []string, []string, time.Duration, int64) (*CommandResult, error) {
+		sent++
+		if slow {
+			return nil, context.DeadlineExceeded
+		}
+		return &CommandResult{}, nil
+	}
+	ask := func(ctx context.Context) error {
+		_, err := limit.run(ctx, []string{"true"}, time.Second, 0, send)
+		return err
+	}
+	if err := ask(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	sent = 0
+	ration := NewRation(3, time.Now().Add(time.Hour))
+	ctx := WithRation(t.Context(), ration)
+	for range 3 {
+		if err := ask(ctx); err != nil || ration.Empty() {
+			t.Errorf("%v", err)
+		}
+	}
+	if err := ask(ctx); !errors.Is(err, ErrRation) || !ration.Empty() || sent != 3 {
+		t.Errorf("%v after %d commands", err, sent)
+	}
+	if err := ask(WithRation(t.Context(), NewRation(3, time.Now().Add(-time.Second)))); !errors.Is(err, ErrRation) {
+		t.Errorf("after its time: %v", err)
+	}
+	// Slow answers count for the one who asked.
+	slow = true
+	ctx = WithRation(t.Context(), NewRation(10, time.Now().Add(time.Hour)))
+	for i := range 5 {
+		if err := ask(ctx); errors.Is(err, ErrRation) != (i >= maxSlow) {
+			t.Errorf("question %d: %v", i, err)
+		}
+	}
+	slow = false
+	if err := ask(t.Context()); err != nil {
+		t.Errorf("the rest of the scan: %v", err)
+	}
 }

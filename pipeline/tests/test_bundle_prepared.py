@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from provaforge import cli, register, retired
 from provaforge.approval import record as write_approval
 from provaforge.approval import version_in_use
-from provaforge.bundles import files, makers
+from provaforge.bundles import files, makers, told
 from provaforge.bundles.build import REPORT, build
 from provaforge.bundles.download import Downloads
 from provaforge.bundles.model import FeedError
@@ -185,10 +185,11 @@ def test_a_repair_that_came_out_hides_nothing():
     head = documents(EXAMPLE / EPMM)[0]
     old, new = (makers.Statements(EPMM, head, [{"package": "ivanti-epmm", "ranges": [{"introduced": "12.5.0.0", **fixed, "ids": ["2099-0201"]}]}]) for fixed in ({}, {"fixed": "12.5.0.9"}))
     key = ("ivanti-epmm", "2099-0201")
-    assert makers.weaker(old, new, *key, old.said()[key], new.said()[key]) == ""
+    assert told.less(old, new) == [] or told.less(old, new)[0].kind == "first fix"
     lower = makers.Statements(EPMM, head, [{"package": "ivanti-epmm", "ranges": [{"introduced": "12.5.0.0", "fixed": "12.5.0.7", "ids": ["2099-0201"]}]}])
-    assert makers.weaker(new, lower, *key, new.said()[key], lower.said()[key]) in ("12.5.0.7", "12.5.0.8")
-    assert makers.weaker(lower, new, *key, lower.said()[key], new.said()[key]) == ""
+    (one,) = told.less(new, lower)
+    assert (one.package, one.cve, one.kind) == (*key, "weaker") and one.version in ("12.5.0.7", "12.5.0.8")
+    assert told.less(lower, new) == []
 
 
 def test_files_in_use_stay_when_the_new_ones_are_worse(work):
@@ -263,3 +264,14 @@ def test_the_command(work, capsys):
     arguments = ["bundle", "--out", str(work / "bundles"), "--content", str(work / "content"), "--downloads", str(work / "downloads"), "--offline", "--only", "prepared", "--prepared", str(work / "work")]
     assert cli.main(arguments) in (0, 1)
     assert json.loads(capsys.readouterr().out)["bundles"] == 6
+
+
+def test_a_program_that_breaks_off_does_not_look_like_one_that_is_done(work, capsys, monkeypatch):
+    """1 is "done, and somebody has to look at it". A folder that nobody may write to, and a mistake of this program, are not that."""
+    for error, code in ((PermissionError(13, "Permission denied", "/downloads/x"), 2), (KeyError("a mistake"), 3)):
+        def broken(*args, **options):
+            raise error
+
+        monkeypatch.setattr("provaforge.bundles.build.build", broken)
+        assert cli.main(["bundle", "--out", str(work / "bundles"), "--content", str(work / "content"), "--downloads", str(work / "downloads"), "--offline"]) == code
+    assert "Permission denied" in capsys.readouterr().err

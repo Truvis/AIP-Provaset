@@ -1,0 +1,30 @@
+C:Q1t2TQi18uYr7ADeAv7496ziUVd00=
+P:openssh-server-pam
+V:9.9_p2-r0
+A:x86_64
+S:603202
+I:1357941
+T:OpenSSH server with pam support
+U:https://www.openssh.com/portable.html
+L:SSH-OpenSSH
+o:openssh
+m:Natanael Copa <ncopa@alpinelinux.org>
+t:1793869250
+c:bbdd8314c8fb57b71e9d29366b7b7820245d1ce7
+D:openssh-keygen=9.9_p2-r1 openssh-server-common=9.9_p2-r1 so:libc.musl-x86_64.so.1 so:libcrypto.so.3 so:libpam.so.0 so:libz.so.1
+p:cmd:sshd.pam=9.9_p2-r1
+F:etc
+F:etc/pam.d
+R:sshd
+Z:Q11bW2uv+Bk1TPqHxqFXcvaaFFhzo=
+F:usr
+F:usr/lib
+F:usr/lib/ssh
+R:sshd-session.pam
+a:0:0:755
+Z:Q1Ii7Xt5CM8oqZa040gy3N446BB+E=
+F:usr/sbin
+R:sshd.pam
+a:0:0:755
+Z:Q1nYSBrWf2O8SgtcGIq/0vzFWSUbA=
+

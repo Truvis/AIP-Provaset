@@ -18,15 +18,17 @@ func TestWhatIsInUse(t *testing.T) {
 	b.start()
 	m := b.machine("web-01")
 	svc := core.NewInUseService(b.store, b.time)
-	scanned := func(use *model.Use, inv *model.Inventory) {
+	var tunnels []model.ConditionRead
+	scanned := func(use *model.Use, applies *model.Applies, inv *model.Inventory) {
 		t.Helper()
 		b.host(m, func(ctx context.Context, set *content.Set, o scan.Options) answer {
 			f := result("CVE-1", model.VerdictExposed)
-			f.InUse = use
+			f.InUse, f.Applies = use, applies
 			a := finds(f)(ctx, set, o)
 			a.inventory = inv
 			if inv != nil {
-				a.toFix = []model.ToFix{{Kind: model.ToFixUpdate, Package: "openssh", How: model.HowRuns, Part: "sshd", Places: []string{"/opt/a", "/opt/b"}, Programs: []string{"sshd"}, Reach: model.ReachAll, Restart: model.StartPrograms}}
+				a.toFix = []model.ToFix{{Kind: model.ToFixUpdate, Package: "openssh", How: model.HowRuns, Part: "sshd", Places: []string{"/opt/a", "/opt/b"}, Programs: []string{"sshd"}, Reach: model.ReachAll, Restart: model.StartPrograms, ShutBy: []model.ShutBy{{Do: "PermitTunnel no", Condition: "tunnels", Flaws: 1}}}}
+				a.conditions = tunnels
 			}
 			return a
 		})
@@ -47,7 +49,8 @@ func TestWhatIsInUse(t *testing.T) {
 	sshd := model.RunningProgram{Name: "sshd", Package: "openssh-server", Version: "1.0", Account: "root", Processes: 1, Unit: "ssh.service", Ports: []model.OpenPort{{Proto: "tcp", Address: "0.0.0.0", Port: 22}}}
 	packages := []model.InventoryPackage{{Name: "openssh-server", Version: "1.0", Source: "openssh"}}
 
-	scanned(&model.Use{State: model.UseNow, How: model.HowRuns, Part: "sshd"}, &model.Inventory{Complete: true, Programs: []model.RunningProgram{sshd}, Packages: packages})
+	tunnels = []model.ConditionRead{{ID: "tunnels", Shape: "server-setting", Asks: "sshd allows tunnels", Read: "`PermitTunnel yes`", State: model.ConditionThere, Proven: true, Flaws: 1}}
+	scanned(&model.Use{State: model.UseNow, How: model.HowRuns, Part: "sshd"}, &model.Applies{Answer: model.AnswerYes, Why: "PermitTunnel yes", Takes: [][]string{{"tunnels"}}}, &model.Inventory{Complete: true, Programs: []model.RunningProgram{sshd}, Packages: packages})
 	g := one()
 	if u := g.InUse; !u.Now || u.Severity != model.LevelHigh || u.Flaws.InUse != 1 || u.Machines != 1 || u.Since.IsZero() || len(u.Programs) != 1 || u.Reach != model.ReachAll || u.Restart != model.StartPrograms {
 		t.Errorf("a flaw in something that runs: %+v", *u)
@@ -67,12 +70,17 @@ func TestWhatIsInUse(t *testing.T) {
 		t.Errorf("the stored result has it too, and would be another one after each scan: %+v", r.InUse)
 	}
 	d, err := core.NewFindingService(b.store, b.engine, nil, b.time).Get(bg, viewer, f.ID)
-	if err != nil || d.Result.InUse == nil {
-		t.Errorf("the page of the finding does not have it: %v", err)
+	if err != nil || d.Result.InUse == nil || d.Result.Applies == nil || len(d.Conditions) != 1 || d.Conditions[0][0].Read != "`PermitTunnel yes`" {
+		t.Errorf("the page of the finding does not have it: %+v, %v", d.Conditions, err)
+	}
+	if u := g.InUse; u.Answer != model.AnswerYes || u.Applies.Yes != 1 || len(u.ShutBy) != 1 {
+		t.Errorf("whether it applies, and what shuts it: %+v", *u)
 	}
 
-	// Somebody stops it. The flaw is there all the same, with the same verdict and priority.
-	scanned(&model.Use{State: model.UseOnDisk, How: model.HowNotRunning}, &model.Inventory{Complete: true, Programs: []model.RunningProgram{}, Packages: packages})
+	// Somebody stops it and changes the setting. The flaw is there all the same, with the same
+	// verdict and priority, and the history says what was changed.
+	tunnels = []model.ConditionRead{{ID: "tunnels", Shape: "server-setting", Asks: "sshd allows tunnels", Read: "`PermitTunnel no`", State: model.ConditionNotThere, Proven: true, Flaws: 1}}
+	scanned(&model.Use{State: model.UseOnDisk, How: model.HowNotRunning}, &model.Applies{Answer: model.AnswerProtected, Why: "PermitTunnel no", Takes: [][]string{{"tunnels"}}}, &model.Inventory{Complete: true, Programs: []model.RunningProgram{}, Packages: packages})
 	g = one()
 	if u := g.InUse; u.Now || u.Severity != model.LevelHigh || u.Flaws.OnDisk != 1 || !u.Since.Equal(since) {
 		t.Errorf("a flaw in something that does not run: %+v", *u)
@@ -82,12 +90,14 @@ func TestWhatIsInUse(t *testing.T) {
 	}
 	changes, err := svc.Changes(bg, viewer, m.ID, core.Page{})
 	no(t, err)
-	if len(changes.Items) != 1 || changes.Items[0].N != 2 || changes.Items[0].Changes[0].Kind != core.ContentsPort || changes.Items[0].Changes[1].Step != core.ContentsWent {
+	if len(changes.Items) != 1 || changes.Items[0].N != 3 || changes.Items[0].Changes[0] != (core.ContentsChange{Kind: core.ContentsSetting, Step: core.ContentsVersion, Name: "sshd allows tunnels", From: "PermitTunnel yes", To: "PermitTunnel no"}) ||
+		changes.Items[0].Changes[1].Kind != core.ContentsPort || changes.Items[0].Changes[2].Step != core.ContentsWent {
 		t.Errorf("what changed: %+v", changes.Items)
 	}
 
 	// Nobody could look. That counts like in use, and what was there before says nothing.
-	scanned(nil, nil)
+	tunnels = nil
+	scanned(nil, nil, nil)
 	if u := one().InUse; !u.Now || u.Flaws.NotKnown != 1 {
 		t.Errorf("a flaw of which nobody knows: %+v", *u)
 	}
@@ -95,7 +105,7 @@ func TestWhatIsInUse(t *testing.T) {
 		t.Errorf("the contents: %+v, %v", c, err)
 	}
 	n, err := svc.CountToFix(bg, viewer, core.FindingFilter{})
-	if want := (core.ToFixCounts{Things: 1, Now: 1, Findings: model.UseCounts{NotKnown: 1}}); err != nil || n != want {
+	if want := (core.ToFixCounts{Things: 1, Now: 1, Findings: model.UseCounts{NotKnown: 1}, Applies: model.AnswerCounts{NotChecked: 1}}); err != nil || n != want {
 		t.Errorf("the numbers: %+v, %v", n, err)
 	}
 }
@@ -127,5 +137,48 @@ func TestAnswerThatCannotBeStored(t *testing.T) {
 	}
 	if got := ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) }); len(got.OldPrograms) != 1 || got.OldPrograms[0].Name != "dbus-daemon" {
 		t.Errorf("what waits for a restart: %+v", got.OldPrograms)
+	}
+}
+
+// TestDoorsOfTheLastScan: the scanner gets what the last good scan found open, with its time and
+// the versions of then, and what it keeps of that stays with its time until a scan asks again.
+func TestDoorsOfTheLastScan(t *testing.T) {
+	b := newBench(t)
+	b.start()
+	m := b.machine("web-01")
+	var got []scan.EarlierTry
+	open := model.Tried{Test: "web-http2", Version: 1, Title: "Does it offer HTTP/2?", Door: "http2-offered", Class: model.ClassAsks, Result: model.TryOpen, Text: "The server agrees to HTTP/2.", Flaws: []string{"CVE-1"}, Exchange: []model.Exchange{}}
+	scanned := func(list ...model.Tried) {
+		t.Helper()
+		b.host(m, func(ctx context.Context, set *content.Set, o scan.Options) answer {
+			got = o.LastTried(m.Target)
+			a := finds(result("CVE-1", model.VerdictExposed))(ctx, set, o)
+			a.inventory, a.tried = &model.Inventory{}, list
+			return a
+		})
+		if x := b.targets(b.scan(m).ID)[0]; x.State != core.TargetCompleted {
+			t.Fatalf("the scan: %s, %s", x.State, x.Error)
+		}
+		b.wait(time.Minute)
+	}
+	last := func() time.Time {
+		return ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) }).LastGoodScanAt
+	}
+	scanned(open)
+	if len(got) != 0 {
+		t.Errorf("before the first scan: %+v", got)
+	}
+	asked := last()
+	kept := open
+	kept.At, kept.Kept = asked, "port 443 was asked 5 times without a login in the last ten minutes"
+	shut := open
+	shut.Test, shut.Result = "redis-open", model.TryShut
+	scanned(kept, shut)
+	if len(got) != 1 || got[0].Test != "web-http2" || got[0].Installed["CVE-1"] != "1.0" || !got[0].At.Equal(asked) {
+		t.Errorf("after the first scan: %+v, want the time %s", got, asked)
+	}
+	scanned(kept)
+	if len(got) != 1 || !got[0].At.Equal(asked) || got[0].Kept == "" || last().Equal(asked) {
+		t.Errorf("what was kept has the time of the scan that asked: %+v, want %s", got, asked)
 	}
 }

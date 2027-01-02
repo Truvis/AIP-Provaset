@@ -3,10 +3,11 @@
 
 Builds the fixtures in lab/fixtures, starts them on an isolated Docker
 network, checks that each one is in the state it claims, then runs the
-scanner against each fixture up to four ways and compares the verdicts with
+scanner against each fixture up to five ways and compares the verdicts with
 lab/expected.yaml:
 
-  docker  the host binary with a docker:<container> target (live facts)
+  docker  the host binary with a docker:<container> target (live facts, root)
+  user    the same as an account without root (live facts it may read)
   rootfs  the scanner image against the exported root filesystem, mounted
           read-only, with a rootfs:/target target (offline facts)
   ssh     the scanner image over ssh:// with a key pair made for this run
@@ -42,6 +43,7 @@ import re
 import shlex
 import shutil
 import signal
+import ssl
 import stat
 import subprocess
 import sys
@@ -74,10 +76,18 @@ VERDICTS = (
 )
 # Verdicts the default report counts and does not list (SPEC section 5).
 UNLISTED = ("not_affected", "not_applicable")
-MODES = ("docker", "rootfs", "ssh", "http")
+MODES = ("docker", "user", "rootfs", "ssh", "http")
+# The account of the user mode, "nobody" on every distribution of the lab. As a
+# number it needs no entry in the container's /etc/passwd.
+PLAIN_USER = "65534:65534"
+# What fixtures plant in password fields and account names. No report may show it.
+MARKER = "lab-marker"
 # What expected.yaml may say for the http mode. A probe adds a "potential"
 # finding or says nothing: it never yields any other verdict (SPEC section 6).
 HTTP_RESULTS = ("potential", "none")
+# Who looks at a target. expected.yaml has one verdict for each: as root, as an
+# account without root, and offline.
+VIEWS = ("live", "user", "rootfs")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 MAX_REQUESTS_PER_DETECTION = 3
 FAMILIES = ("debian", "alpine", "rpm")
@@ -91,7 +101,11 @@ LABEL_FIXTURE = "provaset.lab.fixture"
 # CPUs busy; more only makes each one slower.
 MAX_DEFAULT_JOBS = 4
 
-PASS, ALT, FAIL, ERROR, SKIP = "pass", "alt", "fail", "error", "skip"
+PASS, ALT, LIMIT, FAIL, ERROR, SKIP = "pass", "alt", "limit", "fail", "error", "skip"
+# What a known limit may replace, and the answers it may give instead: always
+# the one that hides less.
+LIMIT_FOR = {"affected_not_exposed", "affected_exposure_unknown"}
+LIMIT_ANSWERS = ("exposed", "affected_exposure_unknown")
 
 
 class LabError(Exception):
@@ -279,7 +293,19 @@ def load_fixtures(path: Path) -> list[dict]:
         ready = fx.get("ready")
         if not (isinstance(ready, list) and ready and all(isinstance(a, str) for a in ready)):
             raise LabError(f"{where}: ready must be a non-empty argv list")
-        for j, st in enumerate(fx.get("state") or []):
+        if not isinstance(fx.get("https", False), bool):
+            raise LabError(f"{where}: https must be true or false")
+        build_args = fx.get("build_args") or {}
+        if not isinstance(build_args, dict) or not all(isinstance(v, str) for kv in build_args.items() for v in kv):
+            raise LabError(f"{where}: build_args must map names to strings")
+        like = fx.get("like")
+        if like is not None and like not in seen - {name}:
+            raise LabError(f"{where}: like must name a fixture further up")
+        if like is not None and next(f for f in out if f["name"] == like)["like"]:
+            raise LabError(f"{where}: like names {like}, which has a like of its own")
+        # A list inside the list is a block that several fixtures share.
+        state = [st for item in fx.get("state") or [] for st in (item if isinstance(item, list) else [item])]
+        for j, st in enumerate(state):
             swhere = f"{where}.state[{j}]"
             if not isinstance(st, dict) or not isinstance(st.get("name"), str):
                 raise LabError(f"{swhere}: needs a name")
@@ -292,8 +318,13 @@ def load_fixtures(path: Path) -> list[dict]:
             {
                 "name": name,
                 "dockerfile": dockerfile,
+                "build_args": build_args,
+                "https": fx.get("https", False),
                 "family": fx["family"],
                 "proves": str(fx.get("proves", "")),
+                "stand_in": str(fx.get("stand_in", "")),
+                "like": like,
+                "marker": bool(fx.get("marker", False)),
                 "ssh": bool(fx.get("ssh", False)),
                 "http": load_http(fx.get("http"), where),
                 "privileged": bool(fx.get("privileged", False)),
@@ -303,7 +334,7 @@ def load_fixtures(path: Path) -> list[dict]:
                 "units": [str(u) for u in fx.get("units") or []],
                 "files": [str(f) for f in fx.get("files") or []],
                 "full_package_db": bool(fx.get("full_package_db", False)),
-                "state": fx.get("state") or [],
+                "state": state,
             }
         )
     return out
@@ -366,6 +397,26 @@ def feed_in(mode: str, feed: dict | None) -> dict | None:
     }
 
 
+def as_missing_facts(value, where: str) -> dict[str, dict]:
+    """What an unknown finding has to name, per view.
+
+    A list of fact paths applies to every view: the finding names all of them.
+    {any_of: [...]} asks for at least one. A mapping with live, user or rootfs
+    gives one of the two forms per view, and a view that is left out only has
+    to name some fact.
+    """
+
+    def one(node, at: str) -> dict:
+        kind, paths = ("any_of", node["any_of"]) if isinstance(node, dict) and set(node) == {"any_of"} else ("all_of", node)
+        if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
+            raise LabError(f"{at} must be a non-empty list of fact paths")
+        return {kind: list(paths)}
+
+    if isinstance(value, dict) and value and set(value) <= set(VIEWS):
+        return {view: one(node, f"{where}: missing_facts: {view}") for view, node in value.items()}
+    return {view: one(value, f"{where}: missing_facts") for view in VIEWS}
+
+
 def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     """Read expected.yaml and check it against the fixtures of fixtures.yaml."""
     fixture_names = [fx["name"] for fx in all_fixtures]
@@ -386,8 +437,8 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     extra = [n for n in fixtures if n not in fixture_names]
     if missing or extra:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
+    out = {"detections": list(detections), "fixtures": {}, "limits": load_limits(doc.get("limits"), path, detections)}
     everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
-    out = {"detections": list(detections), "fixtures": {}}
     for name in fixture_names:
         entry = fixtures[name]
         if not isinstance(entry, dict) or not isinstance(entry.get("verdicts"), dict):
@@ -404,11 +455,13 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
             why = v.get("why")
             if not isinstance(why, str) or not why.strip() or "\n" in why.strip():
                 raise LabError(f"{where}: 'why' must be one line of reasoning")
-            unknown = sorted(set(v) - {"live", "rootfs", "http", "missing_facts", "why"})
+            unknown = sorted(set(v) - {*VIEWS, "http", "missing_facts", "why"})
             if unknown:
                 raise LabError(f"{where}: unknown keys {unknown}")
             verdicts[det] = {
                 "live": as_verdict_list(v.get("live"), where + ": live"),
+                # Left out where the account without root gets the same answer.
+                "user": as_verdict_list(v.get("user", v.get("live")), where + ": user"),
                 "rootfs": as_verdict_list(v.get("rootfs"), where + ": rootfs"),
                 "why": why.strip(),
             }
@@ -419,10 +472,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
                     raise LabError(f"{where}: http must be one of {', '.join(HTTP_RESULTS)}")
                 verdicts[det]["http"] = v["http"]
             if "missing_facts" in v:
-                paths = v["missing_facts"]
-                if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
-                    raise LabError(f"{where}: missing_facts must be a non-empty list of fact paths. Where the lab host decides which one is missing, write 'a or b'")
-                verdicts[det]["missing_facts"] = list(paths)
+                verdicts[det]["missing_facts"] = as_missing_facts(v["missing_facts"], where)
         if name in with_http and not any("http" in v for v in verdicts.values()):
             raise LabError(f"{path}: {name}: has a web server and no detection says what http finds")
         unknown = [d for d in entry["verdicts"] if d not in detections]
@@ -444,13 +494,45 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     return out
 
 
+def load_limits(node, path: Path, detections: list[str]) -> dict[str, dict]:
+    """The known limits of expected.yaml, by detection.
+
+    A limit says that a detection cannot give the expected verdict and which
+    answer it gives instead. The expected verdict stays as it is: it is what
+    the state deserves. Only an answer that hides less can stand here, so a
+    wrong "not exposed" or "not affected" always fails.
+    """
+    out: dict[str, dict] = {}
+    for i, entry in enumerate(node or []):
+        where = f"{path}: limits[{i}]"
+        if not isinstance(entry, dict) or set(entry) != {"detections", "answer", "why"}:
+            raise LabError(f"{where}: needs detections, answer and why")
+        if entry["answer"] not in LIMIT_ANSWERS:
+            raise LabError(f"{where}: answer must be one of {', '.join(LIMIT_ANSWERS)}")
+        if not isinstance(entry["why"], str) or not entry["why"].strip():
+            raise LabError(f"{where}: 'why' must say why the detection cannot do better")
+        for det in entry["detections"] or []:
+            if det not in detections or det in out:
+                raise LabError(f"{where}: {det} is not in 'detections' or has two limits")
+            instead = LIMIT_FOR - {entry["answer"]}
+            out[det] = {"answer": entry["answer"], "instead_of": instead, "why": " ".join(entry["why"].split())}
+    return out
+
+
 # --------------------------------------------------------------------------
 # Comparison logic (pure functions, covered by lab/test_e2e.py)
 # --------------------------------------------------------------------------
 
 
-def expected_for_mode(entry: dict, mode: str) -> list[str]:
-    return entry["rootfs"] if mode == "rootfs" else entry["live"]
+def view_of(mode: str, ssh_user: str = "root") -> str:
+    """The view of expected.yaml that a scan mode has."""
+    if mode == "rootfs":
+        return "rootfs"
+    return "user" if mode == "user" or (mode == "ssh" and ssh_user != "root") else "live"
+
+
+def expected_for_mode(entry: dict, mode: str, ssh_user: str = "root") -> list[str]:
+    return entry[view_of(mode, ssh_user)]
 
 
 def subset_mismatches(expected, actual, path: str = "") -> list[str]:
@@ -522,12 +604,14 @@ def dropped_ids(report: dict, target: dict) -> tuple[set, set]:
     return {s.get("id") for s in skipped if isinstance(s, dict)}, {s.get("id") for s in failed if isinstance(s, dict)}
 
 
-def missing_facts_problem(finding: dict, wanted: list[str]) -> str:
+def missing_facts_problem(finding: dict, wanted: dict) -> str:
     """Why the missing_facts of an affected_exposure_unknown finding are wrong, or ""."""
     got = finding.get("missing_facts")
     if not isinstance(got, list) or not got:
         return "missing_facts is empty, and this verdict has to name the facts it lacks"
-    absent = [p for p in wanted if not set(p.split(" or ")) & set(got)]
+    if "any_of" in wanted:
+        return "" if set(wanted["any_of"]) & set(got) else f"missing_facts {got} names none of {wanted['any_of']}"
+    absent = [p for p in wanted.get("all_of", []) if p not in got]
     return f"missing_facts {got} does not name {absent}" if absent else ""
 
 
@@ -594,9 +678,19 @@ def outputs_with_marker(outputs: dict[str, str]) -> list[str]:
     return sorted(name for name, text in outputs.items() if SECRET_MARKER.lower() in text.lower())
 
 
+def within_limit(got: str, expected: list[str], limit: dict | None) -> bool:
+    """Whether a verdict that is not expected is the known limit of the detection."""
+    return bool(limit) and got == limit["answer"] and bool(set(expected) & limit["instead_of"])
+
+
 def compare_report(
-    report, detections: list[str], expected: dict[str, list[str]], missing: dict[str, list[str]] | None = None,
-    feed: dict | None = None, other: dict[str, str] | None = None,
+    report,
+    detections: list[str],
+    expected: dict[str, list[str]],
+    missing: dict[str, dict] | None = None,
+    feed: dict | None = None,
+    other: dict[str, str] | None = None,
+    limits: dict[str, dict] | None = None,
 ) -> list[dict]:
     """Compare one scan report (one target) with the expected verdicts.
 
@@ -604,10 +698,14 @@ def compare_report(
     does not list (not_affected, not_applicable) is checked in two steps: the
     detection must have no finding, and the target's counts must be consistent
     with the expected unlisted verdicts. An affected_exposure_unknown finding
-    must name the facts it lacks, and at least the ones `missing` lists for
-    its detection. `other` names findings that no detection makes, and `feed`
-    what version rows find. Findings outside of all three are shown and not
-    judged when there is no `feed`.
+    must name the facts it lacks, and the ones `missing` asks for: a mapping
+    from detection to {"all_of": [...]} or {"any_of": [...]}. `other` names
+    findings that no detection makes, and `feed` what version rows find.
+    Findings outside of all three are shown and not judged when there is no
+    `feed`.
+
+    `limits` holds the known limits of detections (load_limits). A verdict that
+    is one is counted apart from those that are right.
     """
     other = other or {}
     records: list[dict] = []
@@ -639,13 +737,15 @@ def compare_report(
                 rec("verdict", FAIL, exp_text, ",".join(got_list), "more than one finding with different verdicts", det)
                 continue
             got = got_list[0]
-            lacks = missing_facts_problem(found[det][0], (missing or {}).get(det, [])) if got == "affected_exposure_unknown" else ""
+            lacks = missing_facts_problem(found[det][0], (missing or {}).get(det, {})) if got == "affected_exposure_unknown" else ""
             if lacks and got in exp:
                 rec("verdict", FAIL, exp_text, got, lacks, det)
             elif got == exp[0]:
                 rec("verdict", PASS, exp_text, got, "", det)
             elif got in exp:
                 rec("verdict", ALT, exp_text, got, "accepted alternative, see expected.yaml", det)
+            elif within_limit(got, exp, (limits or {}).get(det)):
+                rec("verdict", FAIL if lacks else LIMIT, exp_text, got, lacks or "known limit: " + limits[det]["why"], det)
             else:
                 rec("verdict", FAIL, exp_text, got, "", det)
             continue
@@ -801,6 +901,16 @@ def judge_requests(requests: list[str], limit: int) -> tuple[bool, str, str]:
     if len(requests) > limit:
         return False, got, f"more than {MAX_REQUESTS_PER_DETECTION} requests per detection with a probe"
     return True, got, ""
+
+
+def marker_problem(output: str) -> str:
+    """Where the output of a scan shows a planted marker, or "".
+
+    Fixtures plant it as a password in a configuration file and as the name of
+    an account. A report must hold neither (docs/research/coverage.md, D4).
+    """
+    at = output.lower().find(MARKER)
+    return "" if at < 0 else f"the output holds a planted value: ...{first_lines(output[max(0, at - 60): at + 40], 120)}..."
 
 
 def parse_json_output(stdout: str):
@@ -993,10 +1103,13 @@ class Lab:
         self.fixtures = fixtures
         self.expected = expected
         self.run_id = time.strftime("%H%M%S") + f"{os.getpid() % 10000:04d}"
-        self.network = f"provaset-lab-{self.run_id}"
+        self.name_prefix = getattr(args, "name_prefix", "provaset-lab")
+        self.network = f"{self.name_prefix}-{self.run_id}"
         self.out_dir = Path(args.out).resolve()
         self.rootfs_base = self.out_dir / f"rootfs-{self.run_id}"
         self.ssh_dir: Path | None = None
+        self.shim_dir: Path | None = None  # see plain_docker
+        self.helper = ""  # image with the ssh client, see ssh_helper
         self.records: list[dict] = []
         self.timings: dict[str, float] = {}
         # Workers write to these two, each only the entry of its own fixture.
@@ -1011,7 +1124,7 @@ class Lab:
         return f"{self.args.image_prefix}/{fx['name']}:lab"
 
     def container(self, fx: dict) -> str:
-        return f"provaset-lab-{self.run_id}-{fx['name']}"
+        return f"{self.name_prefix}-{self.run_id}-{fx['name']}"
 
     # ---- records ----------------------------------------------------------
 
@@ -1082,11 +1195,11 @@ class Lab:
         missing = [d for d in ids if not (content / "detections" / f"{d}.json").is_file()]
         if missing:
             raise LabError(f"content directory {content} has no detection file for: {', '.join(missing)}")
-        if "docker" in self.args.modes:
+        if {"docker", "user"} & set(self.args.modes):
             binary = Path(self.args.binary)
             if not (binary.is_file() and os.access(binary, os.X_OK)):
                 raise LabError(f"scanner binary {binary} does not exist or is not executable (build it with 'make build')")
-        if set(self.args.modes) - {"docker"}:
+        if set(self.args.modes) - {"docker", "user"}:
             code, _, err = run(["docker", "image", "inspect", self.args.image], timeout=30)
             if code != 0:
                 raise LabError(f"scanner image {self.args.image} does not exist (build it with 'make docker'): {first_lines(err)}")
@@ -1151,7 +1264,12 @@ class Lab:
 
     def build_one(self, fx: dict, extra: list[str], context: Path, build_logs: Path):
         t0 = time.monotonic()
-        argv = ["docker", "build", *extra, "-f", str(context / fx["dockerfile"]), "-t", self.image(fx), str(context)]
+        own = [a for key, value in fx["build_args"].items() for a in ("--build-arg", f"{key}={value}")]
+        if fx["https"] and not any(a.startswith("id=lab_ca,") for a in extra):
+            # An archive of it answers over https alone, and its image has no certificates: it gets those of this computer.
+            ca = next((c for c in (ssl.get_default_verify_paths().cafile, "/etc/ssl/certs/ca-certificates.crt") if c and Path(c).is_file()), None)
+            own += ["--secret", f"id=lab_ca,src={ca}"] if ca else []
+        argv = ["docker", "build", *extra, *own, "-f", str(context / fx["dockerfile"]), "-t", self.image(fx), str(context)]
         code, out, err = run(argv, timeout=self.args.build_timeout)
         seconds = time.monotonic() - t0
         (build_logs / f"{fx['name']}.log").write_text(
@@ -1193,6 +1311,8 @@ class Lab:
             argv.append("--privileged")
         for t in fx["tmpfs"]:
             argv += ["--tmpfs", t]
+        if self.args.inside:
+            argv += ["-v", f"{Path(self.args.binary).resolve()}:/lab-scan/provaset:ro", "-v", f"{Path(self.args.content).resolve()}:/lab-scan/content:ro"]
         argv.append(self.image(fx))
         t0 = time.monotonic()
         code, out, err = run(argv, timeout=120)
@@ -1258,15 +1378,32 @@ class Lab:
 
     # ---- rootfs export ----------------------------------------------------
 
-    def export_rootfs(self):
+    def check_exports(self):
+        """Dry run: every fixture can be exported and mounted."""
+        self.per_fixture(self.usable(), lambda fx: self.with_export(fx, lambda: None))
+
+    def with_export(self, fx: dict, work) -> None:
+        """Run work() while the root filesystem of a fixture lies on disk.
+
+        An export takes 10 to 250 MB, so only the ones in use are kept: at
+        most --jobs at a time.
+        """
         self.rootfs_base.mkdir(parents=True, exist_ok=True)
-        self.per_fixture(self.usable(), self.export_one)
+        try:
+            self.export_one(fx)
+            if fx["name"] in self.rootfs:
+                self.check_mount_one(fx)
+            work()
+        finally:
+            if not self.args.keep:
+                self.rootfs.pop(fx["name"], None)
+                remove_tree(self.rootfs_base / fx["name"])
 
     def export_one(self, fx: dict):
         t0 = time.monotonic()
         dest = self.rootfs_base / fx["name"]
         dest.mkdir()
-        tmp = f"provaset-lab-{self.run_id}-export-{fx['name']}"
+        tmp = f"{self.name_prefix}-{self.run_id}-export-{fx['name']}"
         try:
             # A container that is created and never started: the image at rest.
             must(
@@ -1327,11 +1464,8 @@ class Lab:
             raise LabError(f"docker export failed: {first_lines(export_err.decode('utf-8', 'replace'))}")
         return json.loads(out)
 
-    def check_rootfs_mount(self):
-        """The export can be mounted read-only into a container with no network."""
-        self.per_fixture([fx for fx in self.fixtures if fx["name"] in self.rootfs], self.check_mount_one)
-
     def check_mount_one(self, fx: dict):
+        """The export can be mounted read-only into a container with no network."""
         script = (
             "test -e /target/etc/os-release || test -L /target/etc/os-release || { echo missing; exit 1; }; "
             "if touch /target/.lab-write-probe 2>/dev/null; then echo writable; exit 1; fi; echo read-only"
@@ -1357,11 +1491,26 @@ class Lab:
     def ssh_fixtures(self) -> list[dict]:
         return [fx for fx in self.usable() if fx["ssh"]]
 
+    def ssh_helper(self, fixtures: list[dict]) -> str:
+        """The image that plays the client: the first one that has the OpenSSH tools."""
+        for fx in fixtures:
+            code, _, _ = run(
+                [
+                    "docker", "run", "--rm", "--network", "none", "--label", f"{LABEL_RUN}={self.run_id}",
+                    "--entrypoint", "sh", self.image(fx), "-c", "command -v ssh && command -v ssh-keygen && command -v ssh-keyscan",
+                ],
+                timeout=120,
+            )
+            if code == 0:
+                self.helper = self.image(fx)
+                return self.helper
+        raise LabError("no chosen fixture with ssh: true has an ssh client. Add ssh-vuln to --fixtures, or leave the ssh mode out")
+
     def setup_ssh(self):
         fixtures = self.ssh_fixtures()
         if not fixtures:
             return
-        helper = self.image(fixtures[0])
+        helper = self.ssh_helper(fixtures)
         self.ssh_dir = Path(tempfile.mkdtemp(prefix="provaset-lab-ssh-"))
         os.chmod(self.ssh_dir, 0o755)
         marker = "-----LAB-SPLIT-----"
@@ -1442,7 +1591,7 @@ class Lab:
                 [
                     "docker", "run", "--rm", "--network", self.network, "--label", f"{LABEL_RUN}={self.run_id}",
                     "-v", f"{self.ssh_dir}:/lab-ssh:ro",
-                    "--entrypoint", "ssh", self.image(fx),
+                    "--entrypoint", "ssh", self.helper,
                     "-i", "/lab-ssh/id_ed25519",
                     "-o", "UserKnownHostsFile=/lab-ssh/known_hosts",
                     "-o", "GlobalKnownHostsFile=/dev/null",
@@ -1528,6 +1677,32 @@ class Lab:
         # The real scanner does not read these.
         return {"PROVASET_LAB_FIXTURE": fx["name"], "PROVASET_LAB_MODE": mode}
 
+    def plain_docker(self) -> str:
+        """A directory with a "docker" that runs "docker exec" as PLAIN_USER.
+
+        The docker: transport of the scanner calls the docker CLI it finds in
+        PATH and always gets root. This wrapper adds --user to "exec" and
+        passes everything else on, so the user mode needs no change to the
+        scanner and no account, key or sshd in a fixture.
+        """
+        if self.shim_dir is None:
+            raise LabError("the wrapper for the user mode was not written")
+        return str(self.shim_dir)
+
+    def write_plain_docker(self):
+        real = shutil.which("docker")
+        if real is None:
+            raise LabError("no docker CLI in PATH")
+        self.shim_dir = Path(tempfile.mkdtemp(prefix="provaset-lab-user-"))
+        shim = self.shim_dir / "docker"
+        shim.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = exec ]; then shift; exec {shlex.quote(real)} exec --user {PLAIN_USER} "$@"; fi\n'
+            f'exec {shlex.quote(real)} "$@"\n',
+            encoding="ascii",
+        )
+        shim.chmod(0o755)
+
     def scanner_argv(self, fx: dict, mode: str, sub: list[str]) -> tuple[list[str], dict | None]:
         """Command line that runs the scanner with subcommand arguments `sub`.
 
@@ -1535,10 +1710,19 @@ class Lab:
         the key and known_hosts flags are appended here.
         """
         labels = self.scanner_env(fx, mode)
-        if mode == "docker":
+        if mode in ("docker", "user") and self.args.inside:
+            mapping = {"{target}": "local:", "{content}": "/lab-scan/content"}
+            argv = ["docker", "exec", *(["--user", PLAIN_USER] if mode == "user" else [])]
+            for key, value in labels.items():
+                argv += ["-e", f"{key}={value}"]
+            return argv + [self.container(fx), "/lab-scan/provaset"] + [fill(a, mapping) for a in sub], None
+        if mode in ("docker", "user"):
             mapping = {"{target}": f"docker:{self.container(fx)}", "{content}": str(Path(self.args.content).resolve())}
             argv = [str(Path(self.args.binary).resolve())] + [fill(a, mapping) for a in sub]
-            return argv, {**os.environ, **labels}
+            env = {**os.environ, **labels}
+            if mode == "user":
+                env["PATH"] = self.plain_docker() + os.pathsep + env.get("PATH", os.defpath)
+            return argv, env
         base = [
             "docker", "run", "--rm", "--read-only", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges:true",
@@ -1571,25 +1755,35 @@ class Lab:
 
     def scan_all(self):
         (self.out_dir / "reports").mkdir(parents=True, exist_ok=True)
+        if "user" in self.args.modes:
+            self.write_plain_docker()
         self.per_fixture(self.fixtures, self.scan_fixture)
 
     def scan_fixture(self, fx: dict):
         name = fx["name"]
         for mode in self.modes_for(fx):
-            if name in self.broken or (mode == "rootfs" and name not in self.rootfs):
+            if name in self.broken:
                 self.not_scanned(fx, mode, "not run", "the fixture failed an earlier step")
-                continue
-            try:
-                self.scan_one(fx, mode)
-            except LabError as exc:
-                self.record("scan", name, ERROR, mode=mode, expected="a completed scan", got="harness error", detail=first_lines(str(exc)))
+            elif mode == "rootfs":
+                self.with_export(fx, lambda: self.scan_or_say_why(fx, "rootfs"))
+            else:
+                self.scan_or_say_why(fx, mode)
+
+    def scan_or_say_why(self, fx: dict, mode: str):
+        if mode == "rootfs" and fx["name"] not in self.rootfs:
+            self.not_scanned(fx, mode, "not run", "the export failed")
+            return
+        try:
+            self.scan_one(fx, mode)
+        except LabError as exc:
+            self.record("scan", fx["name"], ERROR, mode=mode, expected="a completed scan", got="harness error", detail=first_lines(str(exc)))
 
     def expectations(self, fx: dict, mode: str) -> dict:
         """Detection id to the accepted verdicts, or to the probe result for http."""
         verdicts = self.expected["fixtures"][fx["name"]]["verdicts"]
         if mode == "http":
             return {det: v["http"] for det, v in verdicts.items() if "http" in v}
-        return {det: expected_for_mode(v, mode) for det, v in verdicts.items()}
+        return {det: expected_for_mode(v, mode, self.args.ssh_user) for det, v in verdicts.items()}
 
     def not_scanned(self, fx: dict, mode: str, got: str, detail: str, seconds=None):
         """One error per expected verdict, so a scan that did not happen is never overlooked."""
@@ -1626,8 +1820,9 @@ class Lab:
         if mode == "http":
             recs = compare_http_report(report, detections, expected)
         else:
-            missing = {det: v["missing_facts"] for det, v in entry["verdicts"].items() if "missing_facts" in v}
-            recs = compare_report(report, detections, expected, missing, feed_in(mode, entry["feed"]), entry["other"])
+            view = view_of(mode, self.args.ssh_user)
+            missing = {det: v["missing_facts"].get(view, {}) for det, v in entry["verdicts"].items() if "missing_facts" in v}
+            recs = compare_report(report, detections, expected, missing, feed_in(mode, entry["feed"]), entry["other"], self.expected["limits"])
         # Exit code 1 if and only if an exposed or potential finding is listed.
         actionable = any(
             isinstance(f, dict) and f.get("verdict") in ("exposed", "potential")
@@ -1641,6 +1836,9 @@ class Lab:
                 "" if code == want_code else "exit code does not match the findings in the report",
             )
         )
+        if fx["marker"]:
+            shown = marker_problem(out + err)
+            recs.append(check_record("secrets", FAIL if shown else PASS, "no planted marker", "marker in the output" if shown else "none", shown))
         for r in recs:
             self.record(r["kind"], name, r["status"], mode=mode, detection=r["detection"], expected=r["expected"], got=r["got"], detail=r["detail"], seconds=seconds if r is recs[0] else None)
         bad = sum(1 for r in recs if r["status"] in (FAIL, ERROR))
@@ -1701,7 +1899,8 @@ class Lab:
     # ---- observations -----------------------------------------------------
 
     def observe(self, base: Path):
-        self.per_fixture(self.fixtures, lambda fx: self.observe_one(fx, base / fx["name"]))
+        """Record the fixtures that have packages of their own. The others say so with "like"."""
+        self.per_fixture([fx for fx in self.fixtures if not fx["like"]], lambda fx: self.observe_one(fx, base / fx["name"]))
 
     def observe_one(self, fx: dict, dest: Path):
         if fx["name"] in self.broken:
@@ -1749,8 +1948,9 @@ class Lab:
         if self.rootfs_base.exists():
             self.per_fixture(self.fixtures, lambda fx: remove_tree(self.rootfs_base / fx["name"]))
             remove_tree(self.rootfs_base)
-        if self.ssh_dir is not None and self.ssh_dir.exists():
-            remove_tree(self.ssh_dir)
+        for directory in (self.ssh_dir, self.shim_dir):
+            if directory is not None and directory.exists():
+                remove_tree(directory)
 
 
 # --------------------------------------------------------------------------
@@ -1914,6 +2114,12 @@ class Observer:
             ["sh", "-c", "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"],
             note="enablement symlinks, the fallback source for unit.enabled",
         )
+        if self.has("rc-update"):
+            self.command(
+                "runlevels",
+                ["sh", "-c", "for l in /etc/runlevels/*/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; true"],
+                note="enabled OpenRC services",
+            )
         for unit in fx["units"]:
             self.command(
                 f"unit-file-{unit}",
@@ -1944,7 +2150,7 @@ def print_table(records: list[dict], out=sys.stdout) -> None:
     rows = []
     for r in records:
         check = r["kind"] if not r["detection"] else (r["detection"] if r["kind"] == "verdict" else f"{r['kind']}: {r['detection']}")
-        result = {PASS: "PASS", ALT: "PASS (alt)", FAIL: "FAIL", ERROR: "ERROR", SKIP: "SKIP"}[r["status"]]
+        result = {PASS: "PASS", ALT: "PASS (alt)", LIMIT: "PASS (limit)", FAIL: "FAIL", ERROR: "ERROR", SKIP: "SKIP"}[r["status"]]
         rows.append([r["fixture"], check, r["mode"] or "-", first_lines(str(r["expected"]), 44), first_lines(str(r["got"]), 44), result])
     widths = [max(len(h), *(len(row[i]) for row in rows)) if rows else len(h) for i, h in enumerate(headers)]
     line = "  ".join(h.ljust(widths[i]) for i, h in enumerate(headers))
@@ -1957,7 +2163,7 @@ def print_table(records: list[dict], out=sys.stdout) -> None:
 
 
 def summarise(records: list[dict]) -> dict:
-    summary = {s: 0 for s in (PASS, ALT, FAIL, ERROR, SKIP)}
+    summary = {s: 0 for s in (PASS, ALT, LIMIT, FAIL, ERROR, SKIP)}
     for r in records:
         summary[r["status"]] += 1
     summary["total"] = len(records)
@@ -1980,13 +2186,14 @@ def purge() -> int:
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(
-        description="Build the lab fixtures, scan them up to four ways and compare the verdicts with expected.yaml.",
+        description="Build the lab fixtures, scan them up to five ways and compare the verdicts with expected.yaml.",
     )
     p.add_argument("--binary", default=str(REPO_DIR / "bin" / "provaset"), help="scanner binary for the docker: target (default: bin/provaset)")
     p.add_argument("--image", default="provaset:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: provaset:dev)")
     p.add_argument("--content", default=str(REPO_DIR / "dist" / "content"), help="signed content directory handed to --content (default: dist/content, which 'make content-release-dev' writes)")
-    p.add_argument("--fixtures", default="", help="comma-separated fixture names (default: all)")
-    p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, rootfs, ssh, http (default: all)")
+    p.add_argument("--fixtures", default="", help="comma-separated fixture names or patterns such as 'webmin-*' (default: all)")
+    p.add_argument("--part", type=part, default=(1, 1), metavar="N/M", help="only the part N of M equal ones, in the order of the file: all of them at once fit on no ordinary machine (default: 1/1)")
+    p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, user, rootfs, ssh, http (default: all)")
     p.add_argument("--jobs", type=int, default=min(MAX_DEFAULT_JOBS, os.cpu_count() or 1), metavar="N", help=f"fixtures handled at the same time (default: the number of CPUs, at most {MAX_DEFAULT_JOBS})")
     p.add_argument("--dry-run", action="store_true", help="do everything that needs no scanner: build, start, state, export, ssh login, http banner")
     p.add_argument("--observe", nargs="?", const=str(LAB_DIR / "observations"), default=None, metavar="DIR", help="record collector observations of every fixture (default DIR: lab/observations)")
@@ -1994,6 +2201,11 @@ def parse_args(argv=None):
     p.add_argument("--expected", default=str(LAB_DIR / "expected.yaml"), help="expected verdicts file")
     p.add_argument("--fixtures-file", default=str(LAB_DIR / "fixtures" / "fixtures.yaml"), help="fixture definitions; its directory is the build context")
     p.add_argument("--no-build", action="store_true", help="use fixture images that already exist")
+    p.add_argument(
+        "--inside", action="store_true",
+        help="docker and user modes: run the binary in the container with the target local: and not through docker exec for each command. "
+        "Same facts, a different transport, and about twenty times faster. The binary has to be static",
+    )
     p.add_argument("--no-facts", action="store_true", help="skip the 'provaset facts' checks")
     p.add_argument("--keep", action="store_true", help="leave containers, network, exports and ssh files in place")
     p.add_argument("--purge", action="store_true", help="remove containers and networks left by earlier runs, then exit")
@@ -2001,6 +2213,7 @@ def parse_args(argv=None):
     p.add_argument("--ssh-user", default="root", help="account for ssh:// targets: root or labscan (default: root)")
     p.add_argument("--container-user", default="", metavar="UID:GID", help="user for the scanner container (default: the uid and gid running this script, so it can read the export and the key)")
     p.add_argument("--image-entrypoint", default="", help="override the scanner image entry point")
+    p.add_argument("--name-prefix", default="provaset-lab", help="prefix of container and network names (default: provaset-lab)")
     p.add_argument("--image-prefix", default="provaset-lab", help="repository prefix of fixture images (default: provaset-lab)")
     p.add_argument("--build-proxy", default=None, metavar="URL", help="HTTPS proxy for fixture builds (default: $HTTPS_PROXY; '' for none)")
     p.add_argument("--build-ca", default=None, metavar="FILE", help="CA bundle for fixture builds behind a TLS-inspecting proxy (default: $LAB_CA_BUNDLE, or $SSL_CERT_FILE when a proxy is set)")
@@ -2019,6 +2232,21 @@ def parse_args(argv=None):
     if args.ssh_user not in ("root", "labscan"):
         p.error("--ssh-user must be root or labscan")
     return args
+
+
+def part(text: str) -> tuple[int, int]:
+    """The value of --part."""
+    found = re.fullmatch(r"([0-9]{1,4})/([0-9]{1,4})", text)
+    number, of = (int(found[1]), int(found[2])) if found else (0, 0)
+    if not 1 <= number <= of:
+        raise argparse.ArgumentTypeError(f"{text!r} is no part such as 2/12")
+    return number, of
+
+
+def part_of(fixtures: list[dict], which: tuple[int, int]) -> list[dict]:
+    """Neighbours stay together, because they share the layers of their images."""
+    number, of = which
+    return fixtures[len(fixtures) * (number - 1) // of : len(fixtures) * number // of]
 
 
 def unpack(dest: Path) -> int:
@@ -2051,17 +2279,18 @@ def main(argv=None) -> int:
         expected = load_expected(Path(args.expected), fixtures)
         if args.fixtures:
             wanted = [n for n in args.fixtures.split(",") if n]
-            unknown = [n for n in wanted if n not in {fx["name"] for fx in fixtures}]
+            unknown = [n for n in wanted if not any(fnmatch.fnmatchcase(fx["name"], n) for fx in fixtures)]
             if unknown:
                 raise LabError(f"unknown fixture(s): {', '.join(unknown)}")
-            fixtures = [fx for fx in fixtures if fx["name"] in wanted]
+            fixtures = [fx for fx in fixtures if any(fnmatch.fnmatchcase(fx["name"], n) for n in wanted)]
+        fixtures = part_of(fixtures, args.part)
         lab = Lab(args, fixtures, expected)
         lab.out_dir.mkdir(parents=True, exist_ok=True)
         lab.preflight()
 
         phases = [("build", lab.build), ("start", lab.start), ("state", lab.check_state)]
-        if "rootfs" in args.modes:
-            phases += [("export", lab.export_rootfs), ("mount", lab.check_rootfs_mount)]
+        if "rootfs" in args.modes and args.dry_run:
+            phases.append(("export", lab.check_exports))
         if "ssh" in args.modes:
             phases += [("ssh setup", lab.setup_ssh), ("ssh login", lab.check_ssh_login)]
         if "http" in args.modes:
@@ -2118,7 +2347,7 @@ def main(argv=None) -> int:
     print()
     print(
         f"{'dry run: ' if args.dry_run else ''}{summary['total']} checks: {summary[PASS]} passed, "
-        f"{summary[ALT]} passed on an accepted alternative, {summary[FAIL]} failed, "
+        f"{summary[ALT]} passed on an accepted alternative, {summary[LIMIT]} on a known limit, {summary[FAIL]} failed, "
         f"{summary[ERROR]} errors, {summary[SKIP]} skipped. "
         f"Time {lab.timings['total']} s. Results: {results_path}"
     )

@@ -100,19 +100,20 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		}
 	}
 	save(t, s, all...)
-	// What a scan saw in use. Of some nobody has told yet.
-	uses := map[string]map[string]model.Use{}
+	// What a scan said about each. Of some it has said nothing.
+	uses := map[string]map[string]core.SeenUse{}
 	for i := range all {
-		states := append(model.UseStates(), "")
-		u := model.Use{State: states[r.IntN(len(states))], How: model.HowRuns}
-		if u.State == "" {
+		answers := append(model.Answers(), "")
+		a := model.Applies{Answer: answers[r.IntN(len(answers))], Why: fmt.Sprintf("reason %d", r.IntN(3))}
+		if a.Answer == "" {
 			continue
 		}
 		f := &all[i]
+		u := model.Use{State: model.UseStates()[r.IntN(len(model.UseStates()))], How: model.HowRuns}
 		if uses[f.Machine.ID] == nil {
-			uses[f.Machine.ID] = map[string]model.Use{}
+			uses[f.Machine.ID] = map[string]core.SeenUse{}
 		}
-		uses[f.Machine.ID][f.DetectionID], f.InUse = u, &u
+		uses[f.Machine.ID][f.DetectionID], f.InUse, f.Applies = core.SeenUse{Use: &u, Applies: &a}, &u, &a
 	}
 	for id, of := range uses {
 		if err := s.Update(ctx, func(tx core.Tx) error { return tx.SaveUse(ctx, id, of) }); err != nil {

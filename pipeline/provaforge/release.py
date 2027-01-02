@@ -52,6 +52,7 @@ from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
+from .applies import write as applies
 from .intel import links as intel_links
 from .intel import notes as attack_notes
 from .kernelparts import write as kernelparts
@@ -93,6 +94,8 @@ DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14
 MIN_ENGINE_13 = MIN_ENGINE_14
 # MIN_ENGINE_15 is the first one that reads an index of version 1.5: in which part of the kernel a flaw is.
 MIN_ENGINE_15 = MIN_ENGINE_14
+# MIN_ENGINE_16 is the first one that reads an index of version 1.6: what the flaws of a release take.
+MIN_ENGINE_16 = MIN_ENGINE_14
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
@@ -192,6 +195,8 @@ def bundle_path(entry: dict[str, Any]) -> str:
         return attack_lists.path_of(entry["feed"])
     if entry["kind"] == "kernel":
         return kernelparts.PATH
+    if entry["kind"] == "applies":
+        return applies.path_of(entry["distro"], entry["release"])
     return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
 
 
@@ -342,6 +347,8 @@ def read_batch(
         for entry in entries:
             if entry["kind"] == "kernel":
                 kernelparts.read(bundle_files.raw_of(directory, entry))
+            elif entry["kind"] == "applies":
+                applies.read(bundle_files.raw_of(directory, entry), entry["path"])
             elif entry["kind"] != "rows":  # the report does not open one that did not change
                 bundle_files.head(directory, entry)
     except FeedError as exc:
@@ -735,11 +742,12 @@ def release(
     both = bundle_files.BOTH_FORMAT in formats
     about_attacks = bool(links) or any(e["kind"] == attack_lists.KIND for e in listed)
     kernel = any(e["kind"] == "kernel" for e in listed)
-    least = MIN_ENGINE_15 if kernel else MIN_ENGINE_14 if makers else MIN_ENGINE_13 if about_attacks else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    takes = any(e["kind"] == "applies" for e in listed)
+    least = MIN_ENGINE_16 if takes else MIN_ENGINE_15 if kernel else MIN_ENGINE_14 if makers else MIN_ENGINE_13 if about_attacks else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {
-        "schema_version": "1.5" if kernel else "1.4" if makers else "1.3" if about_attacks else "1.2" if withdrawn else "1.1" if extended else "1.0",
+        "schema_version": "1.6" if takes else "1.5" if kernel else "1.4" if makers else "1.3" if about_attacks else "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),

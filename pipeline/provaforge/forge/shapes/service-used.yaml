@@ -1,0 +1,37 @@
+id: service-used
+version: 1
+status: ready
+name: The program has to run or be started
+f4: [package and running program]
+reader_view: >-
+  Choose this when the flaw can only be reached while the program runs or something starts it, no setting of it matters,
+  and many machines have the package without using it.
+facts: [instances]
+form:
+  - {slot: program, type: program, required: true, from: [precondition.program], ask: "Which program has to run for the flaw to be reached?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, true)'
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known], proof: "Nothing runs the program and nothing starts it on its own, and the list of instances is complete."}
+highest_tier: T1
+never_says:
+  - That a program is off on an offline image.
+  - Who can reach the port.
+  - That a machine is safe when a supervisor of its own starts programs.
+states:
+  sets: [rows, server]
+  extra:
+    - {id: enabled-and-running, covers: switched_on, make: {setting: none}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: packaged-default, covers: default, make: {setting: none}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: systemd}
+    - {id: processes-hidden, covers: unreadable, make: {setting: none, file: closed}, truth: exposed, answers: {live_root: [E], live_user: [U, E], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+  without:
+    switched_off: "disabled-and-stopped is the state for off"
+    set_twice: no setting is read
+    overridden: "the class start-options-elsewhere changes who starts it"
+proof: {version: package_version, setting: none, running: open_port}
+recipe: {needs: systemd, notes: "Start the program the way the package does, then by a socket and by a super-server."}
+texts:
+  met: "{{program_name}} runs, or something starts it on its own."
+  not_met: "Nothing runs {{program_name}} and nothing starts it on its own."
+  description: "A {{program_name}} runs or is set to start: as a service, for a connection, at boot or at a time. False when nothing does and every place that could start it was read."
+example: {program: telnetd, carriers: [{package: inetutils-telnetd, manager: dpkg, epoch: "2"}]}

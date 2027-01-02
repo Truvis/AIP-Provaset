@@ -158,6 +158,15 @@ func (b *bench) scanned(m core.Machine, digest string, findings ...*model.Findin
 		if err := tx.SaveFindings(bg, changes, core.System("engine").Actor()); err != nil {
 			return err
 		}
+		uses := map[string]core.SeenUse{} // the engine keeps the answers beside the findings
+		for _, f := range findings {
+			if f.InUse != nil || f.Applies != nil {
+				uses[f.ID] = core.SeenUse{Use: f.InUse, Applies: f.Applies}
+			}
+		}
+		if err := tx.SaveUse(bg, m.ID, uses); err != nil {
+			return err
+		}
 		if err := tx.MarkScanned(bg, m.ID, core.ScanMark{At: now, OS: "Debian", Access: core.AccessState{Level: core.AccessFull, Since: now}}); err != nil {
 			return err
 		}

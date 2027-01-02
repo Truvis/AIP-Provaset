@@ -13,13 +13,16 @@ import (
 // be reached, and whether one runs since before an update.
 type Users func(source, binary string) (programs []string, reach model.Reach, old bool)
 
+// Shuts says which steps shut some findings out before an update is there.
+type Shuts func(findings []*model.Finding) []model.ShutBy
+
 // ToFix makes the list of things to fix from the findings of one target (docs/SPEC.md
 // section 5.5). setting reports whether a detection names a setting that ends its flaw.
-// Both functions can be nil.
+// Every function can be nil.
 //
 // A flaw that nobody can decide (version_unknown) is in no entry: there is nothing to do for
 // it. One that needs updates of two packages is in the entries of both.
-func ToFix(findings []model.Finding, setting func(id string) bool, users Users) []model.ToFix {
+func ToFix(findings []model.Finding, setting func(id string) bool, users Users, shuts Shuts) []model.ToFix {
 	if setting == nil {
 		setting = func(string) bool { return false }
 	}
@@ -76,6 +79,9 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 				t.Title = list[0].Title
 			}
 			count(&t, list)
+			if shuts != nil {
+				t.ShutBy = shuts(list)
+			}
 			update := kind == model.ToFixUpdate || kind == model.ToFixSubscription || kind == model.ToFixBranch
 			if t.Kernel = kernels.IsSource(eco, u.Source); t.Kernel && (update || kind == model.ToFixRestart) {
 				t.Restart = model.StartMachine
@@ -110,7 +116,7 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 			t.Kind = model.ToFixRelease
 		case f.FixedVersion != "":
 			t.Kind = model.ToFixUpdate
-		case setting(f.ID) || f.Basis == model.BasisConditionMet:
+		case setting(f.ID) || f.Basis == model.BasisConditionMet || f.Basis == model.BasisTriedOpen:
 			t.Kind = model.ToFixSetting
 		}
 		count(&t, []*model.Finding{f})
@@ -123,10 +129,10 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 // count fills the numbers of an entry. The findings are in the order of their urgency.
 func count(t *model.ToFix, findings []*model.Finding) {
 	t.Severity, t.Highest = model.LevelUnknown, model.LevelUnknown
-	rest, first := model.LevelUnknown, []string{}
-	var second, later []string
+	rest := model.LevelUnknown
 	for _, f := range findings {
 		t.Flaws++
+		t.Applies.Add(f.Applies.AnswerOf(), 1)
 		t.Use.Add(f.InUse)
 		level := f.Priority
 		if urgency(level, f.KEV) > level.Rank() {
@@ -135,28 +141,36 @@ func count(t *model.ToFix, findings []*model.Finding) {
 		t.Highest = worse(t.Highest, level)
 		if f.KEV {
 			t.Attacked++
+			t.AttackedApplies.Add(f.Applies.AnswerOf(), 1)
 			t.AttackedUse.Add(f.InUse)
-			if len(t.AttackedIDs) < model.MaxNamedFlaws {
-				t.AttackedIDs = append(t.AttackedIDs, f.ID)
-			}
 		}
-		if model.CountsNow(f.InUse, f.KEV) {
-			t.InUseNow = true
-			if t.Severity = worse(t.Severity, level); f.KEV {
-				first = append(first, f.ID)
-			} else {
-				second = append(second, f.ID)
-			}
+		if f.Applies.AnswerOf().Counts() {
+			t.Counts, t.Severity = true, worse(t.Severity, level)
 		} else {
 			rest = worse(rest, level)
-			later = append(later, f.ID)
 		}
 	}
-	if !t.InUseNow {
+	if !t.Counts {
 		t.Severity = rest
 	}
-	first = slices.Concat(first, second, later)
-	t.First = first[:min(len(first), model.MaxFirstFlaws)]
+	t.Answer = t.Applies.Answer()
+	if len(findings) == 1 && findings[0].Applies != nil {
+		t.Why = findings[0].Applies.Why
+	}
+	order := slices.Clone(findings)
+	slices.SortStableFunc(order, func(a, b *model.Finding) int {
+		x, y := a.Applies.AnswerOf(), b.Applies.AnswerOf()
+		return cmp.Or(compareBool(b.KEV && y.Counts(), a.KEV && x.Counts()), y.Rank()-x.Rank(), compareBool(b.KEV, a.KEV))
+	})
+	t.First = []string{}
+	for _, f := range order {
+		if len(t.First) < model.MaxFirstFlaws {
+			t.First = append(t.First, f.ID)
+		}
+		if f.KEV && len(t.AttackedIDs) < model.MaxNamedFlaws {
+			t.AttackedIDs = append(t.AttackedIDs, f.ID)
+		}
+	}
 }
 
 func worse(a, b model.Level) model.Level {
@@ -166,19 +180,20 @@ func worse(a, b model.Level) model.Level {
 	return a
 }
 
-// SortToFix puts entries in the order in which somebody should work on them: those with
-// something in use before all others, the attacked ones first, then by severity. What
-// nobody can do yet stands behind what can be done.
+// SortToFix puts entries in the order in which somebody should work on them: those with a
+// flaw that can apply before all others, the attacked ones first, then by severity, and
+// inside a severity by the answer. What nobody can do yet stands behind what can be done.
 func SortToFix(list []model.ToFix) {
 	kinds := model.ToFixKinds()
 	slices.SortStableFunc(list, func(a, b model.ToFix) int {
 		return cmp.Or(
 			compareBool(a.Possible, b.Possible),
-			compareBool(b.InUseNow, a.InUseNow),
-			compareBool(attackedNow(b), attackedNow(a)),
+			compareBool(b.Counts, a.Counts),
+			compareBool(b.AttackedApplies.Counting() > 0, a.AttackedApplies.Counting() > 0),
 			-cmp.Compare(a.Severity.Rank(), b.Severity.Rank()),
+			-cmp.Compare(a.Answer.Rank(), b.Answer.Rank()),
 			compareBool(a.Kind == model.ToFixNone, b.Kind == model.ToFixNone),
-			-cmp.Compare(a.Use.Counting(), b.Use.Counting()),
+			-cmp.Compare(a.Applies.Counting(), b.Applies.Counting()),
 			-cmp.Compare(a.Flaws, b.Flaws),
 			cmp.Compare(slices.Index(kinds, a.Kind), slices.Index(kinds, b.Kind)),
 			strings.Compare(a.Package, b.Package),
@@ -187,9 +202,4 @@ func SortToFix(list []model.ToFix) {
 			strings.Compare(a.Title, b.Title),
 		)
 	})
-}
-
-// attackedNow reports whether an attacked flaw of an entry counts.
-func attackedNow(t model.ToFix) bool {
-	return t.AttackedUse.Counting()+t.AttackedUse.OnDisk > 0
 }

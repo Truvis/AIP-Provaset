@@ -70,6 +70,9 @@ func (l *timeLimit) run(ctx context.Context, argv []string, timeout time.Duratio
 	if l.late.Load() >= maxSlow {
 		return nil, fmt.Errorf("%s: %w", argv[0], errTooSlow)
 	}
+	if err := Spend(ctx); err != nil {
+		return nil, fmt.Errorf("%s: %w", argv[0], err)
+	}
 	if timeout <= 0 {
 		timeout = DefaultCommandTimeout
 	}
@@ -101,7 +104,11 @@ func (l *timeLimit) run(ctx context.Context, argv []string, timeout time.Duratio
 		res, err = nil, fmt.Errorf("%s: no result after %s: %w", argv[0], there, context.DeadlineExceeded)
 	}
 	if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
-		l.late.Add(1)
+		if r := rationOf(ctx); r != nil && !r.whole {
+			r.late()
+		} else {
+			l.late.Add(1)
+		}
 	}
 	return res, err
 }

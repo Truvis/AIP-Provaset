@@ -4,24 +4,26 @@ Reads the facts that Provaset needs about this Windows machine and prints them. 
 
 .DESCRIPTION
 Prints one JSON document between two marker lines. It takes no parameters and no input: what it reads
-is the closed list below. It is meant for the scheduled task and for the forced program of the SSH
-account (docs/PLATFORMS.md 3.2). A person who wants to record a test machine uses Record-Provaset.ps1.
+is the closed list below. On a machine that Prepare-ProvasetTarget.ps1 has set up, a task of Windows runs
+it through Save-ProvasetFacts.ps1. A person who wants to record a test machine uses Record-Provaset.ps1.
 
-Version 1.1 ran on one real Windows 11. The part about programs is new and has never run on a real Windows
-machine: it was tested with written answers on Linux.
+It has run on a Windows 11 that a person uses, and on throwaway machines with Windows Server 2022, Windows
+Server 2025 and Windows 11. Of about 70 programs that it looks for, only some were there: docs/LIMITS.md.
 #>
 [CmdletBinding()]
 param()
 
+# Commands come from Windows itself. A folder for modules that somebody else may change would give him full rights here
+$env:PSModulePath = "$PSHOME\Modules"
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# region PROVASET READER 1.2
+# region PROVASET READER 1.4
 # This part stands word for word in Read-ProvasetFacts.ps1 and in Record-Provaset.ps1.
 # It only reads. It holds the complete list of what is read: nothing else can be asked for.
 
-$PvsReaderVersion = '1.2'
+$PvsReaderVersion = '1.4'
 
 # Keys below HKEY_LOCAL_MACHINE. Never asked for: product keys, the registered owner, names of people.
 $PvsNt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -680,25 +682,30 @@ function Read-PvsTask {
 }
 
 function Read-PvsGuard {
-    # Whether somebody who is no administrator may change a file or a folder.
-    param([string]$Path)
-    try {
-        $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
-        # SYSTEM, Administrators, TrustedInstaller, and the place holder for the owner
-        $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
-        $sid = [System.Security.Principal.SecurityIdentifier]
-        if ($acl.GetOwner($sid).Value -notin $trusted) { return New-PvsAnswer 'ok' $true }
-        # write, append, delete below, delete, change rights, take ownership, everything, write in general
-        $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
-        foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
-            if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return New-PvsAnswer 'ok' $true }
+    # Whether somebody who is no administrator may change one of these files and folders. When the first one is not there,
+    # there is nothing to say. Each of the others is looked at when it is there: a file can have rights of its own.
+    param([string[]]$Path)
+    # SYSTEM, Administrators, TrustedInstaller, and the place holder for the owner
+    $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
+    $sid = [System.Security.Principal.SecurityIdentifier]
+    # write, append, delete below, delete, change rights, take ownership, everything, write in general
+    $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
+    $unread = $null
+    foreach ($p in $Path) {
+        try {
+            $acl = Get-Acl -LiteralPath $p -ErrorAction Stop
+            if ($acl.GetOwner($sid).Value -notin $trusted) { return New-PvsAnswer 'ok' $true }
+            foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
+                if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return New-PvsAnswer 'ok' $true }
+            }
         }
-        return New-PvsAnswer 'ok' $false
+        catch {
+            if ($_.Exception -isnot [System.Management.Automation.ItemNotFoundException]) { $unread = New-PvsFailure $_ }
+            elseif ($p -eq $Path[0]) { return New-PvsAnswer 'missing' }
+        }
     }
-    catch {
-        if ($_.Exception -is [System.Management.Automation.ItemNotFoundException]) { return New-PvsAnswer 'missing' }
-        return New-PvsFailure $_
-    }
+    if ($null -ne $unread) { return $unread }
+    return New-PvsAnswer 'ok' $false
 }
 
 # --- programs beside Windows itself ---------------------------------------------------
@@ -778,6 +785,16 @@ function Read-PvsUninstall {
     finally { if ($null -ne $key) { $key.Close() } }
 }
 
+function Get-PvsScanAccount {
+    # The number of the account that Prepare-ProvasetTarget.ps1 made, known by its description, or ''. The number stays in memory
+    try {
+        $u = @(Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount=TRUE AND Name='provaset'" -Property SID, Description -OperationTimeoutSec $PvsPatience -ErrorAction Stop)
+        if ($u.Count -eq 1 -and [string]$u[0].Description -ceq 'Provaset scan account, made by its set-up') { return [string]$u[0].SID }
+    }
+    catch { return '' }
+    return ''
+}
+
 function Read-PvsUserPrograms {
     # Programs that somebody installed for himself. Windows shows the lists of the people who are signed in, and an
     # ordinary account sees only its own. The others are counted. No number of an account leaves this function.
@@ -805,7 +822,10 @@ function Read-PvsUserPrograms {
         }
         $known = Open-PvsKey -Path "$PvsNt\ProfileList"
         if ($null -eq $known) { return New-PvsAnswer 'failed' $null 'NoProfileList' }
-        $away = @($known.GetSubKeyNames() | Where-Object { $_ -match $people -and $here -notcontains $_ }).Count
+        $gone = @($known.GetSubKeyNames() | Where-Object { $_ -match $people -and $here -notcontains $_ })
+        # The scan account gets an entry here at its first login. It is no person, and it can install nothing
+        if ($gone.Count -gt 0) { $ours = Get-PvsScanAccount; $gone = @($gone | Where-Object { $_ -ne $ours }) }
+        $away = $gone.Count
         return New-PvsAnswer 'ok' ([ordered]@{ programs = $list.ToArray(); unread = $unread; away = $away })
     }
     catch { return New-PvsFailure $_ }
@@ -967,8 +987,10 @@ function Read-PvsVisualStudio {
         return New-PvsAnswer 'ok' @($versions | Where-Object { $_ -match $PvsProgramVersion } | Sort-Object -Unique)
     }
     catch {
-        if (Test-PvsNothingFound $_) { return New-PvsAnswer 'missing' }
-        return New-PvsFailure $_
+        # Without Visual Studio the place itself is not there: WBEM_E_INVALID_NAMESPACE, seen on a real Windows 11
+        $a = New-PvsFailure $_
+        if ($a.state -eq 'failed' -and ((Test-PvsNothingFound $_) -or $a['why'] -match '\.0x8004100e$')) { return New-PvsAnswer 'missing' }
+        return $a
     }
 }
 
@@ -1133,10 +1155,11 @@ function Get-PvsAnswers {
     Read-PvsSshServer -Answers $a
     Read-PvsTask -Answers $a -Account $Account
     $data = Get-PvsPlace 'data'
-    $a['guard.program_writable_by_others'] = Read-PvsGuard -Path ((Get-PvsPlace 'programs') + '\Provaset')
-    $a['guard.facts_writable_by_others'] = Read-PvsGuard -Path "$data\Provaset\facts.json"
-    $a['guard.ssh_config_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\sshd_config"
-    $a['guard.ssh_key_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\provaset_authorized_keys"
+    $own = (Get-PvsPlace 'programs') + '\Provaset'
+    $a['guard.program_writable_by_others'] = Read-PvsGuard -Path $own, "$own\Save-ProvasetFacts.ps1", "$own\Read-ProvasetFacts.ps1", "$own\Send-ProvasetFacts.ps1"
+    $a['guard.facts_writable_by_others'] = Read-PvsGuard -Path "$data\Provaset", "$data\Provaset\facts.json", "$data\Provaset\facts.new", "$data\Provaset\facts.error"
+    $a['guard.ssh_config_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\sshd_config", "$data\ssh"
+    $a['guard.ssh_key_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\provaset_authorized_keys", "$data\ssh"
     & $Tell 'programs that are often attacked, and their versions'
     Read-PvsPrograms -Answers $a
     # At the very end, because these two wake the update service of Windows. What they start cannot
@@ -1224,6 +1247,17 @@ function Test-PvsSystem {
 }
 # endregion PROVASET READER
 
+function Get-PvsHostKeys {
+    # The public host keys of the SSH server. They say of which machine the answers are, so that nobody takes a
+    # document from another machine for one of this. The word behind a key holds the name of the computer and is left out.
+    $keys = New-Object System.Collections.ArrayList
+    foreach ($kind in 'ed25519', 'ecdsa', 'rsa') {
+        try { $line = [string]@(Get-PvsLines -Path ((Get-PvsPlace 'data') + "\ssh\ssh_host_${kind}_key.pub"))[0] } catch { continue }
+        if ($line -cmatch '^((ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]{20,1400}={0,2})( |$)') { [void]$keys.Add($Matches[1]) }
+    }
+    return , $keys.ToArray()
+}
+
 try {
     $reason = Test-PvsSystem
     if ($reason) { throw $reason }
@@ -1231,7 +1265,10 @@ try {
     $account = Get-PvsAccount
     $through = 'console'
     if ($env:SSH_CONNECTION) { $through = 'ssh' }
-    $text = ConvertTo-PvsDocument -Head (New-PvsHead -Recorder 'read-provasetfacts' -Account $account -Through $through) -Answers (Get-PvsAnswers -Account $account)
+    $head = New-PvsHead -Recorder 'read-provasetfacts' -Account $account -Through $through
+    $keys = Get-PvsHostKeys
+    if ($keys.Count -gt 0) { $head['host_keys'] = $keys }
+    $text = ConvertTo-PvsDocument -Head $head -Answers (Get-PvsAnswers -Account $account)
     if (Find-PvsSecret -Text $text) { throw 'the answers hold something that looks like a secret' }
     '-----BEGIN PROVASET FACTS-----'
     $text.TrimEnd()

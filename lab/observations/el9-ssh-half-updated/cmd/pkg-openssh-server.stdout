@@ -1,0 +1,21 @@
+Name        : openssh-server
+Version     : 8.7p1
+Release     : 34.el9_3.3
+Architecture: x86_64
+Install Date: Fri Dec 25 04:49:18 2026
+Group       : Unspecified
+Size        : 1094347
+License     : BSD
+Signature   : RSA/SHA256, Wed Mar  6 10:02:55 2024, Key ID 702d426d350d275d
+Source RPM  : openssh-8.7p1-34.el9_3.3.src.rpm
+Build Date  : Wed Mar  6 09:59:40 2024
+Build Host  : pb-29fcd0b2-e3ff-40c1-8bc9-a577896f7aeb-b-x86-64
+Packager    : Rocky Linux Build System (Peridot) <releng@rockylinux.org>
+Vendor      : Rocky Enterprise Software Foundation
+URL         : http://www.openssh.com/portable.html
+Summary     : An open source SSH server daemon
+Description :
+OpenSSH is a free version of SSH (Secure SHell), a program for logging
+into and executing commands on a remote machine. This package contains
+the secure shell daemon (sshd). The sshd daemon allows SSH clients to
+securely connect to your SSH server.

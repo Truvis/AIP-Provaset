@@ -69,6 +69,9 @@ func (w *tour) keysAndMachines() {
 		m := c.call("POST", "/api/v1/machines", map[string]any{"kind": "rootfs", "mount": name, "name": []string{"web-01", "build-01", "edge-01"}[i], "tags": []string{"web"}, "owner": "Platform", "internet": "yes"}, 201)
 		mounts[name] = text(m, "id")
 	}
+	if a = c.send("GET", "/downloads/Prepare-ProvasetTarget.ps1", "", nil); a.status != 200 || !strings.Contains(string(a.body), "Prepares this Windows machine") {
+		t.Errorf("the script for Windows: %d, %d bytes", a.status, len(a.body))
+	}
 	if a = c.send("GET", "/machines/import/template", "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "name,address,") {
 		t.Errorf("the template: %d %s", a.status, a.body)
 	}

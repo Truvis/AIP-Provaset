@@ -488,8 +488,8 @@ func (s *Server) checkMachines(ctx context.Context, r *Request, page *checkPage)
 			row.Read = sentence(moment(r.Now, x.LastSeenAt))
 		}
 		if d, err := services.Findings.Get(ctx, p, x.ID); err == nil {
-			conditions, alone := core.ConditionsOf(d.Finding, d.Result, d.Detection, "")
-			if a := core.Judge(conditions, alone); a.Answer == row.Answer && a.Why != "" {
+			conditions := core.ConditionsOf(d.Finding, d.Result, d.Detection, "", d.Conditions)
+			if a := core.Explain(d.Finding, conditions); a.Answer == row.Answer && a.Why != "" {
 				row.Why = core.Visible(a.Why, 200)
 				row.Code = slices.ContainsFunc(conditions, func(c core.AppliesCondition) bool { return c.Code && c.Read == a.Why })
 			}
@@ -520,6 +520,9 @@ func (p *checkPage) facts(d core.DetectionDetail) {
 		by := Pair{Name: "Approved by", Text: "Nobody yet"}
 		if len(d.Row.ReviewedBy) > 0 {
 			by.Text = core.Visible(strings.Join(d.Row.ReviewedBy, ", "), 200)
+		}
+		if d.Row.Automatic {
+			by = Pair{Name: "Made", Text: core.AutomaticDetection}
 		}
 		p.Facts = []Pair{by, {Name: "Tried in the lab", Text: map[bool]string{true: "Yes", false: "No"}[d.Row.Tier == model.TierT1]}}
 	}

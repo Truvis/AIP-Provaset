@@ -32,7 +32,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -45,10 +47,11 @@ import (
 	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/eval"
-	"provaset/internal/inuse"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 	"provaset/internal/probe"
-	"provaset/internal/report"
+	"provaset/internal/realtest"
+	"provaset/internal/realtest/ask"
 	"provaset/internal/rows"
 )
 
@@ -129,7 +132,7 @@ type Options struct {
 	// there are none, and such a target fails.
 	FactsDir string
 	// FactsMaxAge is how old a recorded document may be. Zero means
-	// document.MaxAge.
+	// document.MaxAge, and document.MaxAgeOverSSH for one that a machine sends itself.
 	FactsMaxAge time.Duration
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
@@ -159,6 +162,9 @@ type Options struct {
 	// and for those that Earlier names: fixed, not decided this time, or no
 	// longer in the content. Without it a caller could not tell them apart.
 	Earlier func(target string) []Earlier
+	// LastTried, when set, returns the real tests that the last good scan of a target found
+	// open. One that cannot be asked this time keeps its answer (EarlierTry).
+	LastTried func(target string) []EarlierTry
 	// OnFacts, when set, gets the facts of every target that could be read,
 	// before OnResult. What runs there is among them. The caller must not change them.
 	OnFacts func(target string, facts *model.Facts)
@@ -190,6 +196,29 @@ type Options struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
+	// NoTests switches every real test off for this scan (docs/REAL_TESTS.md).
+	NoTests bool
+	// Rules say where real tests run. Nil means the built-in values: tests that ask are on,
+	// and those that touch are off.
+	Rules *policy.Rules
+	// Subject tells what the caller knows about a target for the rules: its tags, its kind
+	// and its address. Nil means nothing but the target itself.
+	Subject func(target string) policy.Subject
+	// Dial opens the connections of real tests to web addresses. Tests about a machine with
+	// ssh:// go through Open.Dial. When HTTPClient is set and Dial is not, no real test asks a
+	// web address: the caller limits where the scanner may connect to, and gave no way.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// Lookup finds the addresses of a name for real tests, those alone that the scanner may
+	// connect to. Nil means the resolver of the system.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// OnTried, when set, is called for every real test that was meant for a target, also for
+	// one that was not run.
+	OnTried func(target string, t model.Tried)
+
+	// testLedger and testRest replace the shared ledger of connections and the rest between
+	// two of them in tests of this package.
+	testLedger *ask.Ledger
+	testRest   time.Duration
 	// openTransport and runProbes replace collect.Open and probe.Ask in this
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
@@ -203,6 +232,7 @@ type Step int
 const (
 	StepRead  Step = iota + 1 // connected and logged in, the facts are read
 	StepCheck                 // the detections are evaluated
+	StepTry                   // real tests are made
 )
 
 func (s *scanner) step(target string, step Step) {
@@ -267,6 +297,8 @@ type scanner struct {
 	// data is the feed data of the content set. Nil when it has none, which
 	// every report then says.
 	data *rows.Data
+	// tests are the real tests of the content.
+	tests []realtest.Loaded
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
@@ -275,6 +307,13 @@ type scanner struct {
 	// skipped holds the detections of the index that could not be loaded, with
 	// the reason.
 	skipped map[string]string
+	// What the part of the content that may only add brings (added.go): its detections,
+	// those that could not be loaded, whether all of it is missing, and which ids the
+	// first part has settled.
+	added        []*model.Detection
+	addedSkipped map[string]string
+	addedLost    bool
+	settled      func(id string) bool
 }
 
 // evalFor returns the options for the detections on one target. The rows of its
@@ -338,6 +377,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
 	s.data, s.started, s.skipped = set.Rows, started, map[string]string{}
+	s.tests, _ = set.AllTests()
 	for _, x := range set.Skipped {
 		if !takenBack(set.Index, x.ID) {
 			s.skipped[x.ID] = x.Reason
@@ -346,6 +386,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	if opts.NoThreatReports {
 		s.data = s.data.WithoutThreatReports()
 	}
+	s.useAdded(set)
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
@@ -412,24 +453,27 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	defer cancel()
 	log := s.trace(target)
 	var found answers
+	var x *seen
 	switch tr.Transport {
 	case model.TransportHTTP:
 		s.web(tctx, &tr, &found, log)
 	case model.TransportFacts:
 		s.recorded(tctx, &tr, &found, log)
 	default:
-		if device.Understands(target) {
+		switch {
+		case collect.UnderstandsWindows(target):
+			s.windowsMachine(tctx, &tr, &found, log)
+		case device.Understands(target):
 			s.device(tctx, &tr, &found, log)
-		} else {
-			s.host(tctx, &tr, &found, log)
+		default:
+			x = s.host(tctx, &tr, &found, log)
 		}
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
 	}
-	if tr.Error == "" && tr.ToFix == nil {
-		inuse.MarkSystems(tr.Findings)
-		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil)
+	if tr.Error == "" {
+		s.answers(&tr, found, x)
 	}
 	s.lacking(&tr)
 	if tr.Error == "" && s.opts.OnResult != nil {
@@ -490,7 +534,7 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 }
 
 // CheckTarget checks the form of a target of any kind without touching it:
-// local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>,
+// local:, rootfs:/path, ssh://user@host[:port], ssh+windows://user@host[:port], docker:<container>, facts:<name>,
 // http://host[:port] and https://host[:port], and those of package device. The error wraps ErrTarget and
 // never repeats credentials that were typed into a target by mistake.
 func CheckTarget(target string) error {
@@ -508,6 +552,8 @@ func CheckTarget(target string) error {
 		err = collect.CheckTarget(target)
 	case document.Understands(target):
 		_, err = document.Name(target)
+	case collect.UnderstandsWindows(target):
+		err = collect.CheckWindowsTarget(target)
 	case device.Understands(target):
 		err = device.CheckTarget(target)
 	default:
@@ -515,7 +561,7 @@ func CheckTarget(target string) error {
 		if forms := device.Forms(); len(forms) > 0 {
 			more = ", or a device: " + strings.Join(forms, ", ")
 		}
-		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]%s",
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], ssh+windows://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]%s",
 			collect.RedactTarget(target), more)
 	}
 	if err != nil {
@@ -544,7 +590,7 @@ func transportOf(target string) string {
 		return model.TransportHTTP
 	case strings.HasPrefix(target, "rootfs:"):
 		return model.TransportRootfs
-	case strings.HasPrefix(target, "ssh://"):
+	case NeedsHostKey(target):
 		return model.TransportSSH
 	case strings.HasPrefix(target, "docker:"):
 		return model.TransportDocker

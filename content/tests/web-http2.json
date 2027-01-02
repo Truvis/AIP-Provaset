@@ -1,0 +1,145 @@
+{
+  "schema_version": "1.0",
+  "id": "web-http2",
+  "version": 1,
+  "title": "Does the web server offer HTTP/2?",
+  "door": "http2-offered",
+  "class": "asks",
+  "at": {
+    "place": "web",
+    "programs": [
+      "nginx",
+      "java",
+      "haproxy"
+    ],
+    "ports": [
+      443,
+      8443
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2023-44487",
+      "alone": false,
+      "needs": "HTTP/2, and for nginx a high number of requests for each connection",
+      "source": {
+        "url": "https://www.f5.com/company/blog/nginx/http-2-rapid-reset-attack-impacting-f5-nginx-products",
+        "quote": "Under certain conditions, this vulnerability can be exploited to execute a denial-of-service attack on NGINX Open Source, NGINX Plus, and related products that implement the server-side portion of the HTTP/2 specification."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "tls",
+      "step": "tls-hello",
+      "alpn": [
+        "h2",
+        "http/1.1"
+      ]
+    }
+  ],
+  "open_when": {
+    "field": "tls.alpn",
+    "has": [
+      "h2"
+    ]
+  },
+  "shut_when": {
+    "field": "tls.alpn",
+    "has": [
+      "http/1.1",
+      "none"
+    ]
+  },
+  "says": {
+    "open": "The server agrees to HTTP/2.",
+    "shut": "The server did not agree to HTTP/2 when the scanner offered it. Another name or port of it can have it.",
+    "shut_by": "no http2 in the listen lines"
+  },
+  "examples": [
+    {
+      "name": "http2 on",
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "version": [
+              "1.3"
+            ],
+            "alpn": [
+              "h2"
+            ],
+            "alert": [
+              "none"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "http2 off",
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "version": [
+              "1.3"
+            ],
+            "alpn": [
+              "http/1.1"
+            ],
+            "alert": [
+              "none"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a server that knows no such choice",
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "version": [
+              "1.2"
+            ],
+            "alpn": [
+              "none"
+            ],
+            "alert": [
+              "none"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "TLS was refused",
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "alert": [
+              "handshake-failure"
+            ]
+          }
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://www.f5.com/company/blog/nginx/http-2-rapid-reset-attack-impacting-f5-nginx-products",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "fixture": "needrestart-backport",
+  "family": "debian",
+  "proves": "the backport for Debian 12, which has the fix",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-needrestart",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "needrestart"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-needrestart.stdout"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "ss is not installed in this fixture, so listeners cannot be collected live"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "proc-comm",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /proc/[0-9]*; do [ -r \"$d/comm\" ] && printf '%s %s\\n' \"${d#/proc/}\" \"$(cat \"$d/comm\")\"; done"
+      ],
+      "exit_code": 0,
+      "note": "ps is not installed; pid and /proc/<pid>/comm",
+      "stdout": "cmd/proc-comm.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 96032,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/needrestart/needrestart.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 6321,
+      "type": "regular file",
+      "copy": "files/etc/needrestart/needrestart.conf"
+    }
+  ]
+}

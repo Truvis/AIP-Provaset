@@ -27,6 +27,12 @@ content:
   # Provision this directory yourself. Do not fill it from the content source.
   trust_dir: /trust
 
+  # Detections that a program writes each day and that no person has read
+  # (docs/SPEC.md section 7.7). They are asked for only when trust_dir has a key
+  # in only-add/, and they can find more and never hide anything. Without this
+  # line they come from added/ in the source above.
+  # added_source: https://raw.githubusercontent.com/OWNER/REPO/content-live/content/added
+
   # Where the active content set, the last known good set and the last
   # accepted content version are kept. It must survive restarts, or the
   # rollback check starts from zero.
@@ -72,6 +78,10 @@ ssh:
 # not asked again, also after a restart, until its secret changes or you say
 # "provaset logins --config FILE --forget TARGET". The list lies in content.state_dir.
 # devices_file: /secrets/devices/devices.yaml
+
+# Where real tests run, and where not. examples/rules.yaml explains it. Without a file,
+# tests that only ask a machine are made, and none that touch the program with the flaw.
+# rules_file: /config/rules.yaml
 
 report:
   # One file per scan round, named by its UTC start time, for example

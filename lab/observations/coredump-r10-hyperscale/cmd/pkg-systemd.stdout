@@ -1,0 +1,30 @@
+Name        : systemd
+Version     : 257.5
+Release     : 1.4.hs+fb.el10
+Architecture: x86_64
+Install Date: Fri Dec 25 07:05:26 2026
+Group       : Unspecified
+Size        : 18488854
+License     : LGPL-2.1-or-later AND MIT AND GPL-2.0-or-later
+Signature   :
+              RSA/SHA256, Mon May 19 10:50:07 2025, Key ID 2a01fa2aeb3dac40
+Source RPM  : systemd-257.5-1.4.hs+fb.el10.src.rpm
+Build Date  : Mon May 19 09:06:08 2025
+Build Host  : doogie-n6.rdu2.centos.org
+Packager    : CBS <cbs@centos.org>
+Vendor      : CentOS Hyperscale SIG
+URL         : https://systemd.io
+Summary     : System and Service Manager
+Description :
+systemd is a system and service manager that runs as PID 1 and starts the rest
+of the system. It provides aggressive parallelization capabilities, uses socket
+and D-Bus activation for starting services, offers on-demand starting of
+daemons, keeps track of processes using Linux control groups, maintains mount
+and automount points, and implements an elaborate transactional dependency-based
+service control logic. systemd supports SysV and LSB init scripts and works as a
+replacement for sysvinit. Other parts of this package are a logging daemon,
+utilities to control basic system configuration like the hostname, date, locale,
+maintain a list of logged-in users, system accounts, runtime directories and
+settings, and a logging daemons.
+
+This package was built from the v257-stable branch of systemd.

@@ -1,0 +1,7 @@
+Package: php7.3-fpm
+Status: install ok installed
+Maintainer: lab <lab@invalid>
+Architecture: amd64
+Source: php7.3
+Version: 7.3.9-1+ubuntu18.04.1+deb.sury.org+1
+Description: package entry for a test, without a program

@@ -1,0 +1,7 @@
+Package: squid
+Status: install ok installed
+Maintainer: lab <lab@invalid>
+Architecture: amd64
+Source: squid3
+Version: 3.5.12-1ubuntu8.1
+Description: package entry for a test, without a program

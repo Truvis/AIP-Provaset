@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "id": "kernel-io-uring",
+  "version": 1,
+  "title": "Does the kernel let an ordinary account use io_uring?",
+  "door": "io-uring-for-accounts",
+  "class": "asks",
+  "at": {
+    "place": "machine"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2026-157692",
+      "alone": false,
+      "needs": "An account that may use io_uring, and huge pages",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2026-157692.json",
+        "quote": "exploitation requires a local user to execute specialized io_uring operations using registered buffers backed by extremely large huge pages"
+      }
+    },
+    {
+      "id": "CVE-2023-46862",
+      "alone": true,
+      "needs": "An account that may use io_uring",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-46862.json",
+        "quote": "A null pointer dereference flaw was found in the Linux kernel's io_uring functionality. This issue could allow a local user to crash the system."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "kernel-ask",
+      "question": "io-uring"
+    }
+  ],
+  "open_when": {
+    "field": "ask.answer",
+    "has": [
+      "taken"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.answer",
+    "has": [
+      "refused"
+    ]
+  },
+  "says": {
+    "open": "The kernel made an io_uring for the account of the scan.",
+    "shut": "The kernel refused the account of this scan an io_uring. Other accounts, and programs with other rights, were not tried.",
+    "shut_by": "kernel.io_uring_disabled=2, from Linux 6.6 on"
+  },
+  "examples": [
+    {
+      "name": "the kernel did it",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "the kernel said no",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EPERM"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a login as root",
+      "answers": {
+        "ask": {
+          "outcome": "not-asked",
+          "why": "the scan logs in as root"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2026-157692.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-46862.json",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

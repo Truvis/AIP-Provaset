@@ -108,10 +108,11 @@ REQUIRED_FILES = [
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
     ".github/workflows/content-intel.yml",
-    ".github/workflows/version-rows.yml",
     ".github/workflows/content-deliver.yml",
     ".github/workflows/version-data.yml",
     ".github/workflows/image.yml",
+    ".github/workflows/content-added.yml",
+    ".github/workflows/only-adds.yml",
 ]
 
 DOC_FILES = [
@@ -196,7 +197,8 @@ def parse_dockerfile(text: str) -> list[tuple[str, str]]:
 def dockerignore_allows(rel: str, patterns: list[str]) -> bool:
     """Small model of .dockerignore for the allowlist style used here:
     a leading "*" excludes everything and "!name" lines re-include a top
-    level file or directory. Later "**/" patterns exclude by file name."""
+    level file or directory, or one file by its whole path. Later "**/"
+    patterns exclude by file name."""
     top = rel.strip("/").split("/")[0]
     allowed = True
     for pat in patterns:
@@ -206,6 +208,8 @@ def dockerignore_allows(rel: str, patterns: list[str]) -> bool:
         if body == "*":
             allowed = negate
         elif "/" not in body and "*" not in body and body == top:
+            allowed = negate
+        elif "/" in body and "*" not in body and body == rel.strip("/"):
             allowed = negate
     return allowed
 
@@ -274,7 +278,7 @@ def check_dockerfile() -> None:
     patterns = [ln.strip() for ln in read(".dockerignore").splitlines()
                 if ln.strip() and not ln.strip().startswith("#")]
     check(patterns and patterns[0] == "*", ".dockerignore: must start by excluding everything")
-    for forbidden in (".dev-keys", ".git", "content", "work", "bin"):
+    for forbidden in (".dev-keys", ".git", "content", "work", "bin", "scripts"):
         check(not dockerignore_allows(forbidden, patterns), f".dockerignore: {forbidden} must stay out of the build context")
     context_sources: list[str] = []
     for n, a in ins:
@@ -619,20 +623,24 @@ WRITE_SCOPES_ALLOWED = {
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
     "content-intel.yml": {"contents", "pull-requests"},
-    "version-rows.yml": set(),
     "content-deliver.yml": {"contents"},
     "version-data.yml": {"contents", "pull-requests"},
     "image.yml": {"packages", "id-token", "attestations"},
+    "lab-proof.yml": set(),
+    "content-added.yml": {"contents"},
+    "only-adds.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
     "content-intel.yml": set(),
-    "version-rows.yml": set(),
     "content-deliver.yml": set(),
     "version-data.yml": set(),
     "image.yml": set(),
+    "lab-proof.yml": set(),
+    "content-added.yml": {"PROVAFORGE_ADDING_KEY"},
+    "only-adds.yml": set(),
 }
 # The step of a person: one look at the summary of changes, and a name. Nothing
 # that runs by itself may take it, whatever terminal it pretends to have. There
@@ -712,6 +720,37 @@ def walk_steps(doc: dict):
             yield job_name, job, step
 
 
+def version_data_kinds() -> tuple[str, list[str]]:
+    """What signing takes as a file of version data: the expression, and the top of each kind below content/."""
+    found = re.search(r'^BUNDLE_PATH_RE = re\.compile\(r"(.+)"\)$', read("pipeline/provaforge/signing.py"), re.M)
+    if not check(found is not None, "pipeline/provaforge/signing.py: BUNDLE_PATH_RE is not where this check looks for it"):
+        return "", []
+    pattern = found.group(1).replace("(?:", "(")
+    return pattern, [kind.split("/")[0].replace("\\", "") + ("/" if "/" in kind else "") for kind in pattern.removeprefix("^(").removesuffix(")$").split("|")]
+
+
+def check_version_data_kinds(docs: dict) -> None:
+    """A new kind of version data has to be known to every step that handles the files by name. One that forgets it stops
+    each release, or lets nobody take a wrong file out."""
+    pattern, kinds = version_data_kinds()
+    if not pattern:
+        return
+    ignored = read(".gitignore").splitlines()
+    for kind in kinds:
+        check(f"/content/{kind}" in ignored, f".gitignore: content/{kind} is version data, which git must never hold")
+    if "content-release.yml" in docs:
+        doc, _text = docs["content-release.yml"]
+        runs = {str(s.get("name", "")): str(s.get("run", "")) for job in doc["jobs"].values() for s in job["steps"]}
+        copied = re.search(r"for part in ([^;]+); do", runs.get("Take the files over", ""))
+        check(copied is not None and sorted(copied.group(1).split()) == sorted(k.rstrip("/") for k in kinds),
+              f"content-release.yml: the step that takes the files over must copy every kind of version data: {' '.join(kinds)}")
+        check(f"'{pattern}'" in runs.get("Check the inputs", ""), "content-release.yml: drop_bundles must take every kind of version data, with the expression of BUNDLE_PATH_RE")
+    if "version-data.yml" in docs:
+        doc, _text = docs["version-data.yml"]
+        check(any(f"'{pattern}'" in str(s.get("run", "")) for job in doc["jobs"].values() for s in job["steps"]),
+              "version-data.yml: accept_move must take every kind of version data, with the expression of BUNDLE_PATH_RE")
+
+
 def check_workflows() -> None:
     wf_dir = ROOT / ".github" / "workflows"
     found = sorted(p.name for p in wf_dir.glob("*.y*ml"))
@@ -726,7 +765,7 @@ def check_workflows() -> None:
             continue
         docs[name] = (doc, text)
         on = triggers(doc)
-        check("pull_request_target" not in on, f"{name}: pull_request_target must not be used")
+        check("pull_request_target" not in on or name == "only-adds.yml", f"{name}: pull_request_target must not be used")
 
         # Permissions: declared at the top, nothing broader than read there,
         # and write scopes only where the workflow is allowed to have them.
@@ -804,20 +843,6 @@ def check_workflows() -> None:
                     check(LOCKED_INSTALL.match(line.strip()) is not None,
                           f"{name}: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
 
-    # It fills a cache that another run reads, so it runs on the default branch alone, and only when somebody switched it on.
-    if "version-rows.yml" in docs:
-        doc, text = docs["version-rows.yml"]
-        check(set(triggers(doc)) == {"schedule", "workflow_dispatch"}, "version-rows.yml: triggers must be schedule and workflow_dispatch")
-        for job_name, job in doc["jobs"].items():
-            condition = str(job.get("if", ""))
-            check("vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'" in condition and "github.event.repository.default_branch" in condition,
-                  f"version-rows.yml: job {job_name} must be off by default and run on the default branch alone")
-        for job_name, _job, step in walk_steps(doc):
-            uses = str(step.get("uses", ""))
-            check(not uses or COMMIT_PINNED.match(uses) is not None, f"version-rows.yml: job {job_name}: {uses} must be pinned by commit")
-            if uses.startswith("actions/checkout@"):
-                check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
-
     # Images come from the default branch only, and one job alone may publish.
     if "image.yml" in docs:
         doc, text = docs["image.yml"]
@@ -827,6 +852,41 @@ def check_workflows() -> None:
             check(job_name == "publish" or not job.get("permissions"), f"image.yml: job {job_name} may not write")
         check(doc["jobs"].get("publish", {}).get("if") == "github.ref == 'refs/heads/main'", "image.yml: publish must be tied to main")
         check("build_images " in text and "ready_key" in text, "image.yml: must build with the functions of scripts/lib/common.sh")
+
+    # The rule for the run without a person. It has to come from the default branch, and nothing of a pull request may be started there.
+    if "only-adds.yml" in docs:
+        doc, text = docs["only-adds.yml"]
+        check(set(triggers(doc)) == {"pull_request_target"}, "only-adds.yml: the rule must come from the default branch: pull_request_target and nothing else")
+        for job_name, job, step in walk_steps(doc):
+            check(not job.get("if"), f"only-adds.yml: job {job_name} must run for every pull request")
+            uses = str(step.get("uses", ""))
+            if uses:
+                check(uses.startswith("actions/checkout@") and COMMIT_PINNED.match(uses) is not None and step.get("with") == {"persist-credentials": False}, "only-adds.yml: one checkout of the default branch, without a login, and no other action")
+            else:
+                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
+
+    # Checks that no person has read: signed after a merge, with a key of their own.
+    if "content-added.yml" in docs:
+        doc, text = docs["content-added.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "schedule", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "content-added.yml: triggers must be push to main, schedule and workflow_dispatch")
+        first = str(doc["jobs"].get("check", {}).get("if", ""))
+        check("vars.PROVAFORGE_ADDED_ENABLED == 'true'" in first and "github.event.repository.default_branch" in first, "content-added.yml: job check must be off by default and run on the default branch alone")
+        for job_name, job in doc["jobs"].items():
+            check(job_name == "check" or job.get("needs"), f"content-added.yml: job {job_name} must need the job before it")
+            check(job_name == "deliver" or not job.get("permissions"), f"content-added.yml: job {job_name} may not write")
+            check((job.get("environment") == "content-added") == (job_name == "sign"), f"content-added.yml: only job sign may use the environment content-added, found it on {job_name}")
+            check("secrets." not in json.dumps(job) or job_name == "sign", f"content-added.yml: job {job_name} must not see a secret")
+        for job_name, _job, step in walk_steps(doc):
+            uses = str(step.get("uses", ""))
+            check(not uses or COMMIT_PINNED.match(uses) is not None, f"content-added.yml: job {job_name}: {uses} must be pinned by commit")
+            if job_name == "sign":
+                check("setup-go" not in uses and "make " not in str(step.get("run", "")), "content-added.yml: the job with the key must not build or start the scanner")
+            for line in str(step.get("run", "")).splitlines():
+                if "pip install" in line:
+                    check(LOCKED_INSTALL.match(line.strip()) is not None, f"content-added.yml: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
+
+    check_version_data_kinds(docs)
 
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]
@@ -935,6 +995,13 @@ def check_workflows() -> None:
                   "version-data.yml: the read job must have no secret and no token")
             checkouts = [s for s in reads["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
             check(bool(checkouts) and all((s.get("with") or {}).get("persist-credentials") is False for s in checkouts), "version-data.yml: the read job must not keep the token in its checkout")
+            runs = "\n".join(str(s.get("run", "")) for s in reads["steps"])
+            # The same two programs as in scripts/get-version-data.sh, or the two ways give other data.
+            check("provaforge.cli gather --work work/gather" in runs and "provaforge.cli bundle --content content --gathered work/gather" in runs and runs.index("provaforge.cli gather") < runs.index("provaforge.cli bundle"),
+                  "version-data.yml: the makers must be asked before the batch is made, and the batch must take what they said")
+            kept = [s for s in reads["steps"] if str(s.get("uses", "")).startswith("actions/cache")]
+            check([str(s["uses"]).split("@")[0] for s in kept] == ["actions/cache/restore", "actions/cache/save"] and all((s.get("with") or {}).get("path") == "work/gather" for s in kept) and "always()" in str(kept[-1].get("if", "")),
+                  "version-data.yml: what the makers said must be taken from the run before and kept for the next one, also when this one fails")
             check(offers.get("needs") in ("read", ["read"]) and "always()" not in str(offers.get("if", "")), "version-data.yml: offer must depend on read")
             fresh = [s.get("with") or {} for s in offers["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
             check(bool(fresh) and all(w.get("ref") == "${{ github.event.repository.default_branch }}" and w.get("fetch-depth") == 0 for w in fresh),

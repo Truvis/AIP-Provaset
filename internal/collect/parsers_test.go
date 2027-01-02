@@ -259,6 +259,26 @@ func TestNginxParser(t *testing.T) {
 	}
 }
 
+// Each directive has its file and line, for a person who has to find it.
+func TestNginxPlaces(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"/etc/nginx/nginx.conf":   "# a comment\nuser www;\nhttp {\n\tinclude sites/*.conf;\n\n\t# a line\n\tgzip\n\t\ton;\n}\n",
+		"/etc/nginx/sites/a.conf": "server {\n  location / {\n    content_by_lua_block {\n\n    }\n    rewrite ^/a /b?c; set $x\n 1;\n  }\n}\n",
+	})
+	p := &nginxParser{c: &collector{t: openTree(t, root)}, confDir: "/etc/nginx"}
+	if err := p.parseFile(t.Context(), "/etc/nginx/nginx.conf", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range p.out {
+		got = append(got, d.Name+" "+strings.TrimPrefix(d.At, "/etc/nginx/"))
+	}
+	want := "user nginx.conf line 2, http nginx.conf line 3, include nginx.conf line 4, server sites/a.conf line 1, location sites/a.conf line 2, content_by_lua_block sites/a.conf line 3, rewrite sites/a.conf line 6, set sites/a.conf line 6, gzip nginx.conf line 7"
+	if strings.Join(got, ", ") != want {
+		t.Errorf("%s\nwant %s", strings.Join(got, ", "), want)
+	}
+}
+
 func TestNginxBlockNumbers(t *testing.T) {
 	got, err := parseNginxString(t, `user x;
 http {

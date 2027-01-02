@@ -527,3 +527,31 @@ func TestHostileMachine(t *testing.T) {
 		}
 	}
 }
+
+// What is open on a machine stands below what runs: with what was read, how many CVEs need
+// it, and what shuts it. What nobody could read is not called shut.
+func TestWhatIsOpenHere(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.One}, "j.hale")
+	a := v.get(machineHref(machineOf("log-01"))+"/services").has(t, 200, "What is open here 2", "Need it", "Accounts may make a network of their own", "kernel.unprivileged_userns_clone 1", "kernel.unprivileged_userns_clone=0 shuts it", "25 CVEs", "3 accounts", "Not open, or not read 1", "kernel.unprivileged_bpf_disabled 2")
+	v.checkPage(a)
+	a.hasNot(t, "Nobody has read this flaw yet", "Somebody opens a strange file", "Runs now")
+	open, rest := openHere([]model.ConditionRead{
+		{ID: "a", Shape: "kernel-setting", Asks: "A is on", Read: "`a 1`", State: model.ConditionThere, ShutBy: "a=0", Flaws: 9}, // nobody has proven the step
+		{ID: "b", Shape: "kernel-module", Asks: "B can be loaded", Read: "every account can have b loaded", State: model.ConditionThere, ShutBy: "`install b /bin/false` in /etc/modprobe.d", Proven: true, Flaws: 2},
+		{ID: "c", Shape: "server-setting", Asks: "C is on", Read: "`C no`", State: model.ConditionNotThere, Proven: true, Flaws: 3},
+		{ID: "d", Shape: "accounts", Asks: "D", Read: "This account may not read it.", State: model.ConditionNotRead, Flaws: 1},
+		{ID: "e", Shape: model.ShapeInUse, Asks: "It is used here", Read: "Runs now: e", State: model.ConditionThere, Flaws: 50},
+		{ID: "f", Shape: model.ShapePerson, Asks: "Somebody does", State: model.ConditionPerson, Flaws: 50},
+	})
+	if len(open) != 2 || open[0].Needs != "B can be loaded" || open[0].Shut == nil || *open[0].Shut != (ShutStep{Code: "install b /bin/false", Rest: " in /etc/modprobe.d", N: 2}) || open[1].Shut != nil || !open[1].Code {
+		t.Errorf("open: %+v", open)
+	}
+	if len(rest) != 2 || rest[0].Said != "Not read" || rest[1].Said != "Not open" {
+		t.Errorf("the rest: %+v", rest)
+	}
+	// The history says it when somebody changes one.
+	lines := changesOf(demo.Now, core.ContentsChanges{N: 1, Changes: []core.ContentsChange{{Kind: core.ContentsSetting, Step: core.ContentsVersion, Name: "Accounts may load BPF programs", From: "kernel.unprivileged_bpf_disabled 2", To: "kernel.unprivileged_bpf_disabled 0"}}})
+	if len(lines) != 1 || lines[0].Text != "Changed: Accounts may load BPF programs" || lines[0].Sub != "kernel.unprivileged_bpf_disabled 2 to kernel.unprivileged_bpf_disabled 0" {
+		t.Errorf("the history: %+v", lines)
+	}
+}

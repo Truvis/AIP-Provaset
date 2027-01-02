@@ -137,6 +137,7 @@ func enum[T ~string](values []T) { enums[reflect.TypeFor[T]()] = strs(values) }
 func init() {
 	enum(core.AllRoles())
 	enum(core.FindingStates())
+	enum(core.MachineSystems())
 	enum(append(core.ShownVerdicts(), model.VerdictNotAffected, model.VerdictNotApplicable))
 	enum(model.Levels())
 	enum(model.DataKinds())

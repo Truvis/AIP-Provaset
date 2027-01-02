@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "scanner_version": "0.2.0",
   "generated_at": "2026-12-24T01:00:00Z",
   "strict": false,
@@ -131,8 +131,16 @@
           "fixed_version": "3.0.13-1~deb12u1",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 2,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 2,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 2,
@@ -143,6 +151,13 @@
             "not_built": 0
           },
           "attacked": 1,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 1,
@@ -170,8 +185,16 @@
           "title": "Example of a kernel flaw",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -182,6 +205,13 @@
             "not_built": 0
           },
           "attacked": 1,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 1,
@@ -207,8 +237,16 @@
           "title": "Example of a flaw in a library that nodejs also carries",
           "severity": "critical",
           "highest": "critical",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -219,6 +257,13 @@
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -241,8 +286,16 @@
           "title": "Synthetic CVE-2099-0002",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -253,6 +306,13 @@
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -275,8 +335,16 @@
           "title": "CVE-2099-0011",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -287,6 +355,13 @@
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -308,8 +383,16 @@
           "title": "CVE-2099-0005",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -320,6 +403,13 @@
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -943,8 +1033,16 @@
           "fixed_version": "3.0.2-0ubuntu1.15",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 2,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 2,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 2,
@@ -955,6 +1053,13 @@
             "not_built": 0
           },
           "attacked": 1,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 1,
@@ -982,8 +1087,16 @@
           "title": "Example of a flaw in a library that nodejs also carries",
           "severity": "critical",
           "highest": "critical",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -994,6 +1107,13 @@
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -1310,8 +1430,16 @@
           "title": "This release gets no security fixes for everybody any more",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -1322,6 +1450,13 @@
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,

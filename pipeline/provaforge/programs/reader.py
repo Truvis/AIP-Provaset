@@ -144,7 +144,7 @@ class Reader:
             if why := program.left_out.get(record.id):
                 self.notes[program.id].add(why, f"CVE-{record.id}")
                 continue
-            if program.systems and (named := program.systems.search(record.words)) and not re.search("Linux|Desktop|desktop", named.group(1)):
+            if program.systems and (named := program.systems.search(record.words)) and not re.search("Linux|Desktop|desktop", next(filter(None, named.groups()))):
                 self.notes[program.id].add("only on other systems, by its own words", f"CVE-{record.id}")
                 continue
             points: list[tuple[str, str]] = []

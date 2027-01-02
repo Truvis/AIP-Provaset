@@ -227,9 +227,13 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 		Fix: core.FixOf(&r, d != nil && len(d.Mitigations) > 0), MissingFacts: core.NotReadOf(&r), FirstSeenAt: first, OpenedAt: first, LastSeenAt: m.LastGoodScanAt,
 		LastScanID: ID("scan", "nightly 25"), Owner: m.Owner, Work: core.Work{State: core.WorkNone}}
 	if m.Kind != core.AccessWeb {
-		f.InUse = sampleUse(r)
-		r.InUse = f.InUse
+		r.InUse = sampleUse(r)
 	}
+	if d != nil && origin == core.OriginDetection {
+		r.Reason = model.ReasonOf(&r, d)
+	}
+	r.Applies = m.answer(r)
+	f.InUse, f.Applies = r.InUse, r.Applies
 	if d != nil {
 		f.DetectionSHA256 = digestOf(d)
 	}

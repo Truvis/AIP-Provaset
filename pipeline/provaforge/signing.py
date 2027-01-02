@@ -71,15 +71,17 @@ VALID_DAYS = 14
 # How far the clock of the machine that built the index may be ahead.
 CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
-BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$")
+BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|applies/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$")
 INTEL_FILE_RE = re.compile(r"^intel/[a-z0-9][a-z0-9._-]{0,63}\.json$")
+# A key whose id begins like this may only add (added.py). Scanners refuse it for a release.
+ONLY_ADDS = "add-"
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # The engine versions that an index may ask for: the first of all, and each one that brought a new form (release.py). A
 # scanner that is older than min_engine takes nothing, so a version that does not exist would end all updates.
 ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0")
 # The first engine that reads an index of each schema version, and a rows file of each form that is not the first.
-_READS_INDEX = {"1.0": "0.1.0", "1.1": "0.2.0", "1.2": "0.3.0", "1.3": "0.5.0", "1.4": "0.5.0"}
+_READS_INDEX = {"1.0": "0.1.0", "1.1": "0.2.0", "1.2": "0.3.0", "1.3": "0.5.0", "1.4": "0.5.0", "1.5": "0.5.0", "1.6": "0.5.0"}
 _READS_ROWS = {"1.1": "0.3.0", "1.2": "0.4.0", "1.3": "0.5.0"}
 # One release an hour for a hundred years stays below this.
 MAX_PLAUSIBLE_VERSION = 1_000_000
@@ -199,10 +201,10 @@ def _withdrawn_problems(index: dict[str, Any], entries: list[dict[str, str]]) ->
 SCHEMAS = Path(__file__).resolve().parents[2] / "schema"
 ENV_SCHEMA_DIR = "PROVAFORGE_SCHEMA_DIR"
 INDEX_SCHEMA = "index.schema.json"
-_TYPES: dict[str, tuple[type, ...]] = {"object": (dict,), "array": (list,), "string": (str,), "integer": (int,), "number": (int, float), "boolean": (bool,)}
+_TYPES: dict[str, tuple[type, ...]] = {"object": (dict,), "array": (list,), "string": (str,), "integer": (int,), "number": (int, float), "boolean": (bool,), "null": (type(None),)}
 _WORDS = {
     "$schema", "$id", "$defs", "title", "description", "format", "type", "enum", "const", "pattern", "minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems",
-    "uniqueItems", "items", "required", "properties", "additionalProperties", "allOf", "if", "then", "else", "$ref",
+    "uniqueItems", "items", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "maxProperties", "allOf", "if", "then", "else", "$ref",
 }
 
 
@@ -234,9 +236,10 @@ def form_problems(value: Any, schema: Any, document: dict[str, Any], where: str 
         for part in pointer.strip("/").split("/") if pointer else []:
             target = target[part]
         out += form_problems(value, target, other, where)
-    kinds = _TYPES[schema["type"]] if "type" in schema else ()
+    types = [schema["type"]] if isinstance(schema.get("type"), str) else schema.get("type", [])
+    kinds = tuple(kind for name in types for kind in _TYPES[name])
     if kinds and (not isinstance(value, kinds) or isinstance(value, bool) and bool not in kinds):
-        return [*out, f"{where} is no {schema['type']}"]
+        return [*out, f"{where} is no {' or '.join(types)}"]
     if "enum" in schema and not any(value == one and type(value) is type(one) for one in schema["enum"]) or "const" in schema and value != schema["const"]:
         out.append(f"{where} has a value that is not allowed")
     if isinstance(value, str):
@@ -255,6 +258,10 @@ def form_problems(value: Any, schema: Any, document: dict[str, Any], where: str 
             if len(out) > 5:
                 break
     if isinstance(value, dict):
+        if not schema.get("minProperties", 0) <= len(value) <= schema.get("maxProperties", len(value)):
+            out.append(f"{where} has {len(value)} fields")
+        for name in value if "propertyNames" in schema else []:
+            out += form_problems(name, schema["propertyNames"], document, f"{where}, the name {str(name)[:40]!r}")
         known = schema.get("properties", {})
         out += [f"{where} has no {name}" for name in schema.get("required", []) if name not in value]
         for name, item in value.items():
@@ -262,6 +269,8 @@ def form_problems(value: Any, schema: Any, document: dict[str, Any], where: str 
                 out += form_problems(item, known[name], document, f"{where}, {name}")
             elif schema.get("additionalProperties", True) is False:
                 out.append(f"{where} has the unknown field {str(name)[:40]!r}")
+            elif isinstance(schema.get("additionalProperties"), dict):
+                out += form_problems(item, schema["additionalProperties"], document, f"{where}, {str(name)[:40]}")
     for part in schema.get("allOf", []):
         out += form_problems(value, part, document, where)
     if "if" in schema:
@@ -753,7 +762,8 @@ def _bundle_problems(index: dict[str, Any], in_use: list[dict[str, Any]], versio
     if len({entry["path"] for entry in bundles}) != len(bundles):
         problems.append("the index lists one bundle twice")
     for entry in bundles:
-        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz", "kernel": "kernel.jsonl.gz", "attacks": f"attacks/{entry['feed']}.jsonl.gz"}
+        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz", "kernel": "kernel.jsonl.gz", "attacks": f"attacks/{entry['feed']}.jsonl.gz",
+                 "applies": f"applies/{entry.get('distro')}-{entry.get('release')}.jsonl.gz"}
         if entry["path"] != names.get(entry["kind"]) or not BUNDLE_PATH_RE.match(entry["path"]):
             problems.append(f"bundle {entry['path']!r} has an unusable path")
             continue
@@ -886,6 +896,8 @@ def sign_index(
     """
     content = Path(content)
     moment = now or datetime.now(timezone.utc)
+    if key.key_id.startswith(ONLY_ADDS):
+        raise SigningError(f"{key.key_id} may only add. It signs the part that added.py makes, and never a release")
     index_bytes = Path(index_path).read_bytes()
     if not index_bytes or len(index_bytes) > MAX_INDEX_BYTES:
         raise SigningError(f"{index_path}: an index has 1 to {MAX_INDEX_BYTES} bytes, this file has {len(index_bytes)}")

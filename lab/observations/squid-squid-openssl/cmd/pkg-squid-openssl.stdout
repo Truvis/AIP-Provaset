@@ -1,0 +1,27 @@
+Package: squid-openssl
+Status: install ok installed
+Priority: optional
+Section: web
+Installed-Size: 9373
+Maintainer: Luigi Gangitano <luigi@debian.org>
+Architecture: amd64
+Source: squid
+Version: 5.7-2+deb12u3
+Depends: libc6 (>= 2.34), libcap2 (>= 1:2.10), libcom-err2 (>= 1.43.9), libcrypt1 (>= 1:4.1.0), libecap3 (>= 1.0.1), libexpat1 (>= 2.0.1), libgcc-s1 (>= 3.4), libgssapi-krb5-2 (>= 1.17), libkrb5-3 (>= 1.10+dfsg~), libldap-2.5-0 (>= 2.5.4), libltdl7 (>= 2.4.7), libnetfilter-conntrack3 (>= 1.0.1), libnettle8, libpam0g (>= 0.99.7.1), libsasl2-2 (>= 2.1.28+dfsg), libssl3 (>= 3.0.0), libstdc++6 (>= 11), libsystemd0, libtdb1 (>= 1.2.7+git20101214), libxml2 (>= 2.7.4), netbase, logrotate (>= 3.5.4-1), squid-common (>= 5.7-2+deb12u3), lsb-base, libdbi-perl
+Pre-Depends: init-system-helpers (>= 1.54~), adduser
+Recommends: libcap2-bin, ca-certificates
+Suggests: squidclient, squid-cgi, squid-purge, resolvconf (>= 0.40), smbclient, ufw, winbind, apparmor
+Conflicts: squid
+Conffiles:
+ /etc/apparmor.d/usr.sbin.squid 378d632ebe1ff3f4b03418550290dbea
+ /etc/init.d/squid 4bf674c202c2e32b885893c5d041c6b7
+ /etc/logrotate.d/squid 0b2d4ee181dc8ffbd8aed9e34a017421
+ /etc/resolvconf/update-libc.d/squid e24a30bd11ca8de747b373e449798e7a
+ /etc/squid/conf.d/debian.conf cb238d560b7bf6b79f3f37e9fed12db7
+ /etc/squid/errorpage.css 8d87e2fe7ff90cc8ddbe081ad0fd8997
+ /etc/squid/squid.conf 4618397f374bfcf8f48be877508c8df6
+ /etc/ufw/applications.d/squid 710e7b8ded49bbcd41eb072a0fe1691f
+Description: Full featured Web Proxy cache (HTTP proxy OpenSSL flavour)
+ Squid is a high-performance proxy caching server for web clients, supporting
+ FTP, gopher, ICY and HTTP data objects.
+Homepage: http://www.squid-cache.org

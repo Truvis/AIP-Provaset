@@ -297,6 +297,7 @@ func (s *VulnService) rows(ctx context.Context, r Reader, q VulnReportQuery, lis
 			return nil, err
 		}
 		programs := map[string][]RestartProgram{}
+		contents := map[string]*MachineContents{}
 		if q.Steps {
 			var keys []string
 			for _, t := range part {
@@ -351,11 +352,43 @@ func (s *VulnService) rows(ctx context.Context, r Reader, q VulnReportQuery, lis
 				if row.Steps, err = s.steps(ctx, r, t, q.Machines, programs[t.Key]); err != nil {
 					return nil, err
 				}
+				// What shuts flaws out is a setting of one machine, as on the page.
+				if t.Machines == 1 && len(t.Names) == 1 && t.fix.Package != "" && t.Fix.Kind != FixSetting && t.Fix.Kind != FixRelease {
+					id := t.Names[0].ID
+					c, known := contents[id]
+					if !known {
+						if c, err = r.ContentsOfMachine(ctx, id); err != nil {
+							return nil, err
+						}
+						contents[id] = c
+					}
+					if c != nil {
+						row.Steps = withShutSteps(row.Steps, c.StepsOf(t.fix.Package))
+					}
+				}
 			}
 			out = append(out, row)
 		}
 	}
 	return out, nil
+}
+
+// shutSteps is how many of the steps that shut flaws out stand in a report.
+const shutSteps = 5
+
+// withShutSteps puts what shuts flaws out until the update is there in front of the scan that
+// ends a list of steps.
+func withShutSteps(steps []VulnDo, shut []model.ShutBy) []VulnDo {
+	at := max(0, len(steps)-1)
+	for _, x := range shut[:min(len(shut), shutSteps)] {
+		do := VulnDo{Text: "Until then this shuts out " + Plural(x.Flaws, "CVE", "CVEs"), Command: Visible(x.Do, 200)}
+		if strings.Contains(x.Do, "`") { // words around it: "`install sctp /bin/false` in /etc/modprobe.d"
+			do = VulnDo{Text: "Until then: " + Visible(model.PlainRead(x.Do), 200) + " shuts out " + Plural(x.Flaws, "CVE", "CVEs")}
+		}
+		steps = slices.Insert(steps, at, do)
+		at++
+	}
+	return steps
 }
 
 // steps are what somebody has to do for a thing, in the words of its page. The last one is
@@ -694,14 +727,13 @@ func (s *VulnService) FlawsFor(ctx context.Context, r Reader, key string, machin
 				if one.Answer() != x.Answer {
 					continue
 				}
-				var result *model.Finding // what only the version data has says no more than its row
-				if one.Origin == OriginDetection {
+				var result *model.Finding // the answer of the last scan has its reason, and only an older one needs more
+				if one.Origin == OriginDetection && (one.Applies == nil || one.Applies.Why == "") {
 					if result, err = r.FindingResult(ctx, one.ID); err != nil {
 						return nil, err
 					}
 				}
-				conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
-				x.Why = Judge(conditions, alone).Why
+				x.Why = Explain(one, ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", nil)).Why
 			}
 		}
 	}

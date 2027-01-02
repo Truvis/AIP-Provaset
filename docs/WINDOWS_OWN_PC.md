@@ -1,6 +1,6 @@
 # Trying Provaset on your own Windows PC
 
-This page is for the owner of the project. It takes about 20 minutes (our estimate), costs nothing, and gives two small files. **Do it before you [rent a server](WINDOWS_RENTED.md).** It needs no account and no card, and the part of the script about programs has never run on a real Windows: a mistake in it shows here first.
+This page is for the owner of the project. It takes about 20 minutes (our estimate), costs nothing, and gives two small files. **Do it before you [rent a server](WINDOWS_RENTED.md).** It needs no account and no card, and mistakes in the script show here first: its first run on a Windows 11 found one.
 
 **Use only your own PC.** Not one of an employer, a customer or somebody else, and not one with a Windows for schools or for evaluation.
 
@@ -25,15 +25,17 @@ You need Windows 11 or Windows 10. To paste a line: copy it here, click into the
    ```
 
    **Does it end with "Done"? Then go on. If not, stop here** and send us what the table below says. Do not start a script as administrator that has just failed.
-5. **Record as administrator.** Click Start, type `powershell`, this time "Run as administrator", then "Yes". Paste this line and type `yes` twice again. Then close both windows.
+5. **Record as administrator.** Click Start, type `powershell`, this time "Run as administrator", then "Yes". Paste these three lines and type `yes` twice again. The first two put the script where other people on this PC cannot change it. Then close both windows.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W1-own-pc -Folder C:\ProvasetTest
+   mkdir 'C:\Program Files\ProvasetTest'; copy "$HOME\Downloads\Record-Provaset.ps1" 'C:\Program Files\ProvasetTest\'
+   Unblock-File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1'
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W1-own-pc -Folder C:\ProvasetTest
    ```
 
 6. **Look through the two files** in the folder: `provaset-facts-W1-own-pc-standard.json` and `provaset-facts-W1-own-pc-administrator.json`. Right-click, "Open with", Notepad. Press Ctrl+F and search for your name, the name of the PC (the command `hostname` shows it), `@`, `C:\` and `192.168`. "Not found" is right for all of them. If you find one, do not send the file: tell us only the word at the beginning of that line.
 7. **Send both files in the chat with us. Do not put them on GitHub** and do not publish them.
-8. **When we say that the files are good,** delete the folder `C:\ProvasetTest` and the script in "Downloads". There is nothing else to undo.
+8. **When we say that the files are good,** delete the folders `C:\ProvasetTest` and `C:\Program Files\ProvasetTest` and the script in "Downloads". There is nothing else to undo.
 
 | You see | What to do |
 | --- | --- |

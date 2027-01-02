@@ -27,12 +27,8 @@ const (
 // addKind is a kind of machine that can be added. addKinds has those that this console can
 // scan, and no other one: a kind stands there when its services do.
 //
-// To come with other branches, one entry for each here and one case in letInOf:
-//
-//   - Windows over SSH (win-ssh): core.SystemWindows, and core.WindowsSetupFor for letIn.Script.
-//     The page has the place for it already.
-//   - A network device and VMware: the scanner reads them, and the console has no login for
-//     them yet (core.NewMachine).
+// A network device and VMware: the scanner reads them, and the console has no login for them
+// yet (core.NewMachine). Each needs one entry here and one case in letInOf.
 type addKind struct {
 	Value, Name, Sub, Icon string
 	Say                    string // in a sentence
@@ -44,9 +40,14 @@ type addKind struct {
 
 func addKinds(mounts []string) []addKind {
 	kinds := []addKind{
-		{Value: "linux", Name: "Linux", Say: "Linux over SSH", Sub: "Over SSH", Icon: "server", is: func(m core.Machine) bool { return m.Kind == core.AccessSSH },
+		{Value: "linux", Name: "Linux", Say: "Linux over SSH", Sub: "Over SSH", Icon: "server", is: func(m core.Machine) bool { return m.Kind == core.AccessSSH && !m.Windows() },
 			input: func(form *Form, in *core.NewMachine) {
 				in.Kind, in.Address, in.User = core.AccessSSH, form.Get("addr"), form.Get("user")
+			}},
+		// For the service it is a machine with SSH too. Its script makes the one user that it has.
+		{Value: "windows", Name: "Windows", Say: "Windows over SSH", Sub: "Over SSH", Icon: "desktop", is: core.Machine.Windows,
+			input: func(form *Form, in *core.NewMachine) {
+				in.Kind, in.System, in.Address = core.AccessSSH, core.SystemWindows, form.Get("addr")
 			}},
 		{Value: "web", Name: "Web address", Say: "a web address", Sub: "Without a login", Icon: "globe", is: func(m core.Machine) bool { return m.Kind == core.AccessWeb },
 			input: func(form *Form, in *core.NewMachine) { in.Kind, in.URL = core.AccessWeb, form.Get("url") }},
@@ -136,10 +137,14 @@ type linuxSetup struct {
 	User   string
 }
 
-// scriptSetup is what the page needs to know about a set-up script.
+// scriptSetup is what the page needs to know about the set-up script of Windows.
 type scriptSetup struct {
-	File, Href, Folder string
-	Run, Undo          Command
+	File, Href, SHA256 string
+	Lines              []Task // what an administrator pastes, one by one
+	Check, Undo        Command
+	// From is the address of the console in the last line, "" when a person has to write it
+	// there: in a container the console does not know it.
+	From string
 }
 
 // addKey is the third step: the key of the machine beside the one that it prints.
@@ -224,8 +229,12 @@ func (s *Server) fillLike(r *Request, form *Form, id string) error {
 	form.Values = url.Values{"like": {id}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}}
 	if m.Kind == core.AccessSSH {
 		_, port := hostAndPort(m)
-		form.Values.Set("user", m.Account())
 		form.Values.Set("port", port)
+		if m.Windows() {
+			form.Values.Set("kind", "windows")
+		} else {
+			form.Values.Set("user", m.Account())
+		}
 	}
 	return nil
 }
@@ -474,7 +483,7 @@ func (s *Server) letInOf(r *Request, form *Form, m core.Machine) (*letIn, error)
 	form.Name("kname", "name", "the name of the login")
 	// One login is enough for all machines, so the first one is not named after the first
 	// machine.
-	form.Set("name", "provaset-linux")
+	form.Set("name", map[bool]string{false: "provaset-linux", true: "provaset-windows"}[m.Windows()])
 	x.NewName = form.Field(Field{ID: "kname", Name: "name", Label: "Name", MaxLength: core.MaxMachineName})
 	i := slices.IndexFunc(keys, func(k core.Credential) bool { return k.ID == m.CredentialID })
 	if i < 0 && len(keys) > 0 {
@@ -488,6 +497,13 @@ func (s *Server) letInOf(r *Request, form *Form, m core.Machine) (*letIn, error)
 	x.Login = keys[i].ID
 	for j, k := range keys {
 		x.Logins = append(x.Logins, Option{Value: k.ID, Text: core.Visible(k.Name, 60), Selected: j == i})
+	}
+	if m.Windows() {
+		x.Script, err = s.scriptFor(ctx, r, keys[i])
+		if e := core.AsError(err); e != nil && e.Code == core.CodeConflict {
+			x.Error, err = e.Message, nil
+		}
+		return x, err
 	}
 	setup, err := newLinuxSetup(m, keys[i])
 	if e := core.AsError(err); e != nil {
@@ -527,6 +543,19 @@ func newLinuxSetup(m core.Machine, key core.Credential) (*linuxSetup, error) {
 		x.Alpine = one(setup.Systems[1].Commands)
 	}
 	return x, nil
+}
+
+// scriptFor has the lines for a Windows machine.
+func (s *Server) scriptFor(ctx context.Context, r *Request, c core.Credential) (*scriptSetup, error) {
+	limits, err := s.opts.Services.Machines.Limits(ctx, r.Principal)
+	if err != nil {
+		return nil, err
+	}
+	w, err := core.WindowsSetupFor(c, core.WindowsFrom(limits.Sources))
+	if err != nil {
+		return nil, err
+	}
+	return &scriptSetup{File: w.File, Href: scriptHref, SHA256: w.SHA256, Lines: tasksOf(w.Commands), Check: newCommand(w.Check.Text), Undo: newCommand(w.Undo.Text), From: w.From}, nil
 }
 
 // suggestKey takes the login that the machines with the same tag use, else the one that most
@@ -688,6 +717,9 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
 	host, port := hostAndPort(m)
 	x := &addKey{State: "ask", Address: core.Visible(m.Address(), 200), Command: newCommand("for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f \"$f\"; done")}
+	if m.Windows() {
+		x.Command = newCommand(core.WindowsHostKeyCommand(""))
+	}
 	form.Name("line", "text", "the line")
 	x.Line = form.Field(Field{ID: "line", Label: "Line from " + shortName(m.Name), Plain: true, Autocomplete: "off", MaxLength: 2000, Placeholder: "256 SHA256:"})
 	if problem != nil {
@@ -695,7 +727,7 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 		if err != nil {
 			return nil, err
 		}
-		x.State, x.Problem = "silent", noAnswer(host, port, problem.Message, limits.Sources)
+		x.State, x.Problem = "silent", noAnswer(host, port, problem.Message, limits.Sources, m.Windows())
 		return x, nil
 	}
 	keys, err := services.HostKeys.List(ctx, p, m.ID)
@@ -717,6 +749,9 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 		return x, nil
 	}
 	x.ID, x.Print, x.Command = k.ID, k.Fingerprint, printCommand(k.Type) // the kind that it has shown, so that one line comes out
+	if m.Windows() {                                                     // it prints one key at a time
+		x.Command = newCommand(core.WindowsHostKeyCommand(k.Type))
+	}
 	blocks := func(print string) []string {
 		f := fingerprintBlocks(print)
 		if f.Prefix != "" {
@@ -735,10 +770,13 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 }
 
 // noAnswer is the problem of a machine that does not let anybody connect.
-func noAnswer(host, port, message string, sources []string) *addProblem {
+func noAnswer(host, port, message string, sources []string, windows bool) *addProblem {
 	host, port = core.Visible(host, 120), core.Visible(port, 10)
-	c := newCommand("sudo ss -lntp | grep sshd")
-	x := &addProblem{Lead: "Nobody answers at " + host, Text: "Port " + port, Command: &c, Say: "Is it on, and is the address right? This shows on the machine whether sshd waits for a login, and at which port:", Address: true}
+	c, runs := newCommand("sudo ss -lntp | grep sshd"), "This shows on the machine whether sshd runs, and at which port:"
+	if windows {
+		c, runs = newCommand("Get-Service sshd"), "This shows on the machine whether the SSH server runs:"
+	}
+	x := &addProblem{Lead: "Nobody answers at " + host, Text: "Port " + port, Command: &c, Say: "Is it on, and is the address right? " + runs, Address: true}
 	switch {
 	case strings.Contains(message, "has no address"), strings.Contains(message, "no such host"):
 		return &addProblem{Lead: "This server does not know the name " + host, Say: "Is it written as in your network? The IP address works too.", Address: true}
@@ -815,7 +853,7 @@ func (s *Server) addAccessOf(r *Request, m core.Machine) (*addAccess, error) {
 		if y.Read {
 			continue
 		}
-		if commands, _ := openAgain(m.Account(), y.Fact); len(commands) > 0 {
+		if commands, _ := openAgain(m.Account(), y.Fact); len(commands) > 0 && !m.Windows() {
 			x.Let = append(x.Let, commands...)
 		}
 	}
@@ -947,6 +985,10 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 	switch trouble {
 	case core.TroubleLogin:
 		x := &addProblem{Lead: "The login was refused", Text: shown + " does not take the key of " + core.Visible(m.Account(), 60), Raw: raw}
+		if m.Windows() {
+			x.Say = "This puts the key on the machine again. The key works only from the address behind -From:"
+			return x, s.windowsAgain(ctx, r, m, x, false)
+		}
 		more := newCommand("sudo journalctl -u ssh -u sshd -n 20 --no-pager")
 		why := addFold{"It still does not work", "The machine writes down why. “Invalid user” means that the user is missing.", &more}
 		if m.CredentialID != "" {
@@ -978,14 +1020,22 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 		if trouble == core.TroubleRefused {
 			message = "refused"
 		}
-		x := noAnswer(host, port, message, limits.Sources)
+		x := noAnswer(host, port, message, limits.Sources, m.Windows())
 		x.Raw = raw
 		return x, nil
 	case core.TroubleTimeout:
 		return &addProblem{Lead: shortName(m.Name) + " is too slow", Text: "The login works, and the reading did not end in time", Say: "Is it under heavy load? Try again when it has less to do.", Raw: raw}, nil
 	case core.TroublePlatform:
-		return &addProblem{Lead: "This system cannot be read over this way", Text: "It is no Linux with dpkg, rpm or apk", Raw: raw, Say: "Remove it here and add it as what it is.", Href: machineHref(m.ID) + "/remove", Link: "Remove it"}, nil
+		what := "It is no Linux with dpkg, rpm or apk"
+		if m.Windows() {
+			what = "It is no Windows"
+		}
+		return &addProblem{Lead: "This system cannot be read over this way", Text: what, Raw: raw, Say: "Remove it here and add it as what it is.", Href: machineHref(m.ID) + "/remove", Link: "Remove it"}, nil
 	case core.TroubleNoFacts:
+		if m.Windows() { // the text says what is wrong with the document that did not come
+			x := &addProblem{Lead: "The login works, and there is nothing to read", Text: raw, Say: "This says on the machine what is right and what is not:"}
+			return x, s.windowsAgain(ctx, r, m, x, true)
+		}
 		x := &addProblem{Lead: "The login works, and no command gives an answer", Say: "The user needs /bin/sh as its shell. This sets it:", Raw: raw}
 		if c := newCommand("sudo usermod --shell /bin/sh " + m.Account()); core.ReadCommand(m.Account(), "/x") != "" {
 			x.Command = &c
@@ -995,6 +1045,27 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 		return &addProblem{Lead: "Its key is not confirmed yet", Href: wizardHref(m.ID, stepIdentity), Link: "Compare the key"}, nil
 	}
 	return &addProblem{Lead: "The check did not work", Text: raw, Say: "Try again. When it stays like this, the log has more."}, nil
+}
+
+// windowsAgain adds to a problem of a Windows machine the line of the set-up script that
+// repairs it, or with check the one that says what is wrong.
+func (s *Server) windowsAgain(ctx context.Context, r *Request, m core.Machine, x *addProblem, check bool) error {
+	c, err := s.opts.Services.Credentials.Get(ctx, r.Principal, m.CredentialID)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return err
+	}
+	setup, err := s.scriptFor(ctx, r, c)
+	if e := core.AsError(err); e != nil && e.Code == core.CodeConflict { // no login, or one that is no command
+		x.Say = ""
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if x.Command = &setup.Check; !check {
+		x.Command = setup.Lines[len(setup.Lines)-1].Command
+	}
+	return nil
 }
 
 // runningOf is the scan that has a machine now, nil without one, and how far it is.

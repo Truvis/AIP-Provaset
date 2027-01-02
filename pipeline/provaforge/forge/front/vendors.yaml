@@ -1,0 +1,39 @@
+# Packages that the maker of a program builds itself, with the version of the project in their number. Version 1, 2026-12-26.
+#
+# No feed of a distribution names them, so a check without a row for them says nothing about most servers with MongoDB or Docker
+# (cause 7 of the first blind trial). front/vendor_rows.py puts the ranges of the CVE record on them.
+#
+# products   names under which a CVE record speaks of the program, in lower case
+# packages   ecosystem, package, and the epoch that the maker gives ("5" for 5:27.1.1-1~debian.12~bookworm). Only packages whose version
+#            begins with the version of the project. One that a distributor repairs under an old number (jbcs-httpd24-httpd,
+#            httpd24-httpd) does not belong here: a range of the project would be wrong about it
+# releases   where such packages were made for and can still be met. A row is needed for each, because the scanner compares per release
+# seen       the packages that somebody has looked at in the maker's repository. The others follow its documentation
+version: 1
+releases:
+  debian: ["10", "11", "12", "13"]
+  ubuntu: ["18.04", "20.04", "22.04", "24.04", "26.04"]
+  rhel: ["7", "8", "9", "10"]
+vendors:
+  - program: mongod
+    products: [mongodb server, mongodb]
+    packages:
+      - {ecosystem: deb, package: mongodb-org-server, epoch: null}
+      - {ecosystem: deb, package: mongodb-org-mongos, epoch: null}
+      - {ecosystem: deb, package: mongodb-enterprise-server, epoch: null}
+      - {ecosystem: rpm, package: mongodb-org-server, epoch: null}
+      - {ecosystem: rpm, package: mongodb-org-mongos, epoch: null}
+      - {ecosystem: rpm, package: mongodb-enterprise-server, epoch: null}
+  - program: dockerd
+    products: [moby, docker engine, docker, docker ce]
+    packages:
+      - {ecosystem: deb, package: docker-ce, epoch: "5"}
+      - {ecosystem: deb, package: moby-engine, epoch: null}
+      - {ecosystem: rpm, package: docker-ce, epoch: "3"}
+      - {ecosystem: rpm, package: moby-engine, epoch: null}
+  - program: grafana
+    products: [grafana, grafana oss, grafana enterprise, grafana/grafana, grafana/grafana-enterprise]
+    packages:
+      - {ecosystem: deb, package: grafana, epoch: null}
+      - {ecosystem: deb, package: grafana-enterprise, epoch: null}
+      - {ecosystem: rpm, package: grafana-enterprise, epoch: null}

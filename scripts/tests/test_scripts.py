@@ -12,6 +12,7 @@ docs/VM_TESTING.md says how that was tested.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -19,6 +20,7 @@ import pty
 import re
 import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -96,7 +98,11 @@ esac
             *) echo "a reason of the catalogue" >&2; exit 2 ;;
         esac
         exit 0 ;;
-    *" provaforge.cli gather "*) echo "a message about a maker" >&2; exit "$(cat "$FAKE/gather-code")" ;;
+    *" provaforge.cli devices "*)
+        target=/content; dir=$(mounted "$*"); target=/devices; out=$(mounted "$*")
+        [ -e "$FAKE/devices" ] || { echo "a reason of the rules" >&2; exit 2; }
+        { cat "$dir/index.json"; ls "$dir/fingerprints"; } >"$out/fingerprints.json"; echo signature >"$out/fingerprints.json.sig"; exit 0 ;;
+    *" provaforge.cli gather "*) echo "a message about a maker" >&2; echo '{}'; exit "$(cat "$FAKE/gather-code")" ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
         mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
@@ -454,6 +460,32 @@ class Scans(ScriptTest):
         self.assertEqual(self.box.run("scan-ssh.sh", "--fingerprint", fingerprint, "192.0.2.1").returncode, 0)
 
     @unittest.skipUnless(KEYGEN, "ssh-keygen is not installed")
+    def test_a_windows_machine(self) -> None:
+        shown = self.box.run("scan-ssh.sh", "--windows", "--show-key")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        script = REPO / "scripts/windows/Prepare-ProvasetTarget.ps1"
+        self.assertIn(hashlib.sha256(script.read_bytes()).hexdigest().upper(), shown.stdout)
+        key = " ".join(PUBLIC_KEY.split()[:2])
+        self.assertIn(f"powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\\Program Files\\ProvasetSetup\\Prepare-ProvasetTarget.ps1' -Key '{key}' -From ADDRESS-OF-THE-SCANNER", shown.stdout)
+        self.assertNotIn("sudo", shown.stdout)
+        # Every account of a Windows 11 can change a folder below C:\\, and an administrator starts the file again later.
+        self.assertIn("Copy-Item \"$HOME\\Downloads\\Prepare-ProvasetTarget.ps1\" 'C:\\Program Files\\ProvasetSetup'", shown.stdout)
+        self.assertNotIn("C:\\Provaset", shown.stdout)
+        self.assertRefused(self.box.run("scan-ssh.sh", "--windows", "--user", "erika", "192.0.2.1"), "always provaset")
+        self.box.command("ssh-keyscan", f'#!/bin/sh\necho "192.0.2.1 {PUBLIC_KEY}"\n')
+        code, text = self.box.answer("y", "scan-ssh.sh", "--windows", "192.0.2.1")
+        self.assertEqual(code, 0, text)
+        self.assertIn("Prepare-ProvasetTarget.ps1 printed it there", text)
+        self.assertNotIn("/etc/ssh", text)
+        self.assertIn("--target ssh+windows://provaset@192.0.2.1:22 ", self.scan_call())
+        # Without the option the scanner sees a Windows machine and says nothing to it.
+        (self.box.fake / "code").write_text("2")
+        (self.box.fake / "messages").write_text('warning: target x was not scanned: the server says "SSH-2.0-OpenSSH_for_Windows_9.5", which is the greeting of a Windows machine.\n')
+        self.assertIn("scripts/scan-ssh.sh --windows --port 22 192.0.2.1", self.box.run("scan-ssh.sh", "192.0.2.1").stdout)
+        (self.box.fake / "messages").write_text("warning: target x was not scanned: ssh: unable to authenticate\n")
+        self.assertIn("works only from the address", self.box.run("scan-ssh.sh", "--windows", "192.0.2.1").stdout)
+
+    @unittest.skipUnless(KEYGEN, "ssh-keygen is not installed")
     def test_a_changed_host_key_is_explained(self) -> None:
         (self.box.data / "ssh/known_hosts").write_text(f"192.0.2.1 {PUBLIC_KEY}\n")
         (self.box.fake / "code").write_text("2")
@@ -473,11 +505,91 @@ class Content(ScriptTest):
             self.assertIn(option, signing[0])
         self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
 
+    def version_data(self, *args: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+        """A run of get-version-data.sh, and the calls of the two programs in their order."""
+        before = len(self.box.calls())
+        result = self.box.run("get-version-data.sh", *args)
+        return result, [c.split("provaforge.cli ")[1] for c in self.box.calls()[before:] if "provaforge.cli gather" in c or "provaforge.cli bundle" in c]
+
+    def test_the_first_run_gives_the_linux_machines_first(self) -> None:
+        """Nobody waits two hours for the packages of Linux because Cisco is asked with a pause."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        result, calls = self.version_data()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        linux, makers, rest = calls
+        self.assertTrue(linux.startswith("bundle ") and "--gathered" not in linux and "--only" not in linux, linux)
+        self.assertTrue(makers.startswith("gather ") and all(f"--only {kind}" in makers for kind in ("programs", "windows", "network")), makers)
+        # The second part takes what the makers said and reads no list of a distribution again.
+        self.assertTrue(rest.startswith("bundle ") and "--gathered /work" in rest and "--only kev" in rest and "--only debian" not in rest, rest)
+        self.assertIn("PART ONE IS DONE", result.stdout)
+        self.assertRegex(result.stdout, r"This took [0-9]+ minutes\. The lists take [0-9]+ MB of the disk")
+
+        # From then on one run does all of it.
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        result, calls = self.version_data()
+        self.assertEqual([c.split()[0] for c in calls], ["gather", "bundle"], result.stdout)
+        self.assertNotIn("--only", calls[1])
+        self.assertNotIn("PART ONE", result.stdout)
+
+    def test_a_second_part_that_was_stopped_goes_on_alone(self) -> None:
+        """Whoever stops it after an hour does not wait half an hour for the Linux lists again."""
+        # A shell cannot trap a signal that was ignored when it began, and a test run that was started with "&" ignores this one.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        docker = self.box.bin / "docker"
+        whole = docker.read_text()
+        docker.write_text(whole.replace("*\" provaforge.cli gather \"*) ", "*\" provaforge.cli gather \"*) kill -INT $(ps -o ppid= -p $PPID) $PPID; exit 130; "))  # Ctrl-C reaches both shells
+        self.assertNotIn("What changed", self.box.run("get-version-data.sh").stdout.partition("PART ONE IS DONE")[2])
+        (self.box.data / "version-data/work/rows").mkdir(parents=True, exist_ok=True)
+        docker.write_text(whole)
+        result, calls = self.version_data()
+        self.assertIn("The second part of the first run goes on", result.stdout)
+        self.assertEqual([c.split()[0] for c in calls], ["gather", "bundle"])
+        self.assertIn("--only kev", calls[1])
+        result, calls = self.version_data()  # and the run after it has everything again
+        self.assertNotIn("--only", calls[1])
+
+    def test_the_first_run_stops_when_its_first_part_does(self) -> None:
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "bundle-code").write_text("2")
+        result, calls = self.version_data()
+        self.assertEqual((result.returncode, len(calls)), (2, 1), result.stdout)
+        self.assertIn("What was in use stays in use", result.stdout)
+
+    def test_a_program_that_breaks_off_is_no_result(self) -> None:
+        """Python ends with 1 when it breaks off, and 1 is also "done, and a list was not read"."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        docker = self.box.bin / "docker"
+        whole = docker.read_text()
+        docker.write_text(whole.replace("echo '{}'; exit \"$(cat \"$FAKE/gather-code", "exit \"$(cat \"$FAKE/gather-code").replace('mkdir -p "$new"; echo report', 'echo "PermissionError: /downloads" >&2; exit 1; echo report'))
+        result, _ = self.version_data()
+        self.assertRefused(result, "There is no new version data, for the reason above")
+        self.assertIn("PermissionError: /downloads", result.stdout)
+        self.assertIn("The makers could not be asked", result.stdout)  # the stand-in says nothing either
+
+    def test_a_yes_is_for_both_parts_of_the_first_run(self) -> None:
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "batch").write_text("HELD-BACK rows/debian-12.jsonl.gz\n")
+        result, _ = self.version_data()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(set((self.box.data / "version-data/held-back").read_text().split()), {"rows/debian-12.jsonl.gz"})
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        result, calls = self.version_data("--accept")
+        self.assertIn("--accept-move rows/debian-12.jsonl.gz", calls[-1])
+        self.assertNotIn("--only", calls[-1])  # the packages of Linux are in it again
+
     def test_the_catalogue_belongs_to_the_list(self) -> None:
         self.box.installed()
         content = self.box.data / "content"
         (self.box.fake / "signs").touch()
         (self.box.fake / "catalogue").write_text("good")
+        (self.box.fake / "devices").touch()
         result = self.box.run("update-content.sh")
         self.assertEqual(result.returncode, 0, result.stdout)
         # Made from the list that was signed just now, with the words of the project, and next to it.
@@ -501,6 +613,51 @@ class Content(ScriptTest):
             self.assertEqual("a reason of the catalogue" in result.stdout, state == "broken")
             self.assertEqual(list(content.glob("catalogue.json*")), [])
             self.assertTrue((content / "index.json").is_file())
+
+    def test_the_rules_for_devices_belong_to_the_list(self) -> None:
+        self.box.installed()
+        content = self.box.data / "content"
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "catalogue").write_text("good")
+        (self.box.fake / "devices").touch()
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        rules = "".join(f"{p.name}\n" for p in sorted((REPO / "content/fingerprints").glob("*.json")))
+        self.assertIn("openssh.json", rules)
+        self.assertEqual((content / "fingerprints.json").read_text(), (content / "index.json").read_text() + rules)
+        self.assertEqual((content / "fingerprints.json.sig").read_text(), "signature\n")
+        self.assertNotIn("NOTE", result.stdout)
+        call = next(c for c in self.box.calls() if "provaforge.cli devices" in c)
+        for option in ("--network none", "target=/content,readonly", "target=/signing-key.json,readonly", "--index /content", "--cap-drop ALL"):
+            self.assertIn(option, call)
+
+        # Without them the content is used all the same, and those of the list before are gone.
+        (self.box.fake / "devices").unlink()
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("a reason of the rules", result.stdout)
+        self.assertIn("The rules that name devices could not be made", result.stdout)
+        self.assertEqual(list(content.glob("fingerprints.json*")), [])
+        self.assertTrue((content / "index.json").is_file())
+
+    def test_every_kind_of_version_data_stays(self) -> None:
+        # What get-version-data.sh has brought is carried over by the next plain run, also the
+        # directories that came last, and --without-version-data takes all of it out.
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        files = ["rows/debian-13.jsonl.gz", "meta/2026.jsonl.gz", "attacks/cisa-kev.jsonl.gz", "applies/debian-13.jsonl.gz", "signals.json.gz", "kernel.jsonl.gz"]
+        for name in files:
+            file = self.box.data / "signing/content" / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(name)
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in files:
+            self.assertEqual((self.box.data / "content" / name).read_text(), name)
+        self.box.run("update-content.sh", "--without-version-data")
+        call = [c for c in self.box.calls() if "provaforge.cli release" in c][-1]
+        for name in files:
+            self.assertIn(f"--drop-bundle {name}", call)
 
 
 class Recorded(ScriptTest):

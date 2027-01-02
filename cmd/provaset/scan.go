@@ -13,6 +13,7 @@ import (
 	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 	"provaset/internal/report"
 	"provaset/internal/scan"
 )
@@ -20,7 +21,9 @@ import (
 const targetUsage = `targets:
   local:                    the machine or container the scanner runs in
   rootfs:/path              a mounted filesystem, offline facts only
-  ssh://user@host[:port]    a live host
+  ssh://user@host[:port]    a live Linux host
+  ssh+windows://user@host[:port]
+                            a Windows machine that Prepare-ProvasetTarget.ps1 has set up
   docker:<container>        a local container, needs the docker CLI (lab use)
   facts:<name>              the file <name>.json in --facts-dir, recorded on the machine itself
 ` + deviceTargets
@@ -48,7 +51,7 @@ const deviceTargets = `  api+vsphere://host[:port] a vCenter Server or an ESXi h
                             its maker still care for it?
 `
 
-const sshUsage = `ssh targets:
+const sshUsage = `ssh and ssh+windows targets:
   --ssh-key <file>          private key. Without it the agent at SSH_AUTH_SOCK is used
   --known-hosts <file>      host keys to accept. A host that is not listed is not scanned
   --ssh-insecure-host-key   accept any host key. For labs only, prints a warning
@@ -87,11 +90,15 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
                             ago than this
   --facts-dir <dir>         directory of the recorded files of facts: targets
   --facts-max-age <duration>
-                            how old a recorded file may be, default 168h. An older one is
-                            not checked
+                            how old a recorded file may be, default 168h, and the facts of
+                            an ssh+windows target, default 26h. Older ones are not checked
   --strict                  never lower the priority of a finding
   --no-threat-reports       leave out the links to published threat reports, and what they
                             say about the order of the findings
+  --no-tests                make no real test: read versions and settings only
+  --rules <file>            where real tests run and where not. examples/rules.yaml explains it.
+                            Without it, tests that only ask run, and those that touch the
+                            program with the flaw do not
   --format json|table       report format, default json
   --all                     with --format table: list every CVE of the version rows and
                             not only one line per update
@@ -119,8 +126,9 @@ func (a *app) checkTargets(targets []string, check func(string) error, o collect
 		if err := check(t); err != nil {
 			return nil, usageError{err.Error()}
 		}
-		if strings.HasPrefix(t, "ssh://") && o.SSHKnownHostsFile == "" && !o.SSHInsecureHostKey {
-			return nil, usagef("an ssh:// target needs --known-hosts")
+		if scan.NeedsHostKey(t) && o.SSHKnownHostsFile == "" && !o.SSHInsecureHostKey {
+			form, _, _ := strings.Cut(t, "://")
+			return nil, usagef("an %s:// target needs --known-hosts", form)
 		}
 		if seen[t] {
 			a.warnf("target %s was given more than once and is scanned once", t)
@@ -158,7 +166,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 		return 0, usagef("no facts can be collected from an http or https target, it is for probes only")
 	}
 	check := collect.CheckTarget
-	if document.Understands(targets[0]) || device.Understands(targets[0]) {
+	if document.Understands(targets[0]) || device.Understands(targets[0]) || scan.IsWindowsTarget(targets[0]) {
 		check = scan.CheckTarget
 	}
 	if _, err := a.checkTargets(targets, check, opts.Open); err != nil {
@@ -206,6 +214,8 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	all := fs.Bool("all", false, "")
 	output := fs.String("output", "", "")
 	fs.BoolVar(&opts.ProbeInsecureTLS, "probe-insecure-tls", false, "")
+	fs.BoolVar(&opts.NoTests, "no-tests", false, "")
+	rulesFile := fs.String("rules", "", "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
 	if err != nil {
@@ -244,6 +254,9 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 
 	if opts.Devices, err = a.devices(*devices); err != nil {
 		return 0, err
+	}
+	if opts.Rules, err = readRules(*rulesFile); err != nil {
+		return 0, fmt.Errorf("--rules: %w", err)
 	}
 	set, err := a.loadSet(*contentDir, *stateDir, *trustDir, *allowUnsigned)
 	if err != nil {
@@ -289,6 +302,14 @@ func (a *app) devices(file string) (func(target string) (device.Access, error), 
 		return nil, nil
 	}
 	return device.ReadAccess(file, a.stderr)
+}
+
+// readRules reads the file of --rules. Without one the built-in values hold.
+func readRules(file string) (*policy.Rules, error) {
+	if file == "" {
+		return nil, nil
+	}
+	return policy.Read(file)
 }
 
 // loadSet loads the detections of a scan and lints them. A state directory
@@ -337,6 +358,9 @@ func (a *app) reportWarnings(rep *model.Report) {
 		if b.Status != model.BundleCurrent {
 			a.warnf("%s: %s", b.Path, bundleTrouble(b))
 		}
+	}
+	if x := rep.Content.Added; x != nil && x.Status != model.BundleCurrent {
+		a.warnf("the automatic detections are not those of today: %s", x.Reason)
 	}
 	for _, tr := range rep.Targets {
 		if tr.Error != "" {

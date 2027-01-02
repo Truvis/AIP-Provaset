@@ -1,0 +1,21 @@
+Name        : php-fpm
+Version     : 5.4.16
+Release     : 46.el7
+Architecture: x86_64
+Install Date: Fri Dec 25 05:21:33 2026
+Group       : Development/Languages
+Size        : 4701210
+License     : PHP and Zend and BSD
+Signature   : RSA/SHA256, Mon Nov 12 14:44:11 2018, Key ID 24c6a8a7f4a80eb5
+Source RPM  : php-5.4.16-46.el7.src.rpm
+Build Date  : Tue Oct 30 19:38:46 2018
+Build Host  : x86-01.bsys.centos.org
+Relocations : (not relocatable)
+Packager    : CentOS BuildSystem <http://bugs.centos.org>
+Vendor      : CentOS
+URL         : http://www.php.net/
+Summary     : PHP FastCGI Process Manager
+Description :
+PHP-FPM (FastCGI Process Manager) is an alternative PHP FastCGI
+implementation with some additional features useful for sites of
+any size, especially busier sites.

@@ -1,0 +1,8 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     systemd         /sbin/init
+     36       1 root     systemd-journal /lib/systemd/systemd-journald
+     57       1 message+ dbus-daemon     /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+     60       1 root     systemd-logind  /lib/systemd/systemd-logind
+     64       1 root     nginx           nginx: master process /usr/sbin/nginx -c /tmp/nginx.conf
+     65      64 nobody   nginx           nginx: worker process
+    321       0 root     ps              ps -e -o pid,ppid,user,comm,args

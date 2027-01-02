@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0",
+  "id": "dns-recursion",
+  "version": 2,
+  "title": "Does the name server ask others on behalf of the scanner?",
+  "door": "bind-recursion-for-clients",
+  "class": "asks",
+  "at": {
+    "place": "service",
+    "programs": [
+      "named"
+    ],
+    "ports": [
+      53
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2025-40778",
+      "alone": false,
+      "needs": "A server that looks names up for its clients",
+      "source": {
+        "url": "https://kb.isc.org/docs/cve-2025-40778",
+        "quote": "Authoritative services are believed to be unaffected by this vulnerability"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "udp-ask",
+      "question": "dns-recursion"
+    }
+  ],
+  "open_when": {
+    "field": "ask.recursion",
+    "has": [
+      "yes"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.recursion",
+    "has": [
+      "no"
+    ]
+  },
+  "says": {
+    "open": "The server looks names up for the address of the scanner.",
+    "shut": "The server does not look names up for the address of the scanner. Others may be allowed to.",
+    "shut_by": "recursion no, or allow-recursion for your own networks only"
+  },
+  "examples": [
+    {
+      "name": "for everybody",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "recursion": [
+              "yes"
+            ],
+            "code": [
+              "noerror"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "for nobody",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "recursion": [
+              "no"
+            ],
+            "code": [
+              "noerror"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "refused for this address",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "recursion": [
+              "no"
+            ],
+            "code": [
+              "refused"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a firewall",
+      "answers": {
+        "ask": {
+          "outcome": "silent"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://kb.isc.org/docs/cve-2025-40778",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

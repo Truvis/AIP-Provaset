@@ -1,0 +1,139 @@
+{
+  "schema_version": "1.0",
+  "id": "mongodb-zlib",
+  "version": 2,
+  "title": "Does MongoDB take packets that are packed with zlib, before a login?",
+  "door": "mongodb-takes-zlib",
+  "class": "asks",
+  "at": {
+    "place": "service",
+    "programs": [
+      "mongod"
+    ],
+    "ports": [
+      27017
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2025-14847",
+      "alone": true,
+      "needs": "zlib among the ways to pack that the server takes",
+      "source": {
+        "url": "https://jira.mongodb.org/browse/SERVER-115508",
+        "quote": "An client-side exploit of the Server's zlib implementation can return uninitialized heap memory without authenticating to the server."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "hello",
+      "step": "tcp-ask",
+      "phrase": "mongodb-hello"
+    }
+  ],
+  "open_when": {
+    "field": "hello.compressors",
+    "has": [
+      "zlib"
+    ]
+  },
+  "shut_when": {
+    "all": [
+      {
+        "field": "hello.compressors",
+        "has": [
+          "none",
+          "snappy",
+          "zstd"
+        ]
+      },
+      {
+        "field": "hello.compressors",
+        "has_none": [
+          "zlib"
+        ]
+      }
+    ]
+  },
+  "says": {
+    "open": "The server agreed to zlib when the scanner offered it, before a login.",
+    "shut": "The server did not agree to zlib when the scanner offered it.",
+    "shut_by": "net.compression.compressors: snappy,zstd"
+  },
+  "examples": [
+    {
+      "name": "as MongoDB comes",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "snappy",
+              "zstd",
+              "zlib"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "without zlib",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "snappy",
+              "zstd"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "no packing at all",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "none"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "TLS is needed",
+      "answers": {
+        "hello": {
+          "outcome": "unclear"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://jira.mongodb.org/browse/SERVER-115508",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

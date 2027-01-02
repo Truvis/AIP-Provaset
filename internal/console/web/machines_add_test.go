@@ -33,8 +33,8 @@ func TestAddMachine(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	// "Why is my computer not in the list?": the way to add it stands above the list.
 	v.get("/machines").href(t, "/machines/new")
-	first := v.get("/machines/new").has(t, 200, "Linux", "Over SSH", "Web address", "Mounted disk", "Add from a list")
-	first.hasNot(t, "Windows", "VMware", "Network device", "sudo") // no kind that does not work, and no later step
+	first := v.get("/machines/new").has(t, 200, "Linux", "Windows", "Over SSH", "Web address", "Mounted disk", "Add from a list")
+	first.hasNot(t, "VMware", "Network device", "sudo") // no kind that does not work, and no later step
 	form := url.Values{"kind": {"linux"}, "addr": {"10.20.1.15"}, "port": {"22"}, "user": {"provaset"}, "mname": {"web-05"}, "mowner": {"Web"}, "mtags": {"web, frankfurt"}}
 	key := v.post("/machines", form).has(t, 200, "Add web-05", "Let Provaset in", "sudo useradd ", "--shell /bin/sh", "restrict ssh-ed25519", "authorized_keys", "Alpine", "Use another login")
 	v.checkPage(key)
@@ -85,7 +85,7 @@ func TestAddMachineRefused(t *testing.T) {
 	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {""}, "port": {"70000"}}).has(t, 400, "Enter a name or an IP address.", "from 1 to 65535")
 	v.post("/machines", url.Values{"kind": {"web"}, "url": {"javascript:alert(1)"}}).has(t, 400, "starts with https:// or http://")
 	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.20.1.11"}}).has(t, 400, "This address is in the list already, as web-01.")
-	for _, kind := range []string{"telnet", "windows"} {
+	for _, kind := range []string{"telnet", "vmware"} {
 		v.post("/machines", url.Values{"kind": {kind}, "addr": {"10.20.1.15"}}).has(t, 400)
 	}
 	v.get("/machines").has(t, 200, "41 machines")
@@ -200,25 +200,90 @@ func TestEveryProblemOfAnAccess(t *testing.T) {
 		}
 	}
 	for _, message := range []string{"This address is in no network that the console is allowed to reach."} {
-		if x := noAnswer("192.0.2.1", "22", message, nil); x.Command != nil || !strings.Contains(x.Lead, "may not connect") || !strings.Contains(x.Text, "allowed to reach") {
+		if x := noAnswer("192.0.2.1", "22", message, nil, false); x.Command != nil || !strings.Contains(x.Lead, "may not connect") || !strings.Contains(x.Text, "allowed to reach") {
 			t.Errorf("an address that is not allowed: %+v", x)
 		}
 	}
 }
 
-// The step for a Windows machine comes with its services. Its place on the page is there: one
-// file, the lines to paste, and the way back.
-func TestPlaceOfAScript(t *testing.T) {
+// A Windows machine: the same steps, with one script in the place of the commands. Nothing of
+// Linux stands on its pages, and it stays a Windows machine when its port changes.
+func TestAddAWindowsMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	key := v.post("/machines", url.Values{"kind": {"windows"}, "addr": {"10.20.1.17"}, "port": {"22"}, "user": {"erika"}, "mname": {"pc-17"}}).
+		has(t, 200, "Add pc-17", "Windows, pc-17, 10.20.1.17", "Save this file on pc-17", "Prepare-ProvasetTarget.ps1", "SHA-256: ", "Open Windows PowerShell as administrator", "Unblock-File", `C:\Program Files\ProvasetSetup`, "where only administrators can change it", "-From 10.5.0.8", "pc-17 sees Provaset as 10.5.0.8", "20 minutes", "domain controller", "-Check", "-Undo", "I did it, go on")
+	v.checkPage(key)
+	key.hasNot(t, "sudo", "Alpine", "useradd", "authorized_keys", "erika", "Red Hat", core.FromPlaceholder)
+	id := idIn(t, key)
+	if a := v.get(key.href(t, "/downloads/")); a.Status != 200 || !strings.Contains(a.Header.Get("Content-Disposition"), "Prepare-ProvasetTarget.ps1") || !strings.Contains(a.Body, "Prepares this Windows machine") {
+		t.Errorf("the script: %d, %d bytes", a.Status, len(a.Body))
+	}
+	seen := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(key, "/machines/"+id+"/host-key/fetch")).has(t, 200, "Somebody answers at 10.20.1.17", `ssh-keygen.exe -l -f C:\ProgramData\ssh\ssh_host_`)
+	v.checkPage(seen)
+	seen.hasNot(t, "/etc/ssh")
+	compare := v.get("/settings/logins/host-keys/"+id).has(t, 200, "pc-17", "ssh-keygen.exe -l -f") // the page of the settings prints it the same way
+	v.checkPage(compare)
+	compare.hasNot(t, "sudo", "/etc/ssh")
+	edit := v.get(machineHref(id)+"/edit").has(t, 200, "Port", "Login")
+	v.checkPage(edit)
+	edit.hasNot(t, "User on the machine")
+	v.post(machineHref(id), url.Values{"mname": {"pc-17"}, "mport": {"2222"}, "enabled": {"yes"}, "importance": {"normal"}, "internet": {"unknown"}})
+	v.get("/machines/new?machine="+id+"&step=key").has(t, 200, "Windows, pc-17, 10.20.1.17:2222", "Prepare-ProvasetTarget.ps1").hasNot(t, "sudo")
+	gone := v.get(machineHref(id)+"/remove").has(t, 200, "-Undo")
+	v.checkPage(gone)
+	gone.hasNot(t, "userdel")
+	v.get("/machines/new?like="+id).has(t, 200, "Add a machine")
+
+	silent := v.post("/machines", url.Values{"kind": {"windows"}, "addr": {demo.Silent}, "mname": {"pc-18"}})
+	id = idIn(t, silent)
+	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, "Get-Service sshd", "Try again")
+	v.checkPage(no)
+	no.hasNot(t, "ss -lntp")
+
+	// The pages of the settings know that it is a Windows machine too.
+	a := v.get("/settings/logins/refused/"+id).has(t, 200, "pc-18")
+	v.checkPage(a)
+	a.hasNot(t, "sudo", "/etc/ssh", "sshd_config")
+	m := core.Machine{ID: machineOf("x"), Name: "pc-18", Kind: core.AccessSSH, Target: "ssh+windows://provaset@10.20.1.18:22", CredentialID: machineOf("y")}
+	key18 := &core.Credential{ID: machineOf("y"), Name: "fleet", PublicKey: "ssh-ed25519 " + strings.Repeat("A", 68) + " fleet"}
+	for _, trouble := range []core.Trouble{core.TroubleLogin, core.TroubleNotSetUp, core.TroubleNoAnswer, core.TroubleRefused, core.TroubleTimeout, core.TroublePlatform, core.TroubleNoFacts, core.TroubleNone} {
+		for _, k := range []*core.Credential{key18, nil} {
+			p := &repairPage{ID: m.ID, Name: "pc-18", Operator: true}
+			p.steps(trouble, m, 22, k, []string{"10.5.0.8"})
+			said := p.Text
+			for _, x := range append(p.Steps, p.More...) {
+				if said += " " + x.Text; x.Command != nil {
+					for _, part := range x.Command.Parts {
+						said += part.Text
+					}
+				}
+			}
+			if strings.TrimSpace(said) == "" || strings.Contains(said, "sudo") || strings.Contains(said, "/bin/sh") {
+				t.Errorf("%s: the page says %q", trouble, said)
+			}
+			if k != nil && (trouble == core.TroubleLogin || trouble == core.TroubleNoFacts) && !strings.Contains(said, "-Check") {
+				t.Errorf("%s: nothing says what is wrong: %q", trouble, said)
+			}
+		}
+	}
+}
+
+// In a container the console does not know its own address. Then a person has to write it.
+func TestScriptWithoutTheAddress(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
+	setup, err := core.WindowsSetupFor(core.Credential{Name: "fleet", PublicKey: "ssh-ed25519 " + strings.Repeat("A", 68) + " fleet"}, core.WindowsFrom([]string{"172.18.0.2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	page := &addPage{Form: NewForm(nil), ID: machineOf("web-01"), Name: "pc-17", Steps: []addStep{{N: 1, Class: "done", Head: "The machine", Said: "Windows, pc-17"}, {N: 2, Class: "now", Head: "Let Provaset in"}, {N: 3, Head: "Compare the key"}},
-		LetIn: &letIn{Name: "pc-17", Login: machineOf("x"), Script: &scriptSetup{File: "provaset-setup.ps1", Href: "/machines/import/template", Folder: `C:\Provaset`, Run: newCommand(`cd C:\Provaset`), Undo: newCommand(`.\provaset-setup.ps1 -Remove`)}}}
+		LetIn: &letIn{Name: "pc-17", Login: machineOf("x"), Script: &scriptSetup{File: setup.File, Href: scriptHref, SHA256: setup.SHA256, Lines: tasksOf(setup.Commands), Check: newCommand(setup.Check.Text), Undo: newCommand(setup.Undo.Text), From: setup.From}}}
 	w := httptest.NewRecorder()
 	r := &Request{Request: httptestRequest(), Principal: v.who, Now: demo.Now}
 	if err := v.s.Render(w, r, http.StatusOK, "machine-add", "Add pc-17", page); err != nil {
 		t.Fatal(err)
 	}
 	a := answer{Status: w.Code, Header: w.Header(), Body: w.Body.String(), Path: "/machines/new"}
-	a.has(t, 200, "Save this file on pc-17", "provaset-setup.ps1", "Open PowerShell as administrator", `cd C:\Provaset`, "Take it back later", "I did it, go on").hasNot(t, "sudo", "Alpine")
+	a.has(t, 200, "Put the address of this console into the last line", "-From "+core.FromPlaceholder, "as pc-17 sees it").hasNot(t, "pc-17 sees Provaset as", "172.18.0.2")
 	v.checkPage(a)
 }
 
@@ -263,7 +328,7 @@ func TestImportMachines(t *testing.T) {
 		t.Error("the problem does not stand at the lines that were pasted")
 	}
 	v.checkPage(a)
-	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner,importance,internet\r\n" {
+	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner,importance,internet,system\r\n" {
 		t.Errorf("the template is %q", a.Body)
 	}
 	// Lines without a first one that names the columns, as the page shows them.

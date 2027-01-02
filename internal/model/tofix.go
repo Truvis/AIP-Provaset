@@ -50,22 +50,32 @@ type ToFix struct {
 	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`
 	// Title is that of the finding, for an entry about a single one.
 	Title string `json:"title,omitempty"`
-	// Severity is the highest of the flaws that count: those in use, those that every account can
-	// start, those of which nobody knows, and the attacked ones on the disk. Without any of them it
-	// is that of the rest, and InUseNow is false. Highest is that of all flaws of the entry.
+	// Severity is the highest of the flaws that count: those that apply, those of which that is
+	// not known, and those that something more can open. Without any of them it is that of the
+	// rest, and Counts is false. Highest is that of all flaws of the entry.
 	Severity Level `json:"severity"`
 	Highest  Level `json:"highest"`
-	// InUseNow is true when at least one flaw counts. Entries without one stand behind all others.
-	InUseNow bool `json:"in_use_now"`
-	// Flaws is how many the entry ends, and Use how many of them are in which state.
-	Flaws int       `json:"flaws"`
-	Use   UseCounts `json:"use"`
-	// Attacked is how many of the flaws are used in attacks, and AttackedUse the states of these.
-	Attacked    int       `json:"attacked"`
-	AttackedUse UseCounts `json:"attacked_use"`
-	AttackedIDs []string  `json:"attacked_ids,omitempty"` // at most MaxNamedFlaws
-	// First are the most urgent flaws, at most MaxFirstFlaws: attacked ones that count, then
-	// the others that count, then the rest.
+	// Counts is true when at least one flaw counts. Entries without one stand behind all others.
+	Counts bool `json:"counts"`
+	// Flaws is how many the entry ends, Answer the most urgent answer among them, and Applies
+	// how many of them have which answer.
+	Flaws   int          `json:"flaws"`
+	Answer  Answer       `json:"answer"`
+	Applies AnswerCounts `json:"applies"`
+	// Use is how many of them are in which state of use.
+	Use UseCounts `json:"use"`
+	// Why is the reason of an entry with one flaw.
+	Why string `json:"why,omitempty"`
+	// ShutBy are steps that shut flaws out before an update is there, the one for the most
+	// flaws first.
+	ShutBy []ShutBy `json:"shut_by,omitempty"`
+	// Attacked is how many of the flaws are used in attacks, and AttackedApplies their answers.
+	Attacked        int          `json:"attacked"`
+	AttackedApplies AnswerCounts `json:"attacked_applies"`
+	AttackedUse     UseCounts    `json:"attacked_use"`
+	AttackedIDs     []string     `json:"attacked_ids,omitempty"` // at most MaxNamedFlaws
+	// First are the most urgent flaws, at most MaxFirstFlaws, in the order of their answers and
+	// the attacked ones before the others.
 	First []string `json:"first"`
 	// How and Part say how the entry is used, or why nobody knows: those of its most urgent
 	// flaw (Use). A kernel has none, because each of its flaws is in another part.
@@ -158,20 +168,10 @@ func (c UseCounts) Total() int {
 	return n
 }
 
-// Counting is the number of flaws that count like one in use.
-func (c UseCounts) Counting() int { return c.InUse + c.NotKnown + c.CanStart }
-
 // StateOf returns the state, UseNotKnown for nil.
 func (u *Use) StateOf() UseState {
 	if u == nil || !slices.Contains(UseStates(), u.State) {
 		return UseNotKnown
 	}
 	return u.State
-}
-
-// CountsNow reports whether a flaw counts for the severity of its entry: it is in use, every
-// account can start it, nobody knows, or attackers use it and it lies on the disk.
-func CountsNow(u *Use, attacked bool) bool {
-	s := u.StateOf()
-	return s.Counts() || attacked && s == UseOnDisk
 }

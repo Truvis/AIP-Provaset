@@ -392,6 +392,9 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 			}
 			s.Strict = s.Strict || e.opts.Strict || s.ContentStale
 			if problem := e.opts.Content.refused(set, now); problem != nil && s.Kind == core.KindScan {
+				if ready, why := e.opts.Content.Ready(now); ready || why == "" {
+					return errContentComes
+				}
 				// No machine is contacted, and nothing on it changes.
 				refused = true
 				s.State, s.Error, s.FinishedAt = core.ScanFailed, problem.Error(), now
@@ -431,6 +434,10 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 		}
 		return err
 	})
+	if errors.Is(err, errContentComes) {
+		started = false
+		return false, nil // Content calls Wake
+	}
 	if err != nil {
 		started = false
 		return false, err
@@ -476,6 +483,9 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 	})
 	return true, nil
 }
+
+// errContentComes takes the claim of a machine back: the first pull since the start goes on.
+var errContentComes = errors.New("the content is on its way")
 
 func (e *Engine) take() bool {
 	e.mu.Lock()
@@ -559,9 +569,10 @@ type outcome struct {
 	results []core.DetectionResult
 	// inventory is nil when the list of packages could not be read.
 	inventory *core.Inventory
-	// uses says for each finding whether the machine uses what the flaw is in, by detection.
+	// uses says for each finding whether the machine uses what the flaw is in, and whether it
+	// applies, by detection.
 	// contents is nil when nothing could be read.
-	uses     map[string]model.Use
+	uses     map[string]core.SeenUse
 	contents *core.MachineContents
 	old      []core.OldProgram
 	services *core.MachineServices // nil for a web address
@@ -635,18 +646,26 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	j.record(c, &opts)
 	opts.Strict, opts.OnStep = s.Strict, j.follow(opts.OnStep)
+	if err := e.realTests(ctx, m, &opts); err != nil {
+		return failed(m.Target, core.ErrorOther, "the rules for real tests could not be read: %v", err)
+	}
 	// What the machine had before is read first: without it a flaw of the
 	// version data that is gone would not be told of.
 	earlier, err := e.earlier(ctx, m.ID)
 	if err != nil {
 		return failed(m.Target, core.ErrorOther, "the earlier findings of the machine could not be read: %v", err)
 	}
+	last, err := e.lastTried(ctx, m.ID)
+	if err != nil {
+		return failed(m.Target, core.ErrorOther, "the real tests of the last scan could not be read: %v", err)
+	}
+	opts.LastTried = func(string) []scan.EarlierTry { return last }
 	var results []core.DetectionResult
 	var inventory *core.Inventory
 	var old []core.OldProgram
 	var services *core.MachineServices
 	var took map[string]time.Duration
-	uses := map[string]model.Use{}
+	uses := map[string]core.SeenUse{}
 	read := newAccessResult(set)
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
@@ -670,12 +689,12 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
-		if r.Finding != nil && r.Finding.InUse != nil {
-			// It is of the moment, and is kept beside the result: a part that was loaded
-			// does not make another finding.
-			uses[r.DetectionID] = *r.Finding.InUse
+		if r.Finding != nil && (r.Finding.InUse != nil || r.Finding.Applies != nil) {
+			// Both are of the moment, and are kept beside the result: a part that was loaded or a
+			// setting that was changed does not make another finding.
+			uses[r.DetectionID] = core.SeenUse{Use: r.Finding.InUse, Applies: r.Finding.Applies}
 			f := *r.Finding
-			f.InUse = nil
+			f.InUse, f.Applies = nil, nil
 			r.Finding = &f
 		}
 		results = append(results, core.NewDetectionResult(r.DetectionID, r.Finding, r.Reason, r.Gone))
@@ -725,6 +744,33 @@ func (e *Engine) whatWasRead(ctx context.Context, dets []*model.Detection, facts
 	needed, affected := scan.Unread(ctx, dets, facts, e.opts.Strict)
 	r.Needed, r.Affected = append(r.Needed, needed...), append(r.Affected, affected...)
 	r.Sources = sourcesOf(dets, facts, e.opts.Strict)
+}
+
+// lastTried are the doors of a machine that its last good scan found open, each with the
+// versions of its flaws: a test that cannot be asked again does not take a proven Yes away.
+func (e *Engine) lastTried(ctx context.Context, machineID string) (out []scan.EarlierTry, err error) {
+	err = e.opts.Store.View(ctx, func(r core.Reader) error {
+		g, err := r.GroundsOfMachine(ctx, machineID)
+		if err != nil {
+			return err
+		}
+		for _, t := range g.All() {
+			if t.Result != model.TryOpen || t.Doubt != "" {
+				continue
+			}
+			on, err := r.FindingsOn(ctx, machineID, t.Flaws)
+			if err != nil {
+				return err
+			}
+			x := scan.EarlierTry{Tried: t, Installed: map[string]string{}}
+			for id, f := range on {
+				x.Installed[id] = f.InstalledVersion
+			}
+			out = append(out, x)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // earlier names the findings of a machine for the scanner.
@@ -908,6 +954,7 @@ func (e *Engine) accessWeb(ctx context.Context, set *activeSet, c *connection, o
 		return r, core.Conflictf("A web address is checked with the detection content, and there is none yet.")
 	}
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
+	opts.NoTests = true                                                  // it asks only whether the address answers
 	opts.OnResult = func(_ string, r scan.Result) { webAnswer(&web, r) } // one target, so one after the other
 	rep, err := e.opts.run(ctx, set.set, []string{m.Target}, opts)
 	if err != nil {

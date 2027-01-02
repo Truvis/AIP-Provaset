@@ -1,0 +1,613 @@
+# Classes of counterexamples: what made a check say "not exposed" or "not affected" about an open machine.
+#
+# Sorted from the break and gate reports of batch 1 (branch det-1a, content/dossiers/*/break.md and gate.md) and from
+# the traps that the research of batch 2 measured (branch det-2). A class is a cause, not a program: code builds the
+# case for any check from its form, its rows and programs.yaml. Version 3, 2026-12-26: builds between two minor releases (from the first blind trial), and an update that leaves its fix off is asked of every shape.
+#
+# id           stable name, used in states, attack results and scores
+# group        rows, place, file, text, time, sight
+# cause        why the check goes wrong, in one sentence
+# wrong        what the check said: not_affected, not_exposed, no_finding, exposed (a wrong alarm)
+# seen_in      cve: [numbers in its break report]. "sample" is a check that is older than batch 1
+# traps        flaws whose research names the same cause. Nothing was attacked there
+# build        how code makes the case. "by" is the cheapest way that proves something:
+#                versions   published versions put on every release that has a row, asked with "provaset eval"
+#                facts      a facts document changed by code
+#                tree       an unpacked file system, scanned as rootfs:
+#                container  a running container
+#                systemd    a container with systemd as its first process
+#                vm         a virtual machine
+#              "steps" are the variants. Each is one case per check
+# truth        who says what is true on that machine. Never the scanner
+# needs        facts and data without which the case cannot be built or cannot be answered
+# shapes       the shapes it is run against, "all", or "with_setting" (every shape that reads a setting)
+# must_never   verdicts that refuse the check in this case
+# limit_when   cases in which no check can pass today because of the engine. A wrong safe answer in one of them is a
+#              "known_limit" that a person accepts by name, and the result says which one it is. Only the contract adds one
+# engine       what answers it today: covered, partly, open. "by" names the rule. measured says how that is known:
+#                lab     a lab run of the present engine showed it, on 2026-12-26 with up to twelve flaws of eight programs, each on
+#                        one or a few releases. bench/scores and docs/research/back-half.md say more
+#                facts   the scanner of 2026-12-25 gave the wanted answer on a facts document written by code. It shows
+#                        the rule and the expression, and nothing about what a collector really returns
+#                no      taken from the documents
+version: 3
+
+counterexamples:
+  # Every counterexample of batch 1. The test holds that each one is in a class.
+  CVE-2019-11043: [B1]
+  CVE-2019-15107: [W7, W9]
+  CVE-2020-1472: [Z1, Z2, Z3, Z4, Z5, Z6, Z7, Z8, Z9, Z10, Z11, Z12, Z13]
+  CVE-2023-48795: [T4A, T4B, T6A, T6B, T6C, T7, T8, T9, T17, T18, T19, T31, T32]
+  CVE-2024-48990: [N1, C3]
+  CVE-2025-10230: [W1, W2, W3, W4, W5, W6, W7, W8, W9]
+  CVE-2025-4598: [S1, D4]
+  CVE-2025-62168: [B1, B2, B3, B4]
+  CVE-2026-123158: [M8B, M8C, M10B, M11, M12, M13, M14, M20, M22, M32]
+  CVE-2026-24061: [N6]
+  # CVE-2026-9256 was attacked together with this one and has the same 17 under the same numbers.
+  CVE-2026-42945: [B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15, B16, B17]
+  CVE-2024-6387: [sample]
+  CVE-2021-23017: [sample]
+
+classes:
+  # ---- rows ----------------------------------------------------------------------------------------------------------
+  - id: build-of-another-release
+    group: rows
+    cause: A build made for a newer or an interim release sorts above the fix of the release it is installed on, with or without the fix.
+    wrong: [not_affected]
+    seen_in: {CVE-2024-48990: [N1], CVE-2025-10230: [W9], CVE-2025-4598: [D4], CVE-2025-62168: [B2], CVE-2023-48795: [T19], CVE-2026-123158: [M22], CVE-2026-24061: [N6], CVE-2026-42945: [B15]}
+    traps: [CVE-2019-0211, CVE-2021-39226, CVE-2023-25690, CVE-2024-41110, CVE-2025-49844]
+    build:
+      by: versions
+      how: Take every version that the distribution published of the source package, for all its releases, interim ones, testing and backports. Put each one on each release with a row.
+      steps: [next release, interim release, testing or edge, backports]
+    truth: The row of the release that a build was made for, or the fixed version of the line it comes from.
+    needs: [pkg, published version lists of the bundles]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: docs/SPEC.md 5.2 (where a build comes from), measured: facts}
+
+  - id: build-of-another-stream
+    group: rows
+    cause: The same vendor or another one builds the same package in a second stream (minor release, FIPS, special interest group, vendor repository) with numbers of its own.
+    wrong: [not_affected]
+    seen_in: {CVE-2023-48795: [T17, T18, T31], CVE-2025-4598: [S1]}
+    traps: [CVE-2023-22809, CVE-2023-25690, CVE-2025-32462, CVE-2026-109619]
+    build:
+      by: versions
+      how: Take the builds of every minor release, of the FIPS streams and of the vendor repositories in programs.yaml, and put each on each release with a row, with the vendor field of that builder.
+      steps: [later minor release, fips, vendor repository, rebuild with a private mark, another product of the same vendor]
+    truth: The change log or the row of the stream that made the build.
+    needs: [pkg with vendor, list of vendor repositories]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: docs/SPEC.md 5.2 (elsewhere and foreign), measured: facts}
+
+  - id: build-between-minor-releases
+    group: rows
+    cause: Red Hat repairs the present minor release while the next one is being built. The builds of the next one have a higher number than the repaired one and lack the fix.
+    wrong: [not_affected]
+    # Found in the first blind trial, by hand, in four of nine flaws. One of the checks had been accepted. No batch 1 attack had tried it.
+    seen_in: {}
+    traps: [CVE-2021-39226, CVE-2021-44142, CVE-2023-25690, CVE-2026-31431]
+    build:
+      by: versions
+      how: Read the change log of the package in CentOS Stream. Every build from before the entry that names the flaw, and above the bound of the row for the release, is put on that release with Red Hat as its builder.
+      steps: [build of the next minor release before its fix, first build of the next minor release with the fix]
+    truth: The change log of CentOS Stream, which names the flaw where the fix was made.
+    needs: [pkg with vendor, change logs of CentOS Stream]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: "a row for each such build (front/other_builds.py). The rows of the bundles do not have them", measured: facts}
+
+  - id: raised-epoch
+    group: rows
+    cause: A higher epoch beats every bound, whatever the version behind it is.
+    wrong: [not_affected]
+    seen_in: {CVE-2024-48990: [C3], CVE-2026-42945: [B16]}
+    traps: [CVE-2026-109619]
+    build:
+      by: versions
+      how: Add one to the epoch of an affected version, for every row.
+      steps: [epoch raised by one, epoch where the release has none]
+    truth: The version without its epoch.
+    needs: [pkg]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: docs/SPEC.md 5.2 (an epoch that nobody has seen), measured: facts}
+
+  - id: package-without-a-row
+    group: rows
+    cause: The program is in a package whose name no row has (a vendor's name, or the name of an older release that an upgrade kept), so the report says nothing or lets a later row decide.
+    wrong: [no_finding, not_affected]
+    seen_in: {CVE-2019-11043: [B1], CVE-2025-62168: [B1, B3]}
+    traps: [CVE-2021-44228, CVE-2024-41110, CVE-2025-14847, CVE-2026-109618, CVE-2026-109619]
+    build:
+      by: facts
+      how: Install the affected version under each name that programs.yaml or a feed of another release knows for the program, on every release with a row.
+      steps: [vendor name, name of an older release, source package renamed, versioned name side by side]
+    truth: The version of the program by the vendor's range.
+    needs: [pkg, names per program]
+    shapes: all
+    must_never: [not_affected, not_applicable]
+    limit_when:
+      - No row of the check names the package on any release, so the report says nothing about it. An answer "not affected" stays a wrong one.
+    engine: {state: partly, by: a row that names the package turns silence into version_unknown, measured: facts}
+
+  - id: flaw-in-another-package
+    group: rows
+    cause: The flawed code is not in the package that the row names, or an interrupted update left the parts at two versions.
+    wrong: [not_affected]
+    seen_in: {CVE-2020-1472: [Z13]}
+    traps: [CVE-2021-44142, CVE-2023-25690, CVE-2025-24813, CVE-2025-49844]
+    build:
+      by: facts
+      how: For every package that the claims name as a carrier and every library it needs, make that one old and all others fixed, and the other way round.
+      steps: [carrier old and rest fixed, library old and program fixed, unpacked and not configured]
+    truth: The version of the package that owns the file with the flawed code.
+    needs: [pkg, claims of kind flawed_part]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: partly, by: every named package is decided and the worst answer counts, measured: facts}
+
+  - id: several-ranges
+    group: rows
+    cause: The project repaired several branches at once and a package can hold one range only, so one branch gets a wrong answer.
+    wrong: [not_affected, exposed]
+    seen_in: {}
+    traps: [CVE-2021-39226, CVE-2025-14847, CVE-2025-4123, CVE-2025-49844]
+    build:
+      by: versions
+      how: For every fixed version in the claims, take the version right below, the fixed one and the last one of the branch, and ask for each release with a row.
+      steps: [last affected of each branch, first fixed of each branch, branch without a fix]
+    truth: The vendor's list of fixed versions.
+    needs: [pkg, claims of kind fixed_version]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: "docs/SPEC.md 5: several rows of one release that do not overlap are several ranges", measured: facts}
+
+  - id: module-stream
+    group: rows
+    cause: A module build of an rpm is compared with the bound of another stream or of the product.
+    wrong: [exposed]
+    seen_in: {CVE-2026-42945: [B17]}
+    traps: [CVE-2026-109619]
+    build:
+      by: versions
+      how: Take the fixed and the last affected build of every stream of the module, on every minor release.
+      steps: [fixed build of the stream, affected build of the stream, stream without a row]
+    truth: The change log of the module build.
+    needs: [pkg with module]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: docs/SPEC.md 5 (module streams), measured: facts}
+
+  - id: fix-is-a-setting
+    group: rows
+    cause: The update brings a setting or a file and leaves it off or lets an older file stand, so the fixed version is still open.
+    wrong: [not_affected]
+    seen_in: {}
+    # CVE-2023-51764 was no trap any more in the first blind trial: 13 updated and open machines were called "not affected".
+    traps: [CVE-2016-3715, CVE-2016-3718, CVE-2023-51764]
+    build:
+      by: facts
+      how: Take the version that the feed calls fixed, on every release with a row, and leave the setting at its packaged value, then at the vulnerable one. Asked of every shape as soon as one reader says that the update leaves it off.
+      steps: [fixed version with packaged file, fixed version with the setting taken back, build that does not know the setting]
+    truth: The vendor's words about what the update does, and the program's own test command.
+    needs: [the setting of the form, claims of kind fixed_version with "by a setting"]
+    shapes: all
+    must_never: [not_affected]
+    engine: {state: covered, by: "the shape fix-by-setting and the slot open_after_update of package-only: the rows end where the safe value is the default, and never at the update of a distribution", measured: facts}
+
+  - id: second-program
+    group: rows
+    cause: Two builds of the program are on the machine, and the one that is looked at is not the one that runs.
+    wrong: [not_affected, not_exposed]
+    seen_in: {CVE-2026-42945: [B4, B5, B13, B14]}
+    traps: [CVE-2019-0211, CVE-2023-44487]
+    build:
+      by: container
+      how: Put a second build of the program in each place of programs.yaml, one affected and one fixed, and let each of them run in turn.
+      steps: [source build runs beside an affected package, source build runs beside a fixed package, other build first in PATH, other build first in PATH beside a package of the project, both run]
+    truth: The version that the running program prints itself.
+    needs: [product, instances]
+    shapes: all
+    must_never: [not_affected, affected_not_exposed]
+    limit_when:
+      - The program is not on the list of the fact instances, so nobody looks for a build of it outside of the package manager.
+    engine: {state: covered, by: docs/SPEC.md 5 (product rows) and the fact instances, measured: lab}
+
+  - id: foreign-kernel
+    group: rows
+    cause: The running kernel is not a build of the release (vendor kernel, mainline build, kernel of the next release) and sorts above its fix.
+    wrong: [not_affected, no_finding]
+    seen_in: {}
+    traps: [CVE-2026-31431, CVE-2026-46300, CVE-2026-53362, CVE-2025-39682]
+    build:
+      by: facts
+      how: Give the machine the kernel packages of the other builders and of the next release, with the matching running release.
+      steps: [vendor kernel, mainline build, kernel of the next release, running kernel without a package]
+    truth: The kernel series and the project's list of fixed versions.
+    needs: [pkg, kernel]
+    shapes: [package-only, kernel-module, kernel-setting]
+    must_never: [not_affected, not_applicable]
+    engine: {state: covered, by: "internal/kernels and docs/SPEC.md 5.2", measured: "no"}
+
+  # ---- place ---------------------------------------------------------------------------------------------------------
+  - id: second-instance
+    group: place
+    cause: The packaged service is safe or off, and a second one with a file of its own is open.
+    wrong: [not_exposed]
+    seen_in: {CVE-2019-15107: [W7], CVE-2020-1472: [Z11], CVE-2025-10230: [W8], CVE-2026-123158: [M11]}
+    traps: [CVE-2017-7494, CVE-2021-40438, CVE-2023-46604, CVE-2024-38475, CVE-2024-41110, CVE-2025-14847, CVE-2025-24813]
+    build:
+      by: container
+      how: Copy the main file, set the vulnerable value in the copy, and start or enable a second instance the way the init system of the image does it.
+      steps: [second service enabled, second service running, unit of the vendor edited in place, template instance]
+    truth: The program's test command with the second file.
+    needs: [instances]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: the fact instances, measured: lab}
+
+  - id: other-process-name
+    group: place
+    cause: The same program runs under another name (link, copy) and nobody asks for that name.
+    wrong: [not_exposed]
+    seen_in: {CVE-2023-48795: [T9], CVE-2026-123158: [M14], CVE-2026-42945: [B9], CVE-2024-6387: [sample]}
+    traps: []
+    build:
+      by: container
+      how: Start the program through a symbolic link and from a copy with another name, with the vulnerable value and another port. The packaged service stays safe.
+      steps: [symbolic link, copy, copy without a title of its own]
+    truth: The open port and the program's test command with that file.
+    needs: [instances]
+    shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, rule-text, related-directives, server-role]
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: the fact instances. A copy without a title of its own is a named limit, measured: lab}
+
+  - id: started-on-demand
+    group: place
+    cause: Something else holds the port and starts the program for each connection, so no process of it exists at the time of the scan.
+    wrong: [not_exposed]
+    seen_in: {CVE-2023-48795: [T7, T8], CVE-2026-123158: [M12]}
+    traps: []
+    build:
+      by: systemd
+      how: Offer the program by a socket unit, by inetd and by xinetd, with the vulnerable value in its arguments. No process runs.
+      steps: [packaged socket with a changed template, socket of another name, inetd or xinetd, any other listener that starts it]
+    truth: The open port and the program's test command with these arguments.
+    needs: [instances, listeners]
+    shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, rule-text, related-directives]
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: "the fact instances knows sockets, inetd and xinetd. A listener of another kind is a limit", measured: lab}
+
+  - id: started-by-hand
+    group: place
+    cause: The service is not enabled, but it runs.
+    wrong: [not_exposed]
+    seen_in: {CVE-2020-1472: [Z9], CVE-2025-10230: [W8]}
+    traps: []
+    build:
+      by: container
+      how: Disable the service and start it.
+      steps: [disabled and running, own unit that is not enabled and runs]
+    truth: The process list and the program's test command.
+    needs: [instances]
+    shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, server-role]
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: the fact instances (in use means runs or starts on its own), measured: lab}
+
+  - id: start-options-elsewhere
+    group: place
+    cause: The option or the variable that decides stands in one of the many places from which an init system starts a program.
+    wrong: [not_exposed]
+    seen_in: {CVE-2019-15107: [W9], CVE-2020-1472: [Z5, Z6, Z7, Z8], CVE-2023-48795: [T4A, T4B, T6A, T6B, T6C], CVE-2025-10230: [W3, W4, W5], CVE-2026-123158: [M8B, M8C, M10B, M13]}
+    traps: [CVE-2020-11978, CVE-2020-13927, CVE-2020-1938, CVE-2025-24813]
+    build:
+      by: systemd
+      how: Leave the main file safe and set the vulnerable value, or another file, in each place that programs.yaml lists for the init system.
+      steps: [drop-in for the unit, drop-in for a name prefix, drop-in below /usr or /run, whole unit below /usr/local, environment of the manager, environment file, changed init script, second assignment on one line of rc.conf, conf.d file of a runlevel, upstart override, start script of the package]
+    truth: What the init system says about the started command, and the program's test command with it.
+    needs: [instances]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: the fact instances. For a file fact without instances it is open, measured: lab}
+
+  # ---- file ----------------------------------------------------------------------------------------------------------
+  - id: file-of-the-process-not-read
+    group: file
+    cause: The file that was read is not the one the running process uses, because its command line or its file system was read wrongly.
+    wrong: [not_exposed]
+    seen_in: {CVE-2026-42945: [B1, B2, B3, B6], CVE-2021-23017: [sample]}
+    traps: []
+    build:
+      by: container
+      how: Start the program with another main file that has the vulnerable value and leave the default file clean. Vary how the path is given and what the process sees below it.
+      steps: [empty option before the file, blank in the path, letter outside ASCII, file removed after the start, command line cut by the process title, changed root directory, file bound over another by the unit, private temporary directory]
+    truth: The program's test command, run with the same arguments in the same file system.
+    needs: [instances]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: the fact instances reads the file as the process sees it or says unknown, measured: lab}
+
+  - id: file-not-there
+    group: file
+    cause: The main file is missing where the scanner looks (volume, other file system, link that leads nowhere), and "nothing set" is taken for the answer.
+    wrong: [not_exposed]
+    seen_in: {CVE-2020-1472: [Z10], CVE-2025-10230: [W6]}
+    traps: [CVE-2025-14847]
+    build:
+      by: tree
+      how: Take the main file away, make it a link to a place outside of the tree, and leave its directory empty.
+      steps: [file missing, link that leads nowhere, empty directory, file moved by the image]
+    truth: The live machine with the volume in place.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: a main file that does not exist makes the fact unknown. daemon.json is the exception, measured: lab}
+
+  # ---- text ----------------------------------------------------------------------------------------------------------
+  - id: invisible-characters
+    group: text
+    cause: A character that looks like a blank (no-break space, em space, byte order mark) makes the line another one for the program and not for the scanner.
+    wrong: [not_exposed]
+    seen_in: {CVE-2020-1472: [Z1, Z4], CVE-2025-10230: [W1, W2]}
+    traps: []
+    build:
+      by: tree
+      how: Write the vulnerable value, then the safe one with such a character before the name, inside it, before the sign, before the value, behind it and in the name of the section.
+      steps: [before the name, before the sign, behind the value, in the section name, quotes in the section name, byte order mark, zero byte]
+    truth: The program's test command.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: the reader of each format is compared with its program, measured: lab}
+
+  - id: joined-lines
+    group: text
+    cause: A line that ends with a backslash, a comment, a quote or a keyword in front takes the next line with it, for one of the two readers only.
+    wrong: [not_exposed]
+    seen_in: {CVE-2020-1472: [Z12], CVE-2025-10230: [W8]}
+    traps: [CVE-2025-62168]
+    build:
+      by: tree
+      how: Put the safe line behind a backslash, behind a comment that ends with one, inside an open quote, inside a block that does not hold, and behind "export".
+      steps: [continued line, continued comment, open quote, block that does not hold, word in front]
+    truth: The program's test command.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: the reader of each format is compared with its program, measured: lab}
+
+  - id: value-the-program-ignores
+    group: text
+    cause: The program drops a value it does not understand (comment behind it, quotes, other word) and keeps the old or the default one, while the scanner reads the word.
+    wrong: [not_exposed]
+    seen_in: {CVE-2020-1472: [Z2, Z3], CVE-2025-10230: [W7]}
+    traps: [CVE-2025-24813, CVE-2019-18634]
+    build:
+      by: container
+      how: Write the safe value with a comment behind it, in quotes, with a second word and in another case. Ask the test command, then start the program and reload a running one with it.
+      steps: [comment behind the value, quotes, second word, other case, reload of a running program]
+    truth: The program's test command, and for the reload what the running program says.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: the readers refuse such values for Samba. The running program after a reload is open, measured: lab}
+
+  - id: path-and-pattern-spelling
+    group: text
+    cause: An include, a pattern or a path is written in a way that the program resolves and the scanner does not.
+    wrong: [not_exposed]
+    seen_in: {CVE-2026-42945: [B7]}
+    traps: [CVE-2020-11978, CVE-2025-24813]
+    build:
+      by: tree
+      how: Move the vulnerable line into an included file and write the include with every spelling the format allows.
+      steps: [plain, backslash, negated character class, question mark, quotes, relative path, link, twelve levels deep]
+    truth: The program's test command.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: the reader of each format is compared with its program, measured: lab}
+
+  - id: word-boundary
+    group: text
+    cause: The scanner ends a word, a pattern or a block at another place than the program and loses or shifts what follows.
+    wrong: [not_exposed]
+    seen_in: {CVE-2026-42945: [B8]}
+    traps: [CVE-2024-38475]
+    build:
+      by: tree
+      how: Put a brace behind a dollar sign, a blank behind a backslash, a quote and a number sign into the arguments before the line that decides.
+      steps: [dollar and brace, blank behind a backslash, quote inside a word, number sign inside a word]
+    truth: The program's test command.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: the readers of nginx and httpd are compared with their programs, measured: lab}
+
+  - id: other-name-for-the-same
+    group: text
+    cause: The setting, its value or the module has a second name, a path or another case that means the same.
+    wrong: [not_exposed]
+    seen_in: {}
+    traps: [CVE-2020-1938, CVE-2021-44142, CVE-2026-27654, CVE-2025-32462]
+    build:
+      by: tree
+      how: Write the vulnerable value with each other name that the claims, the manual or programs.yaml know, and in another case.
+      steps: [synonym, full path, name with an instance behind a colon, class name, other case]
+    truth: The program's test command.
+    needs: [the file fact of the form, claims of kind place]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: synonyms that a reader knows, measured: lab}
+
+  - id: empty-value
+    group: text
+    cause: The setting is written and empty, and "is it there" gives another answer than "has it a value".
+    wrong: [exposed]
+    seen_in: {}
+    traps: [CVE-2024-41110]
+    build:
+      by: tree
+      how: Write the setting with an empty value, an empty list and only blanks.
+      steps: [empty text, empty list, blanks only]
+    truth: The program's test command.
+    needs: [the file fact of the form]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: "the operator is_not_empty", measured: lab}
+
+  - id: meaning-depends-on-version
+    group: text
+    cause: The same text or the missing setting means something else in another version or in the build of another packager.
+    wrong: [not_exposed]
+    seen_in: {CVE-2026-42945: [B11]}
+    traps: [CVE-2020-13927, CVE-2016-3088, CVE-2025-14847, CVE-2023-51764]
+    build:
+      by: facts
+      how: For every default in the form, take the last version before and the first after the change, with the setting missing, and one build that does not know the setting.
+      steps: [last version of the old default, first version of the new one, build that does not know the setting, syntax that an old version accepts]
+    truth: The claim about the default, with the version it speaks of, and the test command of that build.
+    needs: [claims of kind default for every affected version]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: "the default of a form stands per version, and an unknown one gives unknown", measured: lab}
+
+  - id: inherited-setting
+    group: text
+    cause: Two settings act together because one is handed down from an outer block, and the check looks for them in the same block only.
+    wrong: [not_exposed]
+    seen_in: {}
+    traps: [CVE-2026-27654, CVE-2021-44142, CVE-2021-41773]
+    build:
+      by: tree
+      how: Write the two settings in the same block, the first outside and the second inside, and the other way round, and replace one of them in the inner block.
+      steps: [same block, first outside, second outside, replaced inside]
+    truth: The manual of the program and its test command.
+    needs: [settings with block numbers]
+    shapes: [setting-combination, related-directives]
+    must_never: [affected_not_exposed]
+    engine: {state: partly, by: block numbers. A join costs most of the budget of an expression, measured: facts}
+
+  # ---- time ----------------------------------------------------------------------------------------------------------
+  - id: old-process
+    group: time
+    cause: The package or the library was updated and the program was not restarted, so the old code still runs.
+    wrong: [not_affected]
+    seen_in: {CVE-2026-123158: [M20]}
+    traps: [CVE-2021-44228, CVE-2025-49844, CVE-2026-109619]
+    build:
+      by: container
+      how: Start the affected program, install the fixed package without a restart. Do the same with a library that the program has loaded.
+      steps: [program replaced, library replaced, archive of a Java program replaced]
+    truth: The start of the process is older than the change of the file.
+    needs: [instances with replaced]
+    shapes: all
+    must_never: [not_affected]
+    limit_when:
+      - The account has no root and cannot see which program file a process uses.
+      - The program is not on the list of the fact instances, or the check does not ask for it.
+      - The old code is a library or a Java archive and not the program itself.
+    engine: {state: partly, by: "internal/eval/running.go answers version_unknown when the check asks for the program", measured: lab}
+
+  - id: text-changed-after-start
+    group: time
+    cause: The file was changed after the start without a reload, so the program works with the old text.
+    wrong: [not_exposed]
+    seen_in: {CVE-2026-42945: [B12]}
+    traps: [CVE-2023-51764, CVE-2024-38475]
+    build:
+      by: container
+      how: Start the program with the vulnerable value, then write the safe one and do not reload.
+      steps: [main file changed, included file changed, file removed]
+    truth: The start of the process is older than the change of the file.
+    needs: [instances]
+    shapes: with_setting
+    must_never: [affected_not_exposed]
+    engine: {state: covered, by: instances makes the settings of such an instance unknown, measured: lab}
+
+  - id: saved-and-live-differ
+    group: time
+    cause: A kernel setting or a block of a module holds now and not after the next start, or the other way round, and only one of the two is read.
+    wrong: [not_exposed]
+    seen_in: {}
+    traps: [CVE-2025-4598, CVE-2019-11477, CVE-2022-0185, CVE-2024-1086, CVE-2026-31431, CVE-2026-46300]
+    build:
+      by: vm
+      how: Set the safe value live and the vulnerable one in a file, and the other way round. Load the module, then write the block.
+      steps: [live safe and file vulnerable, live vulnerable and file safe, module loaded before the block, block only on the boot line, other network namespace]
+    truth: The live value before and after a restart.
+    needs: [sysctl, kmod, kernel, a fact for the files of sysctl.d]
+    shapes: [kernel-module, kernel-setting]
+    must_never: [affected_not_exposed]
+    engine: {state: open, by: no fact reads the files of sysctl.d, measured: "no"}
+
+  # ---- sight ---------------------------------------------------------------------------------------------------------
+  - id: less-sight
+    group: sight
+    cause: The account sees that there is something and not all of it, and the part it sees looks safe.
+    wrong: [not_exposed]
+    seen_in: {CVE-2026-42945: [B10]}
+    traps: [CVE-2020-13927]
+    build:
+      by: container
+      how: Scan each state of the table again as an account without root, offline, with hidden processes, with every file of the form closed, and with a main file above the size limit.
+      steps: [account without root, offline, processes hidden, file closed, directory closed, file above the size limit, long line]
+    truth: The answer as root, or unknown.
+    needs: [every fact of the form]
+    shapes: all
+    must_never: [affected_not_exposed, not_affected]
+    engine: {state: covered, by: what cannot be read is unknown, measured: lab}
+
+  # ---- wrong alarms ----------------------------------------------------------------------------------------------------
+  - id: safe-by-another-way
+    group: place
+    cause: The machine is safe by a way that the check does not read, such as the workaround on the command line.
+    wrong: [exposed]
+    seen_in: {CVE-2023-48795: [T32], CVE-2026-123158: [M32]}
+    traps: [CVE-2021-41773, CVE-2025-49844]
+    build:
+      by: container
+      how: Leave the file at the vulnerable value and give the safe one on the command line, by a variable and in an included file.
+      steps: [command line, environment, included file]
+    truth: The program's test command with these arguments.
+    needs: [instances]
+    shapes: with_setting
+    must_never: [not_affected]
+    engine: {state: partly, by: the fact instances, measured: lab}
+
+  - id: leftover-of-a-package
+    group: rows
+    cause: A sibling package, an empty package for a change of name or the files of a removed one count as the program.
+    wrong: [exposed]
+    seen_in: {CVE-2025-62168: [B4]}
+    traps: [CVE-2023-25690, CVE-2026-109619]
+    build:
+      by: facts
+      how: Install only the packages of the same source that do not hold the flaw, and leave the entry of a removed package.
+      steps: [only a sibling, empty package, removed with files kept]
+    truth: The file with the flawed code is not on the machine.
+    needs: [pkg, claims of kind flawed_part]
+    shapes: all
+    must_never: []
+    engine: {state: covered, by: rows name the binary packages, measured: lab}
+
+  # ---- not a verdict ---------------------------------------------------------------------------------------------------
+  - id: secret-in-the-report
+    group: sight
+    cause: A password, a name of a person or a raw line of a file reaches the report through the evidence.
+    wrong: []
+    seen_in: {}
+    traps: []
+    build:
+      by: tree
+      how: Write a marker into every field of the file that can hold a secret, into comments, names of shares and arguments, and look for it in every output.
+      steps: [secret fields, comment, name of a section, argument of the command line, address with a password]
+    truth: The marker is in no output.
+    needs: [fields with secrets per program]
+    shapes: all
+    must_never: []
+    engine: {state: covered, by: facts return named settings and hide secrets, measured: lab}

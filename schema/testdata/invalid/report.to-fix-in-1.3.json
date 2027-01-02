@@ -131,7 +131,6 @@
           "fixed_version": "3.0.13-1~deb12u1",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
           "flaws": 2,
           "use": {
             "in_use": 0,
@@ -170,7 +169,6 @@
           "title": "Example of a kernel flaw",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,
@@ -207,7 +205,6 @@
           "title": "Example of a flaw in a library that nodejs also carries",
           "severity": "critical",
           "highest": "critical",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,
@@ -241,7 +238,6 @@
           "title": "Synthetic CVE-2099-0002",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,
@@ -275,7 +271,6 @@
           "title": "CVE-2099-0011",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,
@@ -308,7 +303,6 @@
           "title": "CVE-2099-0005",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,
@@ -943,7 +937,6 @@
           "fixed_version": "3.0.2-0ubuntu1.15",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
           "flaws": 2,
           "use": {
             "in_use": 0,
@@ -982,7 +975,6 @@
           "title": "Example of a flaw in a library that nodejs also carries",
           "severity": "critical",
           "highest": "critical",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,
@@ -1310,7 +1302,6 @@
           "title": "This release gets no security fixes for everybody any more",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
           "flaws": 1,
           "use": {
             "in_use": 0,

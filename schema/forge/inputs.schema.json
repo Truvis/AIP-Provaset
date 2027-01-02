@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/inputs.schema.json",
+  "title": "provaset forge: what a check rests on",
+  "description": "The pages, feeds, rules and programs behind a form. When one of them changes, the flaw is opened again (F12).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "pages",
+    "rows",
+    "published",
+    "rules",
+    "shape",
+    "form_sha256",
+    "scanner"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "pages": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "sha256",
+          "text_sha256",
+          "fetched_at",
+          "claims"
+        ],
+        "properties": {
+          "url": {
+            "$ref": "common.schema.json#/$defs/url"
+          },
+          "sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "text_sha256": {
+            "description": "Over the text without its blanks, so that a new date in the frame of a page does not count.",
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "fetched_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/claim_id"
+            },
+            "maxItems": 200,
+            "description": "The claims behind the form that quote this page. Empty when nothing rests on it."
+          }
+        }
+      }
+    },
+    "rows": {
+      "description": "rows.json of the stage rows, before second ranges were added.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "count"
+      ],
+      "properties": {
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "published": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "sha256",
+          "fetched_at"
+        ],
+        "properties": {
+          "url": {
+            "$ref": "common.schema.json#/$defs/url"
+          },
+          "sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "fetched_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          }
+        }
+      },
+      "description": "The lists of published versions that the second ranges were made from."
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reader",
+        "question"
+      ],
+      "properties": {
+        "reader": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/shape_id"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "form_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "filled_by": {
+      "description": "Version of the rules by which code filled the form (front/fill.py). Missing in files from before 2026-12-26.",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "scanner": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      ]
+    }
+  }
+}

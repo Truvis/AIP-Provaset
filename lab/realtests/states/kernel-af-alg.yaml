@@ -1,0 +1,47 @@
+# CVE-2025-39964 and CVE-2026-31431 in the kernel of Debian 12: flawed up to 6.1.55-1, repaired
+# in 6.1.158-1 and 6.1.170-1.
+logs: ["journalctl --no-pager -o short-iso -b"]
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327))"
+states:
+  - kind: open
+    name: Debian 12 with the kernel of October 2023, after some program has loaded the part
+    vm: debian12-old
+    start: [rm -f /etc/modprobe.d/lab.conf; modprobe af_alg]
+    software: &sw ["uname -rv", "dpkg-query -W 'linux-image-6*'", "grep -c ^af_alg /proc/modules"]
+    expected: open
+    finding: true
+    row: true
+  - kind: open
+    name: The same as it comes, without the part loaded
+    note: The kernel would load the part for everybody who asks, and keep it. The scan does not ask, because it changes nothing.
+    vm: debian12-old
+    start: [rmmod af_alg]
+    software: *sw
+    expected: not_checked
+    finding: true
+  - kind: shut
+    name: The same with "install af_alg /bin/false" in modprobe.d
+    vm: debian12-old
+    start: [echo 'install af_alg /bin/false' > /etc/modprobe.d/lab.conf]
+    software: *sw
+    expected: shut
+    finding: true
+    row: true
+  - kind: repaired
+    name: Debian 12 with its newest kernel, after some program has loaded the part
+    vm: debian12-new
+    start: [modprobe af_alg]
+    software: *sw
+    expected: open
+    finding: false
+  - kind: other
+    name: Debian 13 with a kernel that came after the repair, after some program has loaded the part
+    note: The door is open, and the flaws are none of this kernel any more. A scan does not ask.
+    vm: debian13-new
+    start: [modprobe af_alg]
+    software: *sw
+    expected: open
+    finding: false
+not_proven:
+  - Red Hat, SUSE and Ubuntu. Where AF_ALG is a fixed part of the kernel, the question is put without a guard
+  - Whether the part algif_aead can be loaded, which CVE-2026-31431 needs besides

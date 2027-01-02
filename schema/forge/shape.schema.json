@@ -1,0 +1,553 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/shape.schema.json",
+  "title": "provaset forge: a shape",
+  "description": "One entry of the catalogue of shapes, a file in pipeline/provaforge/forge/shapes (F4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "status",
+    "name",
+    "f4",
+    "reader_view",
+    "facts",
+    "form",
+    "expression",
+    "not_exposed",
+    "highest_tier",
+    "never_says",
+    "states",
+    "proof",
+    "recipe",
+    "texts",
+    "example"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/shape_id"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "needs_fact",
+        "planned"
+      ]
+    },
+    "name": {
+      "$ref": "common.schema.json#/$defs/line"
+    },
+    "f4": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "description": "The names of docs/DETECTION_ENGINE.md, F4, that this entry stands for."
+    },
+    "reader_view": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "description": "The only text of a shape that a reader sees. It names no flaw and no answer."
+        }
+      ]
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      }
+    },
+    "form": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "type",
+          "required",
+          "from",
+          "ask"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,32}$"
+          },
+          "type": {
+            "enum": [
+              "bands",
+              "carriers",
+              "check",
+              "clauses",
+              "examples",
+              "expression",
+              "file",
+              "module_host",
+              "module_reach",
+              "name",
+              "names",
+              "pattern",
+              "port",
+              "program",
+              "relation",
+              "role",
+              "rule",
+              "rules",
+              "section",
+              "version"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "one_of": {
+            "type": "string",
+            "description": "Exactly one of the slots with the same word here is filled."
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Claim kind and field that fill the slot."
+          },
+          "ask": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400,
+            "description": "The question for a third reading when the claims leave the slot open or differ."
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 12
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "of_program": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "of_file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "of_kernel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        }
+      ]
+    },
+    "roles": {
+      "type": "object",
+      "description": "Only for server-role."
+    },
+    "not_exposed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowed",
+        "needs",
+        "proof"
+      ],
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "complete_statement",
+              "live",
+              "all_instances_known",
+              "of_program",
+              "no_section"
+            ]
+          }
+        },
+        "proof": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "highest_tier": {
+      "enum": [
+        "T1",
+        "T2",
+        "T3"
+      ]
+    },
+    "tier_note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "never_says": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "minItems": 1
+    },
+    "states": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sets",
+        "extra",
+        "without"
+      ],
+      "properties": {
+        "sets": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rows",
+              "setting",
+              "server",
+              "file"
+            ]
+          }
+        },
+        "extra": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/state"
+          }
+        },
+        "without": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "setting",
+        "running"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "setting": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "running": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      }
+    },
+    "recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "needs",
+        "notes"
+      ],
+      "properties": {
+        "needs": {
+          "$ref": "common.schema.json#/$defs/level"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "texts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "met",
+        "not_met",
+        "description"
+      ],
+      "properties": {
+        "met": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "not_met": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "example": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "covers",
+        "make",
+        "truth",
+        "answers",
+        "never",
+        "level"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "covers": {
+          "enum": [
+            "switched_on",
+            "switched_off",
+            "default",
+            "absent",
+            "set_twice",
+            "overridden",
+            "unreadable",
+            "two_instances",
+            "stopped",
+            "old_process",
+            "rows"
+          ]
+        },
+        "make": {
+          "description": "How the machine is built, in the words of states.yaml. What is not named has the first value of its list.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "package": {
+              "enum": [
+                "affected",
+                "fixed",
+                "sibling_only",
+                "removed",
+                "other_release",
+                "raised_epoch",
+                "mixed",
+                "no_package",
+                "no_row"
+              ]
+            },
+            "setting": {
+              "enum": [
+                "vulnerable",
+                "safe",
+                "not_set",
+                "safe_then_vulnerable",
+                "vulnerable_then_safe",
+                "empty",
+                "odd_spelling",
+                "refused",
+                "none"
+              ]
+            },
+            "where": {
+              "enum": [
+                "main",
+                "include",
+                "second_file",
+                "command_line",
+                "environment",
+                "drop_in"
+              ]
+            },
+            "instance": {
+              "enum": [
+                "enabled_and_running",
+                "enabled_and_stopped",
+                "disabled_and_stopped",
+                "disabled_and_running",
+                "second_is_vulnerable",
+                "second_is_safe",
+                "other_name",
+                "on_demand",
+                "none"
+              ]
+            },
+            "process": {
+              "enum": [
+                "current",
+                "older_than_program",
+                "older_than_text"
+              ]
+            },
+            "file": {
+              "enum": [
+                "readable",
+                "closed",
+                "missing",
+                "too_large"
+              ]
+            }
+          }
+        },
+        "truth": {
+          "enum": [
+            "exposed",
+            "not_exposed",
+            "not_affected",
+            "absent",
+            "by_test"
+          ]
+        },
+        "answers": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "live_root": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "E",
+                  "N",
+                  "U",
+                  "F",
+                  "V",
+                  "A",
+                  "P",
+                  "none"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "live_user": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "E",
+                  "N",
+                  "U",
+                  "F",
+                  "V",
+                  "A",
+                  "P",
+                  "none"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "offline": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "E",
+                  "N",
+                  "U",
+                  "F",
+                  "V",
+                  "A",
+                  "P",
+                  "none"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "outside": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "E",
+                  "N",
+                  "U",
+                  "F",
+                  "V",
+                  "A",
+                  "P",
+                  "none"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        },
+        "never": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/verdict"
+          },
+          "uniqueItems": true
+        },
+        "level": {
+          "$ref": "common.schema.json#/$defs/level"
+        },
+        "limit": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

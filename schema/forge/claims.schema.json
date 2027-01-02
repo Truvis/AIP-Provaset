@@ -1,0 +1,801 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/claims.schema.json",
+  "title": "provaset forge: claims about one flaw",
+  "description": "What the two readers found, checked by code and compared claim by claim (F2, F3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "evidence",
+    "readings",
+    "claims",
+    "differences",
+    "rejected",
+    "rows_check",
+    "instructions_found",
+    "shape"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documents_sha256",
+        "pages",
+        "not_read"
+      ],
+      "properties": {
+        "documents_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page",
+              "url",
+              "kind",
+              "sha256",
+              "fetched_at",
+              "characters",
+              "excerpt"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "url": {
+                "$ref": "common.schema.json#/$defs/url"
+              },
+              "kind": {
+                "$ref": "common.schema.json#/$defs/word"
+              },
+              "sha256": {
+                "$ref": "common.schema.json#/$defs/sha256"
+              },
+              "fetched_at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              "characters": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "excerpt": {
+                "type": "boolean"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "not_read": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "url",
+              "why"
+            ],
+            "properties": {
+              "url": {
+                "$ref": "common.schema.json#/$defs/url"
+              },
+              "why": {
+                "$ref": "common.schema.json#/$defs/line"
+              }
+            }
+          },
+          "maxItems": 64
+        }
+      }
+    },
+    "readings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reader",
+          "order",
+          "rules_version",
+          "packet_sha256",
+          "way",
+          "model",
+          "shape",
+          "status"
+        ],
+        "properties": {
+          "reader": {
+            "$ref": "common.schema.json#/$defs/reader"
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "uniqueItems": true
+          },
+          "rules_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "packet_sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "way": {
+            "enum": [
+              "api",
+              "batch",
+              "handoff",
+              "replay"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "shape": {
+            "$ref": "common.schema.json#/$defs/shape_id"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "refused",
+              "cut_off",
+              "schema_failed",
+              "rejected",
+              "error"
+            ]
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 16
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "description": "One statement with its proof. A claim without a quote that code found at its address is not in this list.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "statement",
+          "about",
+          "setting",
+          "place",
+          "test",
+          "values",
+          "group",
+          "versions",
+          "completeness",
+          "basis",
+          "sources",
+          "readers",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/claim_id"
+          },
+          "kind": {
+            "enum": [
+              "affected_range",
+              "fixed_version",
+              "flawed_part",
+              "precondition",
+              "default",
+              "place",
+              "safe_when",
+              "mitigation",
+              "how_to_see",
+              "reach"
+            ]
+          },
+          "statement": {
+            "$ref": "common.schema.json#/$defs/line"
+          },
+          "about": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "program",
+              "package",
+              "module",
+              "role",
+              "service",
+              "platform"
+            ],
+            "properties": {
+              "program": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                ]
+              },
+              "package": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                ]
+              },
+              "module": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                ]
+              },
+              "role": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                ]
+              },
+              "service": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                ]
+              },
+              "platform": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                ]
+              }
+            }
+          },
+          "setting": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            ]
+          },
+          "place": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            ]
+          },
+          "test": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/test"
+              }
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "maxItems": 64
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "joined"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z]$"
+                  },
+                  "joined": {
+                    "enum": [
+                      "all",
+                      "any"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The list on which two readings agree, for a person. Code looks at lists."
+          },
+          "lists": {
+            "description": "The lists of conditions in which each reader put this claim. A name with a dot is a list that is an entry of the one before the dot. Left out when nobody put it into one.",
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reader",
+                "name",
+                "joined"
+              ],
+              "properties": {
+                "reader": {
+                  "$ref": "common.schema.json#/$defs/reader"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9.]{0,15}$"
+                },
+                "joined": {
+                  "enum": [
+                    "all",
+                    "any"
+                  ]
+                }
+              }
+            }
+          },
+          "versions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "before",
+                  "through"
+                ],
+                "properties": {
+                  "from": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    ]
+                  },
+                  "before": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    ]
+                  },
+                  "through": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "completeness": {
+            "enum": [
+              "complete",
+              "example",
+              "unclear"
+            ]
+          },
+          "basis": {
+            "enum": [
+              "quoted",
+              "model"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "page",
+                "quote"
+              ],
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 12,
+                  "maxLength": 2000
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/reader"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "state": {
+            "enum": [
+              "agreed",
+              "one_reader",
+              "settled",
+              "open"
+            ],
+            "description": "agreed: both readers say it. one_reader: only one does and nothing depends on it. settled: a third reading or a person decided. open: it matters and nobody has decided."
+          }
+        }
+      },
+      "maxItems": 200
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "description": "A point on which the readers do not agree. It matters when a slot of the form or a bound of a row depends on it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "field",
+          "claims",
+          "slots",
+          "matters",
+          "question",
+          "settled_by",
+          "result"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^d[0-9]{2,3}$"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/claim_id"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,32}$"
+            },
+            "maxItems": 16
+          },
+          "matters": {
+            "type": "boolean"
+          },
+          "question": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^q[0-9]{2,3}$"
+              }
+            ]
+          },
+          "settled_by": {
+            "enum": [
+              "nobody",
+              "third_reading",
+              "person",
+              "not_needed"
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/claim_id"
+              }
+            ]
+          }
+        }
+      },
+      "maxItems": 200
+    },
+    "rejected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reader",
+          "statement",
+          "why"
+        ],
+        "properties": {
+          "reader": {
+            "$ref": "common.schema.json#/$defs/reader"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "why": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      },
+      "maxItems": 400
+    },
+    "rows_check": {
+      "type": "array",
+      "items": {
+        "description": "A fixed version in the claims next to the rows from the feeds. The rows decide about versions, and a contradiction goes to a person.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim",
+          "rows",
+          "agrees",
+          "note"
+        ],
+        "properties": {
+          "claim": {
+            "$ref": "common.schema.json#/$defs/claim_id"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "maxItems": 64
+          },
+          "agrees": {
+            "enum": [
+              "yes",
+              "no",
+              "cannot_tell"
+            ]
+          },
+          "note": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/line"
+              }
+            ]
+          }
+        }
+      },
+      "maxItems": 200
+    },
+    "instructions_found": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "reader",
+          "what"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reader": {
+            "description": "code: the page was searched for text that speaks to a reader, whether a reader noticed it or not.",
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/reader"
+              },
+              {
+                "const": "code"
+              }
+            ]
+          },
+          "what": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      },
+      "maxItems": 64
+    },
+    "doubts": {
+      "description": "Sentences of any page that say a setting, module or role of the claims is not enough or does not decide, or that give a setting another default. The check then never says not exposed. Left out when there is none.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "about",
+          "page",
+          "quote"
+        ],
+        "properties": {
+          "about": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          }
+        }
+      },
+      "maxItems": 32
+    },
+    "missing": {
+      "description": "What each reader says that the pages leave open, in the reader's words. Left out when nobody says anything.",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reader",
+          "text"
+        ],
+        "properties": {
+          "reader": {
+            "$ref": "common.schema.json#/$defs/reader"
+          },
+          "text": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      }
+    },
+    "unknown_settings": {
+      "description": "Settings of the claims that the manual of the program does not name. The check then never says not exposed, and a person looks. Left out when no manual was asked or it names all of them.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "setting",
+          "manual"
+        ],
+        "properties": {
+          "setting": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "manual": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chosen",
+        "by",
+        "reason"
+      ],
+      "properties": {
+        "chosen": {
+          "$ref": "common.schema.json#/$defs/shape_id"
+        },
+        "by": {
+          "enum": [
+            "agreed",
+            "third_reading",
+            "person",
+            "code"
+          ]
+        },
+        "reason": {
+          "$ref": "common.schema.json#/$defs/line"
+        }
+      }
+    }
+  }
+}

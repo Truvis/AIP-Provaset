@@ -1,0 +1,17 @@
+Package: squid-common
+Status: install ok installed
+Priority: optional
+Section: web
+Installed-Size: 475
+Maintainer: Luigi Gangitano <luigi@debian.org>
+Architecture: all
+Multi-Arch: foreign
+Source: squid
+Version: 5.7-2+deb12u4
+Depends: squid-langpack (>= 20110214-1)
+Description: Full featured Web Proxy cache (HTTP proxy) - common files
+ Squid is a high-performance proxy caching server for web clients, supporting
+ FTP, gopher, ICY and HTTP data objects.
+ .
+ This package contains common files (MIB and icons)
+Homepage: http://www.squid-cache.org

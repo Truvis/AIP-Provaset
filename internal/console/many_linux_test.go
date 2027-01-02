@@ -77,8 +77,8 @@ func manyFindings(i int, m core.Machine, now time.Time) (out []core.Finding) {
 
 // manyUses is what the scan saw in use: most of the kernel is not in this build, or was never
 // loaded, and a third of the packages runs.
-func manyUses(i int, list []core.Finding) map[string]model.Use {
-	out := map[string]model.Use{}
+func manyUses(i int, list []core.Finding) map[string]core.SeenUse {
+	out := map[string]core.SeenUse{}
 	kernel := []model.UseState{model.UseNotBuilt, model.UseNotBuilt, model.UseOnDisk, model.UseCanStart, model.UseNow}
 	others := []model.UseState{model.UseNow, model.UseOnDisk, model.UseNotKnown}
 	for n, f := range list {
@@ -90,7 +90,8 @@ func manyUses(i int, list []core.Finding) map[string]model.Use {
 		if u.State == model.UseNow {
 			u.How = model.HowRuns
 		}
-		out[f.DetectionID] = u
+		answer := map[model.UseState]model.Answer{model.UseNotBuilt: model.AnswerNotInUse, model.UseOnDisk: model.AnswerOnlyIf}[u.State]
+		out[f.DetectionID] = core.SeenUse{Use: &u, Applies: &model.Applies{Answer: answer.Or(), Why: "Nobody has read this flaw yet", Takes: [][]string{{"account-here"}, {model.ShapeNotSorted}}}}
 	}
 	return out
 }
@@ -112,7 +113,11 @@ func manyContents(i int, now time.Time) *core.MachineContents {
 		}
 		inv.Programs = append(inv.Programs, p)
 	}
-	return &core.MachineContents{Measured: true, At: now, Inventory: inv}
+	c := &core.MachineContents{Measured: true, At: now, Inventory: inv, Conditions: []model.ConditionRead{{ID: "account-here", Shape: "accounts", Asks: "Somebody here is not root", Read: "3 accounts", State: model.ConditionThere, Flaws: 1}, {ID: model.ShapeNotSorted, Shape: model.ShapeNotSorted, Asks: "What else this flaw takes", Read: "Nobody has read this flaw yet", State: model.ConditionNotRead, Flaws: 1}}}
+	for n := range 140 { // as many as the file about Debian 13 has
+		c.Conditions = append(c.Conditions, model.ConditionRead{ID: fmt.Sprintf("setting-%03d", n), Shape: "kernel-setting", Asks: fmt.Sprintf("Accounts may do what number %d lets them", n), Read: fmt.Sprintf("`kernel.setting_%d 1`", n), State: model.ConditionThere, Means: "Every account can do it.", Proven: true, ShutBy: fmt.Sprintf("kernel.setting_%d=0", n), Flaws: 2})
+	}
+	return c
 }
 
 // fillMany writes the machines and their findings as scans would have done it.

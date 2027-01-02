@@ -32,7 +32,7 @@ const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detect
 const findingColumns = `f.id, m.id, m.name, m.os, m.kind, ` + uncheckedSince + `, d.id, d.title, f.state, f.verdict, f.basis, f.severity, f.priority, f.tier, f.reviewed, f.kev, f.origin, f.approved_by,
 	pk.name, f.installed_version, f.fixed_version, fx.fix, f.missing_json, f.detection_sha256, f.first_seen_at, f.opened_at, CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan_at ELSE f.last_seen_at END, s.id,
 	f.not_checked, f.not_checked_reason, f.closed_at, f.resolution, f.reopened, f.accepted_until, f.accepted_since, f.exception_id, x.kind,
-	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner, f.use, f.use_how, f.use_part, coalesce(ak.answer, 0), coalesce(ak.flags, 0), coalesce(ak.since, '')`
+	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner, f.use, f.use_how, f.use_part, coalesce(ak.answer, 0), coalesce(ak.flags, 0), coalesce(ak.since, ''), f.answer, f.answer_why, f.answer_takes`
 
 // uncheckedSince is the last good scan of a machine m whose last scan failed.
 const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at ELSE 0 END"
@@ -41,14 +41,15 @@ const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at EL
 func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 	var f core.Finding
 	var fix, kind, machineOwner, since string
-	var answer, flags, use int
+	var attacked, flags, use, answer int
 	var used model.Use
+	var why, takes string
 	err := row.Scan(&f.ID, &f.Machine.ID, &f.Machine.Name, &f.OS, &f.Kind, at{&f.UncheckedSince}, &f.DetectionID, &f.Title, &f.State, &f.Verdict, &f.Basis, &f.Severity, &f.Priority,
 		&f.Tier, &f.Reviewed, &f.KEV, &f.Origin, &f.ApprovedBy, &f.Package, &f.InstalledVersion, &f.FixedVersion, &fix, fromJSON{&f.MissingFacts}, &f.DetectionSHA256,
 		at{&f.FirstSeenAt}, at{&f.OpenedAt}, at{&f.LastSeenAt}, orEmpty{&f.LastScanID}, &f.NotChecked, &f.NotCheckedReason, at{&f.ClosedAt}, &f.Resolution,
 		&f.Reopened, at{&f.AcceptedUntil}, at{&f.AcceptedSince}, orEmpty{&f.ExceptionID}, orEmpty{&kind},
-		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner, &use, &used.How, &used.Part, &answer, &flags, &since)
-	f.Attacks = attackState(answer, flags, since)
+		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner, &use, &used.How, &used.Part, &attacked, &flags, &since, &answer, &why, &takes)
+	f.Attacks = attackState(attacked, flags, since)
 	f.OnList = f.Attacks.Listed
 	switch { // the mark of the finding decides, see answerOf
 	case f.KEV:
@@ -61,6 +62,9 @@ func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 	if used.How != "" {
 		used.State = stateOfUse(use)
 		f.InUse = &used
+	}
+	if why != "" || takes != "" || model.AnswerAt(answer) != model.AnswerNotChecked {
+		f.Applies = &model.Applies{Answer: model.AnswerAt(answer), Why: why, Takes: core.UnpackTakes(takes)}
 	}
 	f.Owner = f.Work.Owner
 	if f.Owner == "" {
@@ -305,6 +309,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if len(f.Use) > 0 {
 		c.add("f.use IN " + numberList(usesOf(f.Use)))
+	}
+	if len(f.Answers) > 0 {
+		c.add("f.answer IN " + numberList(numbersOfAnswers(f.Answers)))
 	}
 	if f.NotChecked != nil {
 		c.add("f.not_checked = ?", *f.NotChecked)
@@ -2073,16 +2080,16 @@ const onlyVersion = versionFacet + " AND " + kevOfFacet + " = 0 AND f.accepted_u
 func (t *tx) VersionSums(ctx context.Context, machineID string) ([]core.VersionSum, error) {
 	return all(ctx, t, func(row scanner) (s core.VersionSum, err error) {
 		var fix string
-		var rank int
-		err = row.Scan(&s.Owner, &rank, &fix, &s.InstalledVersion, at{&s.DueAt}, &s.DueDays, at{&s.OpenedAt}, &s.ApprovedBy, &s.N)
-		s.Priority = levelOfRank(rank)
+		var rank, answer int
+		err = row.Scan(&s.Owner, &rank, &fix, &s.InstalledVersion, at{&s.DueAt}, &s.DueDays, at{&s.OpenedAt}, &s.ApprovedBy, &answer, &s.N)
+		s.Priority, s.Answer = levelOfRank(rank), core.AnswerAt(answer)
 		s.Fix, _ = core.FixFromStored(fix)
 		return s, err
-	}, `SELECT CASE WHEN g.owner = '' THEN m.owner ELSE g.owner END, g.priority_rank, fx.fix, g.installed, g.due_at, g.due_days, g.opened, g.approved_by, g.n
-		FROM (SELECT f.machine, f.owner, f.priority_rank, f.fix, min(f.installed_version) AS installed, f.due_at, f.due_days, min(f.opened_at) AS opened, f.approved_by, count(*) AS n
+	}, `SELECT CASE WHEN g.owner = '' THEN m.owner ELSE g.owner END, g.priority_rank, fx.fix, g.installed, g.due_at, g.due_days, g.opened, g.approved_by, g.answer, g.n
+		FROM (SELECT f.machine, f.owner, f.priority_rank, f.fix, min(f.installed_version) AS installed, f.due_at, f.due_days, min(f.opened_at) AS opened, f.approved_by, f.answer, count(*) AS n
 			FROM findings f INDEXED BY findings_open_machine WHERE f.state = 'open' AND f.machine = (SELECT seq FROM machines WHERE id = ?) AND `+onlyVersion+`
-			GROUP BY f.owner, f.priority_rank, f.fix, f.due_at, f.due_days, f.approved_by, f.opened_at / 86400000) g
-		JOIN machines m ON m.seq = g.machine JOIN fixes fx ON fx.seq = g.fix ORDER BY fx.fix, g.priority_rank DESC, g.owner, g.due_at, g.approved_by, g.opened`, machineID, ms(t.now))
+			GROUP BY f.owner, f.priority_rank, f.fix, f.due_at, f.due_days, f.approved_by, f.answer, f.opened_at / 86400000) g
+		JOIN machines m ON m.seq = g.machine JOIN fixes fx ON fx.seq = g.fix ORDER BY fx.fix, g.priority_rank DESC, g.owner, g.due_at, g.approved_by, g.opened, g.answer`, machineID, ms(t.now))
 }
 
 func (t *tx) FixedVersions(ctx context.Context) (map[string][]string, error) {

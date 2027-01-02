@@ -1,0 +1,407 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/states.schema.json",
+  "title": "provaset forge: the table of states",
+  "description": "Made from the shape and the form, and stored with its hash before an expression exists (F5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "form_sha256",
+    "shape",
+    "expression_exists",
+    "may_say_not_exposed",
+    "states",
+    "not_covered"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "form_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "shape": {
+      "$ref": "common.schema.json#/$defs/shape_id"
+    },
+    "expression_exists": {
+      "const": false,
+      "description": "Said by the program that writes the table. The gate compares the time and the hash with those of the check."
+    },
+    "may_say_not_exposed": {
+      "type": "boolean"
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "from",
+          "covers",
+          "platform",
+          "packages",
+          "make",
+          "truth",
+          "answers",
+          "never",
+          "level",
+          "proof",
+          "limit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 96
+          },
+          "from": {
+            "description": "Where the state comes from: a state of the shape, a claim, an attack class, or a person.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "shape",
+                  "claim",
+                  "attack",
+                  "person"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96
+              }
+            }
+          },
+          "covers": {
+            "enum": [
+              "switched_on",
+              "switched_off",
+              "default",
+              "absent",
+              "set_twice",
+              "overridden",
+              "unreadable",
+              "two_instances",
+              "stopped",
+              "old_process",
+              "rows"
+            ]
+          },
+          "platform": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "version_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "version_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            }
+          },
+          "packages": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Installed version by package name. Never a version that somebody made up, unless \"invented\" says so."
+          },
+          "invented": {
+            "type": "boolean",
+            "description": "A version that follows the naming rule and was not read anywhere."
+          },
+          "make": {
+            "description": "How the machine is built, in the words of states.yaml. What is not named has the first value of its list.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "package": {
+                "enum": [
+                  "affected",
+                  "fixed",
+                  "sibling_only",
+                  "removed",
+                  "other_release",
+                  "raised_epoch",
+                  "mixed",
+                  "no_package",
+                  "no_row"
+                ]
+              },
+              "setting": {
+                "enum": [
+                  "vulnerable",
+                  "safe",
+                  "not_set",
+                  "safe_then_vulnerable",
+                  "vulnerable_then_safe",
+                  "empty",
+                  "odd_spelling",
+                  "refused",
+                  "none"
+                ]
+              },
+              "where": {
+                "enum": [
+                  "main",
+                  "include",
+                  "second_file",
+                  "command_line",
+                  "environment",
+                  "drop_in"
+                ]
+              },
+              "instance": {
+                "enum": [
+                  "enabled_and_running",
+                  "enabled_and_stopped",
+                  "disabled_and_stopped",
+                  "disabled_and_running",
+                  "second_is_vulnerable",
+                  "second_is_safe",
+                  "other_name",
+                  "on_demand",
+                  "none"
+                ]
+              },
+              "process": {
+                "enum": [
+                  "current",
+                  "older_than_program",
+                  "older_than_text"
+                ]
+              },
+              "file": {
+                "enum": [
+                  "readable",
+                  "closed",
+                  "missing",
+                  "too_large"
+                ]
+              }
+            }
+          },
+          "configuration": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "place",
+                "text"
+              ],
+              "properties": {
+                "place": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 4000
+                }
+              }
+            },
+            "maxItems": 16
+          },
+          "truth": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "is",
+              "basis",
+              "claims",
+              "why"
+            ],
+            "properties": {
+              "is": {
+                "enum": [
+                  "exposed",
+                  "not_exposed",
+                  "not_affected",
+                  "absent",
+                  "by_test"
+                ]
+              },
+              "basis": {
+                "enum": [
+                  "vendor",
+                  "manual",
+                  "package",
+                  "test"
+                ]
+              },
+              "claims": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/claim_id"
+                },
+                "maxItems": 16
+              },
+              "why": {
+                "$ref": "common.schema.json#/$defs/line"
+              }
+            }
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "live_root": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/verdict"
+                },
+                "minItems": 1,
+                "maxItems": 6,
+                "uniqueItems": true
+              },
+              "live_user": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/verdict"
+                },
+                "minItems": 1,
+                "maxItems": 6,
+                "uniqueItems": true
+              },
+              "offline": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/verdict"
+                },
+                "minItems": 1,
+                "maxItems": 6,
+                "uniqueItems": true
+              },
+              "outside": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/verdict"
+                },
+                "minItems": 1,
+                "maxItems": 6,
+                "uniqueItems": true
+              }
+            },
+            "description": "What the scanner may say, per view. The wanted answer is the first."
+          },
+          "never": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/verdict"
+            },
+            "uniqueItems": true
+          },
+          "level": {
+            "$ref": "common.schema.json#/$defs/level"
+          },
+          "proof": {
+            "description": "Commands that show the state on the machine: the package version, the program's own test and the process or port. None of them triggers a flaw.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "version",
+              "setting",
+              "running"
+            ],
+            "properties": {
+              "version": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                ]
+              },
+              "setting": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                ]
+              },
+              "running": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                ]
+              }
+            }
+          },
+          "limit": {
+            "type": "boolean",
+            "description": "The wanted answer is known to be missing or wrong. A person accepts it by name."
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 400
+    },
+    "not_covered": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "covers",
+          "why"
+        ],
+        "properties": {
+          "covers": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "why": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      },
+      "maxItems": 16
+    }
+  }
+}

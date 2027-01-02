@@ -11,6 +11,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 )
 
 // Size names an estate of the sample.
@@ -114,6 +115,7 @@ type World struct {
 	setupToken   string
 	desk         desk
 	stop         *core.Stop // set while everything is stopped
+	testRules    core.TestRules
 
 	// The logs, made when somebody looks at them for the first time: see logs.go.
 	logs    map[string]*runRecord // by scan and place
@@ -133,6 +135,8 @@ type machine struct {
 	raw      string // the error text of the last scan
 	waiting  time.Time
 	result   core.AccessResult
+	// conditions are what the scan read for its answers, by their ids.
+	conditions map[string]model.ConditionRead
 }
 
 type finding struct {
@@ -156,7 +160,7 @@ func New(opts Options) *World {
 	if opts.Pace == 0 {
 		opts.Pace = 4 * time.Second
 	}
-	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}}
+	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}, testRules: core.TestRules{Policies: []policy.Rule{}}}
 	w.build()
 	if opts.Gaps {
 		w.leaveGaps()

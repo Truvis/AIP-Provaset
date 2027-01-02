@@ -186,6 +186,7 @@ func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactR
 			c.kmods.wanted[moduleName(r.Name)] = true
 		}
 	}
+	c.ahead(ctx, unique)
 	for _, r := range unique {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", caller, err)
@@ -358,6 +359,10 @@ func cause(err error) string {
 		return "permission denied"
 	case errors.Is(err, errTooSlow):
 		return errTooSlow.Error()
+	case errors.Is(err, ErrRation):
+		return ErrRation.Error()
+	case errors.Is(err, ErrOver):
+		return ErrOver.Error()
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
 	case errors.Is(err, context.Canceled):
@@ -370,9 +375,9 @@ func cause(err error) string {
 	return printable(err.Error(), 200)
 }
 
-// commands is the closed set of programs collectors may run. Transports use
-// a few more for file access (stat, head, find, readlink), which never pass
-// through here.
+// commands is the closed set of programs collectors may run, together with
+// productFiles. Transports use a few more for file access (stat, head, find,
+// readlink), which never pass through here.
 var commands = map[string]bool{
 	"systemctl":  true,
 	"rc-service": true,
@@ -388,6 +393,9 @@ var commands = map[string]bool{
 	"find":       true, // names below a directory. It hands them to stat, and in running.go to cat, awk and grep
 	"getcap":     true, // which programs have rights of their own
 	"tail":       true, // the end of an archive, where the names of its files stand
+	"cut":        true, // the first column of the list of the parts of the kernel
+	"dumpe2fs":   true, // with -h alone: the features of a disk with ext4
+	"ip":         true, // "xfrm state count" and "xfrm policy count" alone
 	// Fixed install locations of source builds, tried when the name is not
 	// in the command path.
 	"/usr/local/nginx/sbin/nginx":  true,
@@ -398,7 +406,7 @@ var commands = map[string]bool{
 // package. Parameters from content reach it only after validation and only
 // as separate arguments.
 func (c *collector) run(ctx context.Context, argv ...string) (*CommandResult, error) {
-	if len(argv) == 0 || !commands[argv[0]] {
+	if len(argv) == 0 || !commands[argv[0]] && !productFiles[argv[0]] {
 		return nil, fmt.Errorf("%w: command is not in the collector's list", errInvalidArgv)
 	}
 	if err := validateArgv(argv); err != nil {
@@ -475,27 +483,41 @@ func (c *collector) resolveRequested(ctx context.Context, p string) (string, err
 	if err := model.ValidatePath(p); err != nil {
 		return "", fmt.Errorf("invalid fact request: %w", err)
 	}
-	resolved, err := resolveVia(ctx, c.t, p)
-	if err != nil {
+	if known, ok := c.memo.stats[p]; ok && known.err != nil {
+		return "", known.err // a look at many files has said so
+	}
+	resolved := c.memo.real[p]
+	if resolved == "" {
+		var err error
+		if resolved, err = resolveVia(ctx, c.t, p); err != nil {
+			return "", err
+		}
+	}
+	if err := mayLeadTo(p, resolved); err != nil {
 		return "", err
 	}
+	return resolved, nil
+}
+
+// mayLeadTo says why a requested path must not be read at the place where it leads.
+func mayLeadTo(p, resolved string) error {
 	if resolved == p {
-		return resolved, nil
+		return nil
 	}
 	if model.DeniedPath(resolved) {
-		return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
+		return fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
 	}
 	for _, d := range linkDenied {
 		if strings.HasPrefix(resolved, d) {
-			return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
+			return fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
 		}
 	}
 	for _, prefix := range append(model.AllowedPathPrefixes(), linkDestinations...) {
 		if strings.HasPrefix(resolved, prefix) && len(resolved) > len(prefix) {
-			return resolved, nil
+			return nil
 		}
 	}
-	return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
+	return fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
 }
 
 // exists reports whether a path is there. The error is set when the answer

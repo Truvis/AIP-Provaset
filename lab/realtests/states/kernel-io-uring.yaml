@@ -1,0 +1,52 @@
+# CVE-2023-46862 in the kernel of Debian 12: flawed up to 6.1.55-1, repaired in 6.1.64-1. The
+# setting that shuts the door came with Linux 6.6, so "shut" is Debian 13 with CVE-2026-157692,
+# which has no repair yet.
+logs: ["journalctl --no-pager -o short-iso -b"]
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327))"
+states:
+  - kind: open
+    name: Debian 12 with the kernel of October 2023, as it comes
+    vm: debian12-old
+    software: &sw ["uname -rv", "dpkg-query -W 'linux-image-6*'"]
+    expected: open
+    finding: true
+    row: true
+  - kind: repaired
+    name: Debian 12 with its newest kernel, as it comes
+    vm: debian12-new
+    software: *sw
+    expected: open
+    finding: false
+  - kind: open
+    name: Debian 13 with its newest kernel, as it comes
+    vm: debian13-new
+    start: [sysctl -w kernel.io_uring_disabled=0]
+    software: *sw
+    expected: open
+    finding: true
+  - kind: shut
+    name: The same with kernel.io_uring_disabled=2
+    vm: debian13-new
+    start: [sysctl -w kernel.io_uring_disabled=2]
+    software: *sw
+    expected: shut
+    finding: true
+    row: true
+  - kind: shut
+    name: The same with kernel.io_uring_disabled=1, and an account that is not in the group for it
+    vm: debian13-new
+    start: [sysctl -w kernel.io_uring_disabled=1]
+    software: *sw
+    expected: shut
+    finding: true
+  - kind: other
+    name: A container whose kernel is that of its host and of nobody that the content knows
+    note: The kernel of this host gives an account an io_uring. The machine has no kernel of Debian, so no flaw is found and a scan does not ask.
+    docker: ["--security-opt", "seccomp=unconfined"]
+    install: &perl ["true"]
+    software: ["uname -r"]
+    expected: open
+    finding: false
+not_proven:
+  - Red Hat, which shuts io_uring with the same setting
+  - "An account in the group of kernel.io_uring_group: the kernel lets it in with the value 1, and the scan account says what it may do itself"

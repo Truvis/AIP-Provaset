@@ -130,7 +130,7 @@ func TestWebAddressWithABadCertificate(t *testing.T) {
 // A name that nobody knows is a mistake in the name, and not a server that is off.
 func TestNameThatNobodyKnows(t *testing.T) {
 	for _, message := range []string{"The name shpo-03 has no address.", "shpo-03 does not answer: dial tcp: lookup shpo-03: no such host"} {
-		if x := noAnswer("shpo-03", "22", message, []string{"10.5.0.8"}); x.Command != nil || len(x.Folds) > 0 || x.Lead != "This server does not know the name shpo-03" || !x.Address {
+		if x := noAnswer("shpo-03", "22", message, []string{"10.5.0.8"}, false); x.Command != nil || len(x.Folds) > 0 || x.Lead != "This server does not know the name shpo-03" || !x.Address {
 			t.Errorf("%s: %+v", message, x)
 		}
 	}
@@ -194,12 +194,12 @@ func TestNewLoginWhileStopped(t *testing.T) {
 // The first sentence of an empty console names what can be added, and nothing else.
 func TestFirstSentenceIsTrue(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Empty}, "j.hale")
-	v.get("/").has(t, 200, "Add your first machine", "Linux over SSH, a web address or a mounted disk.").hasNot(t, "Windows", "VMware")
+	v.get("/").has(t, 200, "Add your first machine", "Linux over SSH, Windows over SSH, a web address or a mounted disk.").hasNot(t, "VMware")
 	kinds := v.get("/machines/new")
 	for _, k := range addKinds([]string{"x"}) {
 		kinds.has(t, 200, k.Name)
 	}
-	if got := kindsSaid(nil); got != "Linux over SSH or a web address" {
+	if got := kindsSaid(nil); got != "Linux over SSH, Windows over SSH or a web address" {
 		t.Errorf("without a mounted disk: %q", got)
 	}
 }

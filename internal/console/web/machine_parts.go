@@ -282,6 +282,8 @@ type KeySetup struct {
 	Existing []Task
 	// Label is what root cannot do without on systems with SELinux.
 	Label string
+	// Windows is set for a Windows machine, and the others but Again are empty then.
+	Windows *WindowsTasks
 }
 
 // SystemTasks are the commands for one kind of system.

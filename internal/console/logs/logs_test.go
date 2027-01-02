@@ -319,7 +319,7 @@ func TestRolesSeeWhatTheyMay(t *testing.T) {
 		t.Errorf("%d lines at the first look", len(short.Lines))
 	}
 	// Every filter leaves only what fits, and the pages of a log join without a gap.
-	for _, q := range []core.LogQuery{{All: true, Detection: "CVE-2024-6387"}, {All: true, Part: "sshd"}, {All: true, Stage: model.StageDecide}, {All: true, Text: "OPENSSH"}} {
+	for _, q := range []core.LogQuery{{All: true, Detection: "CVE-2024-6387"}, {All: true, Part: "sshd"}, {All: true, Stage: model.StageDecide, Detection: "CVE-2024-6387"}, {All: true, Text: "OPENSSH"}} {
 		l, _ := text(operator, q)
 		if len(l.Lines) == 0 || len(l.Lines) == core.MaxLogPage {
 			t.Errorf("%+v leaves %d lines", q, len(l.Lines))

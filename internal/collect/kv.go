@@ -62,7 +62,7 @@ func (c *collector) collectKV(ctx context.Context, r model.FactRequest) error {
 		c.unknown(unknownPath, why(err))
 		return nil
 	}
-	data, err := c.t.ReadFile(ctx, resolved, DefaultMaxFileBytes)
+	data, err := c.requestedFile(ctx, resolved)
 	if err != nil {
 		if isNotExist(err) {
 			absent()

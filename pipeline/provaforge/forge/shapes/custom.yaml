@@ -1,0 +1,34 @@
+id: custom
+version: 1
+status: ready
+name: A free expression, for a person
+f4: []
+reader_view: >-
+  Choose this when the documents name a condition and none of the other entries can hold it. Say in "why" what is
+  missing. A person writes the check.
+facts: [any]
+form:
+  - {slot: expression, type: expression, required: true, from: [], ask: "None. A person writes it."}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_file: '{{expression}}'
+not_exposed: {allowed: false, needs: [], proof: "A person can allow it by name, with the reason."}
+highest_tier: T3
+never_says:
+  - Anything without a person who has read the expression and the attacks.
+states:
+  sets: [rows]
+  extra: []
+  without:
+    switched_on: the person writes it
+    switched_off: the person writes it
+    default: the person writes it
+    set_twice: the person writes it
+    overridden: the person writes it
+    unreadable: the person writes it
+    two_instances: the person writes it
+    stopped: the person writes it
+proof: {version: package_version, setting: program_test, running: process_list}
+recipe: {needs: container, notes: "The person names what is to be built."}
+texts: {met: null, not_met: null, description: null}
+example: {expression: {expr: '"exampled" in pkg', requires: []}, carriers: [{package: exampled, manager: dpkg, epoch: null}]}

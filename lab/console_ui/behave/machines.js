@@ -34,7 +34,7 @@ module.exports = async ({ ok, visit }) => {
 
   // Adding a Linux machine, by the keyboard alone in the first step.
   await v.press(".head .acts a.add");
-  ok((await v.texts(".kind b")).join() === "Linux,Web address,Mounted disk", "the kinds that work, and no other one");
+  ok((await v.texts(".kind b")).join() === "Linux,Windows,Web address,Mounted disk", "the kinds that work, and no other one");
   await v.tab.focus("#addr"); await v.tab.keyboard.type("10.30.0.13"); await v.tab.keyboard.press("Tab"); await v.tab.keyboard.press("Tab"); await v.tab.keyboard.type("shop-03");
   await Promise.all([v.tab.waitForNavigation({ waitUntil: "load" }), v.tab.keyboard.press("Enter")]);
   ok((await v.texts(".wiz .now h2")).join() === "Let Provaset in" && /^sudo useradd/.test(await v.text(".wb .cmd code")), "the second step has one command to copy");

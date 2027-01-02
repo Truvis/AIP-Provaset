@@ -484,15 +484,15 @@ def test_each_kind_of_change_has_a_limit_of_its_own(tmp_path, statement, what, w
 
 def test_the_limits_follow_the_habits_of_the_publishers():
     """What was counted in real lists, docs/research/version_data_changes.md. A limit that every batch exceeds teaches people to accept without a look."""
-    def of_system(name, kind, kernel=False, size=100_000):
-        return report.limit(f"rows/{name}.jsonl.gz", kind, kernel, size)
+    def of_system(name, kind, part="", size=100_000):
+        return report.limit(f"rows/{name}.jsonl.gz", kind, part, size)
 
     assert [of_system("debian-12", kind) for kind in (summary.GONE, summary.SAYS_CLEAN, summary.LOWER, summary.KNOWN_FIX)] == [20, 100, 20, 20]
     assert [of_system("ubuntu-24.04", kind) for kind in (summary.GONE, summary.SAYS_CLEAN, summary.LOWER, summary.KNOWN_FIX)] == [500, 20, 20, 20]
     assert [of_system("rhel-9", kind) for kind in summary.KINDS] == [20] * len(summary.KINDS)
-    assert (of_system("debian-sid", summary.KNOWN_FIX), of_system("debian-sid", summary.KNOWN_FIX, True)) == (200, 1000)
-    assert [of_system(name, summary.KNOWN_FIX, True) for name in ("debian-12", "ubuntu-24.04", "rhel-9", "alpine-3.25")] == [20, 1000, 1000, 1000]
-    assert of_system("rhel-9", summary.LOWER, True, 500) == 20
+    assert (of_system("debian-sid", summary.KNOWN_FIX), of_system("debian-sid", summary.KNOWN_FIX, summary.KERNEL)) == (200, 1000)
+    assert [of_system(name, summary.KNOWN_FIX, summary.KERNEL) for name in ("debian-12", "ubuntu-24.04", "rhel-9", "alpine-3.25")] == [20, 1000, 1000, 1000]
+    assert of_system("rhel-9", summary.LOWER, summary.KERNEL, 500) == 20
 
 
 def test_a_program_whose_flaws_are_named_after_its_build_counts_once(tmp_path):
@@ -766,6 +766,26 @@ def test_one_feed_alone(run, site, tmp_path, capsys):
     assert entry(run.out, "rows/rhel-9.jsonl.gz") == next(e for e in read_json(run.content / "index.json")["bundles"] if e["path"] == "rows/rhel-9.jsonl.gz")
     with pytest.raises(PipelineError, match="unknown feed: nvd"):
         run(only=("nvd",))
+
+
+def test_titles_that_nobody_asked_for_are_no_failure(run, tmp_path, capsys):
+    """The second part of a first run asks the makers alone. It said that a part of the data is old, and it was half an hour old."""
+    from provaforge.cvelist import texts
+    from test_bundle_prepared import EXAMPLE, documents, put
+
+    run()
+    sign(run, tmp_path)
+    capsys.readouterr()
+    assert run(only=("kev",))["feeds"]["titles"] == "kept: meta: not asked for in this run" and "WARNING" not in capsys.readouterr().err
+    for path in (EXAMPLE / "rows").glob("*.gz"):
+        put(tmp_path / "work", f"rows/{path.name}", documents(path))
+    (tmp_path / "work" / texts.FILE).write_bytes(gzip.compress(b'{"id":"2099-0201","title":"Example of a flaw in a device"}\n', mtime=0))
+    summary = run(only=("kev",), prepared=[tmp_path / "work"])
+    assert summary["feeds"]["titles"] == "kept: meta: not asked for in this run" and "WARNING" not in capsys.readouterr().err
+    assert any(line["id"] == "2099-0201" for line in lines(run.out, "meta/2099.jsonl.gz")[1:])
+    # Nothing can be compared in files that are new, so the page shows their size, and half of them can be seen.
+    page = (run.out / REPORT).read_text().partition("# All details")[0]
+    assert "**These are new, and there is nothing to compare them with.**" in page and re.search(r"^\| Network devices and virtualisation, [0-9]+ files \| [0-9,]+ \| (about [0-9,]+|not known) \|$", page, re.M), page
 
 
 def test_titles_do_not_go_back_when_their_feed_changes(run, site, tmp_path):

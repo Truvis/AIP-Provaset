@@ -745,11 +745,12 @@ type InUseReader interface {
 	FixesToDo(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
 	CountToDo(ctx context.Context, f FindingFilter) (ToFixCounts, error)
 	ContentsOfMachine(ctx context.Context, machineID string) (*MachineContents, error)
+	GroundsOfMachine(ctx context.Context, machineID string) (Grounds, error)
 	ContentsChanges(ctx context.Context, machineID string, page Page) (List[ContentsChanges], error)
 }
 
 type InUseWriter interface {
-	SaveUse(ctx context.Context, machineID string, uses map[string]model.Use) error
+	SaveUse(ctx context.Context, machineID string, uses map[string]SeenUse) error
 	SaveContents(ctx context.Context, machineID string, c *MachineContents) error
 }
 ```
@@ -1099,6 +1100,8 @@ type Scans interface {
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	GoOn(ctx context.Context, p Principal) (Stop, error)
+	TestRules(ctx context.Context, p Principal) (TestRules, error)
+	SetTestRules(ctx context.Context, p Principal, rules []policy.Rule) (TestRules, error)
 }
 
 type ScanReader interface {
@@ -1241,6 +1244,10 @@ type WaitingReviews interface {
 type ActiveContent interface {
 	ActiveDetection(id string) *model.Detection
 	Asking(fact string) []string
+}
+
+type FlawReader interface {
+	Needs(distro, release, source, id string) string
 }
 ```
 
@@ -2113,7 +2120,7 @@ How a scan runs:
 - **The private key is opened for one signature.** The scanner gets a `crypto.Signer` that calls `Credentials.Use` when the server asks for the signature, which is after the host key was approved. A machine that shows a wrong host key never causes a key to be decrypted.
 - **Host key types:** those of the approved keys are asked for first and the others after them. When only the approved type was asked for, a server that no longer has it would end the connection without showing a key, and nobody would see that it has changed.
 - **When the console itself ended a connection,** the text on the machine is its own sentence, for example the rule that refused an address. The report of the scan keeps the text of the scanner.
-- **Targets are checked once more** right before they are opened: `ssh://`, `http(s)://`, and `rootfs:` for a path that the configuration has now. A row that reached the database in another way opens nothing.
+- **Targets are checked once more** right before they are opened: `ssh://`, `ssh+windows://`, `http(s)://`, and `rootfs:` for a path that the configuration has now. A row that reached the database in another way opens nothing.
 - **One notice for each kind of event and scan,** never one for each machine. The numbers wait in `ScanTarget.New` and `ScanTarget.Alert`. A machine that stays unreachable is told of once. A finding that an exception covers is not told of.
 - **The report** is kept packed for each machine until the end and written as a stream. It is stored in the same two parts as the results (`core/result.go`), because the one of 500 machines with version data would have 3 GB: the reports of four systems of the lab with 750 findings by version have 971 KB and are stored in 46 KB. `Scans.Report` puts it together again, to the byte. It holds the machines that were checked or failed, also after a cancel. An interrupted scan has none, because its parts were in memory. `Scans.Report` writes to an `io.Writer`.
 - **A list stops after 10 seconds** (decision U14, `query` in `svc_query.go`).

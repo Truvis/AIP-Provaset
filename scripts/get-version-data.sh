@@ -28,10 +28,11 @@
 # does a list that changed much more than usual, until you have looked at it.
 #
 # THE FIRST RUN TAKES ONE TO TWO HOURS and downloads about 4 GB: the notices of
-# single makers are asked for one after the other, with a pause. It needs 3 GB of
-# free disk space, and afterwards the lists take 2 GB. You can stop it. The next
-# run goes on where this one stopped. Later runs fetch only what changed and take
-# 10 to 30 minutes.
+# single makers are asked for one after the other, with a pause. The packages of
+# Linux distributions come first, in 5 to 30 minutes, and are in use from then
+# on. It needs 3 GB of free disk space, and afterwards the lists take 1.5 GB. You
+# can stop it with Ctrl-C. The next run goes on where this one stopped. Later
+# runs fetch only what changed and take 10 to 30 minutes.
 #
 #   --for "NAMES"   only these: linux programs windows network, or single
 #                   distributions: debian ubuntu redhat alpine almalinux rocky
@@ -80,6 +81,28 @@ need_install
 
 data=$DATA_DIR/version-data
 held=$data/held-back
+# The first run has two parts, so that nobody waits two hours for the Linux machines. The second part does not read the
+# lists of the first one again. When somebody stops it, the file "part-two" says for a day that only this part is left.
+linux_first=no held_first=''
+if [ "$systems" = all ] && [ -n "$kinds" ] && [ "$accept" = no ]; then
+    if [ -n "$(find "$data/part-two" -mtime -1 2>/dev/null)" ]; then
+        say "The packages of Linux distributions are done. The second part of the first run goes on."
+        names=$kinds
+    elif [ ! -d "$data/work/rows" ] && ! ls "$DATA_DIR"/signing/content/rows/*.jsonl.gz >/dev/null 2>&1; then
+        say "This is the first run. It has two parts: first the packages of Linux distributions, in 5 to 30"
+        say "minutes, and then programs, Windows and network devices, in one to two hours."
+        linux_first=0
+        "$SCRIPTS_DIR/get-version-data.sh" --for linux || linux_first=$?
+        [ "$linux_first" -le 1 ] || exit "$linux_first"
+        held_first=$(cat "$held" 2>/dev/null || true)
+        : >"$data/part-two"
+        say ""
+        say "PART ONE IS DONE. Linux machines can be scanned now. Part two follows."
+        names=$kinds
+    fi
+    understand
+fi
+
 mkdir -p "$data/downloads" "$data/work" "$data/new" "$DATA_DIR/signing/content"
 give_to_scanner "$data" "$DATA_DIR/signing/content"
 new_temp
@@ -123,6 +146,7 @@ if [ "$systems" != all ]; then
 fi
 
 step "Read the public lists"
+began=$(date +%s)
 space=524288
 case " $systems " in *" all "* | *" redhat "* | *" ubuntu "* | *" suse "*)
     # What was downloaded before is not fetched again. Red Hat has a new archive every week, and the old one goes after it.
@@ -139,6 +163,7 @@ with_internet() (
         --mount "type=bind,source=$data/work,target=/work" \
         --mount "type=bind,source=$data/new,target=/new" \
         "$TOOLS_IMAGE" python3 -m provaforge.cli "$@"
+    set -- --env PROVAFORGE_NOW=/work/now "$@"
     if [ -n "${PROVASET_BUILD_CA:-}" ]; then
         set -- --mount "type=bind,source=$PROVASET_BUILD_CA,target=/ca.crt,readonly" --env SSL_CERT_FILE=/ca.crt "$@"
     fi
@@ -150,6 +175,7 @@ with_internet() (
 )
 log=$DATA_DIR/logs/version-data.log
 : >"$log"
+rm -f -- "$data/work/now"
 # Somebody who watches should see that it goes on, and at what.
 ticker=
 if [ -t 1 ]; then
@@ -158,25 +184,26 @@ if [ -t 1 ]; then
         minutes=0
         while sleep 60 && kill -0 $$ 2>/dev/null; do
             minutes=$((minutes + 1))
-            printf '\r  at work for %s min. %s\r\n' "$minutes" "$(tail -n 1 -- "$log" | plain | sed 's/^provaforge: //' | cut -c1-70)"
+            at=$(head -n 1 -- "$data/work/now" 2>/dev/null | plain | cut -c1-400)
+            printf '\r  %s min, at work on %s\r\n' "$minutes" "${at:-the downloads}"
         done
-    ) &
+    ) 9>&- & # without the lock: after Ctrl-C it would keep the next run away for a minute
     ticker=$!
 fi
 code=0
 if [ -n "$kinds" ] && [ "$accept" = no ]; then
-    if [ -d "$data/work/rows" ]; then
+    if [ -d "$data/work/rows" ] && [ ! -e "$data/part-two" ]; then
         say "First the makers are asked for what is new. This takes some minutes, and more when nobody asked for some days."
     else
         say "First the makers are asked. This is the first time, and it takes one to two hours. You can stop it with"
-        say "Ctrl-C, and the next run goes on there."
+        say "Ctrl-C, and the next run goes on there. Start it again within a day, or it begins with Linux again."
     fi
     gathered=0
     only=''
     for name in $kinds; do only="$only --only $name"; done
     # shellcheck disable=SC2086 # single words from the list above
-    with_internet gather --work /work $only >/dev/null 2>>"$log" || gathered=$?
-    if [ "$gathered" -gt 1 ]; then
+    with_internet gather --work /work $only >"$TEMP_DIR/gathered" 2>>"$log" || gathered=$?
+    if [ "$gathered" -gt 1 ] || [ ! -s "$TEMP_DIR/gathered" ]; then # a program that broke off says nothing, whatever its exit code is
         code=1
         tail -n 3 -- "$log" | plain | sed 's/^/  /'
         say "The makers could not be asked (exit code $gathered). What they said before stays in use."
@@ -188,9 +215,9 @@ if [ "$accept" = yes ] && [ -n "$lists" ]; then
 fi
 [ "$systems" != all ] || say "Now the lists of the Linux distributions. This takes 5 to 30 minutes, most of it for Red Hat and Ubuntu."
 bundled=0
-with_internet bundle --out /new/bundles --content /in-use --downloads /downloads --with-kernel-parts "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
+with_internet bundle --out /new/bundles --content /in-use --downloads /downloads --with-kernel-parts --with-applies "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
 [ -z "$ticker" ] || kill "$ticker" 2>/dev/null || true
-if [ "$bundled" -gt 1 ]; then
+if [ "$bundled" -gt 1 ] || [ ! -s "$TEMP_DIR/summary.json" ]; then
     note_run "failed with exit code $bundled"
     tail -n 5 -- "$log" | plain | sed 's/^/  /'
     fail "There is no new version data, for the reason above. What was in use stays in use." "All messages: $log"
@@ -204,6 +231,10 @@ sed -e '/^HELD-BACK /d' -e '/^NOT-READ$/d' "$TEMP_DIR/shown"
 say ""
 say "The full list, with samples to compare by hand: $data/new/bundles/report.md"
 sed -n 's/^HELD-BACK //p' "$TEMP_DIR/shown" >"$TEMP_DIR/held"
+if [ -n "$held_first" ]; then # a yes is for both parts
+    printf '%s\n' "$held_first" >>"$TEMP_DIR/held"
+    printf '\n' >"$data/names"
+fi
 if [ -s "$TEMP_DIR/held" ]; then
     code=1
     cp -- "$TEMP_DIR/held" "$held"
@@ -217,7 +248,11 @@ fi
 if grep -qx NOT-READ "$TEMP_DIR/shown"; then code=1; fi
 
 "$SCRIPTS_DIR/update-content.sh" --version-data "$data/new/bundles"
+[ "$linux_first" != 1 ] || code=1
+case " $kinds " in *" programs "*) rm -f -- "$data/part-two" ;; esac
 note_run "new version data in use, exit code $code"
+say ""
+say "This took $((($(date +%s) - began + 59) / 60)) minutes. The lists take $(du -sm -- "$data" | cut -f1) MB of the disk, and the next run needs them."
 say ""
 say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"
 say "version\" means only that the installed version is on a list. Look before you act on it."

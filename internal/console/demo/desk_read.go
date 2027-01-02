@@ -533,6 +533,15 @@ func (t *deskTx) Finding(ctx context.Context, id string) (core.Finding, error) {
 	}
 	return w.is(f), nil
 }
+func (t *deskTx) GroundsOfMachine(ctx context.Context, id string) (core.Grounds, error) {
+	w, done := t.open(ctx)
+	defer done()
+	m, err := w.machine(id)
+	if err != nil {
+		return core.Grounds{}, err
+	}
+	return core.Grounds{At: m.LastGoodScanAt, Conditions: w.conditionsOf(m), Tried: w.triedOn(m)}, nil
+}
 func (t *deskTx) FindingResult(ctx context.Context, id string) (*model.Finding, error) {
 	w, done := t.open(ctx)
 	defer done()

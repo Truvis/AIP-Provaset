@@ -66,6 +66,12 @@ func (c *collector) reasonOf(id string, answer core.Answer) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if f.Applies != nil && f.Applies.Why != "" { // the sentence of the scan, as on every page
+		if f.Answer() == answer {
+			return core.Explain(f, nil).Why, nil
+		}
+		return "", nil
+	}
 	var result *model.Finding // what only the version data has says no more than its row
 	if f.Origin == core.OriginDetection {
 		if result, err = c.r.FindingResult(c.ctx, id); err != nil {
@@ -76,8 +82,7 @@ func (c *collector) reasonOf(id string, answer core.Answer) (string, error) {
 	if c.content.detail != nil {
 		det = c.content.detail(f.DetectionID)
 	}
-	conditions, alone := core.ConditionsOf(f, result, det, "")
-	if a := core.Judge(conditions, alone); a.Answer == answer {
+	if a := core.Explain(f, core.ConditionsOf(f, result, det, "", nil)); a.Answer == answer {
 		return a.Why, nil
 	}
 	return "", nil

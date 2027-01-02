@@ -442,8 +442,7 @@ class VersionData(base.ScriptTest):
         self.assertIn("Debian 12: 5 statements", result.stdout)
         self.assertIn("This is the first time, and it takes one to two hours", " ".join(result.stdout.split()))
         self.assertIn("--only programs --only windows --only network", self.gathered()[0])
-        self.assertNotIn("--only", self.bundle())
-        self.assertIn("--hold-back --accept-move new --gathered /work", self.bundle())
+        self.assertRegex(self.bundle(), "--hold-back --accept-move new --gathered /work --only kev$")  # part two of the first run
         for call in (self.gathered()[0], self.bundle()):
             self.assertIn("signing/content,target=/in-use,readonly", call)
             for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true"):
@@ -452,6 +451,10 @@ class VersionData(base.ScriptTest):
                 self.assertNotIn(secret, call)
         self.assertIn("--bundles /bundles", self.signed()[0])
         self.assertIn("--network none", self.signed()[0])
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        (self.box.data / "version-data/part-two").unlink()  # as after a first run that got to its end
+        self.box.run("get-version-data.sh")
+        self.assertRegex(self.bundle(), "--hold-back --accept-move new --gathered /work$")  # every later run is one
 
     def test_a_part_of_the_systems(self) -> None:
         self.box.run("get-version-data.sh", "--for", "debian")
@@ -477,6 +480,7 @@ class VersionData(base.ScriptTest):
 
     def test_makers_that_cannot_be_asked_do_not_stop_the_rest(self) -> None:
         (self.box.fake / "gather-code").write_text("137")
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
         result = self.box.run("get-version-data.sh")
         self.assertIn("The makers could not be asked (exit code 137). What they said before stays in use.", result.stdout)
         self.assertIn("a message about a maker", result.stdout)

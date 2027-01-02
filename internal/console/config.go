@@ -82,6 +82,7 @@ type ContentConfig struct {
 	StateDir      string
 	PullInterval  time.Duration
 	PullJitter    time.Duration
+	AddedSource   string        // where the part that may only add is, empty: added/ in Source
 	MaxContentAge time.Duration // 0: stale content is used and flagged
 }
 
@@ -182,6 +183,7 @@ type file struct {
 	MasterKeyFile string `yaml:"master_key_file"`
 	Content       struct {
 		Source        string   `yaml:"source"`
+		AddedSource   string   `yaml:"added_source"`
 		TrustDir      string   `yaml:"trust_dir"`
 		StateDir      string   `yaml:"state_dir"`
 		PullInterval  duration `yaml:"pull_interval"`
@@ -295,7 +297,7 @@ func (c *checker) config(f *file) *Config {
 		DataDir:       c.path("data_dir", f.DataDir, true),
 		MasterKeyFile: c.path("master_key_file", f.MasterKeyFile, true),
 		Content: ContentConfig{
-			Source: strings.TrimSpace(f.Content.Source), TrustDir: c.path("content.trust_dir", f.Content.TrustDir, true),
+			Source: strings.TrimSpace(f.Content.Source), AddedSource: strings.TrimSpace(f.Content.AddedSource), TrustDir: c.path("content.trust_dir", f.Content.TrustDir, true),
 			StateDir: c.path("content.state_dir", f.Content.StateDir, true), PullInterval: time.Duration(f.Content.PullInterval),
 			PullJitter: time.Duration(f.Content.PullJitter), MaxContentAge: time.Duration(f.Content.MaxContentAge),
 		},
@@ -319,6 +321,11 @@ func (c *checker) config(f *file) *Config {
 		c.problem("content.source is required")
 	} else if err := content.CheckSource(cfg.Content.Source); err != nil {
 		c.problem("content.source: %v", err)
+	}
+	if cfg.Content.AddedSource != "" {
+		if err := content.CheckSource(cfg.Content.AddedSource); err != nil {
+			c.problem("content.added_source: %v", err)
+		}
 	}
 	if cfg.Content.PullInterval <= 0 {
 		c.problem("content.pull_interval is required and must be more than 0")

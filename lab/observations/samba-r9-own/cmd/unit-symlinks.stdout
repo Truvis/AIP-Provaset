@@ -1,0 +1,12 @@
+/etc/systemd/system/getty.target.wants/getty@tty1.service -> /usr/lib/systemd/system/getty@.service
+/etc/systemd/system/local-fs.target.wants/tmp.mount -> /usr/lib/systemd/system/tmp.mount
+/etc/systemd/system/multi-user.target.wants/nmb.service -> /usr/lib/systemd/system/nmb.service
+/etc/systemd/system/multi-user.target.wants/remote-fs.target -> /usr/lib/systemd/system/remote-fs.target
+/etc/systemd/system/multi-user.target.wants/samba-bgqd.service -> /usr/lib/systemd/system/samba-bgqd.service
+/etc/systemd/system/multi-user.target.wants/smb.service -> /usr/lib/systemd/system/smb.service
+/etc/systemd/system/sockets.target.wants/dbus.socket -> /usr/lib/systemd/system/dbus.socket
+/etc/systemd/system/sysinit.target.wants/systemd-network-generator.service -> /usr/lib/systemd/system/systemd-network-generator.service
+/etc/systemd/system/sysinit.target.wants/systemd-sysext.service -> /usr/lib/systemd/system/systemd-sysext.service
+/etc/systemd/system/timers.target.wants/fstrim.timer -> /usr/lib/systemd/system/fstrim.timer
+/etc/systemd/system/timers.target.wants/systemd-sysupdate-reboot.timer -> /usr/lib/systemd/system/systemd-sysupdate-reboot.timer
+/etc/systemd/system/timers.target.wants/systemd-sysupdate.timer -> /usr/lib/systemd/system/systemd-sysupdate.timer

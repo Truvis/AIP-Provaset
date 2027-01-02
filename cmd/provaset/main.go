@@ -66,17 +66,19 @@ var commands map[string]command
 
 func init() {
 	commands = map[string]command{
-		"version": {versionUsage, (*app).version},
-		"content": {contentUsage, (*app).content},
-		"lint":    {lintUsage, (*app).lint},
-		"test":    {testUsage, (*app).test},
-		"eval":    {evalUsage, (*app).eval},
-		"facts":   {factsUsage, (*app).facts},
-		"scan":    {scanUsage, (*app).scan},
-		"why":     {whyUsage, (*app).why},
-		"run":     {runUsage, (*app).service},
-		"logins":  {loginsUsage, (*app).logins},
-		"console": {consoleUsage, (*app).console},
+		"version":   {versionUsage, (*app).version},
+		"content":   {contentUsage, (*app).content},
+		"lint":      {lintUsage, (*app).lint},
+		"test":      {testUsage, (*app).test},
+		"lint-test": {lintTestUsage, (*app).lintTest},
+		"try":       {tryUsage, (*app).try},
+		"eval":      {evalUsage, (*app).eval},
+		"facts":     {factsUsage, (*app).facts},
+		"scan":      {scanUsage, (*app).scan},
+		"why":       {whyUsage, (*app).why},
+		"run":       {runUsage, (*app).service},
+		"logins":    {loginsUsage, (*app).logins},
+		"console":   {consoleUsage, (*app).console},
 	}
 }
 
@@ -87,6 +89,8 @@ const mainUsage = `usage: provaset <command> [arguments]
   content status   show the active content set
   lint             check detection files: schema, expressions, rules, embedded tests
   test             run the embedded tests of detection files
+  lint-test        check the files of real tests: schema, safety, rules, examples
+  try              make one real test against one target, and print what came back
   eval             evaluate one detection against one facts file
   facts            collect facts from a target and print them
   scan             scan targets and write a report

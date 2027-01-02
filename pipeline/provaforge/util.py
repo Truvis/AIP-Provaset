@@ -170,6 +170,18 @@ def info(message: str) -> None:
     print(f"provaforge: {message}", file=sys.stderr)
 
 
+NOW = "PROVAFORGE_NOW"  # names the file in which a program says what it is at
+
+
+def now_at(text: str) -> None:
+    """Say in a few words what this program does at this moment, for a person who waits. Without the file nobody asks."""
+    if path := os.environ.get(NOW):
+        try:
+            Path(path).write_text(text + "\n", encoding="utf-8")
+        except OSError:
+            pass  # a full disk is said by whoever writes the data
+
+
 def truncate(text: str, limit: int) -> str:
     """Cut text to limit characters without splitting a word when that is cheap."""
     if len(text) <= limit:

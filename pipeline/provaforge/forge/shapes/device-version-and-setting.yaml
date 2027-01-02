@@ -1,0 +1,19 @@
+id: device-version-and-setting
+version: 1
+status: planned
+name: Version of a device with a setting
+f4: [device version and setting]
+reader_view: null
+facts: []
+form:
+  - {slot: check, type: check, required: false, from: [precondition.setting, precondition.values], ask: "Which feature of the device must be switched on?"}
+expression: null
+not_exposed: {allowed: false, needs: [], proof: "No fact of a device exists yet."}
+highest_tier: T3
+never_says:
+  - Anything before a fact for devices exists. This entry keeps the place.
+states: {sets: [], extra: [], without: {}}
+proof: {version: device_version, setting: none, running: none}
+recipe: {needs: device, notes: "Recorded answers of a real device or of the maker's image."}
+texts: {met: null, not_met: null, description: null}
+example: null

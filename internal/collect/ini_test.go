@@ -459,13 +459,18 @@ func TestAirflow(t *testing.T) {
 
 func TestRedactUserInfo(t *testing.T) {
 	cases := map[string]string{
-		"http://host/a@b":                       "http://host/a@b",
-		"http://u:p@host/":                      "http://host/",
-		"http://token@host/":                    "http://host/",
-		"postgres://u:p/a@ss@host/db":           "postgres://host/db",
-		"redis://:pw@h:6379/0":                  "redis://h:6379/0",
-		"a http://u:p@h1/x b https://v:q@h2/":   "a http://h1/x b https://h2/",
-		"mongodb://u:p%40x@h1:1,h2:2/db?a=b":    "mongodb://h1:1,h2:2/db?a=b",
+		"http://host/a@b":                     "http://host/a@b",
+		"http://u:p@host/":                    "http://host/",
+		"http://token@host/":                  "http://host/",
+		"postgres://u:p/a@ss@host/db":         "postgres://host/db",
+		"redis://:pw@h:6379/0":                "redis://h:6379/0",
+		"a http://u:p@h1/x b https://v:q@h2/": "a http://h1/x b https://h2/",
+		"mongodb://u:p%40x@h1:1,h2:2/db?a=b":  "mongodb://<redacted>@h1:1,h2:2/db?a=b",
+		// A condition asks how many captures a rule uses, so the mark stays where they stood.
+		"http://$1:$2@host/":                    "http://<redacted>@host/",
+		"http://$1:pw@host/$2 redirect":         "http://<redacted>@host/$2 redirect",
+		"http://%1:%{REMOTE_USER}@host/":        "http://<redacted>@host/",
+		"http://<redacted>@host/ https://u@h":   "http://<redacted>@host/ https://h",
 		"ldapsam:ldap://h":                      "ldapsam:ldap://h",
 		"user@host":                             "user@host",
 		`ProxyPass / "http://admin:x@back:80/"`: `ProxyPass / "http://back:80/"`,

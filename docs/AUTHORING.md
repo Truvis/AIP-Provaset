@@ -152,6 +152,18 @@ Results that do not need exposure logic:
 - A build that is not from the release, and no row or feed that knows it: `version_unknown`, with a note that names the package and says why.
 - Installed version at or above `fixed` and from the release, below `introduced`, or status `not_affected`: `not_affected`.
 
+### 2.2.1 Rows that the feeds do not give
+
+Three kinds of rows are missing in every feed, and a check without them is silent or wrong. The detection engine makes them for its own checks. Whoever writes one by hand has to ask for them.
+
+| Kind | Why | How |
+| --- | --- | --- |
+| Builds between two minor releases of Red Hat | Red Hat repairs 9.1 while 9.2 is being built. `2.4.53-11.el9` of 9.2 sorts above the fix `2.4.53-7.el9_1.5` and has the flaw | `python -m provaforge.forge widen content/detections/<ID>.json --lists DIR` says which builds the check calls clean, and `--write` adds a row and a test. It reads the change log of CentOS Stream. When that does not name the flaw it says so, and you have to look |
+| Packages of the maker | `docker-ce`, `mongodb-org-server`: the feeds of the distributions do not know them, so the check says nothing | A `binary` row for each release with the versions of the project as bounds, without a revision (`"introduced": "7.0", "fixed": "7.0.28"`), and one row for each branch. An epoch belongs in front (`5:27.1.1` for the deb of Docker, `3:27.1.1` for the rpm) |
+| Fixes that somebody has to switch on | An update can bring a setting and leave it off (Postfix and `smtpd_forbid_bare_newline`). The feed calls the updated build fixed, and it is open | The row ends where the project made the safe value the default (`3.9`), not at the version of the feed. When no version does that, the status is `unfixed`. The condition then tells the machines apart |
+
+Whoever reviews a check asks three questions about this, which the checklist of section 8 does not have yet. Does the update alone end the flaw? Does `widen` find nothing, and are the packages of the maker named? Does the program know the setting, or does it stand on a single page and not in the manual? The first blind trial had one invented setting, and both readers took it over.
+
 ### 2.3 Fact requests
 
 ```json
@@ -587,6 +599,7 @@ A fact that could not be collected is listed in the facts document under `unknow
 | `ini.<path>#<key>` | one setting of that file |
 | `httpd`, `httpd.version`, `httpd.modules`, `httpd.directives.<name>` | the httpd fact, or one part |
 | `php` | the php fact |
+| `product.<name>.others` | the version of a second program of a product, for example a hand-built nginx next to the package |
 
 Logic over unknowns is three-valued:
 
@@ -648,7 +661,7 @@ Tests are mandatory, and a failing test is a lint error. The scanner also runs t
 Required coverage:
 
 - At least one test that expects `exposed` and one that expects `not_affected`.
-- When the detection has `exposure` or `mitigations`: at least one test for `affected_not_exposed` and one for `affected_exposure_unknown`.
+- When the detection has `exposure` or `mitigations`: at least one test for `affected_not_exposed` and one for `affected_exposure_unknown`. A condition that is written `{true: true}[...]` cannot say `affected_not_exposed`, because false becomes unknown in it. It needs no test for that verdict, unless there are mitigations.
 
 Good practice beyond the minimum: one test per mitigation, one per applicability row family (deb, rpm, apk), one for a release with no row, and one for each way an optional key can be absent.
 
@@ -726,7 +739,47 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] `provaset lint` passes with no error, and you have read the warnings.
 - [ ] Your name is in `provenance.reviewed_by`.
 
-## 9. Rules that say what a device is
+## 9. Conditions: what a flaw takes
+
+`pipeline/provaforge/data/applies/<distro>-<release>.jsonl` says for each flaw of a release what it takes, so that a scan can answer "Does it apply here?" (SPEC sections 5.6 and 7.6). A wrong "Protected" is the worst mistake in this whole product: somebody leaves a door open and believes that it is shut. So every rule here works against it.
+
+**Read the flaw in the source, not in its description.**
+
+1. Find the change that repairs it, in the tree of exactly this version. Look for every way into the code that it touches, not for the one in the text. BPF is a good example: a repair in the code that frees a program is reached by the filters of every socket, which need no right at all, although the text speaks of BPF.
+2. Ask who can take each way: somebody from outside, every account, an account with a right, only root, or a person who does something.
+3. Write down one condition for each thing that **has** to be there. Two ways are a list inside of the list: `["bpf-for-accounts", "bpf-right-given"]` means one of them is enough. A way that you are not sure about belongs in, because it can only make the answer more careful.
+4. Nobody knows? Then the flaw takes a `not-read-yet` and is "Not checked". That is a good answer.
+
+**Write the condition.**
+
+- Take one that is there already. The same thing has one name, and the name is that of the door of a real test.
+- `asks` is the condition as a statement that is true when the door is open: "Accounts may load BPF programs".
+- `open` and `shut` are all values that the setting can have. A value that stands in neither is "Not checked", which is what you want for one that you did not think of.
+- `loose` is for a value that shuts the door, but that somebody other than an administrator can change: a server that does not run now and that every account can start, a driver or a device that comes with a plug (`waits for a plug`), a line that an account can write into its own file.
+- Root does things too. A flaw in code that runs for everybody as soon as root has switched it on, such as a program of BPF on each socket, takes a condition for that as well.
+- A setting below `net` belongs to one network, and whoever can make a network of its own goes around it.
+- The setting of a kernel in `names` must be one that exists. A name with a mistake in it reads as `not named`, and so does one that this processor cannot have. Put `not named` into `shut` only when you have found the setting in the `Kconfig` file of exactly this version, and name that file in `sources`. What looks like a setting can be a word of a header: `HAVE_PCI_LEGACY` is one.
+- Ask for what runs, never for what a file says will run.
+
+**Prove it.** Until somebody has, the best answer is "Only if".
+
+- On the real package, in a machine that you started yourself: the harmless action that the flaw would need (open the socket, load an empty program, mount an empty disk), never an attack.
+- Once with the door open, when it has to work. Once with it shut, when it has to be refused. And a control that shows that the action works at all: a test that always says "refused" proves nothing.
+- Try to get around it: in a container, in a space of users of one's own, with a file in another directory, with an option on the command line.
+- Or show it by code: the setting of exactly this build, the list of files of a package.
+- Write it into `proven`: `how` (`lab` or `code`), `where`, `on`, and the `states` with what came back. A proof that fails stays out.
+- `approved_by` is for a person. No program fills it in.
+
+```bash
+cd pipeline
+python -m provaforge.applies check provaforge/data/applies/debian-13.jsonl
+python -m provaforge.applies carry --package linux --from 6.12.122-1 --to 6.12.123-1 --old DIR --new DIR --names FILES.json provaforge/data/applies/debian-13.jsonl
+python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.jsonl
+```
+
+`carry` adds the new version to the flaws whose files are the same in both sources, byte for byte, and names the others. They have to be read again.
+
+## 10. Rules that say what a device is
 
 A search of a network reads the greeting of each device. What a greeting means stands in `content/fingerprints/<product>.json`, one file per product. A rule names nothing that is sent: the questions are a closed table in `internal/outside/greet`.
 

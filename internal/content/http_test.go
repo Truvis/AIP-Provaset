@@ -84,8 +84,8 @@ func TestPullOverHTTPSWithToken(t *testing.T) {
 		t.Errorf("set: %d detections, verified %v, source %q", len(set.Detections), set.Verified, set.Source)
 	}
 	reqs := cs.seen()
-	if len(reqs) != 5 {
-		t.Errorf("%d requests, want 5 (index, signature, three detections)", len(reqs))
+	if len(reqs) != 6 {
+		t.Errorf("%d requests, want 6 (index, signature, three detections, and whether there are real tests)", len(reqs))
 	}
 	for _, r := range reqs {
 		if got := r.Header.Get("Authorization"); got != "Bearer "+testToken {
@@ -116,12 +116,12 @@ func TestPullOverHTTPSWithToken(t *testing.T) {
 		t.Error("the token is in the report block")
 	}
 
-	// A second pull of an unchanged source fetches only the index and its
-	// signature: the detections come from the state directory.
+	// A second pull of an unchanged source fetches only the index, its signature and the
+	// real tests: the detections come from the state directory.
 	before := len(cs.seen())
 	f.mustPull(viaHTTPS(cs))
-	if n := len(cs.seen()) - before; n != 2 {
-		t.Errorf("second pull made %d requests, want 2", n)
+	if n := len(cs.seen()) - before; n != 3 {
+		t.Errorf("second pull made %d requests, want 3", n)
 	}
 
 	// A trailing slash on the base URL is the same source.

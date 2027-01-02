@@ -1,0 +1,40 @@
+Package: nginx-common
+Status: install ok installed
+Priority: optional
+Section: httpd
+Installed-Size: 217
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: all
+Source: nginx
+Version: 1.4.6-1ubuntu3.9
+Replaces: nginx (<< 0.8.54-4), nginx-extras (<< 0.8.54-4), nginx-full (<< 0.8.54-4), nginx-light (<< 0.8.54-4)
+Depends: lsb-base (>= 3.2-14), debconf (>= 0.5) | debconf-2.0, init-system-helpers (>= 1.13~)
+Suggests: fcgiwrap, nginx-doc
+Breaks: nginx (<< 0.8.54-4), nginx-extras (<< 0.8.54-4), nginx-full (<< 0.8.54-4), nginx-light (<< 0.8.54-4)
+Conffiles:
+ /etc/nginx/naxsi-ui.conf.1.4.1 6be82259836cb8fad0afde03ebf101d4
+ /etc/nginx/scgi_params 5624912a37e92b6ecd26c0845201d533
+ /etc/nginx/fastcgi_params b52a930102d29af34efbcbd9e4aa33d7
+ /etc/nginx/mime.types 3b06b30a5610f04118a04e7b8030a563
+ /etc/nginx/win-utf 0f39cbfca77d4f3bb5d33f009a514c71
+ /etc/nginx/koi-utf 75adefd733ce08538dc1f77732e7963e
+ /etc/nginx/koi-win af75b7ee3629abd37f2884888575a374
+ /etc/nginx/naxsi.rules 8510ce5ff8d3a7a710fa42e127651594
+ /etc/nginx/uwsgi_params fef09dc5f55146ce7f1d35afa0c4d5a8
+ /etc/nginx/nginx.conf a85dcbc5367783f3d42d0b7eab22ea50
+ /etc/nginx/naxsi_core.rules 6d266967bcd2098dda2331ebd73d57c1
+ /etc/nginx/sites-available/default f2a429b4ab6b011006350c8646d38f4c
+ /etc/nginx/proxy_params 2612ba3438c3b7855ea7779a879e6aef
+ /etc/default/nginx 18a8a9d155770b17e9d31d9b0e4bcf50
+ /etc/init.d/nginx 32f93dc04055a4bf2ed13a760c7c29b3
+ /etc/ufw/applications.d/nginx 3e24def79cf627acc2ab1b1bdfbc645c
+ /etc/logrotate.d/nginx 0e89633bf31f8831755b3c13009e7921
+Description: small, powerful, scalable web/proxy server - common files
+ Nginx ("engine X") is a high-performance web and reverse proxy server
+ created by Igor Sysoev. It can be used both as a standalone web server
+ and as a proxy to reduce the load on back-end HTTP or mail servers.
+ .
+ This package contains base configuration files used by all versions of
+ nginx.
+Homepage: http://nginx.net
+Original-Maintainer: Kartik Mistry <kartik@debian.org>

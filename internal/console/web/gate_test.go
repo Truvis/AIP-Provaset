@@ -392,7 +392,7 @@ func TestProofKeepsTheForm(t *testing.T) {
 
 // dangerous are the forms of this area that need a fresh password. The list stands here once more, so
 // that nobody takes one out by chance.
-var dangerous = []string{"POST /settings/users/new", "POST /settings/users/{id}", "POST /settings/users/{id}/reset-password", "POST /settings/users/{id}/reset-totp", "POST /settings/users/{id}/delete", "POST /settings/api/tokens/new", "POST /settings/api/screens/new",
+var dangerous = []string{"POST /settings/users/new", "POST /settings/users/{id}", "POST /settings/users/{id}/reset-password", "POST /settings/users/{id}/reset-totp", "POST /settings/users/{id}/delete", "POST /settings/api/tokens/new", "POST /settings/api/screens/new", "POST /settings/content/tests/new",
 	"POST /settings/logins/new", "POST /settings/logins/{id}/delete", "POST /settings/logins/host-keys/{id}/change", "POST /credentials/generate", "POST /account/totp/disable", "POST /account/totp/recovery-codes"}
 
 // TestEveryDangerousStepNeedsThePassword: each of them asks, names what it is about to do, and does

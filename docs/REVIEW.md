@@ -805,6 +805,200 @@ What held: no way was found to get a changed file, a file of another batch or a 
 - **Who can merge into `content/approvals` can write another name.** Nothing compares the name with the account that merged.
 - A lying job can still leave out what is new in a list, call an old list new, or give one line of text as the reason why a list was not taken. The page shows that line in quotation marks.
 
+# The approval against Windows, devices and programs
+
+The approval of version data was built and attacked for the packages of Linux distributions. Files about Windows, devices, programs and libraries came to it by a merge, and nobody but its builder had looked at the seam. A model agent looked at it on 1 January 2027, as the job that reads the lists and lies. Every row of the first table was tried on the code before the repair: the batch passed the gate, and no line of the first page spoke of it.
+
+| What could be taken away | Now | Test |
+| --- | --- | --- |
+| **"No fix" became "fixed in" a version that every machine has had for years.** It counted as a repair that came out | Both files are asked about the same versions. A repair in a version that is not newer than all that the old file names for its branch is a kind of its own, with a limit | test_a_repair_in_an_old_version_is_no_good_news |
+| **The head of a file about Windows:** a hotpatch in the list of full updates, another month of an update, a hotpatch that holds more, another day. No row changes, and the scanner calls other machines repaired | Every change below the newest known update closes the gate | test_the_tables_of_windows |
+| **In the rows of Windows** a hotpatch for an old flaw, a package beside it, the word that a setting is needed taken out, an earlier day | Each is a kind that is counted | test_less_about_windows |
+| **A new branch of a product takes machines over** from the branch before it and names none of its flaws | Each version is asked about in the whole file | test_a_new_branch_takes_versions_away |
+| Another scheme, in which 9.10 is lower than 9.9. Another order of the updates of .NET Framework | Closes the gate | test_another_way_to_compare, test_the_order_of_updates |
+| One version in the middle of a range, behind 400 others of the same flaw | No number of versions ends the look | test_a_long_list_hides_no_version_behind_its_length, test_one_version_in_the_middle_of_a_range |
+| A patch that is named for an old flaw ends it where somebody sees the patch. "Nobody knows" became "not affected" | Both are counted | test_less_about_a_device, test_nobody_knew_and_now_all_is_well |
+| **Half of all rows about Windows in a first batch.** The page said that it shows the size of each list, and these were not in it | One line for each kind beside the expected number, a gate at a quarter less, and the files that are missing by name | test_a_first_batch_names_what_it_lacks |
+
+**The limit was 20 or one hundredth of a file, in rows.** In Chrome's file that were 62, and for Windows one flaw counted up to three times. It is ten flaws now, whatever the size. The real lists of five weeks had at most six in all files together (`docs/research/version_data_changes.md`).
+
+**Sentences that were not true.** The page put "up to 22 in a day are usual" beside the rows of FortiOS, a number that was counted for Debian and Ubuntu. It called a flaw of Windows "one flaw in one package of one release". It wrote "fortios" and "windows-client-11 24h2". A list was "read" when the run that should have read it was stopped: the result of the day before stood there. All four are repaired.
+
+**On GitHub the batch had none of it.** The workflow that asks the makers was another one than the one that makes the batch, and nothing took its work. One does both now. The commands of the workflow were run with stand-ins for the two programs. On GitHub nothing ran.
+
+**What is left.**
+
+- A flaw that is new and comes with a repair that is too old has nothing to be compared with. The same holds for packages.
+- A branch of which no version was known: a first repair there is counted as "first fix" and not as a lie.
+- The rule for Windows exists in Go and not in Python, so there the parts of a statement are compared and not the answers. A change that ends nothing can be counted. The other way round was looked for and not found.
+- What is usual in a week with a Patch Tuesday of Microsoft was not counted.
+
+# Old flaws that nobody can decide
+
+Real Windows machines with the newest programs had up to 17 flaws "version unknown". The first idea was a rule: where a program has one line of versions, a version far above the last affected one has the repair. **It is wrong, and two programs show it.**
+
+- **7-Zip, CVE-2018-10172.** The record says "through 18.01". `FM.cpp` of 26.07, from December 2026, still calls `AddLockMemoryPrivilege`, which gives the account of the user the right to lock memory: the flaw.
+- **Wing FTP Server, CVE-2019-25267.** The record names 6.0.7 alone. The maker's own list has the repair under 6.1.9. Nine versions lie between.
+
+**The rule that is right** needs somebody who names the version with the repair, and one line of versions. Then every later version has it. The record names it with "unaffected" or in a sentence of its writer, or a person has typed the words of the maker. Which programs have one line stands in a closed table: 7-Zip, Notepad++, Serv-U, Wing FTP Server and WinRAR.
+
+| Proof | Result |
+| --- | --- |
+| The whole lists of the five makers, 532 versions with their days | No version came out after a higher one. For Serv-U the list begins with 15.5.2, because the pages before it have no day |
+| 108 flaws of these programs, each real version, against what the NVD calls affected | 5,200 pairs, and one is called "not affected": WinRAR 7.00. The NVD took 7.00 beta 4 for it |
+| The NVD as the one who names the repair | Not taken. For CVE-2025-47811 it ends the range before 7.4.4, and the record says "through 7.4.4" |
+
+| Unknown for the newest version | Before | Now |
+| --- | --- | --- |
+| 7-Zip | 5 | 4: CVE-2018-10172 is really open, for CVE-2022-29072 the maker says that it is a flaw of Windows, and for two the record says "some later versions are unaffected" |
+| WinRAR | 7 | 1 |
+| Edge | 4 | 0. One is a flaw of the service Entra ID and of no version of Edge |
+| .NET | 1 | 0. Microsoft names .NET Core 2.1 for it without a usable number, and every other channel was made unknown too |
+| Notepad++ | 9 | 1 |
+| Serv-U | 50 | 9 |
+| Chrome on Windows, on Linux | 18, 59 | 7, 0 |
+| All programs of the two tables | 659 | 525 |
+
+Programs with several lines at once stay as they were: Zabbix 5.0.19 is repaired and 5.4.8 is not, and the record of CVE-2022-23133 looks like those of the others.
+
+# An overdue schedule after an update
+
+Tried on 1 January 2027 with a database that version 0.4.0 had made and used: 5 machines, 1,044 findings, 27 scans and a schedule that was due. Its content was made and signed by the programs of version 0.4.0 from real lists: 7 detections and 69 files of version data. Each program ran in a container on a copy of the same directory. The machines themselves were not there, so a scan that starts ends with "None of the machines could be checked".
+
+| Started on that directory | Stored content | What happened |
+| --- | --- | --- |
+| Version 0.4.0 | none yet | The scan started 6 seconds before the content came, and failed with "There is no detection content yet". A message about a failed scan went out |
+| The merged program before the repair | none | The same, 5 seconds before the content came. The run of that night was over |
+| The merged program before the repair | there | The scan was queued 9 seconds before the content was loaded, and waited for it |
+| Now | there | Content after 16 seconds, the scan 2 seconds later. No message before |
+| Now | none | Content after 5 seconds, the scan one second later. No message before |
+| Now | none, and the source has none | No scan. One message that the run waits, with the reason. The schedule stays due |
+
+# All version data with one command, on an empty machine
+
+A model agent did on 1 January 2027 what `docs/CONSOLE_GUIDE.md` says, on an empty Debian 13: a container with systemd and a Docker of its own, 3 GB of memory, 2 processors and a proxy that inspects TLS. Other work ran on the same computer, with ten to fifty programs that wanted its four processors, so the times are long.
+
+| Step | Time | Received | Most memory of the whole machine |
+| --- | --- | --- | --- |
+| `scripts/install.sh` | 4 minutes | 419 MB | not measured |
+| `scripts/get-version-data.sh`, part one: 73 files about Linux, 9.6 million rows | 31 minutes | 1.4 GB | 1,668 MB, with the console running |
+| Part two with the notices on the disk: 105 files more | 39 minutes | 242 MB | 1,420 MB |
+| The same command again two hours later: the makers asked for what is new | 10 minutes | 113 MB | 1,800 MB |
+
+The Linux lists of that last run were not read to their end. Up to a hundred programs waited for the four processors by then, and it was stopped after two hours and a quarter. A second run on 26 December, on the day of the first, took 37 minutes. **How long the next night takes on a quiet machine was not measured.** The console loaded all 214 files and took 430 MB. The disk keeps 1.8 GB.
+
+The lists of 26 December (1.2 GB) and the 5,000 notices of Cisco, Fortinet, Palo Alto Networks, the NVD and Microsoft were put on the disk before, to ask nobody twice. So a list was fetched only when it had changed since. The run that had fetched them all, on 26 December and in the container of the tools alone, took 1 hour and 42 minutes.
+
+| What went wrong there | Now |
+| --- | --- |
+| Docker did not know the certificate of the proxy | The guide has the three commands |
+| A folder could not be written, and the run said that the change report could not be shown | A program that breaks off is told from one that is done |
+| After Ctrl-C in part two the next start was refused for a minute, and then began with Linux again | It goes on with part two at once |
+| The NVD stayed silent at one of 55 questions, and 24 notices were left for the next day | One more try after 30 seconds |
+| Part two said that the titles "could not be read". It reads no list of a distribution | Said only when a list failed |
+| The first page for the person who approves had no word about the size of 105 new files | A table with the expected size of each kind |
+
+# Review of Windows over SSH
+
+A model agent attacked commit `88e8a435` on 26 December 2026: as a thief of the key, as an ordinary user of the machine, as a machine that lies, as an administrator with bad luck, and as the owner who reads the page. It reported 14 findings: 4 high, 6 medium, 4 low. A second model agent reproduced them, made the repairs and their tests and wrote the table. A third one checked each of the 14 again on 1 January 2027 and found six neighbours of them, which stand below. No person has checked any of it.
+
+**None was refuted.** Numbers 2 to 7, 11 and 12 were reproduced twice with the attacker's own programs on the script that he attacked, 3, 8, 9 and 13 by running the new tests without the repair, and 10 is plain in the text of the page. Two rest on the pages of Microsoft, because no Windows was at hand: the rights below `C:\` (1) and what the firewall lets in (14).
+
+**What was not proven when this table was written.** Nothing of it had run on a real Windows, neither the script that was attacked nor the repaired one. What has run since stands below, in "The first real machines". The played machine of the tests is nearer to Windows than before: each file has rights of its own and takes over those of its folder, a file has two states while it is swapped, the power can fail and the disk can be full at each change. It is still played.
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | high | On Windows 11 every account can change the set-up script that an administrator starts again | Fixed. The console, `scan-ssh.sh` and the pages put it into `C:\Program Files\ProvasetSetup`. The script refuses to run where others can change it, its folder, or take a folder above it away, and names the lines that put it right. The lines for `-Check` and `-Undo` compare the hash first. The recorder had the same hole in three pages: what runs as administrator lies in `C:\Program Files\ProvasetTest` now | `d73d4d2a`, `8502eb76` | `target.ps1` refusals, TestTheLinesForAWindowsMachine, test_a_windows_machine, test_the_guide_and_the_scripts_agree |
+| 2 | high | A full disk or a power failure can destroy `sshd_config`, and `-Undo` deletes the only copy | Fixed at the one function that writes: a whole new file beside the old one, then the swap, and the old one stays until the server runs. `-Undo` puts the copy back when the settings are damaged, and keeps both when nobody knows what became of them. `-Undo` works on a full disk, or stops and leaves the settings whole | `8502eb76`, `00314a3a` | `target.ps1` power, disk, files, others |
+| 3 | high | After an interrupted run an ordinary user can own the facts, and `-Check` is content | Fixed four times over: the folder is made before the download, one that somebody else could have touched is made new, the task always writes a new file, and the program that sends looks who may change the open file. `-Check` and the reader look at each file | `8502eb76` | `target.ps1` others, `run.ps1` part 4, test_a_file_that_lies_there_already_is_not_used, test_the_scanner_says_what_is_wrong |
+| 4 | high | An ordinary user can put his own SSH settings in place during the download | Fixed. The folder is made first with the rights that the server gives it itself, and everything in it is looked at again right before the first start | `8502eb76` | `target.ps1` others, refusals |
+| 5 | medium | A second run locks out the people who use SSH since then, and `-Undo` removes the server under them | Fixed. Each run, and `-Check`, looks for four signs that somebody has changed the server. A second run then changes nothing for others. `-Undo` leaves an opened server running, and switches a changed one off that nobody else could use. A server that is switched off and has settings or keys of its own is refused with a sentence | `8502eb76` | `target.ps1` others, refusals |
+| 6 | medium | The settings are tried with 127.0.0.1, and variables of a thief can reach the program | Fixed. The server is asked for each address behind `-From` and each address and port of the machine, in the set-up and in `-Check`. The block has a list of variables of its own. A later block can still add to it: then `-Check` says so | `8502eb76` | `target.ps1` refusals, trouble, test_no_variable_from_outside_reaches_the_program |
+| 7 | medium | Damaged notes leave a machine that can neither be taken back nor set up | Fixed. Notes are written in one step and checked when they are read. Damaged ones, and ones that others could have written, count as none. Without notes `-Undo` takes back what has our name, and switches a server off that was ready for the scanner alone | `8502eb76` | `target.ps1` others (six kinds of damage) |
+| 8 | medium | The scan account itself makes six programs unknown | Fixed. The reader knows it by its description. When Windows does not answer that question, the account counts as before | `8502eb76` | `run.ps1` part 4a |
+| 9 | medium | A task that fails since yesterday is not told | Fixed. The first line of the answer has the word of the last error, and the report and `-Check` say it. Facts of a server count for nine hours and no longer for 26. A computer that may sleep keeps the 26, with a sentence from nine hours on | `8502eb76` | TestWhatTheMachineSaysAboutItsLastReading, TestADocumentOfAnotherTimeOrMachine, test_a_machine_that_can_no_longer_read_itself_says_so |
+| 10 | medium | The page for the owner leaves out steps | Fixed: the two addresses, how the file gets there, the network of a new virtual machine, what the first scan does not show, a restart in the middle, a line with `BAD` | `d73d4d2a` | test_every_script_has_only_its_own_files |
+| 11 | low | The SYSTEM task looks for its commands along the module path of the machine | Fixed in the first line of all five scripts | `8502eb76` | `run.ps1` part 8b |
+| 12 | low | With an authority for user keys, other keys get the document too | Fixed in the block, and `-Check` looks for both ways | `8502eb76` | test_nobody_else_gets_in, `target.ps1` trouble |
+| 13 | low | A stolen key can fill the memory of the machine | Fixed in part. One session for each login, and the file is closed before the answer goes out. Nothing limits the number of logins: `docs/SECURITY.md` 2.10 says so | `8502eb76` | test_one_session_for_each_login |
+| 14 | low | The list promises a closed port without a look at the firewall | Fixed. The list and `-Check` say when the firewall is off, when it lets nobody in, and when a policy ignores the rules of the machine. They name other rules that open the port by its number. A rule for a program is not found: `docs/LIMITS.md` | `8502eb76`, and on 1 January | `target.ps1` trouble |
+
+**From the attacker's list of gaps**, repaired as well: a window over SSH is refused, because the script restarts the server under it. A link in the place of a folder is refused and never followed. SYSTEM may have another name in another language. Test W3 has a line for `ssh -R` and one for variables.
+
+## Windows over SSH: found while the repairs were checked
+
+- **Newer Windows may bring the group "OpenSSH Users" with the server,** and settings that let only this group in. The script looked for the group before the download and would have stopped on a new Windows 11. It looks again after the download and after the first start (`00314a3a`).
+- The empty folder in the Task Scheduler stayed when the power failed right after the task was removed.
+- When the power fails in the middle of the swap, the server starts without its settings and makes new ones. The old ones come back then, and the server starts once more.
+- A set-up that the power ended while it wrote its notes for the first time could neither be taken back nor started again.
+- The advice of the old script for a folder with wrong rights repaired the folder and left the files in it to their owner. It says now to delete the folder when nobody needs it.
+- Files that an administrator makes belong to the administrators, as far as we know. Where they belong to him alone, the script gives them to the group. Before, it would have stopped at its first own file.
+- An error that nobody expected names the functions and the lines of the script now ("Where:"), without its folder.
+
+## Windows over SSH: neighbours that the second look found
+
+| Beside | Fault | Now | Test |
+| --- | --- | --- | --- |
+| 1 | The script can lie in a safe folder below one that every account may take away, for example `C:\Tools\ProvasetSetup`. Then somebody puts his own folder in its place | It looks at each folder above it up to the disk, and refuses | `target.ps1` refusals |
+| 1 | Section 0 of `docs/WINDOWS_TESTING.md`, which came with the merge of `platforms`, started the recorder with all rights out of `C:\ProvasetTest` | It starts it in `C:\Program Files\ProvasetTest`, and the recorder itself says so when an administrator starts it where others can change it | test_the_guide_and_the_scripts_agree, `run.ps1` part 2 |
+| 2 | **The SSH server of Windows tells Windows that it runs before it reads its settings** (`scm_start_service` in `wmain_sshd.c`). The script looked once, so a server that ended a moment later counted as one that runs, and its old settings did not come back | It has to run for five looks, a second apart | `target.ps1` trouble |
+| 4 | No test saw the look right before the first start. It is the one that counts when the installation of Windows itself changes the folder | A test does | `target.ps1` others |
+| 5, 14 | `-Check` was content when somebody had opened the server that was for the scanner alone | It says what was changed | `target.ps1` trouble |
+| 6 | When the server has two ports, a `Match LocalPort` for the second one was overlooked | Each port is tried | `target.ps1` refusals |
+
+Two tests about the pages for Windows failed on `platforms` since section 0 was written. They are repaired here. A test of the console (TestWalkWithoutContent) failed on every first of January, because it took the date of today for an empty one. The repair comes from the branch `start-after-boot`.
+
+## Windows over SSH: do the tests see it
+
+Each repair was taken out of a copy, one at a time, and the tests were run: 31 changes for all findings but number 10, which is about a page, and for the neighbours. One of them no test had seen, the look right before the first start of the server. It has a test now, and all 31 are seen.
+
+## Windows over SSH: the first real machines
+
+On 1 January 2027 a model agent ran the set-up on real Windows for the first time: on fresh machines of GitHub Actions, which are deleted afterwards. The branch `win-lab` has the lab (`lab/windows-real/`) and the logs stand on GitHub for 90 days: [the whole lab with the scripts as they are](https://github.com/Truvis/AIP-Provaset/actions/runs/53186813214), [the script killed at each change](https://github.com/Truvis/AIP-Provaset/actions/runs/53184316698), [the first try of all](https://github.com/Truvis/AIP-Provaset/actions/runs/53179238109). No person has checked it.
+
+| Machine | What it is | How it differs from a normal one |
+| --- | --- | --- |
+| Windows Server 2022 Datacenter | build 20348.6019, x64, SSH server not installed | A folder `C:\ProgramData\ssh` with one file of GitHub is there. For a second round it was taken away |
+| Windows Server 2025 Datacenter | build 26100.34034, x64, SSH server installed and running | So the script takes it for a server that others use. For a second round the server and its folder were taken away |
+| Windows 11 Enterprise 25H2 | build 26200.10251, **ARM64**, SSH server not installed, Defender on with real-time protection | Nearest to the machine of an owner. The processor is another one, and 26H2 is newer |
+
+All three: one administrator who is signed in, hundreds of programs of developers, English, nobody at the screen. The answer `yes` came from the lab and not from a keyboard.
+
+**What failed first, and is repaired**
+
+| Seen on | Fault | Now | Test |
+| --- | --- | --- | --- |
+| all three | **The set-up stopped each time:** "ga_init, unable to resolve user provaset". Every `sshd_config` of Windows has `Match Group administrators`. To know the groups of an account the SSH server signs it in, and only SYSTEM may do that for somebody else (`get_user_token` in `win32_usertoken_utils.c`). So `sshd -T` answers an administrator about himself and about names that nobody has, and about no other account | A task asks as SYSTEM and is gone a moment later. It also finds out that the account may not sign in over the network, and the script says that in words | `target.ps1`: the played server refuses as the real one does. Without the repair 75 checks fail |
+| Server 2022, made like a new machine | **The set-up and `-Check` said that all was right, and the server refused the key.** `icacls /inheritance:r` left everybody the right to read the list of keys, in a folder that our script had made. The server of Windows Server 2022 wants nobody else there. Those of Server 2025 and Windows 11 accept it | The list of rights is set whole, and `-Check` looks at it | `target.ps1` round, trouble |
+| all three | **`-Undo` left `C:\Users\provaset`.** The SSH server signs the account in and never out, so Windows holds the folder until a restart | `-Undo` says so, and a second one after the restart takes the folder away. Tried with a folder that Windows had let go | `target.ps1` trouble |
+| all three | With `-WhatIf` 30 lines about modules of PowerShell came first | They are gone | the lab |
+| Server 2022 and Windows 11 | **Windows goes on with the installation when the script is ended.** `-Undo` found no SSH server and took its notes away. 90 seconds later the server was there, not started, with its rule of the firewall on for everybody, and nobody knew any more where it came from | The notes say when the installation began. `-Undo` waits up to three minutes, keeps the notes when the server has not come, and says to start it once more | `target.ps1` trouble, power |
+| all three | Windows noted for the account "Password required: No". It has a password | It notes "Yes" | `target.ps1` trouble |
+
+**What held on all three**
+
+- **The page for the owner, word by word.** The lines of `docs/WINDOWS_SSH.md` were taken out of the page and run. Without the line `Unblock-File` Windows refuses the file, as the page expects.
+- **The scan.** The first login takes 14 to 19 seconds, because Windows makes a folder for the account. Each one after it takes half a second.
+- **The facts.** Each of the 112 questions got an answer or "not there", on each machine, and none was refused or failed. The build, the list of updates, the last start, the listening ports, 7-Zip, Chrome, Firefox, Edge, ten versions of .NET, Visual Studio and Defender were compared with what other commands of Windows say, and were the same. With the version data of 25 December the two servers, which have every update, show one flaw: CVE-2013-3900, a setting that Windows leaves open. That is right.
+- **The thief of the key.** 15 other commands, a terminal, sftp, scp in both ways, three subsystems, forwarding in both directions, a proxy, variables from outside, another key, no key, four other names and another address: nothing but the refusal. With an account that may do everything sftp, scp, a terminal and the forwarding in both directions came through, so these tries can show something.
+- **Variables from outside are a real danger on Windows.** Microsoft writes that `AcceptEnv` is not available, and it is: with that line for everybody `COR_PROFILER` arrived in the session of an administrator. In the session of the scan account it did not, because the block has a list of its own.
+- **An ordinary user** of the machine could change, delete, read or rename nothing of 11 files and folders, and could not start, stop or change the task or the service.
+- **People who use SSH there** got in before, after the set-up and after `-Undo`, as an administrator and as an ordinary user. The settings were the same bytes at the end. **An open session stays open** when the script restarts the server.
+- **`-Undo`.** A list of some thousand facts about the machine before and after: accounts, groups, services, rules of the firewall, tasks, rights, files, registry. What differs is the folder above, the registry key `SOFTWARE\OpenSSH`, and what Windows does by itself meanwhile.
+- **Killed right before a change,** as when somebody closes the window: 243 times in one run, and `-Undo` brought back the machine from before every time. On Server 2022 each of the 63 changes of the set-up with the installation of the SSH server, and each of the 37 of `-Undo`. On Server 2025 55 changes of the set-up beside a server that others use, 46 of a second set-up, and each of the 29 of `-Undo`. On Windows 11 13 of them, because a round takes five minutes there. A killed program is no power failure: that one was only played. Since `-Undo` knows that Windows may go on with the installation, a kill right before the installation is the one case where it keeps its notes and asks to be started once more. In the run of the whole lab two jobs are red for that reason, and [this run](https://github.com/Truvis/AIP-Provaset/actions/runs/53189609322) starts it twice.
+- **The names of the groups in German** ("Administratoren", "Benutzer"): the set-up, the scan and `-Undo` work.
+- **The login over the network taken away**, in both ways in which companies do it: the script stops and says it, and `-Undo` takes all back.
+- **The scanner with an address of its own.** On Server 2022 the scanner ran in a container, and its packets came through the firewall of the machine. From the address behind `-From` it reads the machine. From another one it gets no answer at all. When somebody opens the port with another rule, `-Check` names that rule, and the key does not work from there.
+- **Time.** Windows needed 30 seconds (Server 2022), 3 to 5 minutes (Windows 11) and 9 to 13 minutes (Server 2025) to fetch its SSH server. The rest takes 20 to 30 seconds.
+
+**What this does not prove** stands in `docs/LIMITS.md`.
+
+## Windows over SSH: what is left
+
+- **No machine that a person uses, and no restart.** The list in `docs/LIMITS.md` says which Windows nobody has tried.
+- The owner of `sshd_config` is the group of the administrators after a set-up, whoever it was before, and its second owner is the group of the accounts of this machine. Windows uses neither for anything here.
+- The list of commands and methods that the scripts may use has new names (`Get-NetFirewallProfile`, `Get-NetFirewallPortFilter`, `Get-NetIPAddress`, `Set-CimInstance`, `GetAccessControl`, `SetAccessControl`, `TrimEnd`, `GetAttributes`, `Move`, `Replace`, `Flush`, `Write`, `Translate`, `Parse`). The list asks for a person who looks at every new name. Nobody has yet.
+
 ## In use: what an attacker found
 
 The first version said "not in use" when nothing spoke against it. An attacker asked real containers and two virtual machines and found twelve cases, five of them severe, in which that was wrong. None closed or hid a finding. Each put a flaw behind others that were less urgent. The rule is the other way round now (`docs/SPEC.md` section 5.4): "not running when we looked" needs a proof, and "not known" is what remains. Each test fails without its repair.
@@ -843,3 +1037,37 @@ Two virtual machines with real kernels and real disks (ext4), installed with `de
 - **The list of things to fix** was made again from the single findings by a program of its own, for 5 reports with 371 entries: no difference.
 - **The times of access** were tried on ext4, XFS and Btrfs on a real kernel: starting a program, loading a library by its name and reading a file each move the time, and a file beside them that nobody touched keeps it.
 - **Not tried:** ARM, Red Hat and SUSE on a real machine, NFS, a machine that a virus scanner reads, an installation that is older than these. The 45 days are those of a clock and not of a machine at work.
+
+# Four lines of work become one
+
+On 1 and 2 January 2027 the console in its new look, the version data with Windows over SSH, the conditions of flaws and the real tests were joined. Each had been tested alone. This is what was wrong only when they stood together, and did not show as a conflict.
+
+| What | Now | Test |
+| --- | --- | --- |
+| The doors of the real tests and the conditions of Debian 13 had different names for the same thing (`io-uring-for-accounts`, `iouring-for-accounts`). A test that got in said nothing about the condition | A condition names such doors in `doors` | test_the_doors_of_real_tests_are_known_to_the_conditions |
+| Changing the port of a Windows machine made a Linux machine of it | The way in stays | TestAddAWindowsMachine |
+| The program that signs did not know the index versions 1.5 and 1.6, and the check of a batch refused the files about what flaws take | Both know them | test_into_a_signed_index |
+| The batch that GitHub makes lacked the file about the parts of the kernel and the one about what flaws take | It has both | test_check_packaging.py |
+| `scripts/update-content.sh` left out the rules that name devices, and forgot `applies/` of the version data at the next run | It brings both | test_the_rules_for_devices_belong_to_the_list, test_every_kind_of_version_data_stays |
+| The answers were made before the real tests, and before the detections that may only add | They come last in a scan | TestOpenMakesStronger |
+| A check that no person has read would have outvoted a line that persons have read and proven | The answer is "Not checked" then | TestACheckThatNobodyHasRead |
+| A changed setting did not show in the history of a machine | It does | TestWhatIsOpenHere |
+| The new settings gave a Windows machine the commands of Linux, for its host key and for a login that was refused | They give those of the set-up script | TestAddAWindowsMachine |
+| The first page of an approval did not say that a batch can call more flaws "Protected" or "Not in use" | It names how many, and the conditions behind them | test_applies.py |
+
+**The answer to "Does it apply here?"** is made by one function, `model.Decide`. TestDecide goes through every combination of up to three conditions with and without a test, and TestEverythingTogether through more than 20,000 findings with a verdict, a use, a line of the content and a test each.
+
+**Tried on a real machine.** A virtual machine with Debian 13 and the kernel 6.12.124, scanned over SSH as root and as an ordinary account, once with the program of the branch that made the conditions and once with the joined one. 748 findings. The version data had no line for this kernel, because the conditions were read for 6.12.122-1. For the second row the trial called these lines good for it.
+
+| Content | Yes | Not checked | Only if | Protected | Not in use | Other answers in the joined program |
+| --- | --- | --- | --- | --- | --- | --- |
+| As it is, root | 1 | 602 | 105 | 9 | 31 | none |
+| As it is, ordinary account | 0 | 610 | 104 | 3 | 31 | none |
+| Lines called good for this kernel, root | 32 | 451 | 120 | 25 | 120 | none |
+| The same, ordinary account, and with the real tests | 32 | 462 | 118 | 19 | 117 | one |
+
+The one is CVE-2026-106585. The ordinary account may not read the settings of sshd, so the older program says "Not checked". The harmless test saw that sshd offers compression, and the joined one says "Yes". Of the eleven tests that were there then, two fit a flaw of this machine. As root the one about io_uring was not made, because root says nothing about ordinary accounts.
+
+Then somebody set `kernel.io_uring_disabled=2` on the machine. The test was refused, which changed nothing, and the setting that was read made CVE-2026-157692 "Protected".
+
+**Not tried:** the joined program on a real Windows machine, on Ubuntu, Red Hat or ARM, and the console of this state with machines that people use.

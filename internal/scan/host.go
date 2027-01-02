@@ -14,27 +14,34 @@ import (
 	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
-	"provaset/internal/report"
 )
 
 // host scans a target that facts can be collected from.
-func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) {
+//
+// The stages, in this order: what the detections need is read and judged, and the rows with
+// it. Then come the detections that were made automatically, which can only add. Then the scan
+// looks at what runs and asks what the conditions of all these flaws ask. The real tests come
+// last, when it is known which flaws there are. What applies is answered by the caller, behind
+// all of it (answers), from what the look leaves in x.
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) (x *seen) {
 	t, err := s.open(ctx, tr.Target, log)
 	if err != nil {
 		tr.Error = err.Error()
-		return
+		return nil
 	}
 	defer t.Close()
+	ctx = collect.WithMemory(ctx)
 
 	s.step(tr.Target, StepRead)
 	var containers *model.Containers
+	late := false
 	facts, err := s.guard(ctx, t, func() (facts *model.Facts, err error) {
-		facts, containers, err = s.collect(ctx, t, log)
+		facts, containers, late, err = s.collect(ctx, t, log)
 		return facts, err
 	})
 	if err != nil {
 		tr.Error = err.Error()
-		return
+		return nil
 	}
 	if facts.Target != nil {
 		tr.ID = facts.Target.ID
@@ -43,7 +50,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	tr.Unknown = facts.Unknown
 	if blind(facts, t.Live()) {
 		tr.Error = "nothing on the target could be identified: " + reasons(facts, model.UnknownOS, model.UnknownPkg)
-		return
+		return nil
 	}
 	s.step(tr.Target, StepCheck)
 	begin := clock(log)
@@ -71,10 +78,13 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		results.answer(det, finding, eval.Decides(det, facts, options))
 	}
 	results.finish(tr, s.started)
+	if late {
+		tr.Incomplete = append(slices.Clone(tr.Incomplete), "the time for this machine was nearly over while its programs and settings were read. Its list of packages was read before that and counts. What was not read is not known")
+	}
 	j := newJudged(s)
 	if j.parts(ctx, facts); ctx.Err() != nil {
 		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
-		return
+		return nil
 	}
 	results.join(j, tr)
 	beside(tr, containers)
@@ -82,22 +92,27 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	if took != nil {
 		s.opts.OnTimes(tr.Target, took)
 	}
-	users, err := s.inUse(ctx, t, facts, tr, results)
-	if err != nil {
-		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
-		return
-	}
-	tr.ToFix = report.ToFix(tr.Findings, s.setting, users)
-	if s.opts.OnFacts != nil {
-		s.opts.OnFacts(tr.Target, facts)
-	}
+	var earlier []Earlier
 	if s.opts.OnResult != nil {
-		var earlier []Earlier
 		if s.opts.Earlier != nil {
 			earlier = s.opts.Earlier(tr.Target)
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
+	s.add(ctx, t, tr, facts, results, j, found, earlier, log)
+	if x, err = s.inUse(ctx, t, facts, tr); err != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
+		return nil
+	}
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
+	if t.Live() {
+		// The end of the time of the target releases a call that waits for the other side.
+		defer context.AfterFunc(ctx, func() { t.Close() })()
+		s.tries(ctx, tr, *found, s.hostPlace(t, tr, facts))
+	}
+	return x
 }
 
 // beside notes the containers of the target: their software was not checked, or
@@ -149,6 +164,13 @@ func (s *scanner) open(ctx context.Context, target string, log *model.Tracer) (c
 // stopGrace is how long a transport call may take to return after the time of
 // its target is over. A variable, so that tests can lower it.
 var stopGrace = 10 * time.Second
+
+// Before the end of the time of a target nothing new is read for this long: what was read has to
+// be compared, and the command that runs then has to end. It is a part of the time at most.
+const (
+	readSpare = 2 * time.Minute
+	readShare = 5
+)
 
 // guard runs a collection so that no call into a transport can outlive the
 // target's time. When ctx ends the transport is closed, which releases a
@@ -209,32 +231,59 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 // affected by version, so the facts of all other detections would be read
 // from the target and then ignored. The verdicts are the same as with every
 // fact collected.
-func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (*model.Facts, *model.Containers, error) {
+//
+// The list of packages gets all the time there is. What comes after it stops a while before the
+// end, and late is true then: a slow machine would otherwise lose the list and everything that
+// it says, every night again.
+func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (_ *model.Facts, _ *model.Containers, late bool, err error) {
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
+	}
+	if end, ok := ctx.Deadline(); ok {
+		rest := collect.Until(end.Add(-min(time.Until(end)/readShare, readSpare)))
+		ctx = collect.WithRation(ctx, rest)
+		defer func() { late = rest.Empty() }()
 	}
 	if !s.data.Covers(facts.OS) {
 		if err := collect.Advisories(ctx, t, facts); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 	}
 	if err := s.strayKernel(ctx, t, facts); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
-	options := s.evalFor(facts)
+	served, err := s.ask(ctx, t, facts, s.dets, s.evalFor(facts), log)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if err := s.also(ctx, t, facts, served); err != nil {
+		return nil, nil, false, err
+	}
+	// Only now is it known that nothing else is asked, so the processes are
+	// listed once more.
+	containers, err := collect.Last(ctx, t, facts, nil)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	return facts, containers, false, nil
+}
+
+// ask collects what detections need: steps 3 and 4 of collect. served are the requests that
+// were answered behind the products.
+func (s *scanner) ask(ctx context.Context, t collect.Transport, facts *model.Facts, dets []*model.Detection, options eval.Options, log *model.Tracer) (served map[model.FactRequest]bool, err error) {
 	asked := map[string]bool{}
 	who := askers{}
 	var products []model.FactRequest
-	for _, det := range s.dets {
+	for _, det := range dets {
 		for _, r := range eval.Need(det, facts, options) {
 			who.add(log, r, det.ID)
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
@@ -246,15 +295,15 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 	log.SetAsked(who)
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	served := map[model.FactRequest]bool{}
+	served = map[model.FactRequest]bool{}
 	for {
 		who = askers{}
 		var rest []model.FactRequest
 		aside, wanted := map[string]bool{}, map[string]bool{}
-		for _, det := range s.dets {
+		for _, det := range dets {
 			for _, r := range eval.Need(det, facts, options) {
 				who.add(log, r, det.ID)
 				if !asked[r.ID()] && !served[r] {
@@ -272,8 +321,15 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 			break
 		}
 		rest = union(rest)
+		for _, r := range rest {
+			if r.Fact == model.FactInstances {
+				if keys := s.data.Applies(facts.OS).SettingsOf(r.Name); len(keys) > 0 {
+					rest = append(rest, model.FactRequest{Fact: r.Fact, Name: r.Name, Keys: model.Keys(keys...)})
+				}
+			}
+		}
 		if err := collect.Extend(ctx, t, facts, rest); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, r := range rest {
 			served[r] = true
@@ -282,16 +338,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		// nobody can say is no gap in what was read about the machine.
 		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
-	if err := s.also(ctx, t, facts, served); err != nil {
-		return nil, nil, err
-	}
-	// Only now is it known that nothing else is asked, so the processes are
-	// listed once more.
-	containers, err := collect.Last(ctx, t, facts, nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	return facts, containers, nil
+	return served, nil
 }
 
 // also reads what the caller wants besides. A target that is no running system has
@@ -355,6 +402,13 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	if collect.UnderstandsWindows(target) {
+		facts, _, err := s.readWindows(ctx, target, s.trace(target))
+		if err != nil {
+			return nil, err
+		}
+		return facts, nil
+	}
 	if device.Understands(target) {
 		return s.readDevice(ctx, target)
 	}

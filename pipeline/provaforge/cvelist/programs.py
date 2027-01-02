@@ -21,6 +21,17 @@ earlier)". Its last number tells the lines apart (ADOBE), and its bulletins come
 the last affected one is good.
 
 What lies in front of the first affected version is always unknown: silence about an old version is no statement.
+
+Silence about a new version is none either, and a version far above the last affected one is no proof. 7-Zip 26.07 still
+does what CVE-2018-10172 says about "through 18.01" (NSecurity::AddLockMemoryPrivilege in CPP/7zip/UI/FileManager/FM.cpp),
+and of Wing FTP Server one record names 6.0.7 alone, while the repair came in 6.1.9. So somebody has to name the version with
+the repair: the record with its word "unaffected", a sentence of its writer ("upgrade to 2026.4", "fixed in 8.9.6.2",
+"prior to 6.2.7"), or a person in the table with the words of the maker.
+
+How far such a version reaches depends on the program. Where the maker goes on with one line of versions ("one_line"
+in the table), every later version came after the repair and has it. Where he cares for several lines at once, a
+repair went back into an older line as well, and says nothing about the next one: 5.0.19 of Zabbix is repaired, and
+5.4.8 is not. There it counts for the builds of that version only, as the record says it.
 Versions of other systems than Windows are left out. A record that only mentions a program is counted and named.
 """
 
@@ -44,8 +55,8 @@ from .write import FEED, FORMAT, LICENCE, SUMMARY, URL, check_directory
 TABLE = Path(__file__).resolve().parents[1] / "data" / "windows_programs.yaml"
 DISTRO = "windows-programs"
 SCHEME = "dotted"
-_TYPED = {"id", "name", "products", "spoken", "scheme", "flaws", "maker", "patches_hide", "years"}
-_FLAW = {"ranges", "repaired", "listed", "unknown", "undetermined", "unless", "source", "other"}
+_TYPED = {"id", "name", "products", "spoken", "scheme", "flaws", "maker", "one_line", "patches_hide", "years"}
+_FLAW = {"ranges", "repaired", "listed", "unknown", "undetermined", "unless", "source", "other", "left_out"}
 
 NO_VERSION = "the record names the program and no version that can be read"
 MENTIONED = "a sentence begins with the name of the program, and its version was not understood"
@@ -62,8 +73,13 @@ _BELOW = re.compile(rf"{_ALL}(?:prior to|before|below|earlier than|<) ?v?({_NUMB
 _LINE = re.compile(rf"([0-9]{{1,4}}(?:\.[0-9]{{1,4}})?)\.x(?: prior to ({_NUMBER}))?", re.IGNORECASE)
 # "in Google Chrome on Android prior to 134.0.1": the sentence names every system that has the flaw, and Windows is none of them.
 _SYSTEM = r"(?:Android|iOS|iPadOS|Mac|macOS|Mac OS X|OS X|Linux|ChromeOS|Chrome OS|Fuchsia|LaCrOS)"
-_ELSEWHERE = re.compile(rf"\bon {_SYSTEM}(?:(?:, and |, | and ){_SYSTEM})*,? prior to", re.IGNORECASE)
+_ELSEWHERE = re.compile(rf"\bon {_SYSTEM}(?:(?:, and |, | and ){_SYSTEM})*,? prior to|^Google Chrome through [0-9.]+ on {_SYSTEM} allows", re.IGNORECASE)
 _BETWEEN = re.compile(rf">= ?({_NUMBER}), ?< ?({_NUMBER})")
+# What a sentence says about the repair. "Upgrade to Serv-U version 15.4 Hotfix 2" names no version that the machine would show.
+_REPAIR = re.compile(
+    rf"(?:\b(?:upgrad|updat)[a-z]*\b[^.;\n]{{0,60}}?\bto\b|\b(?:fixed|patched|resolved|corrected|addressed) (?:in|by|with)\b|\b(?:before|prior to|earlier than)\b)"
+    r"[^.;\n0-9]{0,60}?\bv?([0-9]{1,6}(?:\.[0-9]{1,9}){1,5})(?![0-9]|\.[0-9]|[a-z])(?!\W{0,3}(?:hot ?fix|HF|SP|RC|beta|alpha|patch|build)(?![a-z]))", re.IGNORECASE,
+)  # fmt: skip
 _LIST = re.compile(rf"(?:[A-Za-z]+ )?({_NUMBER}(?:, {_NUMBER})+)")
 
 
@@ -92,6 +108,7 @@ class Program:
     spoken: tuple[str, ...] = ()
     maker: str = ""  # the short name of the maker in the list of those who write records: only its records count
     years: int | None = None  # 2008: the 2023.0 of the records is the 15.0 of the machine
+    one_line: str = ""  # the list of the maker that shows that no version came out after a higher one
     patches_hide: str = ""  # where a person sees a patch that the list of programs of Windows does not show
     flaws: dict[str, dict[str, Any]] = field(default_factory=dict, hash=False)
 
@@ -109,7 +126,9 @@ def load(path: Path = TABLE) -> tuple[Program, ...]:
             if set(entry) - _TYPED or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", entry["id"]):
                 raise ValueError(f"{entry.get('id')}: a member or the id is not known")
             program = Program(entry["id"], entry["name"], entry.get("scheme", SCHEME), tuple(entry.get("products") or ()), tuple(entry.get("spoken") or ()),
-                              entry.get("maker", ""), entry.get("years"), entry.get("patches_hide", ""), entry.get("flaws") or {})  # fmt: skip
+                              entry.get("maker", ""), entry.get("years"), entry.get("one_line", ""), entry.get("patches_hide", ""), entry.get("flaws") or {})  # fmt: skip
+            if program.one_line and not program.one_line.startswith("https://"):
+                raise ValueError(f"{program.id}: one_line is the address of the list of its versions")
             for cve, flaw in program.flaws.items():
                 _check(program, str(cve), flaw)
             out.append(program)
@@ -134,7 +153,9 @@ def _check(program: Program, cve: str, flaw: dict[str, Any]) -> None:
     for start, *_ in flaw.get("repaired", []):
         if any(_holds(program.scheme, span, start) for span in flaw.get("ranges", [])):
             raise ValueError(f"{where}: {start} is called affected and repaired")
-    if not {"ranges", "listed", "undetermined", "other"} & set(flaw):
+    if "left_out" in flaw and (set(flaw) != {"left_out", "source"} or not isinstance(flaw["left_out"], str) or len(flaw["left_out"].split()) < 5):
+        raise ValueError(f"{where}: left_out is the reason in a sentence, and nothing else stands beside it")
+    if not {"ranges", "listed", "undetermined", "other", "left_out"} & set(flaw):
         raise ValueError(f"{where}: it says of no version that it is affected")
 
 
@@ -209,10 +230,14 @@ class Reader:
                 met.add(program.id)
                 said = self.said[program.id].setdefault(record.id, Said())
                 self._entry(program, said, entry, record)
+                self._goes_on(program, said, record)
         if met or not any(text(e.get("product")).lower() in ("n/a", "") for e in record.affected or [{}]):
             return
         for program, form in self._spoken:
             if match := form.match(record.words):
+                if _ELSEWHERE.search(record.words):
+                    self.notes.add(OTHER_SYSTEM, f"CVE-{record.id}: {program.id}")
+                    continue
                 rest = record.words[match.end() :]
                 if (end := _BELOW.match(rest)) and re.match(r"[\s,.;]", rest[end.end() :] + " "):
                     said = self.said[program.id].setdefault(record.id, Said())
@@ -222,7 +247,19 @@ class Reader:
                 else:
                     self.notes.add(MENTIONED, f"CVE-{record.id}: {program.id}")
                     continue
+                self._goes_on(program, self.said[program.id][record.id], record)
                 self.by_others[program.id] += 1
+
+    def _goes_on(self, program: Program, said: Said, record: Record) -> None:
+        """With one line of versions the first repaired one that somebody names ends the flaw for every later one too."""
+        scheme = program.scheme
+        if not program.one_line or not (said.ranges or said.listed) or any(not end for _, end in said.ranges):
+            return
+        named = {start for start, end in said.repaired if end} | {_short(program, found) for found in _REPAIR.findall(f"{record.words}\n{record.remedy}")}
+        affected = [*(end for _, end in said.ranges), *map(behind, said.listed)]
+        good = [v for v in named if parse(scheme, v) is not None and all(compare(scheme, end, v) in (-1, 0) for end in affected)]
+        if good:
+            said.repaired.add((min(good, key=lambda v: parse(scheme, v) or ()), ""))
 
     def _below(self, program: Program, said: Said, start: str, end: str) -> None:
         if compare(program.scheme, start, end) == -1:
@@ -316,7 +353,7 @@ class Reader:
         """Put the statements of the table in the place of the records."""
         for program in self.programs:
             for cve, flaw in program.flaws.items():
-                if "other" in flaw:
+                if "other" in flaw or "left_out" in flaw:
                     self.said[program.id].pop(str(cve), None)
                     continue
                 self.said[program.id][str(cve)] = Said(

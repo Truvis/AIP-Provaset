@@ -72,7 +72,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"basis", schema.Detection, "/$defs/basis/enum", strs(
 			model.BasisVersion, model.BasisNoRow, model.BasisUnconditional, model.BasisConditionMet,
 			model.BasisPreconditionFalse, model.BasisMitigationApplied, model.BasisExposureUnknown,
-			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined, model.BasisRetired)},
+			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined, model.BasisRetired, model.BasisTriedOpen)},
 		{"level", schema.Detection, "/$defs/level/enum", strs(model.Levels()...)},
 		{"tier", schema.Detection, "/$defs/tier/enum", strs(model.TierT1, model.TierT2, model.TierT3, model.TierDraft)},
 		{"released tier", schema.Detection, "/$defs/released_tier/enum", strs(model.TierT1, model.TierT2, model.TierT3)},
@@ -110,7 +110,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"ecosystem of a maker", schema.Bundle, "/$defs/maker_header/properties/ecosystem/enum", strs(
 			model.EcosystemDevice, model.EcosystemProgram, model.EcosystemLib)},
 		{"index version", schema.Index, "/properties/schema_version/enum", []string{
-			model.IndexSchema10, model.IndexSchema11, model.IndexSchema12, model.IndexSchema13, model.IndexSchema14, model.IndexSchema15}},
+			model.IndexSchema10, model.IndexSchema11, model.IndexSchema12, model.IndexSchema13, model.IndexSchema14, model.IndexSchema15, model.IndexSchema16}},
 		{"registry setting", schema.Facts, "/properties/winreg/propertyNames/enum", model.WinRegNames()},
 		{"windows service", schema.Facts, "/properties/winsvc/propertyNames/enum", model.WinSvcNames()},
 		{"windows role", schema.Facts, "/properties/winrole/propertyNames/enum", model.WinRoleNames()},
@@ -119,14 +119,17 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
 			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
 		{"bundle kind in the report", schema.Report, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks, model.BundleKernel)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks, model.BundleKernel, model.BundleApplies)},
 		{"bundle kind", schema.Index, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks, model.BundleKernel)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks, model.BundleKernel, model.BundleApplies)},
 		{"lists about attacks", schema.Attacks, "/$defs/header/properties/feed/enum", strs(model.PackedAttackFeeds()...)},
 		{"signals of attacks", schema.Attacks, "/$defs/statement/properties/signal/enum", model.AttackSignals()},
 		{"roles of techniques", schema.Attacks, "/$defs/mapping_line/properties/techniques/items/properties/role/enum", model.AttackRoles()},
 		{"kinds of names", schema.Attacks, "/$defs/name/properties/kind/enum", model.AttackNameKinds()},
 		{"verbs of names", schema.Attacks, "/$defs/name/properties/says/enum", model.AttackNameVerbs()},
+		{"answer", schema.Report, "/$defs/answer/enum", strs(model.Answers()...)},
+		{"answer in the numbers", schema.Report, "/$defs/answer_counts/required", strs(model.Answers()...)},
+		{"state of a condition", schema.Report, "/$defs/condition/properties/state/enum", strs(model.ConditionStates()...)},
 		{"state of use", schema.Report, "/$defs/use_state/enum", strs(model.UseStates()...)},
 		{"state of use in the numbers", schema.Report, "/$defs/use_counts/required", strs(model.UseStates()...)},
 		{"how something is in use", schema.Facts, "/$defs/use_how/enum", strs(model.UseHows()...)},
@@ -156,8 +159,9 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	}
 	var groups []string
 	for k := range doc.Properties {
-		// No detection can ask for snaps, for what runs, or for the parts of the kernel.
-		if k != "target" && k != "unknown" && k != "not_applicable" && k != "snaps" && k != "running" && k != "kernel_parts" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
+		// No detection can ask for snaps, for what runs, for the parts of the kernel, or for what the
+		// conditions of flaws ask.
+		if k != "target" && k != "unknown" && k != "not_applicable" && k != "snaps" && k != "running" && k != "kernel_parts" && k != "readings" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
 			groups = append(groups, k)
 		}
 	}
