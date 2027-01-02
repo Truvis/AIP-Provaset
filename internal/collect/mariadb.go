@@ -28,7 +28,7 @@ const (
 )
 
 // mariaOptions are the options that an answer is made of.
-var mariaOptions = []string{"bind-address", "skip-networking", "plugin-load", "plugin-load-add", "wsrep-on", "wsrep-provider", "performance-schema", "admin-address", "mysqlx", "mysqlx-bind-address"}
+var mariaOptions = []string{"bind-address", "skip-networking", "plugin-load", "plugin-load-add", "wsrep-on", "wsrep-provider", "performance-schema", "admin-address", "mysqlx", "mysqlx-bind-address", "datadir"}
 
 // mariaPlugins are the libraries of the plugins that can be asked for.
 var mariaPlugins = map[string][]string{
@@ -109,7 +109,7 @@ func parseMariaArgs(args []string) (serverStart, error) {
 				value = fixed
 			} else if !joined {
 				value = ""
-				if (option_ == "bind-address" || strings.HasPrefix(option_, "plugin-load") || option_ == "wsrep-provider") && i+1 < len(args) {
+				if (option_ == "bind-address" || option_ == "datadir" || strings.HasPrefix(option_, "plugin-load") || option_ == "wsrep-provider") && i+1 < len(args) {
 					i++
 					value = args[i]
 				}
@@ -239,7 +239,43 @@ func (d *discovery) readMariaDB(sp *startPoint) (func(string) told, error) {
 			m.options = append(m.options, o)
 		}
 	}
+	if !maria {
+		if err := m.persisted(); err != nil {
+			return nil, err
+		}
+	}
 	return mariaAnswers(m.options, maria, sp.handed), nil
+}
+
+// persisted looks at what SET PERSIST of MySQL 8 writes into the data. Those settings come last.
+func (m *mariaFiles) persisted() error {
+	dir := "/var/lib/mysql"
+	for _, o := range m.options {
+		if o.name == "datadir" && o.value != "" {
+			dir = o.value
+		}
+	}
+	if !strings.HasPrefix(dir, "/") {
+		return fmt.Errorf("where its data is, is not known: %w", errConfSyntax)
+	}
+	file := cleanAbs(dir + "/mysqld-auto.cnf")
+	there, _, err := m.d.c.exists(m.d.ctx, file)
+	if err != nil {
+		return fmt.Errorf("the settings that MySQL keeps in its data could not be read: %w", errConfSyntax)
+	}
+	if !there {
+		return nil
+	}
+	data, err := m.d.c.readCounted(m.d.ctx, file, DefaultMaxFileBytes)
+	if err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	for _, o := range mariaOptions {
+		if strings.Contains(string(data), strings.ReplaceAll(o, "-", "_")) {
+			return fmt.Errorf("a setting was changed with SET PERSIST: %w", errConfSyntax)
+		}
+	}
+	return nil
 }
 
 // usual reads the files that a packaged server looks for.
@@ -306,25 +342,6 @@ func (m *mariaFiles) usual(sp *startPoint, maria bool, extra string, must func(f
 		}
 		if len(homes) > 1 && len(m.options) > before {
 			return fmt.Errorf("whether the server reads %s/.my.cnf is not known: %w", home, errConfSyntax)
-		}
-	}
-	if !maria {
-		// SET PERSIST of MySQL 8 writes settings into the data, and they come last.
-		dir := "/var/lib/mysql"
-		file := dir + "/mysqld-auto.cnf"
-		switch there, _, err := m.d.c.exists(m.d.ctx, file); {
-		case err != nil:
-			return fmt.Errorf("the settings that MySQL keeps in its data could not be read: %w", errConfSyntax)
-		case there:
-			data, err := m.d.c.readCounted(m.d.ctx, file, DefaultMaxFileBytes)
-			if err != nil {
-				return fmt.Errorf("%s: %w", file, err)
-			}
-			for _, o := range mariaOptions {
-				if strings.Contains(string(data), strings.ReplaceAll(o, "-", "_")) {
-					return fmt.Errorf("a setting was changed with SET PERSIST: %w", errConfSyntax)
-				}
-			}
 		}
 	}
 	return nil

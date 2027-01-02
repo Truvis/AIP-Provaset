@@ -361,6 +361,38 @@ func TestAskMariaDB(t *testing.T) {
 	})
 }
 
+// MySQL has a second protocol with a port of its own, and keeps settings in its data.
+func TestAskMySQL(t *testing.T) {
+	for _, c := range []struct{ what, text, kept, want string }{
+		{"as it comes", "[mysqld]\nbind-address=127.0.0.1\nmysqlx-bind-address=127.0.0.1\n", "", "this machine used"},
+		{"the second protocol alone", "[mysqld]\nbind-address=127.0.0.1\n", "", "network used"},
+		{"without it", "[mysqld-8.0]\nmysqlx=0\nbind-address=127.0.0.1\nperformance_schema=OFF\n[mariadb]\nskip-networking\n", "", "this machine not used"},
+		{"set in the data", "[mysqld]\nbind-address=127.0.0.1\nmysqlx=0\n", `{"mysql_server":{"performance_schema":{"Value":"OFF"}}}`, "? ?"},
+		{"another setting in the data", "[mysqld]\nbind-address=127.0.0.1\nmysqlx=0\n", `{"mysql_server":{"max_connections":{"Value":"9"}}}`, "this machine used"},
+		{"the data is elsewhere", "[mysqld]\ndatadir=/srv/db\nbind-address=127.0.0.1\nmysqlx=0\n", `{"bind_address":{}}`, "? ?"},
+	} {
+		files := askHost(my(c.text))
+		files["/usr/sbin/mysqld"], files["/usr/sbin/mariadbd"] = programBytes("mysqld"), "-> mysqld"
+		if c.kept != "" {
+			dir := "/var/lib/mysql"
+			if strings.Contains(c.text, "datadir") {
+				dir = "/srv/db"
+			}
+			files[dir+"/mysqld-auto.cnf"] = c.kept
+		}
+		p := askProcs()[applies.ServerMariaDB]
+		p.exe, p.comm = "/usr/sbin/mysqld", "mysqld"
+		facts := askedFacts()
+		delete(facts.Pkg, "mariadb-server")
+		facts.Pkg["mysql-server-8.0"] = model.PkgFact{Version: "8.0.46-0ubuntu0.24.04.6", Manager: model.ManagerDpkg}
+		col := &collector{t: fakeHost(t, withProcs(files, p), booted("")), live: true, facts: facts}
+		got := col.askServer(t.Context(), applies.ServerMariaDB, []string{"listens", "performance-schema"})
+		if s := one(got["listens"]) + " " + one(got["performance-schema"]); s != c.want {
+			t.Errorf("%s: %q, want %q (%+v)", c.what, s, c.want, got)
+		}
+	}
+}
+
 // A service and its socket are one start. The address of a socket that systemd opens stands in its
 // unit, and not in the files of the server.
 func TestSocketsOfSystemd(t *testing.T) {
