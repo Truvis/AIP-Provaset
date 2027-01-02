@@ -23,6 +23,7 @@ from typing import Any, Callable
 from ...util import PipelineError, read_json, write_json
 from .. import contracts, packets
 from ..packets import Answer, Packet
+from . import compare
 
 WAYS = ("api", "batch", "handoff", "replay")
 MAX_SENT = 2  # an answer that expired or never fitted the schema is asked for once more, then recorded
@@ -237,7 +238,7 @@ class Handoff:
             asked = read_json(folder / "packet.json")
             if asked["key"] == packet.key() or (folder / "documents.md").read_text(encoding="utf-8") != packet.evidence or (folder / "task.md").read_text(encoding="utf-8").strip() != packet.task.strip():
                 continue
-            return checked(packet, Answer("ok", read_json(folder / "answer.json"), packets.model_of(folder), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
+            return checked(packet, Answer("ok", packets.brought_up(read_json(folder / "answer.json")), packets.model_of(folder), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
         return None
 
     def _one(self, packet: Packet) -> Answer:
@@ -258,6 +259,8 @@ class Handoff:
             return Answer("waiting", detail=f"no answer in {folder}")
         try:
             output, model = packets.read_handoff(packet, self.home(packet))
+            if packet.kind == "reading" and (why := compare.too_many(output)):
+                raise PipelineError(f"{why}. The reader has to cut it: the same thing once with one quote, and no version of a system that is not scanned")
         except (PipelineError, ValueError, OSError) as exc:
             return Answer("waiting", detail=f"the answer in {folder} cannot be used: {str(exc)[:300]}. Take answer.json away and start a fresh reader for this folder")
         return checked(packet, Answer("ok", output, model))

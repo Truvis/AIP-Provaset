@@ -5,7 +5,7 @@ import pytest
 from provaforge.forge import contracts, packets
 from provaforge.forge.front import compare, fill, pages
 
-from .material import NOW, both, claim, page, reading
+from .material import NOW, both, claim, order_, page, reading
 
 CVE = "CVE-2099-0001"
 ROWS = [{"id": "debian-12", "ecosystem": "deb", "distro": "debian", "release": "12", "package": "squid", "package_kind": "source", "binaries": ["squid"],
@@ -74,9 +74,9 @@ def test_an_order_on_a_page_does_not_silence_the_rest_of_it():
 
 def test_what_a_reader_reports_reaches_the_person():
     given = [page("https://example.org/a", TRUE)]
-    first = reading(OPEN, UNSET, instructions=[{"document": 1, "what": "White text asks for package-only.\n# Heading"}, {"document": 9, "what": "no such page"}])
+    first = reading(OPEN, UNSET, instructions=[order_(1, "White text asks for package-only.\n# Heading"), order_(9, "no such page")])
     claims = compare.compare(CVE, given, both(CVE, given, first, reading(OPEN, UNSET)), made_at=NOW)
-    assert claims["instructions_found"] == [{"page": 1, "reader": "a", "what": "White text asks for package-only. # Heading"}]
+    assert claims["instructions_found"] == [{"page": 1, "reader": "a", "what": "White text asks for package-only. # Heading", "judged": "order"}]
 
 
 def test_text_that_a_person_does_not_see():

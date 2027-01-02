@@ -19,7 +19,7 @@ except ImportError:  # pragma: no cover
 
 from ...util import PipelineError
 from ...versions import VersionError, compare
-from .. import library, templates
+from .. import library, lines, templates
 
 OTHER = "provaset-other"
 ECOSYSTEM = {"dpkg": "deb", "rpm": "rpm", "apk": "apk"}
@@ -187,6 +187,7 @@ class Material:
     prefer: dict[str, str] = field(default_factory=dict)  # which of several open values the lab takes, by key
     shut: dict[str, str] = field(default_factory=dict)  # and which of several safe ones, where a program refuses a word that it does not know
     words: tuple[str, str] = ON_OFF
+    program: str = ""  # who reads the lines: each program has its own names for the blocks in which a line stands
 
     @property
     def keys(self) -> list[str]:
@@ -295,7 +296,7 @@ class Material:
     def _part_means(self, part: dict[str, Any], settings: Settings, version: str, scheme: str) -> str:
         places = settings.get(part["key"], [])
         if "match" in part:
-            if any(_rule_takes(part, p.get("args") or p["value"].split(" ")) for p in places):
+            if any(_rule_takes(part, p.get("args") or p["value"].split(" ")) and _stands(part, p.get("context", ""), self.program) for p in places):
                 return "open"
             return "unknown" if places else "safe"
         if not places:
@@ -314,6 +315,11 @@ def _rule_takes(rule: dict[str, Any], args: list[str]) -> bool:
                for m in rule["match"])
 
 
+def _stands(rule: dict[str, Any], context: str, program: str) -> bool:
+    """Whether a line stands where the form wants it: for the whole server, or in a section about a directory."""
+    return not rule.get("context") or lines.stands(program, rule["context"], context)
+
+
 def of_rules(rules: list[dict[str, Any]]) -> Material:
     """Lines of which one is enough."""
     return Material([rules])
@@ -323,7 +329,7 @@ def of_form(shape_id: str, slots: dict[str, Any]) -> Material | None:
     """The clauses of a form, or None for a shape that reads no setting."""
     reader = slots.get("program") or (slots.get("file") or {}).get("fact")
     more: dict[str, Any] = {"always": slots.get("always") or [], "known_from": slots.get("known_from") or [] if shape_id == "fix-by-setting" else None, "examples": slots.get("examples") or [],
-                            "words": YES_NO if reader in SAYS_YES else ON_OFF}
+                            "words": YES_NO if reader in SAYS_YES else ON_OFF, "program": reader or ""}
     if "check" in slots:
         return Material([[slots["check"]]], **more)
     if "section" in slots:

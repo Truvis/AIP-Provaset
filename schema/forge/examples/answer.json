@@ -24,7 +24,9 @@
       "through_version": "7.1",
       "values": [
         "on"
-      ]
+      ],
+      "argument": null,
+      "context": null
     }
   ],
   "reason": "The advisory names the case without the setting.",

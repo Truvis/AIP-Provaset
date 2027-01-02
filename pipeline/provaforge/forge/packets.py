@@ -287,6 +287,15 @@ def read_handoff(packet: Packet, directory: Path) -> tuple[dict[str, Any], str]:
     return answer, model_of(folder)
 
 
+def brought_up(output: Any) -> Any:
+    """An answer from before a field was asked, with the word for "nobody said it" in its place. For judging the engine with readings that exist."""
+    if not isinstance(output, dict):
+        return output
+    claims = [{"argument": None, "context": None} | claim if isinstance(claim, dict) else claim for claim in output.get("claims") or []]
+    found = [{"sentence": "", "addressed_to": "unclear"} | item if isinstance(item, dict) else item for item in output.get("instructions_found") or []]
+    return output | {"claims": claims, "instructions_found": found}
+
+
 def one_reading(a: Any, b: Any) -> bool:
     """Whether two answers have the same claims, word by word. Two readers never write the same sentences about the same pages: one answer was
     given for both folders then, and what "both readers say" is said once."""

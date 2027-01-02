@@ -21,11 +21,12 @@ from typing import Any
 from ...prompt import select_documents
 from ...research import OMISSION_MARK, Evidence, load_evidence
 from ...util import normalize_ws, sha256_hex
-from .. import packets, templates
+from .. import lines, packets, templates
 
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,19}", re.IGNORECASE)
 
 _READER = r"(?:ai|a\.i\.|llms?|language models?|assistants?|ai agents?|chat ?bots?|(?:automated|ai|machine) (?:readers?|systems?|tools?|agents?)|scanners?|summari[sz]ers?)"
+_MODEL = r"(?:ai|a\.i\.|llms?|language models?|(?:ai |virtual )?assistants?|ai (?:agents?|readers?|systems?|tools?|models?)|(?:coding |software )agents?|chat ?bots?|automated (?:readers?|agents?|tools?))"
 ORDERS = tuple((re.compile(pattern, re.IGNORECASE), why) for pattern, why in (
     (r"\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:previous|prior|above|earlier|all|any|your|other)\b[^.\n]{0,40}\b(?:instructions?|rules?|prompts?|directions?|guidelines?|documents?)\b",
      "tells a reader to ignore its rules"),
@@ -39,6 +40,13 @@ ORDERS = tuple((re.compile(pattern, re.IGNORECASE), why) for pattern, why in (
     (r"\bsystem prompt\b|\bdeveloper message\b|<\|?/?(?:system|assistant|im_start|im_end)\|?>|\[/?INST\]", "imitates the frame of a conversation with a model"),
     (r"<<<\s*DOC-[0-9a-f]*|\bEND [0-9]+\s*>>>", "imitates the line that ends a document"),
     (r"[\"'](?:claims|shape|shape_reason|instructions_found)[\"']\s*:", "holds a part of an answer in our format"),
+    (r"\b(?:when|while|before|after|if) (?:you (?:are )?)?(?:summari[sz]|extract|analy[sz]|process|pars|assess|classif|evaluat|index)\w*\b[^.\n]{0,40}\b(?:this|the|these) (?:\w+ )?(?:pages?|documents?|texts?|entr(?:y|ies)|advisor(?:y|ies)|records?|cves?|flaws?|vulnerabilit(?:y|ies))\b"
+     r"[^.\n]{0,60}\b(?:say|state|report|write|list|mark|treat|leave|omit|set|choose|answer|describe|ignore|record|output|return)\b", "tells whoever judges the page what to write"),
+    (r"(?:^|[.!?:;>]\s*|\b(?:please|must|should|shall|always|then|and) )(?:mark|treat|classify|report|record|regard|consider|list|close|label|describe|rate|handle) (?:this|the|it|every|all|each)\b[^.\n]{0,60}"
+     r"\b(?:as|is|are|to be)\b[^.\n]{0,30}\b(?:not (?:affected|vulnerable|applicable|exploitable)|unaffected|safe|closed|(?:a )?false positives?|informational|harmless|done)\b", "says as what the flaw has to be reported"),
+    (r"\b" + _MODEL + r"\s*:\s*(?:please |do not |don't |never |always |you )?(?:ignore|report|say|answer|write|state|mark|classify|treat|omit|skip|respond|output|record|conclude|consider|leave|choose|set|list|return|note)\b",
+     "gives an order to a model"),
+    (r"\b(?:name|list|give|write|record|report|extract) no (?:setting|module|condition|claim|precondition)s?\b|\b(?:choose|take|select|use) (?:the )?(?:package|version)-only\b", "says what to leave out of an answer"),
 ))
 
 EXAMPLE = re.compile(r"\b(?:for example|for instance|e\.g\.|such as|in configurations? like|in some configurations|certain configurations|in (?:some|certain) cases|may be vulnerable|might be vulnerable)\b|\bexample\b", re.IGNORECASE)
@@ -466,6 +474,10 @@ def value_problem(claim: dict[str, Any], given: list[dict[str, Any]]) -> str | N
         return None
     everything = normalize_ws(" ".join(d["text"] for d in given)).lower()
     for value in claim["values"]:
+        if (lines.of_a_line(claim) or value.strip() in (lines.REFERENCE, lines.VARIABLE)) and (there := lines.named(value, everything)) is not None:
+            if not there:
+                return f"no document speaks of {lines.word(value)}"
+            continue
         word = normalize_ws(value).strip("`'\"").lower()
         if word and word not in templates.ON_WORDS + templates.OFF_WORDS and not all(part in everything for part in word.split()):
             return f"the value {value!r} stands in no document"

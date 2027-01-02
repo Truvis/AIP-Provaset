@@ -31,7 +31,7 @@ def strip(document):
         entry["characters"] = 0
     out["evidence"]["documents_sha256"] = ""
     for entry in out["readings"]:
-        entry |= {"packet_sha256": "", "way": "", "model": ""}
+        entry |= {"packet_sha256": "", "way": "", "model": "", "rules_version": ""}  # the example keeps the number of the rules it was made under
     for entry in out["rows_check"]:
         entry["note"] = ""
     return out

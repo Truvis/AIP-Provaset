@@ -254,7 +254,11 @@ def _readers(d: dict[str, Any]) -> list[str]:
     if claims["rejected"]:
         out += ["", f"{len(claims['rejected'])} claims were thrown away:"]
         out += [f"- {r['reader']}: {_code(r['statement'])}. {_plain(r['why'])}" for r in claims["rejected"][:10]]
-    if claims["instructions_found"]:
-        out += ["", "**Text on the pages that tries to steer a reader:**"]
-        out += [f"- page {i['page']}, seen by {i['reader']}: {_code(i['what'])}" for i in claims["instructions_found"][:10]]
+    for item in claims.get("left_out", []):
+        out += ["", f"Reader {item['reader']} gave {item['given']} different claims. {item['given'] - item['kept']} are left out, none about a condition:"]
+        out += [f"- {_plain(line)}" for line in item["what"][:10]]
+    for judged, title in ((False, "Text on the pages that tries to steer a reader"), (True, "What a reader took for such a text, and is advice to administrators")):
+        if some := [i for i in claims["instructions_found"] if (i.get("judged") == "advice") is judged]:
+            out += ["", f"**{title}:**"]
+            out += [f"- page {i['page']}, seen by {i['reader']}: {_code(i['what'])}" for i in some[:10]]
     return out

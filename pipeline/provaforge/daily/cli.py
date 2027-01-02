@@ -254,7 +254,8 @@ def _orders_on_pages(work: Path) -> list[str]:
         claims = read_json(path)
         found: dict[int, set[str]] = {}
         for one in claims.get("instructions_found", []):
-            found.setdefault(one["page"], set()).add(one["reader"])
+            if one.get("judged") != "advice":  # "install the update" is for administrators, and the page counts
+                found.setdefault(one["page"], set()).add(one["reader"])
         pages = (claims.get("evidence") or {}).get("pages") or []
         out += [f"{path.parents[1].name}, page {number}{' (' + pages[number - 1]['url'] + ')' if 0 < number <= len(pages) else ''}, seen by {', '.join(sorted(readers))}. Nothing that it says was used" for number, readers in sorted(found.items())]
     return out

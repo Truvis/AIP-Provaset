@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..util import PipelineError
-from . import library
+from . import library, lines
 
 UNKNOWN = "{true: true}[false]"
 
@@ -305,9 +305,14 @@ def exact_place(check: dict[str, Any], variable: str) -> str:
     return f"!({test})" if op in NEGATED else test
 
 
-def render_rule(rule: dict[str, Any], reader: Reader) -> str:
-    """A kind of line that can stand many times: true when one of them has the form that opens the flaw."""
+def render_rule(rule: dict[str, Any], reader: Reader, program: str | None = None) -> str:
+    """A kind of line that can stand many times: true when one of them has the form that opens the flaw. program: who reads it,
+    for a rule that counts only where it stands for the whole server, or only where it does not."""
     tests = []
+    if rule.get("context"):
+        if program not in lines.table():
+            raise TemplateError(f"{rule['key']}: nobody has written down in which blocks a line of {program} is one of the whole server")
+        tests.append(f"{'!' if rule['context'] == 'server' else ''}r.context.matches({literal(lines.inside(program))})")
     for match in rule["match"]:
         pattern = literal(match["pattern"])
         if match["argument"] is None:
@@ -372,8 +377,8 @@ RELATIONS = {
 }
 
 
-def _one_of(rules: list[dict[str, Any]], reader: Reader) -> str:
-    tests = [render_rule(rule, reader) for rule in rules]
+def _one_of(rules: list[dict[str, Any]], reader: Reader, program: str | None = None) -> str:
+    tests = [render_rule(rule, reader, program) for rule in rules]
     return tests[0] if len(tests) == 1 else "(" + " || ".join(tests) + ")"
 
 
@@ -586,7 +591,7 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
             elif "clauses" in slots:
                 out["parts"] = render_clauses(slots["clauses"], reader, carriers, may=allowed)
             if "rules" in slots:
-                out["rules"] = _one_of(slots["rules"], reader)
+                out["rules"] = _one_of(slots["rules"], reader, slots.get("program") or (slots.get("file") or {}).get("fact"))
                 out["any_rule"] = _any_line(slots["rules"], reader)
             if "first" in slots:
                 out["pair"] = render_pair(slots["first"], slots["second"], slots["relation"], reader)

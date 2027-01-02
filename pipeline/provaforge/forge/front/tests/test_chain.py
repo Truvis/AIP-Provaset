@@ -143,7 +143,7 @@ def test_text_from_outside_does_nothing_in_the_page(work):
     evil = "a `b` | <img src=x> [link](http://x) ![p](y)\n# Heading @somebody"
     for output in (first, second):
         output["claims"][0]["statement"] = evil
-        output["instructions_found"] = [{"document": 1, "what": evil}]
+        output["instructions_found"] = [{"document": 1, "sentence": "", "addressed_to": "unclear", "what": evil}]
     answer(folder.packets / "reading-a", first)
     answer(folder.packets / "reading-b", second)
     chain.run(work, CVE, way)

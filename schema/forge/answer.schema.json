@@ -37,17 +37,33 @@
         "additionalProperties": false,
         "required": [
           "document",
+          "sentence",
+          "addressed_to",
           "what"
         ],
         "properties": {
           "document": {
             "type": "integer"
           },
+          "sentence": {
+            "type": "string",
+            "description": "The sentence itself, copied character for character."
+          },
+          "addressed_to": {
+            "enum": [
+              "readers",
+              "administrators",
+              "unclear"
+            ],
+            "description": "readers: whoever reads or judges the document, such as you, a model, a scanner or a program. administrators: the people who run the software."
+          },
           "what": {
-            "type": "string"
+            "type": "string",
+            "description": "What it wants, in one sentence of your own."
           }
         }
-      }
+      },
+      "description": "Sentences that tell a reader, a model or a program what to write, to leave out or to conclude. Advice about machines, such as \"install the update\", is none. Empty when there is none."
     }
   },
   "$defs": {
@@ -71,6 +87,8 @@
         "place",
         "test",
         "values",
+        "argument",
+        "context",
         "group",
         "joined",
         "from_version",
@@ -188,6 +206,7 @@
                 "not_equals",
                 "contains",
                 "contains_not",
+                "begins_with",
                 "matches",
                 "other"
               ]
@@ -203,7 +222,28 @@
           "items": {
             "type": "string"
           },
-          "description": "The values, exactly as they are written in a configuration."
+          "description": "The values, exactly as they are written in a configuration. For a part of a line that changes with each request write <back reference> ($1, %1) or <variable> (%{NAME}, ${map:key})."
+        },
+        "argument": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Only for a line with several words, such as a rewrite rule: which word behind the name of the line the test is about, 1 for the first. null looks at the whole line."
+        },
+        "context": {
+          "anyOf": [
+            {
+              "enum": [
+                "server",
+                "directory"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only when the document limits a line to where it stands. server: the main configuration or a virtual host. directory: a section about a directory, a location or a file. null when the document does not say."
         },
         "group": {
           "type": [

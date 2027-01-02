@@ -80,6 +80,8 @@ def form_changes(form: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
             put(f"{name}: another directive", (*path, "key"), node["key"] + "x")
             for n in range(len(node["match"])):
                 put(f"{name}: without pattern {n}", (*path, "match", n), DROP)
+            if "context" in node:
+                put(f"{name}: wherever the line stands", (*path, "context"), DROP)
         elif isinstance(node, dict):
             for key, value in node.items():
                 walk(value, (*path, key))

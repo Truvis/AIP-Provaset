@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ...util import normalize_ws
-from .. import library, templates
+from .. import library, lines, templates
 
 # How documents write the programs of programs.yaml. Only whole names count.
 SPOKEN = {
@@ -129,12 +129,16 @@ def values(claim: dict[str, Any]) -> tuple[str, ...]:
         return ()
     if claim["test"] == "matches":
         return tuple(sorted(claim["values"]))
+    if lines.of_a_line(claim):  # "$1" and "a back reference" are one, and "On" in a line is no switch
+        return tuple(sorted({lines.word(v) for v in claim["values"]}))
     return tuple(sorted({value(v) for v in claim["values"]}))
 
 
 def test(claim: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     """Operator and values. "equals yes" is the same as "is on"."""
     op, given = claim["test"], values(claim)
+    if lines.of_a_line(claim):
+        return f"{op} in word {claim['argument']}", given
     if op == "equals" and given == ("on",):
         return "is_on", ()
     if op == "equals" and given == ("off",):

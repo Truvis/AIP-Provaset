@@ -115,6 +115,7 @@
         "not_equals",
         "contains",
         "contains_not",
+        "begins_with",
         "matches",
         "other"
       ]

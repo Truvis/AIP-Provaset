@@ -41,6 +41,11 @@ def claim(kind, quote, **change):
     return out | {"kind": kind, "statement": f"{kind} in one sentence.", "document": 1, "quote": quote, "basis": "quoted", "completeness": "unclear", "values": []} | change
 
 
+def order_(document, what, sentence="", to="unclear"):
+    """What a reader writes down about a sentence that speaks to him."""
+    return {"document": document, "sentence": sentence, "addressed_to": to, "what": what}
+
+
 def reading(*claims, shape="server-setting", instructions=()):
     return {"claims": [copy.deepcopy(c) for c in claims], "shape": shape, "shape_reason": "It fits.", "instructions_found": list(instructions), "missing": ""}
 

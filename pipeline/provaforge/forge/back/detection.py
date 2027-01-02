@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ...util import PipelineError, write_json
-from .. import library, templates
+from .. import library, lines, templates
 from . import states as states_module
 from .machine import VIEWS, Maker, NotPossible, base_of_form, bases_of_form, bases_of_makers, rows_of_form, slots_of
 from .scanner import Scanner
@@ -259,6 +259,8 @@ def _pool_of(maker: Maker, states: dict[str, Any]) -> list[dict[str, Any]]:
                 variants.append((f"{key} {line['value']}"[:100], {k: [] for k in maker.material.keys} | {key: [line]}))
         variants.append((f"only {key}", {k: (v if k == key else []) for k, v in opened.items()}))
         variants.append((f"{key} in another block", opened | {key: [p | {"block": 7, "blocks": [7]} for p in opened[key]]}))
+        for where in ("server", "directory") if any("context" in part for clause in maker.material.clauses for part in clause if part["key"] == key) else ():  # a line that counts in one place only
+            variants.append((f"{key} in the place {where}", opened | {key: [p | {"context": lines.a_place(maker.material.program, where)} for p in opened[key]]}))
     variants += _alternatives(maker.material)
     for version in sorted(versions):
         for name, settings in variants:

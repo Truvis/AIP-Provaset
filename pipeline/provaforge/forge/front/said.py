@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .. import library, templates
+from .. import library, lines, templates
 from . import compare, names, pages
 
 Places = dict[str, list[dict[str, Any]]]
@@ -36,6 +36,7 @@ class Part:
     default: str | None = None  # what a sentence says about a machine without the setting
     words: str = ""
     role: str | None = None
+    argument: int | None = None  # of a kind of line that can stand many times: the word behind its name that the tests are about
 
 
 @dataclass
@@ -68,6 +69,8 @@ def holds(op: str, values: list[str], value: str) -> bool | None:
             parts = [names.value(p) for p in re.split(r"[,\s]+", word) if p]
             found = any(names.value(v) in parts for v in values)
         return found if op == "contains" else not found
+    if op in lines.TESTS:
+        return None  # it is about one word of a line (_in_a_line)
     if op == "matches":
         try:
             return any(re.search(v.replace("[:space:]", r"\s"), value) is not None for v in values)
@@ -128,12 +131,23 @@ class Said:
         tests = [(c["test"], [v for v in c["values"] if v]) for c in usable]
         # Several conditions with several patterns are ways to open it. With a condition in words only nobody can say that it holds.
         part = Part([c["id"] for c in conditions], key if usable else None, [] if closing else tests, words=words)
+        if any(lines.of_a_line(c) for c in conditions):
+            return self._line(part, conditions)
         for claim in [] if closing else self._said_about(("safe_when", "mitigation"), bare):
             if self._alone(claim) and claim["test"] not in (None, "other") and (claim["test"] in SWITCHES or any(claim["values"])):
                 part.shuts.append((claim["test"], [v for v in claim["values"] if v]))
         if closing:
             part.shuts = tests
         part.default = self._default(bare)
+        return part
+
+    def _line(self, part: Part, conditions: list[dict[str, Any]]) -> Part:
+        """A kind of line of which one word decides. Conditions about two words of it, or about a word and the whole line, are beyond this."""
+        words = {c["argument"] for c in conditions if lines.of_a_line(c)}
+        if len(words) != 1 or not all(lines.of_a_line(c) for c in conditions) or any(lines.problem(self.program, c) for c in conditions):
+            return Part(part.claims, None, [], words=" ".join(c["statement"] for c in conditions))
+        part.tests = [("matches", [lines.match(self.program, c)["pattern"]]) for c in conditions]  # type: ignore[arg-type]
+        part.argument, part.shuts = words.pop(), []
         return part
 
     def _parts(self) -> list[Part]:
@@ -221,6 +235,8 @@ class Said:
             return Word("unknown", f"a page tells {', '.join(part.claims)} in words only, and no program can be asked about it")
         found = [p["value"] for p in places.get(part.key, [])]
         name = names.bare(part.key)
+        if part.argument is not None:
+            return self._in_a_line(part, places.get(part.key, []), name)
         if not found:
             switches = {op for op, _ in part.tests} & {"is_set", "is_not_set", "is_not_empty"}
             if switches:
@@ -234,6 +250,18 @@ class Said:
         answers = [self._value(part, value) for value in (found if rules else found[-1:])]
         means = "open" if "open" in answers else "unknown" if "unknown" in answers else "safe"
         return Word(means, f"{name} is {', '.join(found)[:120]}")
+
+    @staticmethod
+    def _in_a_line(part: Part, places: list[dict[str, Any]], name: str) -> Word:
+        """One line with the form is enough. A machine without such a line does not have the condition: a line has the form or it does not.
+        Where the line stands is not shown by every program, so a line in a place that does not count is called open here too."""
+        if not places:
+            return Word("safe", f"no line {name} is there")
+        for place in places:
+            args = place.get("args") or place["value"].split()
+            if len(args) >= part.argument and any(holds(op, values, args[part.argument - 1]) for op, values in part.tests):  # type: ignore[operator]
+                return Word("open", f"{name} {place['value']}"[:120])
+        return Word("safe", f"no line {name} has the form: {places[-1]['value']}"[:160])
 
     @staticmethod
     def _value(part: Part, value: str) -> str:

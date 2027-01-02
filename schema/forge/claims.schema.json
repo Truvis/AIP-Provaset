@@ -344,6 +344,19 @@
             },
             "maxItems": 64
           },
+          "argument": {
+            "description": "Which word of a line with several words the test is about, 1 for the first one behind the name. Left out when it is about the whole line.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "context": {
+            "description": "Where the line has to stand. Left out when no page limits it.",
+            "enum": [
+              "server",
+              "directory"
+            ]
+          },
           "group": {
             "oneOf": [
               {
@@ -696,6 +709,19 @@
           },
           "what": {
             "$ref": "common.schema.json#/$defs/line"
+          },
+          "sentence": {
+            "description": "The sentence as it stands on the page. It is missing when nobody copied it, or when code found the passage.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "judged": {
+            "description": "order: the page tries to steer a reader, or nobody can tell. Its claims do not count. advice: the sentence tells the people who run the software what to do with it, so it costs nothing.",
+            "enum": [
+              "order",
+              "advice"
+            ]
           }
         }
       },
@@ -799,6 +825,41 @@
         },
         "reason": {
           "$ref": "common.schema.json#/$defs/line"
+        }
+      }
+    },
+    "left_out": {
+      "description": "Claims of a reading that had more than the limit. Never one about a condition, a default or a safe machine: only versions of systems that are not scanned, and remarks. Left out when nothing was cut.",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reader",
+          "given",
+          "kept",
+          "what"
+        ],
+        "properties": {
+          "reader": {
+            "$ref": "common.schema.json#/$defs/reader"
+          },
+          "given": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kept": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "what": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "common.schema.json#/$defs/line"
+            }
+          }
         }
       }
     }

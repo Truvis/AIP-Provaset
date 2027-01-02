@@ -22,8 +22,9 @@ from functools import lru_cache
 from typing import Any
 
 from ... import schemas
-from .. import contracts, library, packets, templates, upstream
+from .. import contracts, library, lines, packets, templates, upstream
 from . import compare, names, pages, vendor_rows
+from .steering import ADVICE
 
 FALSE_ALARM = "so it can call a machine exposed that is not"  # words for a person. What keeps a check back is the field not_read of the form
 RULES = "1.6"  # raised when the same claims would fill another form. Every form of an older version is then opened again
@@ -235,7 +236,9 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
     if len({op for op, _ in ops}) != 1:
         raise _Open(slot, f"The claims test {key} in different ways: {', '.join(sorted(str(op) for op, _ in ops))}")
     op = next(iter(ops))[0]
-    if op is None or op == "other":
+    if any(c.get("argument") is not None for c in conditions):
+        raise _Open(slot, f"The condition on {key} is about one word of a line, and only the form rule-text looks at that")
+    if op is None or op in ("other", "begins_with"):
         raise _Open(slot, f"The condition on {key} is one that no test of the form can hold. A person has to write it")
     if closing:
         if op not in OPPOSITE:
@@ -411,10 +414,18 @@ def _lines_in(claim: dict[str, Any], key: str) -> list[list[str]]:
 
 def _rules(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], program: str | None) -> tuple[list, list, list[str]]:
     rules, examples, used = [], [], []
+    made: list[dict[str, Any]] = []
     for claim in conditions:
         key = names.key_for(program, claim["setting"])
+        if lines.of_a_line(claim):
+            if why := lines.problem(program, claim):
+                raise _Open("rules", f"{key}: {why}")
+            rules.append({"key": key, "match": [lines.match(program, claim)]} | ({"context": claim["context"]} if claim.get("context") else {}))  # type: ignore[arg-type]
+            made += lines.examples(program, key, claim)  # type: ignore[arg-type]
+            used.append(claim["id"])
+            continue
         if claim["test"] != "matches" or not claim["values"]:
-            raise _Open("rules", f"No claim gives a pattern for the lines {key}. A person has to write it")
+            raise _Open("rules", f"No claim says which word of the lines {key} is meant and what it begins with or contains, and none gives a pattern. A person has to write it")
         for pattern in claim["values"]:
             problem = _pattern_problem(pattern)
             if problem:
@@ -427,9 +438,13 @@ def _rules(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], progr
             for key in sorted(keys):
                 for args in _lines_in(claim, key):
                     example = {"key": key, "args": args, "open": claim["kind"] == "precondition"}
+                    if lines.of_a_line(claim) and len(args) < claim["argument"]:
+                        continue  # the quote names the directive in a sentence and shows no whole line
                     if example not in examples:
                         examples.append(example)
                         used.append(claim["id"])
+    # Code made the pattern from words that two readers agree on. It is tried on the lines of the pages and on two of its own.
+    examples += [example for example in made if example not in examples and not any(e["key"] == example["key"] and e["args"] == example["args"] for e in examples)]
     problems = contracts._example_problems(rules, examples)
     if problems:
         raise _Open("examples", f"The pattern does not pass the lines that the pages give: {problems[0]}")
@@ -865,7 +880,10 @@ def _rule_text(f: _Filler) -> None:
     rules, examples, used = _rules(f.claims, conditions, program)
     f.put("rules", rules, used)
     f.put("examples", examples, used)
-    f.lines.append("The pattern for the dangerous lines was written by a reader and tried on the lines of the pages only.")
+    if all(lines.of_a_line(c) for c in conditions):
+        f.lines.append("The pattern for the dangerous lines was made by code from the words of both readers, and tried on lines that code wrote. What a line lets through is not looked at.")
+    else:
+        f.lines.append("The pattern for the dangerous lines was written by a reader and tried on the lines of the pages only.")
     f.needed = [("setting", k) for k in sorted({_key(c) or "" for c in conditions})]
     f.carriers(program)
 
@@ -1043,6 +1061,10 @@ def _not_looked_at(document: dict[str, Any], form: dict[str, Any], shape_id: str
         if bare and not about["module"] and programs and names.program(about["service"] or about["program"]) in programs and shape_id in ("service-used", "listening-service"):
             continue
         out.append({"what": "condition", "claims": [claim["id"]], "why": compare._line(f"{claim['id']} is a condition of the pages that this check does not look at, {FALSE_ALARM}: {claim['statement']}")})
+    held_where = {rule["context"] for slot in form["slots"] for rule in _keys_of(slot["value"]) if "context" in rule}
+    for claim in conditions:
+        if claim["id"] in used and claim.get("context") and claim["context"] not in held_where:
+            out.append({"what": "condition", "claims": [claim["id"]], "why": compare._line(f"{claim['id']} says where the line has to stand ({claim['context']}), and this check counts it everywhere, {FALSE_ALARM}.")})
     return out + _thrown_away(document, form)
 
 
@@ -1226,11 +1248,14 @@ def _worries(document: dict[str, Any]) -> list[str]:
         out.append(f"The manual of the program does not name the setting {item['setting']}. It may be invented, or belong to another version. Look it up before anything rests on it.")
     for item in [i for i in document["rows_check"] if i["agrees"] == "cannot_tell" and "ends later" in (i["note"] or "")][:2]:
         out.append(f"{item['claim']}: {item['note']}")
+    for item in document.get("left_out", []):
+        out.append(f"Reader {item['reader']} gave {item['given']} different claims and {item['kept']} are used. Left out are versions of systems without a row, and remarks: none about a condition.")
     for item in document.get("missing", []):
         out.append(f"Reader {item['reader']} says that the pages leave open: {item['text']}")
     by_page: dict[int, set[str]] = {}
     for item in document["instructions_found"]:
-        by_page.setdefault(item["page"], set()).add(item["reader"])
+        if item.get("judged") != ADVICE:
+            by_page.setdefault(item["page"], set()).add(item["reader"])
     for page, readers in sorted(by_page.items()):
         out.append(f"Page {page} holds text that tries to steer a reader (seen by {', '.join(sorted(readers))}). Read that page yourself.")
     today = {"a": packets.rules("reader").version, "b": packets.rules("reader").version, "third": packets.rules("question").version}

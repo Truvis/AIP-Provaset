@@ -1,0 +1,33 @@
+# Kinds of lines that can stand many times, and the words in which a reader says which form of them is open.
+# Read by lines.py. Version 1, 2027-01-02.
+#
+# Two readers never write the same pattern, so a pattern of theirs is never agreed. They can agree that the second word
+# of a RewriteRule begins with a back reference. From that, code makes the pattern.
+#
+# words   what stands for a part that changes with each request, as the program writes it: a pattern for its beginning, one for
+#         all of it when that is more, and an example
+# inside  a pattern for the names of the blocks (the fact "context") in which a line is not one of the whole server
+# places  the names of the blocks around a line of each kind, as the scanner writes them, for made-up machines
+# lines   one harmless line of the kind, complete, so that code can make a line with the form and one without it.
+#         {} is the word that the condition is about. word: which one that is, 1 for the first behind the name
+programs:
+  httpd:
+    words:
+      <back reference>: {pattern: "[$%][0-9]", example: "$1"}
+      <variable>: {pattern: "[$%][{]", whole: "[$%][{][^{}]*[}]", example: "%{REQUEST_URI}"}
+    places: {server: virtualhost, directory: virtualhost/directory}
+    inside: "(^|/)(directory|directorymatch|location|locationmatch|files|filesmatch|proxy|proxymatch|limit|limitexcept|if|elseif|else)($|/)"
+    lines:
+      # https://httpd.apache.org/docs/2.4/mod/mod_rewrite.html: RewriteRule Pattern Substitution [flags]
+      rewriterule: {word: 2, line: ["^/forge-line/(.*)$", "{}"], plain: "/forge-plain"}
+      # https://httpd.apache.org/docs/2.4/mod/mod_proxy.html: ProxyPassMatch [path] !|url
+      proxypassmatch: {word: 2, line: ["^/forge-line/(.*)$", "{}"], plain: "http://127.0.0.1:9/"}
+  nginx:
+    words:
+      <back reference>: {pattern: "[$][0-9]", example: "$1"}
+      <variable>: {pattern: "[$][a-zA-Z_{]", whole: "[$][a-zA-Z_{][a-zA-Z0-9_}]*", example: "$uri"}
+    places: {server: http/server, directory: http/server/location}
+    inside: "(^|/)location($|/)"
+    lines:
+      # https://nginx.org/en/docs/http/ngx_http_rewrite_module.html: rewrite regex replacement [flag]
+      rewrite: {word: 2, line: ["^/forge-line/(.*)$", "{}"], plain: "/forge-plain"}

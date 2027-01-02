@@ -21,7 +21,9 @@
       "from_version": null,
       "before_version": null,
       "through_version": "7.1",
-      "values": []
+      "values": [],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "fixed_version",
@@ -44,7 +46,9 @@
       "from_version": "7.2",
       "before_version": null,
       "through_version": null,
-      "values": []
+      "values": [],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "precondition",
@@ -69,7 +73,9 @@
       "through_version": null,
       "values": [
         "on"
-      ]
+      ],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "default",
@@ -94,7 +100,9 @@
       "through_version": "7.1",
       "values": [
         "on"
-      ]
+      ],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "safe_when",
@@ -119,7 +127,9 @@
       "through_version": null,
       "values": [
         "off"
-      ]
+      ],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "how_to_see",
@@ -142,7 +152,9 @@
       "from_version": null,
       "before_version": null,
       "through_version": null,
-      "values": []
+      "values": [],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "place",
@@ -165,7 +177,9 @@
       "from_version": null,
       "before_version": null,
       "through_version": null,
-      "values": []
+      "values": [],
+      "argument": null,
+      "context": null
     },
     {
       "kind": "reach",
@@ -188,7 +202,9 @@
       "from_version": null,
       "before_version": null,
       "through_version": null,
-      "values": []
+      "values": [],
+      "argument": null,
+      "context": null
     }
   ],
   "shape": "server-setting",

@@ -24,20 +24,27 @@ from typing import Any
 
 from .. import contracts
 from . import compare, fill, names
+from .steering import ADVICE
 
 COUNTS = ("agreed", "settled")
 LEFT_OUT = "A page that tried to give a reader an order names one more condition. It is not used, so a machine without it is called exposed."
 
 
+def steering_pages(claims: dict[str, Any]) -> set[int]:
+    """The pages that try to give a reader an order, or about which nobody can tell. One whose maker only tells administrators to install
+    the update is none of them (steering.py). An entry of before that was asked counts as an order."""
+    return {one["page"] for one in claims.get("instructions_found", []) if one.get("judged") != ADVICE}
+
+
 def void(claims: dict[str, Any]) -> set[str]:
     """The claims that stand on nothing but pages which try to give a reader an order, whoever made them."""
-    steering = {one["page"] for one in claims.get("instructions_found", [])}
+    steering = steering_pages(claims)
     return {claim["id"] for claim in claims["claims"] if claim["sources"] and {source["page"] for source in claim["sources"]} <= steering}
 
 
 def weaker(claims: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """(the claims as far as they count, what was taken away)"""
-    steering, nothing = {one["page"] for one in claims.get("instructions_found", [])}, void(claims)
+    steering, nothing = steering_pages(claims), void(claims)
     unknown = {names.bare(names.setting(one["setting"]) or "") for one in claims.get("unknown_settings", [])} - {""}
     if not steering and not unknown:
         return claims, []

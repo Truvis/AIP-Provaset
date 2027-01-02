@@ -26,7 +26,10 @@ BASE_URL = "https://provaset.example/schema/forge/"
 # field of the next one that holds the hash of the one before.
 DOCUMENTS = ("claims", "form", "states", "proof", "attacks", "score", "workorders", "benchmark", "reading", "answer", "shape", "inputs", "queue")
 
-MAX_CLAIMS = 60
+# How many different claims of one reading are used. Both readings together have to fit into claims.json, which holds 200, and a claim takes
+# about 550 characters, so 100 of them are half of what an answer of the API may have. rules/reader.md tells the number to a reader.
+MAX_CLAIMS = 100
+MAX_GIVEN = 4 * MAX_CLAIMS  # of these as many can be written down, the same one for several pages among them. Above that nobody reads on
 
 # Keywords that the provider's structured output knows. Limits such as
 # maxLength are not among them, so code checks those.
@@ -156,8 +159,8 @@ def claim_problem(claim: dict[str, Any], documents: list[dict[str, Any]]) -> str
 def reading_problems(reading: dict[str, Any]) -> list[str]:
     """Limits that the output schema of the provider cannot hold."""
     out = errors("reading", reading)
-    if not out and len(reading["claims"]) > MAX_CLAIMS:
-        out.append(f"{len(reading['claims'])} claims, at most {MAX_CLAIMS}")
+    if not out and len(reading["claims"]) > MAX_GIVEN:
+        out.append(f"{len(reading['claims'])} claims, and nobody can look at more than {MAX_GIVEN}")
     return out
 
 

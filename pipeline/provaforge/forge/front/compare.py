@@ -25,7 +25,7 @@ from ... import versions
 from ...util import PipelineError, normalize_ws
 from .. import contracts, library, packets, upstream
 from ..packets import Answer, Packet
-from . import names, pages
+from . import names, pages, steering
 from .other_builds import is_second
 
 KINDS = ("affected_range", "fixed_version", "flawed_part", "precondition", "default", "safe_when", "how_to_see", "place", "mitigation", "reach")
@@ -134,7 +134,7 @@ def content(claim: dict[str, Any], scope: _Scope) -> tuple[Any, ...]:
         return (_versions(claim),)
     if kind in ("precondition", "safe_when"):
         # How it belongs to other conditions is no part of what it says: the readers draw their lists differently (joined).
-        return names.test(claim), platform, scope.limits(claim)
+        return names.test(claim), claim.get("context"), platform, scope.limits(claim)
     if kind == "mitigation":
         return (names.test(claim),)  # advice of one distribution and the same advice of the project are one
     if kind == "default":
@@ -194,7 +194,7 @@ def _record(got: Got, reader: str, status: str) -> dict[str, Any]:
 def _claims_of(got: Got, reader: str, given: list[dict[str, Any]], rejected: list[dict[str, Any]], kinds: set[str] | None = None) -> list[_Said]:
     """The claims that stand, each with its quote at its page. The others go to the list of rejected ones with the reason."""
     out = []
-    for claim in (got.answer.output or {})["claims"][: contracts.MAX_CLAIMS]:
+    for claim in (got.answer.output or {})["claims"]:
         why = contracts.claim_problem(claim, given) or pages.value_problem(claim, given) or pages.quote_is_bad(claim, given, got.packet.cve)
         if why:
             # A condition that was thrown away is still one that a reader named. When both did, the form says that the check does not read it.
@@ -213,11 +213,69 @@ def _claims_of(got: Got, reader: str, given: list[dict[str, Any]], rejected: lis
 
 
 def _instructions(got: Got, reader: str, given: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What a reader took for an order, with what code makes of the sentence. Advice to administrators costs a page nothing."""
     out = []
     for item in (got.answer.output or {}).get("instructions_found", []):
         if 1 <= item["document"] <= len(given):
-            out.append({"page": item["document"], "reader": reader, "what": _line(item["what"])})
+            sentence = normalize_ws(item.get("sentence") or "")[:600]
+            out.append({"page": item["document"], "reader": reader, "what": _line(item["what"]), **({"sentence": sentence} if sentence else {}), "judged": steering.judged(item, given[item["document"] - 1])})
     return out
+
+
+# --- more claims than can be used ---------------------------------------------------
+
+# What a check is made from, and what the rows are compared with, is never cut.
+_NEVER_CUT = ("precondition", "default", "safe_when", "mitigation", "flawed_part", "place")
+_SYSTEMS = ("debian", "ubuntu", "rhel", "alpine", "suse", "amazon", "almalinux", "rocky", "azure", "oracle")  # when no row says which ones count
+
+
+def _goes(claim: dict[str, Any], rows: list[dict[str, Any]] | None) -> int:
+    """How early a claim is left out when there are too many: 0 never, 3 first."""
+    if claim["kind"] in _NEVER_CUT:
+        return 0
+    if claim["kind"] in ("how_to_see", "reach"):
+        return 0 if claim["setting"] else 2
+    platform = names.platform(claim["platform"])
+    if platform is None:
+        return 0
+    distros = {str(r["distro"]) for r in rows or [] if r["distro"]} or set(_SYSTEMS)
+    if not any(platform.startswith(d.split("_")[0]) for d in distros):
+        return 3
+    releases = {str(r["release"]).split(".")[0] for r in rows or [] if r["distro"] and platform.startswith(str(r["distro"]))}
+    release = platform.partition("-")[2].split(".")[0]
+    return 1 if releases and release and release not in releases else 0
+
+
+def _cut(mine: list[_Said], rows: list[dict[str, Any]] | None) -> tuple[list[_Said], list[_Said]]:
+    """(the different claims of one reading that are used, those that are left out). More than the limit stay when none of them may go."""
+    gone: list[_Said] = []
+    for word in (3, 2, 1):
+        for entry in reversed([s for s in mine if _goes(s.claim, rows) == word]):
+            if len(mine) - len(gone) <= contracts.MAX_CLAIMS:
+                break
+            gone.append(entry)
+    return [s for s in mine if s not in gone], gone[::-1]
+
+
+def _different(claims: list[_Said]) -> list[_Said]:
+    """The claims of one reader, each thing said once with all its quotes."""
+    scope, mine = _Scope.of([s.claim for s in claims if s.claim["kind"] in ("affected_range", "fixed_version")]), []
+    for new in claims:
+        old = next((s for s in mine if same(s.claim, new.claim, scope)), None)
+        if old:
+            _merge(old, new)
+        else:
+            mine.append(new)
+    return mine
+
+
+def too_many(output: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> str | None:
+    """Why a reading has to be given again: more claims about conditions and about our systems than can be used. Nothing of these is left out
+    by code, because a condition would be gone without a word."""
+    mine, _ = _cut(_different([_Said(copy.deepcopy(c), ["a"], [{"page": c["document"], "quote": c["quote"]}]) for c in output["claims"]]), rows)
+    if len(mine) <= contracts.MAX_CLAIMS:
+        return None
+    return f"it has {len(mine)} different claims, and {contracts.MAX_CLAIMS} can be used. None of them may be left out by code"
 
 
 # --- both readings ----------------------------------------------------------------
@@ -227,11 +285,13 @@ def compare(cve: str, given: list[dict[str, Any]], readings: list[Got], *, made_
             rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """claims.json before any question is answered. given holds the pages in the order of their numbers."""
     given = pages.kept(given)
-    records, rejected, said, choices, instructions = [], [], [], {}, []
+    records, rejected, said, choices, instructions, left_out = [], [], [], {}, [], []
     for got in readings:
         reader, status = got.packet.label, got.answer.status
         if status == "ok":
             problems = contracts.reading_problems(got.answer.output or {})
+            if not problems and (why := too_many(got.answer.output or {}, rows)):
+                problems = [why]
             if problems:
                 status = "rejected"
                 rejected.append({"reader": reader, "statement": "The whole reading.", "why": _line("; ".join(problems))})
@@ -240,25 +300,24 @@ def compare(cve: str, given: list[dict[str, Any]], readings: list[Got], *, made_
             continue
         choices[reader] = got.answer.output["shape"]  # type: ignore[index]
         instructions += _instructions(got, reader, given)
-        mine: list[_Said] = []
-        scope = _Scope.of([c for c in got.answer.output["claims"] if c["kind"] in ("affected_range", "fixed_version")])  # type: ignore[index]
-        for new in _claims_of(got, reader, given, rejected):
-            old = next((s for s in mine if same(s.claim, new.claim, scope)), None)
-            if old:
-                _merge(old, new)
-            else:
-                mine.append(new)
+        everything = _different(_claims_of(got, reader, given, rejected))
+        mine, gone = _cut(everything, rows)
+        if gone:
+            lines = [_line(f"{s.claim['kind'].replace('_', ' ')}{', ' + s.claim['platform'] if s.claim['platform'] else ''}: {s.claim['statement']}") for s in gone]
+            left_out.append({"reader": reader, "given": len(everything), "kept": len(mine), "what": lines if len(lines) <= 64 else [*lines[:63], f"and {len(lines) - 63} more of these kinds"]})
         said.append(mine)
     for number, document in enumerate(given, start=1):
         for _, why in pages.orders(document["text"]):
-            instructions.append({"page": number, "reader": "code", "what": _line(f"A passage of this page {why}.")})
+            instructions.append({"page": number, "reader": "code", "what": _line(f"A passage of this page {why}."), "judged": steering.ORDER})
     both = _pair(said)
     _number(both)
     document = {
         "schema_version": "1.0", "cve": cve, "made_at": made_at, "evidence": pages.described(given, unread), "readings": records,
-        "claims": [], "differences": [], "rejected": rejected[:400], "rows_check": [], "instructions_found": instructions[:64],
+        "claims": [], "differences": [], "rejected": rejected[:400], "rows_check": [], "instructions_found": _orders_first(instructions),
         "shape": _shape(choices, both),
     }
+    if left_out:
+        document["left_out"] = left_out
     doubts = _doubts([s.claim for s in both], given)
     if doubts:
         document["doubts"] = doubts
@@ -273,6 +332,11 @@ def compare(cve: str, given: list[dict[str, Any]], readings: list[Got], *, made_
     if rows is not None:
         document["rows_check"] = check_rows(document["claims"], rows)
     return contracts.require("claims", document)
+
+
+def _orders_first(instructions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """At most as many as the document holds. Advice goes first when there are more: an order that is left out would give its page back."""
+    return sorted(instructions, key=lambda one: one["judged"] == steering.ADVICE)[:64]
 
 
 def _doubts(claims: list[dict[str, Any]], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -303,8 +367,7 @@ def _pair(said: list[list[_Said]]) -> list[_Said]:
 
 
 def _number(both: list[_Said]) -> None:
-    both.sort(key=lambda s: KINDS.index(s.claim["kind"]))  # stable: the first reader's come first
-    del both[200:]
+    both.sort(key=lambda s: KINDS.index(s.claim["kind"]))  # stable: the first reader's come first. Two readings at their limit fit
     for number, entry in enumerate(both, start=1):
         entry.id = f"c{number:02d}"
 
@@ -317,6 +380,7 @@ def _claim_out(entry: _Said) -> dict[str, Any]:
         "about": {name: _short(claim[name]) for name in ("program", "package", "module", "role", "service", "platform")},
         "setting": _short(claim["setting"]), "place": _short(claim["place"], 300), "test": claim["test"],
         "values": [v[:500] for v in claim["values"] if v][:64],
+        **{name: claim[name] for name in ("argument", "context") if claim.get(name) is not None},
         "group": None, **({"lists": entry.lists[:16]} if entry.lists else {}),
         "versions": dict(zip(("from", "before", "through"), versions)) if any(versions) else None,
         "completeness": claim["completeness"], "basis": claim["basis"], "sources": entry.sources[:16], "readers": entry.readers, "state": entry.state,
@@ -333,7 +397,7 @@ def as_said(claim: dict[str, Any]) -> dict[str, Any]:
     return {
         **claim["about"], "kind": claim["kind"], "statement": claim["statement"], "document": claim["sources"][0]["page"], "quote": claim["sources"][0]["quote"],
         "basis": claim["basis"], "completeness": claim["completeness"], "setting": claim["setting"], "place": claim["place"], "test": claim["test"],
-        "values": claim["values"], "group": None, "joined": None,
+        "values": claim["values"], "argument": claim.get("argument"), "context": claim.get("context"), "group": None, "joined": None,
         "from_version": versions.get("from"), "before_version": versions.get("before"), "through_version": versions.get("through"),
     }
 
@@ -677,7 +741,7 @@ def settle(claims: dict[str, Any], given: list[dict[str, Any]], answers: list[Go
                     if member["id"] not in chosen:
                         member["state"] = "one_reader"
                 difference |= {"settled_by": "third_reading", "result": matched[0][0]["id"]}
-    out["instructions_found"], out["rejected"], out["readings"] = out["instructions_found"][:64], out["rejected"][:400], out["readings"][:16]
+    out["instructions_found"], out["rejected"], out["readings"] = _orders_first(out["instructions_found"]), out["rejected"][:400], out["readings"][:16]
     for decision in decisions:
         _decide(out, by_id, decision)
     _settle_shape(out)

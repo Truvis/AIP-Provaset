@@ -432,6 +432,13 @@
             }
           },
           "maxItems": 4
+        },
+        "context": {
+          "description": "Where the line has to stand. Left out when it counts everywhere.",
+          "enum": [
+            "server",
+            "directory"
+          ]
         }
       }
     },
