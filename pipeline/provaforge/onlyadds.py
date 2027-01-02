@@ -40,7 +40,7 @@ import re
 import subprocess
 import sys
 import urllib.parse
-from typing import Any
+from typing import Any, Callable
 
 from . import ledger
 
@@ -174,12 +174,15 @@ def from_git(base: str) -> tuple[list[Change], dict[str, bytes | None]]:
     start = git("merge-base", base, "HEAD").decode().strip()
     words = git("diff", "--name-status", "--no-renames", "-z", start, "HEAD").decode().split("\0")[:-1]
     names = {"A": "added", "M": "modified", "D": "removed"}
-    changes = [
-        (path, names.get(kind, "changed in kind"), None if kind == "A" else git("cat-file", "blob", f"{start}:{path}"), None if kind == "D" else git("cat-file", "blob", f"HEAD:{path}"))
-        for kind, path in zip(words[::2], words[1::2], strict=True)
-    ]
-    there = set(git("ls-tree", "-r", "--name-only", "-z", base).decode().split("\0"))
-    return changes, {path: git("cat-file", "blob", f"{base}:{path}") for path, *_ in changes if path in there}
+
+    def files(ref: str) -> Callable[[str], bytes | None]:
+        """Reads a file of a commit. None for what is not there, and for a link or another repository, as from GitHub."""
+        plain = {line.partition("\t")[2] for line in git("ls-tree", "-r", "-z", ref).decode().split("\0") if line.startswith("100")}
+        return lambda path: git("cat-file", "blob", f"{ref}:{path}") if path in plain else None
+
+    before, after, now = files(start), files("HEAD"), files(base)
+    changes = [(path, names.get(kind, "changed in kind"), before(path), after(path)) for kind, path in zip(words[::2], words[1::2], strict=True)]
+    return changes, {path: now(path) for path, *_ in changes}
 
 
 class GitHub:

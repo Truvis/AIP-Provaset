@@ -222,10 +222,12 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     git(tmp_path, "switch", "--quiet", "daily/2027-01-02")
     (tmp_path / "Makefile").write_text("all:\n\ttrue\n")
     (tmp_path / "content/added/detections/link").symlink_to("/etc/passwd")
+    (tmp_path / "content/tests").mkdir(exist_ok=True)
+    (tmp_path / "content/tests/ssh-link.json").symlink_to('{"id":"ssh-link","class":"asks"}')
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "--quiet", "-m", "more")
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
-    assert done.returncode == 1 and "Makefile: a run without a person may not touch" in done.stderr and "detections/link" in done.stderr
+    assert done.returncode == 1 and "Makefile: a run without a person may not touch" in done.stderr and "detections/link" in done.stderr and "content/tests/ssh-link.json: it cannot be read" in done.stderr
 
 
 # --- the ledger -------------------------------------------------------------------------------------
