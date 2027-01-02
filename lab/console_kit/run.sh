@@ -12,6 +12,11 @@
 #                              and build none inside. Saves about 5 minutes
 #   --with-lists               also make version data from the public lists (Debian)
 #   --keep                     leave the system there for a look
+#   --from PART                go on with the system that --keep has left, from
+#                              this part on, and with the scripts as they are
+#                              now: console work data key open close faults
+#                              after-restart end
+#   --to PART                  end after this part. "faults" fills a disk of 4 GB
 #   --help                     this text
 #
 # Needs Docker, about 6 GB of disk, and rights to run a privileged container:
@@ -24,7 +29,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 
-system='' images='' lists=no keep=no
+system='' images='' lists=no keep=no from='' to=''
 while [ "$#" -gt 0 ]; do
     case $1 in
         ubuntu) system=ubuntu base=ubuntu:24.04 net=10.213.7 ;;
@@ -32,12 +37,17 @@ while [ "$#" -gt 0 ]; do
         --images) images=$2; shift ;;
         --with-lists) lists=yes ;;
         --keep) keep=yes ;;
+        --from) from=$2; shift ;;
+        --to) to=$2; shift ;;
         -h | --help) sed -n '2,/^[^#]/{/^#/!q;s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
         *) echo "unknown option $1. Try --help" >&2; exit 2 ;;
     esac
     shift
 done
 [ -n "$system" ] || { echo "name a system: ubuntu or debian" >&2; exit 2; }
+for given in "$from" "$to"; do
+    case " console work data key open close faults after-restart end " in *" ${given:-end} "*) ;; *) echo "there is no part $given. Try --help" >&2; exit 2 ;; esac
+done
 name=provaset-kit-$system
 work=$(mktemp -d "${TMPDIR:-/tmp}/provaset-kit.XXXXXX")
 forwarder=''
@@ -69,23 +79,27 @@ booted() {
 
 # ---- the system ---------------------------------------------------------------
 
-docker rm -f -v "$name" >/dev/null 2>&1 || true
-docker volume rm "$name-docker" "$name-containerd" "$name-home" >/dev/null 2>&1 || true
-docker network rm "$name" >/dev/null 2>&1 || true
 proxy=${HTTPS_PROXY:-}
-build=(--build-arg "BASE=$base")
-[ -z "$proxy" ] || build+=(--network host --build-arg "HTTPS_PROXY=$proxy")
-[ -z "${PROVASET_BUILD_CA:-}" ] || build+=(--secret "id=build_ca,src=$PROVASET_BUILD_CA")
-docker build -q "${build[@]}" -t "provaset-kit/$system" "$HERE" >/dev/null
-docker network create --subnet "$net.0/24" "$name" >/dev/null
+if [ -z "$from" ]; then
+    docker rm -f -v "$name" >/dev/null 2>&1 || true
+    docker volume rm "$name-docker" "$name-containerd" "$name-home" >/dev/null 2>&1 || true
+    docker network rm "$name" >/dev/null 2>&1 || true
+    build=(--build-arg "BASE=$base")
+    [ -z "$proxy" ] || build+=(--network host --build-arg "HTTPS_PROXY=$proxy")
+    [ -z "${PROVASET_BUILD_CA:-}" ] || build+=(--secret "id=build_ca,src=$PROVASET_BUILD_CA")
+    docker build -q "${build[@]}" -t "provaset-kit/$system" "$HERE" >/dev/null
+    docker network create --subnet "$net.0/24" "$name" >/dev/null
+fi
 case $proxy in
     *://127.0.0.1:*)
         python3 "$HERE/forward.py" "$net.1" 3128 "${proxy##*:}" &
         forwarder=$!
         proxy=http://$net.1:3128 ;;
 esac
-docker run -d --name "$name" --hostname "$system-vm" --privileged --cgroupns private --network "$name" --ip "$net.10" \
-    --tmpfs /run --tmpfs /run/lock --tmpfs /tmp -v "$name-docker:/var/lib/docker" -v "$name-containerd:/var/lib/containerd" -v "$name-home:/home" --memory 6g "provaset-kit/$system" >/dev/null
+if [ -z "$from" ]; then
+    docker run -d --name "$name" --hostname "$system-vm" --privileged --cgroupns private --network "$name" --ip "$net.10" \
+        --tmpfs /run --tmpfs /run/lock --tmpfs /tmp -v "$name-docker:/var/lib/docker" -v "$name-containerd:/var/lib/containerd" -v "$name-home:/home" --memory 6g "provaset-kit/$system" >/dev/null
+fi
 booted
 
 # ---- the project, as a person would copy it ----------------------------------------
@@ -119,22 +133,31 @@ settings+=(-e "KIT_LISTS=$lists" -e "KIT_ADDRESS=$net.10")
 # ---- the plan ---------------------------------------------------------------------
 
 part() { docker exec -u tester -w /home/tester/provaset "${settings[@]}" "$name" bash lab/console_kit/inside.sh "$1"; }
-part install
-part console
-if curl -sk --max-time 5 --noproxy '*' -o /dev/null "https://$net.10:8443/"; then echo "FAILED: another computer reaches the console although nobody has opened the port" >&2; exit 1; fi
-echo "  ok: another computer does not reach the console"
-part work
-part data
-part key
-part open
-in_vm cat /home/tester/kit/console.crt >"$work/console.crt"
-[ "$(curl -s --max-time 10 --noproxy '*' --cacert "$work/console.crt" -o /dev/null -w '%{http_code}' "https://$net.10:8443/login")" != 000 ] || { echo "FAILED: the opened port does not answer" >&2; exit 1; }
-echo "  ok: with --open another computer reaches it, and the certificate fits the address"
-part close
-part faults
-echo "== restart the machine"
-docker restart -t 60 "$name" >/dev/null
-booted
-part after-restart
-part end
+outside() { # another computer: nothing is open, and with --open the certificate fits the address
+    if [ "$1" = shut ]; then
+        if curl -sk --max-time 5 --noproxy '*' -o /dev/null "https://$net.10:8443/"; then echo "FAILED: another computer reaches the console although nobody has opened the port" >&2; exit 1; fi
+        echo "  ok: another computer does not reach the console"
+    else
+        in_vm cat /home/tester/kit/console.crt >"$work/console.crt"
+        [ "$(curl -s --max-time 10 --noproxy '*' --cacert "$work/console.crt" -o /dev/null -w '%{http_code}' "https://$net.10:8443/login")" != 000 ] || { echo "FAILED: the opened port does not answer" >&2; exit 1; }
+        echo "  ok: with --open another computer reaches it, and the certificate fits the address"
+    fi
+}
+begun=no
+for name_of in install console work data key open close faults after-restart end; do
+    [ "$name_of" != "${from:-install}" ] || begun=yes
+    [ "$begun" = yes ] || continue
+    if [ "$name_of" = after-restart ]; then
+        echo "== restart the machine"
+        docker restart -t 60 "$name" >/dev/null
+        booted
+    fi
+    part "$name_of"
+    case $name_of in console | close) outside shut ;; open) outside open ;; esac
+    [ "$name_of" != "$to" ] || break
+done
+if [ -n "$from$to" ]; then
+    echo "$system: the parts from ${from:-install} to ${to:-end} are as expected. That is no full run"
+    exit 0
+fi
 echo "$system: everything as expected"

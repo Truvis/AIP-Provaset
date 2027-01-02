@@ -163,7 +163,11 @@ func main() {
 					r.clean(*keep)
 					panic(p)
 				}
-				fmt.Printf("  FAILED: %s\n", string(f))
+				word := "FAILED"
+				if r.only != "" || r.until != "" {
+					word = "ENDED"
+				}
+				fmt.Printf("  %s: %s\n", word, string(f))
 				if r.c != nil && r.c.log != nil {
 					file := filepath.Join(os.TempDir(), "provaset-console-e2e.log")
 					os.WriteFile(file, []byte(r.c.log.String()), 0o600)
@@ -657,6 +661,17 @@ func (r *run) exception() {
 	check(text(r.finding(r.stays), "state") == "accepted", "a scan has ended the exception")
 	r.api.call("POST", "/api/v1/exceptions/revoke", map[string]any{"ids": []string{text(made, "exceptions.0.id")}}, 200)
 	check(text(r.finding(r.stays), "state") == "open", "the finding does not come back")
+
+	// The same by hand, for the whole thing on both machines.
+	r.admin.page(r.openssh+"?ask=accepted", "Accept the risk").submit(r.openssh, url.Values{"reason": {""}, "until": {end}}, 422)
+	r.admin.page(r.openssh+"?ask=accepted").submit(r.openssh, url.Values{"reason": {"The lab ends tonight"}, "until": {end}}, 303)
+	r.admin.page(r.openssh, "Accepted", "Anna Smith accepted the risk The lab ends tonight")
+	r.admin.page("/vulnerabilities").hasNot("OpenSSH is out of date")
+	r.admin.page("/vulnerabilities?st=accepted", "OpenSSH is out of date")
+	check(text(r.finding(r.stays), "state") == "accepted" && text(r.finding(r.stays), "verdict") == "exposed", "an accepted finding: %v", r.finding(r.stays))
+	r.admin.page(r.openssh).submit(r.openssh, url.Values{"status": {"open"}}, 303)
+	r.admin.page("/vulnerabilities", "OpenSSH is out of date")
+	check(text(r.finding(r.stays), "state") == "open" && number(r.api.get("/api/v1/findings/counts?state=open"), "total") == open, "not everything came back")
 }
 
 func (r *run) reports() {
