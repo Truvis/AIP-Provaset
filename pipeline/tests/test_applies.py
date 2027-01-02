@@ -110,6 +110,12 @@ def test_the_lists_are_those_of_the_scanner():
     table = go[go.index("var words = map"):go.index("// more are the settings")]
     for fact, words in re.findall(r"(Fact[A-Za-z]+):\s*\{([^}]*)\}", table):
         assert tuple(re.findall(r'"([^"]+)"', words)) == rules.WORDS[names[fact]], fact
+    servers = (ROOT / "internal/applies/servers.go").read_text(encoding="utf-8")
+    called = dict(re.findall(r'\b(Server[A-Za-z]+)\s+= "([a-z-]+)"', servers))
+    table = servers[servers.index("var serverKeys = map"):servers.index("// Servers returns")]
+    found = {called[name]: tuple(re.findall(r'"([^"]+)"', keys)) for name, keys in re.findall(r"(Server[A-Za-z]+): \{\n(.*?)\n\t\},", re.sub(r"//.*", "", table), re.S)}
+    assert found == rules.SERVERS
+    assert rules.WORDS["instances"] == ("sshd", *sorted(rules.SERVERS))
     parse = (ROOT / "internal/applies/parse.go").read_text(encoding="utf-8")
     shapes = dict(re.findall(r'\b(Shape[A-Za-z]+)\s+= "([a-z-]+)"', parse)) | {"ShapePerson": "person", "ShapeNotReadYet": "not-read-yet"}
     table = parse[parse.index("var shapes = map"):parse.index("// Words that a condition can give")]
@@ -232,9 +238,24 @@ def test_a_file_says_which_form_it_has(more):
     plain = lines([condition("aaa")], [flaws(["2099-0001"], ["aaa"])])
     assert plain[0]["schema_version"] == rules.FORMAT and rules.errors(plain) == []
     changed = [*plain[:2], {**plain[2], **more}]
-    assert rules.errors(changed) == ["line 1: the file calls itself 1.0, and what it says is version 1.1: a build, a version that was carried or taken back, or a second line for a flaw"]
+    assert rules.errors(changed) == ["line 1: the file calls itself 1.0, and what it says is version 1.1: a build, a version that was carried or taken back, a second line for a flaw, or a setting of a server beside sshd"]
     assert rules.errors(rules.in_form(changed)) == []
     assert rules.errors([{**plain[0], "schema_version": rules.BUILDS}, *plain[1:]]) == ["line 1: the file calls itself 1.1, and what it says is version 1.0"]
+
+
+def test_a_question_to_a_server():
+    """The questions and the values are closed lists, and the file asks for the engine that knows them."""
+    def asking(key, name="dnsmasq", **change):
+        c = condition("aaa", shape="server-setting", fact={"fact": "instances", "name": name, "key": key}, open=["used"], shut=["not used", "no server"])
+        return rules.in_form(lines([{**c, **change}], [flaws(["2099-0001"], ["aaa"])]))
+
+    good = asking("dnssec")
+    assert good[0]["schema_version"] == rules.BUILDS and rules.errors(good) == []
+    assert rules.errors([{**good[0], "schema_version": rules.FORMAT}, *good[1:]])
+    assert rules.errors(asking("dns", open=["network"], shut=["this machine", "network, dropped"])) == []
+    assert asking("permittunnel", name="sshd", open=["yes"], shut=["no"])[0]["schema_version"] == rules.FORMAT
+    for key, change in (("dnsec", {}), ("dnssec", {"shut": ["off"]}), ("dns", {}), ("dnssec", {"shut": ["not used", "another server"]}), ("dnssec", {"name": "named"})):
+        assert rules.errors(asking(key, **change)), (key, change)
 
 
 def source(top, files):

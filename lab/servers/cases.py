@@ -20,6 +20,8 @@ class Case:
     expect: dict[str, str] = dataclasses.field(default_factory=dict)
     # starts is False when the server refuses these settings.
     starts: bool = True
+    # ipv6 is True when the server needs a kernel with IPv6 for it.
+    ipv6: bool = False
     # not_on are systems that the case does not fit.
     not_on: tuple[str, ...] = ()
 
@@ -119,9 +121,9 @@ DNSMASQ = [
     Case("for this machine, and the socket is open", {"/etc/dnsmasq.d/lab.conf": "listen-address=127.0.0.1\n"}),
     Case("for one card, and the card of this machine", {"/etc/dnsmasq.d/lab.conf": "interface=eth0\nbind-dynamic\n"}),
     Case("DHCP and TFTP for a network", {"/etc/dnsmasq.d/lab.conf": "interface=eth0\ndhcp-range=set:lan,172.17.99.50,172.17.99.99,12h\nenable-tftp\ntftp-root=/srv\n"}, before="mkdir -p /srv"),
-    Case("DHCP for IPv6 alone", {"/etc/dnsmasq.d/lab.conf": "dhcp-range=fd00:99::10, fd00:99::99, 64, 12h\n"}),
+    Case("DHCP for IPv6 alone", {"/etc/dnsmasq.d/lab.conf": "dhcp-range=fd00:99::10, fd00:99::99, 64, 12h\n"}, ipv6=True),
     Case("DHCP without DNS", {"/etc/dnsmasq.d/lab.conf": "port=0\ndhcp-range = 172.17.99.50,172.17.99.99\n"}),
-    Case("a relay for IPv6", {"/etc/dnsmasq.d/lab.conf": "dhcp-relay=fd00:99::1,fd00:98::1,eth0\n"}, before="sysctl -qw net.ipv6.conf.eth0.disable_ipv6=0 2>/dev/null; ip -6 addr add fd00:99::1/64 dev eth0 nodad 2>/dev/null; true"),
+    Case("a relay for IPv6", {"/etc/dnsmasq.d/lab.conf": "dhcp-relay=fd00:99::1,fd00:98::1,eth0\n"}, ipv6=True),
     Case(
         "DNSSEC with a log of the questions",
         {"/etc/dnsmasq.d/lab.conf": "dnssec\nno-resolv\nserver=127.0.0.9\ntrust-anchor=.,20326,8,2,E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D\nlog-queries=extra\n"},
@@ -197,7 +199,7 @@ MARIADB = [
     Case("for every network", {"@/90-lab.cnf": "[mariadbd]\nbind-address = 0.0.0.0   # all\n"}),
     Case("an older and a cut name, and capital letters", {"@/90-lab.cnf": "[server]\nBind_Addr='127.0.0.1'\n"}),
     Case("no network at all", {"@/90-lab.cnf": "[mysqld]\nskip-networking\n"}),
-    Case("no network, and then the network", {"@/90-lab.cnf": "[mysqld]\nskip_networking=1\nbind-address=127.0.0.1\n[mariadb]\nskip-networking=OFF\nloose-bind-address=::\n"}),
+    Case("no network, and then the network", {"@/90-lab.cnf": "[mysqld]\nskip_networking=1\nbind-address=127.0.0.1\n[mariadb]\nskip-networking=OFF\nloose-bind-address=0.0.0.0\n"}),
     Case("groups of other programs and versions", {"@/90-lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n[mysqld_safe]\nbind-address=0.0.0.0\n[mariadb-9.9]\nbind-address=0.0.0.0\n[client]\nplugin-load-add=ha_connect\n[mysqldump]\nskip-networking\n"}),
     Case("a plugin from the file", {"@/90-lab.cnf": "[mariadb]\nbind-address=127.0.0.1\nplugin_load_add = query_cache_info;server_audit=server_audit.so\nplugin-load-add = ha_connect\nperformance_schema=ON\n"}),
     Case("a plugin that somebody has installed", {"@/90-lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n"}, after="mariadb -e \"INSTALL SONAME 'server_audit'\"; systemctl restart mariadb; sleep 2"),

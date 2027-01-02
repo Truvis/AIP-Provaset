@@ -875,6 +875,31 @@ python -m provaforge.applies carry --package openssh --from VERSION --to VERSION
 
 `DIR` is a source that `dpkg-source -x` has unpacked. One whose patches are not applied is refused: the repair of a flaw is often nothing but a patch.
 
+### 9.2 Questions to rsyslog, dnsmasq, avahi-daemon and MariaDB
+
+A condition with the shape `server-setting` can ask the settings of sshd by their own names, and four more servers from a closed list: `{"fact": "instances", "name": "rsyslogd", "key": "module.imtcp"}`. The list stands in `internal/applies/servers.go`, and `applies/rules.py` has the same one. A file with such a question has the form 1.1 and asks for engine 0.7.0.
+
+| Server (`name`) | Question (`key`) | There when |
+| --- | --- | --- |
+| `rsyslogd` | `module.` and `imuxsock`, `imklog`, `imjournal`, `imfile`, `imtcp`, `imptcp`, `imudp`, `imrelp`, `imgssapi`, `imdtls`, `imhttp`, `mmanon`, `omdtls`, `omhttp`, `omelasticsearch`, `omclickhouse`, `ommongodb`, `omamqp1` | The module is loaded |
+| | `listens`, `listens.tcp` (imtcp or imptcp), `listens.imptcp`, `listens.imdtls` | Where it takes messages from a network |
+| | `log-socket`, `log-socket.pid`, `log-socket.annotate` | It reads the log socket of this machine, or another one. It writes the number of the process in place of the one in the message. It adds what the kernel knows of the sender |
+| | `tls.gtls`, `tls.name-check`, `tls.expired-certificates` | The driver for GnuTLS is named. The name in a certificate decides who may come. Certificates that have expired are taken |
+| | `file-names-from-messages`, `messages-to-users`, `template-escapes`, `weekday-names`, `function.replace` (also `wrap`), `call`, `repeated-messages` | Its rules use that |
+| `dnsmasq` | `dns` | Where it answers questions for names |
+| | `dnssec`, `log-queries`, `dhcp4`, `dhcp6`, `dhcp-relay6`, `leasequery`, `tftp`, `split-dns` (names of some domains go to a server of their own) | That is switched on |
+| `avahi-daemon` | `answers` | Where it answers |
+| | `ipv6`, `wide-area`, `dbus`, `user-services` (accounts can add services over the bus) | That is switched on |
+| `mariadbd` | `listens` | Where it listens. MySQL counts here too |
+| | `plugin.` and `connect`, `spider`, `query-cache-info`, `mysql-json`, `server-audit`, `caching-sha2` | The library of the plugin is loaded |
+| | `galera`, `performance-schema` | That is switched on |
+
+- **The values** are `used` and `not used`. For a question with "where" they are `network`, `this machine` and `nowhere`, and for `dns` also `network, dropped`: the socket is open to the network, and dnsmasq drops what does not come from this machine, for TCP when the connection stands already. Think about which of the two a flaw needs. `no server` is the value when none runs and none starts on its own. A value that is not in this list makes the file a bad one.
+- **Several servers have several values**, and one that lets the flaw in is enough. `another server` stands beside them when one more is there that nobody could read. No condition may list it, so it never shuts anything.
+- **"Not used" needs the files and the process.** The files count when the running program has read them as they are now. What its sockets and its loaded libraries show can only add to them. The plugins of MariaDB stand in a table of its data too, so without a look at the running program, which takes root, they are not read.
+- **An account that can log in to the server can do more.** These are the settings of an administrator of the machine. Somebody who may use `INSTALL PLUGIN` or `SET GLOBAL` in MariaDB changes some of them without a file. Write that down as a condition of its own when the flaw is about such an account.
+- **Prove it with the program**, as for every condition. `lab/servers/` has the machines and 81 ways to write these settings, and holds every answer against what the program says about itself.
+
 ## 10. Rules that say what a device is
 
 A search of a network reads the greeting of each device. What a greeting means stands in `content/fingerprints/<product>.json`, one file per product. A rule names nothing that is sent: the questions are a closed table in `internal/outside/greet`.

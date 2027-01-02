@@ -149,6 +149,9 @@ func (p *dnsmasqParser) file(name string, mayBeAbsent bool) error {
 	if p.files++; p.files > maxDnsmasqFiles {
 		return fmt.Errorf("more than %d files: %w", maxDnsmasqFiles, errConfSyntax)
 	}
+	if name == "/dev/null" {
+		return nil
+	}
 	there, isDir, err := p.d.c.exists(p.d.ctx, name)
 	switch {
 	case err != nil:
@@ -157,9 +160,6 @@ func (p *dnsmasqParser) file(name string, mayBeAbsent bool) error {
 		return nil
 	case !there || isDir:
 		return fmt.Errorf("%s is no file, and dnsmasq does not start without it: %w", name, errConfSyntax)
-	}
-	if name == "/dev/null" {
-		return nil
 	}
 	if !p.servers {
 		id, known := p.d.c.identify(p.d.ctx, []string{name})[name]
@@ -199,8 +199,9 @@ func (p *dnsmasqParser) file(name string, mayBeAbsent bool) error {
 	return nil
 }
 
-// A comma and a few more signs that stood in quotes do not divide a value.
-const dnsmasqMeta = ",#*:/@"
+// A comma that stood in quotes does not divide a value, and a blank there is no blank at its end.
+// dnsmasq hides more signs than these, and it makes no difference to what is asked here.
+const dnsmasqMeta = ", "
 
 func unhide(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -213,7 +214,7 @@ func unhide(s string) string {
 
 // dnsmasqLine reads one line: a name, and "=" with a value.
 func dnsmasqLine(line string) (dnsmasqOption, error) {
-	if strings.ContainsAny(line, "\x00\x01\x02\x03\x04\x05\x06") {
+	if strings.ContainsAny(line, "\x00\x01\x02") {
 		return dnsmasqOption{}, fmt.Errorf("a line is no text")
 	}
 	var out strings.Builder

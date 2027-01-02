@@ -11,7 +11,8 @@ from typing import Any
 from .. import schemas, versions
 
 # The version of the file, and the one of a file that says more: which builds of a kernel were read, which versions code has carried
-# an answer to or somebody has taken back, and what a flaw takes in one version and not in another (internal/applies/parse.go).
+# an answer to or somebody has taken back, what a flaw takes in one version and not in another, and the settings of a server beside
+# sshd (internal/applies/parse.go).
 # An engine before 0.7.0 refuses the second one, so an index with it asks for that engine (signing.py).
 FORMAT, BUILDS = "1.0", "1.1"
 KINDS = ("condition", "flaws")
@@ -47,8 +48,35 @@ WORDS: dict[str, tuple[str, ...]] = {
     "net_setup": ("ipsec", "card-that-decrypts", "vrf", "load-balancer"),
     "settings": ("resolver-no-aaaa", "locale-yi", "pam-userdb", "pam-namespace", "pam-access", "krb5-name-rules", "openvt-key", "user-mounts-idmap", "user-binds", "vim-haredoc",
                  "guest-agent-adds-keys", "huge-pages", "foreign-architecture", "busybox-setuid", "cd-for-users"),
-    "file_mode": ("tracing",), "lsm": ("selinux", "apparmor"), "instances": ("sshd",),
+    "file_mode": ("tracing",), "lsm": ("selinux", "apparmor"), "instances": ("sshd", "avahi-daemon", "dnsmasq", "mariadbd", "rsyslogd"),
 }
+# What a condition can ask those servers beside sshd. internal/applies/servers.go has the same lists and says what each one means.
+SERVERS: dict[str, tuple[str, ...]] = {
+    "rsyslogd": (
+        "module.imuxsock", "module.imklog", "module.imjournal", "module.imfile", "module.imtcp", "module.imptcp", "module.imudp", "module.imrelp", "module.imgssapi", "module.imdtls",
+        "module.imhttp", "module.mmanon", "module.omdtls", "module.omhttp", "module.omelasticsearch", "module.omclickhouse", "module.ommongodb", "module.omamqp1",
+        "listens", "listens.tcp", "listens.imptcp", "listens.imdtls",
+        "log-socket", "log-socket.pid", "log-socket.annotate", "tls.gtls", "tls.name-check", "tls.expired-certificates", "file-names-from-messages", "messages-to-users",
+        "template-escapes", "function.replace", "call", "weekday-names", "repeated-messages",
+    ),
+    "dnsmasq": ("dns", "dnssec", "log-queries", "dhcp4", "dhcp6", "dhcp-relay6", "leasequery", "tftp", "split-dns"),
+    "avahi-daemon": ("answers", "ipv6", "wide-area", "dbus", "user-services"),
+    "mariadbd": (
+        "listens",
+        "plugin.connect", "plugin.spider", "plugin.query-cache-info", "plugin.mysql-json", "plugin.server-audit", "plugin.caching-sha2", "galera", "performance-schema",
+    ),
+}
+
+
+def server_values(server: str, key: str) -> tuple[str, ...]:
+    """The values that a condition can list. "another server" can stand beside them in an answer, and no condition may list it."""
+    if (server, key) == ("dnsmasq", "dns"):
+        return ("network", "network, dropped", "this machine", "nowhere", "no server")
+    if key == "answers" or key == "listens" or key.startswith("listens."):
+        return ("network", "this machine", "nowhere", "no server")
+    return ("used", "not used", "no server")
+
+
 # Facts that are true for a moment only, or that somebody can change without rights. A proof has to say what happens then.
 _BY_ACCOUNT = re.compile(r"\b(account|root|device)\b", re.IGNORECASE)
 
@@ -57,7 +85,8 @@ def form_of(lines: list[dict[str, Any]]) -> str:
     """The version that a file has to have by what it says."""
     body = lines[1 + lines[0]["conditions"] :]
     names = [(line["package"], cve) for line in body for cve in line["ids"]]
-    return BUILDS if "builds" in lines[0] or any("carried" in line or "not" in line for line in body) or len(set(names)) < len(names) else FORMAT
+    servers = any(c.get("fact", {}).get("fact") == "instances" and c["fact"].get("name") in SERVERS for c in lines[1 : 1 + lines[0]["conditions"]])
+    return BUILDS if servers or "builds" in lines[0] or any("carried" in line or "not" in line for line in body) or len(set(names)) < len(names) else FORMAT
 
 
 def in_form(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -116,7 +145,7 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
     if len(body) <= n:
         out.append("the file names no flaw")
     if not out and head["schema_version"] != (form := form_of(lines)):
-        out.append(f"line 1: the file calls itself {head['schema_version']}, and what it says is version {form}" + (": a build, a version that was carried or taken back, or a second line for a flaw" if form == BUILDS else ""))
+        out.append(f"line 1: the file calls itself {head['schema_version']}, and what it says is version {form}" + (": a build, a version that was carried or taken back, a second line for a flaw, or a setting of a server beside sshd" if form == BUILDS else ""))
     builds = [(b["package"], b["version"]) for b in head.get("builds", ())]
     out += [f"line 1: the build {version} of {package} stands twice" for package, version in sorted({b for b in builds if builds.count(b) > 1})]
     out += [f"no flaw takes the condition {name}" for name in sorted(set(conditions) - used)]
@@ -144,6 +173,9 @@ def _condition(c: dict[str, Any]) -> Iterable[str]:
         yield f"the shape {c['shape']} does not ask the fact {c['fact']['fact']}"
     yield from (f"the fact {c['fact']['fact']} {why}" for why in _fact(c["fact"]))
     lists = [c["open"], c.get("shut", []), c.get("loose", [])]
+    if c["fact"]["fact"] == "instances" and c["fact"].get("key") in SERVERS.get(c["fact"].get("name", ""), ()):
+        can = server_values(c["fact"]["name"], c["fact"]["key"])
+        yield from (f"{c['fact']['key']} of {c['fact']['name']} never has the value {v!r}" for mine in lists for v in mine if v not in can)
     for i, mine in enumerate(lists):
         for other in lists[:i] + lists[i + 1 :]:
             yield from (f"the value {v!r} stands in two lists" for v in mine if _matches(other, v))
@@ -161,6 +193,8 @@ def _fact(fact: dict[str, Any]) -> Iterable[str]:
         yield f"takes {', '.join(sorted(want)) or 'nothing'} and has {', '.join(sorted(has)) or 'nothing'}"
     elif fact["fact"] in WORDS and fact["name"] not in WORDS[fact["fact"]]:
         yield f"does not know {fact['name']!r}"
+    elif fact["fact"] == "instances" and fact["key"] not in SERVERS.get(fact["name"], (fact["key"],)):
+        yield f"does not know {fact['key']!r} of {fact['name']}"
 
 
 def _matches(values: list[str], value: str) -> bool:

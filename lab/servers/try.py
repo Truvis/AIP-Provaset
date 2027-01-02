@@ -50,7 +50,9 @@ class Machine:
             if sh("systemctl is-system-running").strip() in ("running", "degraded"):
                 break
             time.sleep(1)
-        # Each container shares the limits of the machine for services that start again and again.
+        # Docker gives no IPv6 to a container, and the servers ask for it.
+        sh("for c in all default lo eth0; do sysctl -qw net.ipv6.conf.$c.disable_ipv6=0; done; ip -6 addr add fd00:99::1/64 dev eth0 nodad; true")
+        self.ipv6 = "ok" in sh("test -e /proc/net/if_inet6 && echo ok")
         sh(f"tar cf /root/lab-kept.tar {KEPT} 2>/dev/null; mkdir -p /lab /var/log/lab; command -v openssl >/dev/null && cd /lab && openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj /CN=a.example 2>/dev/null && cp cert.pem ca.pem; true")
         self.late = "/etc/mysql/mariadb.conf.d" if "ok" in sh("test -d /etc/mysql/mariadb.conf.d && echo ok") else "/etc/my.cnf.d"
         self.exe = "/usr/sbin/mariadbd" if "ok" in sh("test -x /usr/sbin/mariadbd && echo ok") else "/usr/libexec/mariadbd"
@@ -174,7 +176,7 @@ def truth_dnsmasq(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
     out["dhcp4"] = used(bool(re.search(r"DHCP, (IP range|static|proxy|sockets)", log)))
     out["dhcp6"] = used("DHCPv6, " in log)
     out["dhcp-relay6"] = used(bool(re.search(r"DHCP relay from [0-9a-f]*:", log)))
-    out["tftp"] = used("TFTP " in log)
+    out["tftp"] = used(bool(re.search(r"^TFTP (enabled|root)", log, re.M)))
     out["split-dns"] = used(bool(re.search(r"using nameserver \S+ for domain", log)))
     if dns:
         out["log-queries"] = used("query[A]" in log)
@@ -188,7 +190,8 @@ def truth_avahi(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
     log = sh(f"journalctl -o cat _PID={pid} 2>/dev/null")
     cards = set(re.findall(r"New relevant interface (\S+)\.IPv[46] for mDNS", log))
     out = {"answers": where(["127.0.0.1" if n == "lo" else "" for n in cards])}
-    out["ipv6"] = used(any(a == "::" for _, a, n in m.sockets("avahi-daemon") if n == 5353))
+    if m.ipv6:
+        out["ipv6"] = used(any(a == "::" for _, a, n in m.sockets("avahi-daemon") if n == 5353))
     bus = "ok" in sh("busctl --no-pager list 2>/dev/null | grep -q 'org.freedesktop.Avahi .*avahi-daemon' && echo ok")
     out["dbus"] = used(bus)
     out["user-services"] = used(bus and "Established" in sh("timeout 4 avahi-publish -s lab _http._tcp 8099 2>&1"))
@@ -225,9 +228,9 @@ def main() -> int:
         for case in list_:
             if system in case.not_on or len(only) > 1 and only[1] not in case.name:
                 continue
-            for other in c.UNITS.values():
-                if other != c.UNITS[server]:
-                    continue
+            if case.ipv6 and not m.ipv6:
+                print(f"{system} {server}: {case.name}: not tried, this kernel has no IPv6", flush=True)
+                continue
             m.put(case)
             dump = rsyslog_dump(m, case) if server == "rsyslogd" else ""
             runs = m.start(c.UNITS[server])

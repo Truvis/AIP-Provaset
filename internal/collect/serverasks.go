@@ -113,7 +113,7 @@ func (c *collector) askServer(ctx context.Context, name string, keys []string) m
 	for _, key := range keys {
 		got[key] = &answer{}
 		if len(gaps) > 0 {
-			got[key].why = "Whether another " + name + " is there could not be read: " + gaps[0]
+			got[key].why = "Another " + name + " may be there: " + gaps[0]
 		}
 	}
 	there := false
@@ -128,7 +128,7 @@ func (c *collector) askServer(ctx context.Context, name string, keys []string) m
 			switch {
 			case a.value == "":
 				if g.why == "" || len(gaps) > 0 {
-					g.why = "The settings of " + name + " could not be read: " + a.why
+					g.why = name + ": " + a.why
 				}
 			case !slices.Contains(g.values, a.value):
 				g.values = append(g.values, a.value)

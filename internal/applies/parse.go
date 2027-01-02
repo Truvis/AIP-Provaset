@@ -33,8 +33,9 @@ import (
 
 // FormatVersion is the schema_version of the file. FormatBuilds is that of a file that says more:
 // which builds of a kernel were read, for which versions code has carried an answer or somebody has
-// taken it back, and what a flaw takes in one version and not in another. Engines before 0.7.0 do
-// not know the second one, so an index with it asks for that engine.
+// taken it back, what a flaw takes in one version and not in another, and the settings of a server
+// beside sshd. Engines before 0.7.0 do not know the second one, so an index with it asks for that
+// engine.
 const (
 	FormatVersion = "1.0"
 	FormatBuilds  = "1.1"
@@ -303,7 +304,7 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		}
 	}
 	if f.more && h.SchemaVersion == FormatVersion {
-		return nil, fmt.Errorf("header: version %s has no builds, no carried or not, and one line for a flaw. That is version %s", FormatVersion, FormatBuilds)
+		return nil, fmt.Errorf("header: version %s has no builds, no carried or not, one line for a flaw, and the settings of no server but sshd. That is version %s", FormatVersion, FormatBuilds)
 	}
 	return f, nil
 }
@@ -376,6 +377,7 @@ func (f *File) condition(text []byte, last *string) error {
 	}
 	*last = c.ID
 	f.Conditions[c.ID] = c
+	f.more = f.more || c.Fact != nil && c.Fact.ofServers()
 	return nil
 }
 
@@ -454,6 +456,10 @@ func (c *Condition) Check() error {
 	for _, v := range slices.Concat(c.Open, c.Shut, c.Loose) {
 		if err := plain(v, maxText); err != nil {
 			return fmt.Errorf("a value: %w", err)
+		}
+		// What nobody could read stands beside the values, and it may never let or shut anything.
+		if c.Fact.ofServers() && (v == AnotherServer || !slices.Contains(ServerValues(c.Fact.Name, c.Fact.Key), v)) {
+			return fmt.Errorf("%s of %s never has the value %q", c.Fact.Key, c.Fact.Name, clip(v))
 		}
 	}
 	for i, list := range [][]string{c.Open, c.Shut, c.Loose} {

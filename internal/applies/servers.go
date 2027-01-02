@@ -88,6 +88,9 @@ func ServerValues(server, key string) []string {
 	return []string{Used, NotUsed, NoServer, AnotherServer}
 }
 
+// ofServers reports whether a question is one to a server with a closed list.
+func (a Ask) ofServers() bool { return a.Fact == FactInstances && serverKeys[a.Name] != nil }
+
 // checkServer holds the request for a setting of a server against the lists.
 func checkServer(server, key string) error {
 	if server == "sshd" {
