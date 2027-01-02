@@ -148,6 +148,15 @@ def test_where_a_flaw_is_and_what_leads_there(tmp_path):
     assert [s.block.name for s in case.spots["debian-12"]] == ["parse"] and [(n, b.name) for n, b in place.way] == [(1, "relp_take"), (2, "main")] and place.whole
 
 
+def test_a_place_that_is_in_no_function(tmp_path):
+    lines = [f"failregex{n} = ^bad {n}$" for n in range(60)]
+    tree = Archive("1-1", {"filter.conf": "\n".join(lines) + "\n"}).tree(tmp_path)
+    diff = "--- a/filter.conf\n+++ b/filter.conf\n@@ -30,3 +30,3 @@\n failregex29 = ^bad 29$\n-failregex30 = ^bad 30$\n+failregex30 = ^worse 30$\n failregex31 = ^bad 31$\n"
+    case, sight = case_of(tree, diff=diff)
+    (spot,) = case.spots["debian-12"]
+    assert 31 in spot.lines and spot.block.first <= 31 <= spot.block.last and "failregex30" in cases.excerpt(sight.file("filter.conf"), spot.block, spot.lines)
+
+
 def test_code_that_is_not_in_the_source(tmp_path):
     tree = Archive("1-1", {"other.c": "int main(void)\n{\n\treturn 0;\n}\n"}).tree(tmp_path)
     long = REPAIR.replace("int parse(", "int relp_parse_it(")

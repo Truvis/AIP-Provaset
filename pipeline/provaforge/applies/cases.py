@@ -116,8 +116,10 @@ def touched(diff: str, sight: Sight) -> tuple[list[Spot], list[str]]:
                 continue
             line = at
             for row in body:
-                if row[0] != " " and row[1:].strip() and (block := file.at(min(max(line + 1, 1), len(file.lines)))) is not None:
-                    spots.setdefault((block.path, block.name, block.first), Spot(block)).lines.add(line + 1)
+                if row[0] != " " and row[1:].strip():
+                    here = min(max(line + 1, 1), len(file.lines))
+                    block = file.at(here) or next((s.block for s in spots.values() if s.block.path == path and s.block.first <= here <= s.block.last), None) or file.around(here)
+                    spots.setdefault((block.path, block.name, block.first), Spot(block)).lines.add(here)
                 line += row[0] != "+"
     return list(spots.values()), lost
 

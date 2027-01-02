@@ -106,6 +106,12 @@ class File:
         """The block around a line, the smallest one."""
         return min((b for b in self.blocks if b.first <= line <= b.last), key=lambda b: b.last - b.first, default=None)
 
+    def around(self, line: int, lines: int = 15) -> Block:
+        """The lines around a place that is in no function, such as in a file with settings. It has no name that somebody could call."""
+        first, last = max(1, line - lines), min(len(self.lines), line + lines)
+        text = plain(self.path, "\n".join(self.lines[first - 1 : last]))
+        return Block(self.path, f"(around line {line})", first, last, text, frozenset(_WORD.findall(text)))
+
     def named(self, name: str) -> list[Block]:
         return [b for b in self.blocks if b.name == name] or ([self._block(i) for i in sorted(self.code.named([name])) if self.code.pieces[i].kind != "prototype"] if self.code is not None else [])
 
@@ -157,7 +163,7 @@ class Sight:
         whole = True
         while rest:
             step, block = rest.pop(0)
-            if block.name == "main":
+            if block.name == "main" or block.name.startswith("("):
                 continue
             if len(block.name) < 4 or block.name in ("init", "close", "open", "read", "write", "free", "next", "self"):
                 whole = False
