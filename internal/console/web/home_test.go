@@ -138,3 +138,23 @@ func TestWayOutOfATrouble(t *testing.T) {
 		}
 	}
 }
+
+// An ordinary account does not see which program has a port. The card "Runs now" then says what
+// follows from the port and that the rest is not known, and never that nothing listens.
+func TestRunsNow(t *testing.T) {
+	all := []model.OpenPort{{Proto: "tcp", Address: "0.0.0.0", Port: 22}, {Proto: "tcp", Address: "::", Port: 22}}
+	prog := func(name, pack, account string, hidden bool, ports ...model.OpenPort) model.RunningProgram {
+		return model.RunningProgram{Name: name, Package: pack, Account: account, Processes: 1, PortsHidden: hidden, Ports: ports}
+	}
+	got := homeRunsOf(core.Machine{}, &model.Inventory{Ports: all, Programs: []model.RunningProgram{
+		prog("dbus-daemon", "dbus-daemon", "messagebus", true), prog("sshd", "openssh-server", "provaset", false), prog("sshd", "openssh-server", "root", true), {Name: "apt.systemd.daily", Package: "apt"},
+	}})
+	if len(got) != 2 || got[0].Name != "sshd" || got[0].Ports != "22" || got[0].Reach != "The whole network" || got[1].Name != "dbus-daemon" || !got[1].Hidden || got[1].Ports != "" {
+		t.Errorf("an ordinary account: %+v", got)
+	}
+	// Somebody who sees everything knows that a program has no port.
+	got = homeRunsOf(core.Machine{}, &model.Inventory{Complete: true, Programs: []model.RunningProgram{prog("cron", "cron", "root", false), prog("sshd", "openssh-server", "root", false, all...)}})
+	if len(got) != 2 || got[0].Name != "sshd" || got[1].Name != "cron" || got[1].Hidden {
+		t.Errorf("the user root: %+v", got)
+	}
+}

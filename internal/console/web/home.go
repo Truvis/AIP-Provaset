@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,8 +90,52 @@ type homeOne struct {
 	RunsAll    int
 }
 
+// homeRuns is a program that runs, with everything that listens for it.
 type homeRuns struct {
 	Name, Package, Ports, Reach, ReachIcon string
+	Hidden                                 bool // the account may not see whether it has a port
+}
+
+// homeRunsOf are the programs that run, those with a port first. A program that runs under two
+// accounts has one row: who starts it stands on the page of the services.
+func homeRunsOf(m core.Machine, inv *model.Inventory) (out []homeRuns) {
+	type key struct{ name, pack string }
+	var order []key
+	rows, ports := map[key]*homeRuns{}, map[key][]core.PortRow{}
+	for _, p := range core.PortRows(m, inv) { // those that the most people reach come first
+		if p.Program != nil {
+			k := key{p.Program.Name, p.Program.Package}
+			ports[k] = append(ports[k], p)
+		}
+	}
+	for _, prog := range inv.Programs {
+		k := key{prog.Name, prog.Package}
+		if prog.Processes == 0 {
+			continue
+		}
+		if x := rows[k]; x != nil {
+			x.Hidden = x.Hidden || prog.PortsHidden
+			continue
+		}
+		order = append(order, k)
+		rows[k] = &homeRuns{Name: core.Visible(prog.Name, 60), Package: core.Visible(prog.Package, 60), Hidden: prog.PortsHidden}
+	}
+	for _, k := range order {
+		x := rows[k]
+		var list []string
+		for _, p := range ports[k] {
+			if n := itoa(p.Port); !contains(list, n) {
+				list = append(list, n)
+			}
+		}
+		if x.Ports = strings.Join(list, ", "); x.Ports != "" {
+			x.Reach = ports[k][0].Words()
+			x.ReachIcon, _ = reachLooks(ports[k][0].Reach)
+		}
+		out = append(out, *x)
+	}
+	slices.SortStableFunc(out, func(a, b homeRuns) int { return btoi(a.Ports == "") - btoi(b.Ports == "") })
+	return out
 }
 
 func (s *Server) home(w http.ResponseWriter, r *Request) error {
@@ -353,26 +398,8 @@ func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*
 		out.Facts = append(out.Facts, Pair{Name: "Containers", Text: c})
 	}
 	out.Facts = append(out.Facts, Pair{Name: "Read", Text: atTime(r.Now, x.LastGoodScanAt)})
-	for _, prog := range inv.Programs {
-		if prog.Processes == 0 {
-			continue
-		}
-		if out.RunsAll++; len(out.Runs) == 6 {
-			continue
-		}
-		y := homeRuns{Name: core.Visible(prog.Name, 60), Package: core.Visible(prog.Package, 60)}
-		var list []string
-		for _, o := range prog.Ports {
-			if n := itoa(o.Port); !contains(list, n) {
-				list = append(list, n)
-			}
-		}
-		if y.Ports = strings.Join(list, ", "); y.Ports != "" {
-			reach := core.PortRow{On: prog.Ports, Reach: core.PortReachOf(x, prog.Ports)}
-			y.Reach = reach.Words()
-			y.ReachIcon, _ = reachLooks(reach.Reach)
-		}
-		out.Runs = append(out.Runs, y)
-	}
+	out.Runs = homeRunsOf(x, inv)
+	out.RunsAll = len(out.Runs)
+	out.Runs = out.Runs[:min(out.RunsAll, 6)]
 	return out, nil
 }

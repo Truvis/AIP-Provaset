@@ -70,7 +70,9 @@ async function main() {
   let browser, stopped = false;
   try {
     await lab.listen();
-    if (!begun) { await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); }); fs.writeFileSync(file, "{}"); }
+    // A lab that was kept gets the image as it is now: Compose starts the console again when it is another one.
+    await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); });
+    if (!begun) fs.writeFileSync(file, "{}");
     // The browser trusts this one certificate and no other, as after a person
     // has compared its fingerprint. The step "start" shows the warning first.
     const flags = (spki) => ["--no-proxy-server", "--disable-auto-reload", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];
