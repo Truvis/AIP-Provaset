@@ -10,6 +10,7 @@ from typing import Any
 from .. import schemas, versions
 
 KINDS = ("condition", "flaws")
+KERNEL = "linux"  # the package whose answers hold for one list of settings alone
 # What a condition of each shape can ask. The same table is in internal/applies/parse.go, and a test holds them together.
 SHAPES: dict[str, tuple[str, ...]] = {
     "kernel-setting": ("sysctl", "lsm", "file_mode", "rights"),
@@ -94,10 +95,24 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
             elif before and versions.highest(kind, before) == versions.highest(kind, [*before, *line["versions"]]):
                 out.append(f"line {number}: {cve} was read for a newer version of {line['package']} in an earlier line")
             before += line["versions"]
+        out += [f"line {number}: {why}" for why in _versions(line)]
     if len(body) <= n:
         out.append("the file names no flaw")
+    builds = [(b["package"], b["version"]) for b in head.get("builds", ())]
+    out += [f"line 1: the build {version} of {package} stands twice" for package, version in sorted({b for b in builds if builds.count(b) > 1})]
     out += [f"no flaw takes the condition {name}" for name in sorted(set(conditions) - used)]
     return out
+
+
+def _versions(line: dict[str, Any]) -> Iterable[str]:
+    """carried are versions that no reader has looked at, and not those for which somebody has taken the line back."""
+    versions_, carried, gone = set(line["versions"]), set(line.get("carried", ())), set(line.get("not", ()))
+    if carried - versions_:
+        yield f"{', '.join(sorted(carried - versions_))} was carried, and is none of the versions"
+    if carried == versions_:
+        yield "every version was carried, and somebody has to have read one"
+    if gone & versions_:
+        yield f"{', '.join(sorted(gone & versions_))} is one of the versions, and the line says that it does not hold there"
 
 
 def _condition(c: dict[str, Any]) -> Iterable[str]:
@@ -149,6 +164,9 @@ def warnings(lines: list[dict[str, Any]], today: dt.date | None = None) -> list[
         for names in line["all"]:
             for name in [names] if isinstance(names, str) else names:
                 counts[name] = counts.get(name, 0) + len(line["ids"])
+    settings = {(b["package"], b["version"]) for b in head.get("builds", ()) if b.get("settings")}
+    nobody = {(line["package"], version) for line in body[n:] if line["package"] == KERNEL for version in line["versions"]} - settings
+    out += [f"nobody wrote down with which settings {version} of {package} was built, so every flaw is \"Not checked\" there: python -m provaforge.applies follow" for package, version in sorted(nobody)]
     for name, c in conditions.items():
         proven = c.get("proven")
         if proven and not c["checked_by"]:

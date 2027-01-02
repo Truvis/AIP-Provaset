@@ -24,7 +24,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--time", help="the time of the data, like 2026-12-26T21:00:00Z (default: the one in the file)")
     p.add_argument("files", nargs="*", type=Path, help="(default: every file in data/applies)")
-    p = sub.add_parser("carry", help="let flaws keep what was read about them in a new version, where their files are the same")
+    p = sub.add_parser("carry", help="let flaws of a package that is no kernel keep what was read about them in a new version, where the files are the same")
     p.add_argument("file", type=Path)
     p.add_argument("--package", required=True)
     p.add_argument("--from", required=True, dest="before", metavar="VERSION")
@@ -32,6 +32,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--old", required=True, type=Path, help="the unpacked source of the version that was read")
     p.add_argument("--new", required=True, type=Path, help="the unpacked source of the new version")
     p.add_argument("--names", type=Path, help='JSON: {"CVE-...": [files that its repair changes]}. Without it the whole sources have to be the same')
+    p.add_argument("--gates", type=Path, help='JSON: {"condition": [files that ask for it, [] when none does]}, for every condition of the flaws in --names')
     p = sub.add_parser("places", help="write down which pieces of the source the repair of each flaw of the kernel touches (needs git)", description=places.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("file", type=Path)
     p.add_argument("--read", required=True, metavar="VERSION", help="the build that was read")
@@ -78,15 +79,16 @@ def main(argv: list[str] | None = None) -> int:
         else:
             write.check(args.file)
             lines = [parse_json(line) for line in args.file.read_bytes().splitlines()]
-            if args.names:
-                names = parse_json(args.names.read_bytes())
-                out, again = carry.carry(lines, args.package, args.before, args.version, lambda cve: carry.same_files(args.old, args.new, names.get(cve, ())))
-            else:
-                same = carry.same_trees(args.old, args.new)
-                out, again = carry.carry(lines, args.package, args.before, args.version, lambda cve: same)
-            args.file.write_bytes(b"".join(files.dump(line) + b"\n" for line in out))
+            names, gates = (parse_json(path.read_bytes()) if path else None for path in (args.names, args.gates))
+            result = carry.carry(lines, args.package, args.before, args.version, args.old, args.new, names, gates)
+            args.file.write_bytes(b"".join(files.dump(line) + b"\n" for line in result.lines))
             write.check(args.file)
-            print(f"{args.package} {args.version}: {len(again)} flaws have to be read again" + (": " + ", ".join(again) if again else ""))
+            print(f"{args.package} {args.version}: {len(result.again)} flaws have to be read again")
+            for cve, why in result.again.items():
+                print(f"  {cve}: {why}")
+            if result.not_looked_at:
+                print(f"{len(result.not_looked_at)} files changed, and nobody named them. Look whether one of them lets somebody in:")
+                print("\n".join(f"  {name}" for name in result.not_looked_at))
     except (PipelineError, FeedError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

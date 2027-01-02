@@ -345,13 +345,16 @@ class Compared:
     def _rules_beside(self, path: str) -> Iterable[str]:
         """Changed files with build rules in the directory of a file and in those above it."""
         above = {path.rsplit("/", n)[0] if n <= path.count("/") else "" for n in range(1, path.count("/") + 2)}
-        for rules in self.changed:
-            if _RULES.search(rules) and (rules.rpartition("/")[0] in above):
-                if rules == "Makefile":  # the version stands in it
-                    here = [re.sub(r"(?m)^(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*$", "", s.text(rules) or "") for s in (self.old, self.new)]
-                    if here[0] == here[1] and here[0].strip():
-                        continue
-                yield rules
+        return (rules for rules in self.changed_rules() if rules.rpartition("/")[0] in above)
+
+    def changed_rules(self) -> list[str]:
+        """The files with build rules that are not the same."""
+        return [path for path in self.changed if _RULES.search(path) and not (path == "Makefile" and self._only_the_number())]
+
+    def _only_the_number(self) -> bool:
+        """Whether nothing but the version differs in the first file of the build rules."""
+        here = [re.sub(r"(?m)^(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*$", "", s.text("Makefile") or "") for s in (self.old, self.new)]
+        return here[0] == here[1] and bool(here[0].strip())
 
     def option(self, cve: str, place: Place, option: str) -> Shown:
         """Whether the code of a flaw is in no kernel without a setting."""

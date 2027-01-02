@@ -298,6 +298,7 @@ FEED_HOSTS = (
     "kernel.googlesource.com",  # the mirror that git.kernel.org names for single pages
     "cdn.kernel.org",
     "deb.debian.org",
+    "snapshot.debian.org",  # every package that Debian has ever had, for a build of the kernel that the archive no longer keeps
     "archive.ubuntu.com",
 )
 

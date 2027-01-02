@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import io
 import json
 import lzma
@@ -45,16 +47,21 @@ def source_package(tree):
     return deb({"usr/src/linux-source-6.12.tar.xz": tar({f"linux-source-6.12/{path}": text.encode() for path, text in tree.items()}, "xz")})
 
 
-def config_package(text="CONFIG_THING=m\n"):
-    more = "".join(f"CONFIG_N{n}=y\n" for n in range(1100))
-    return deb({"usr/src/linux-config-6.12/config.amd64_none_amd64.xz": lzma.compress((text + more).encode())})
+SETTINGS = "# Linux/x86 6.12 Kernel Configuration\nCONFIG_THING=m\n# CONFIG_OTHER is not set\n" + "".join(f"CONFIG_N{n}=y\n" for n in range(1100))
 
 
-def listing(versions, digests):
-    import hashlib
+def config_package(text=SETTINGS):
+    return deb({"usr/src/linux-config-6.12/config.amd64_none_amd64.xz": lzma.compress(text.encode()), "usr/src/linux-config-6.12/config.amd64_none_cloud-amd64.xz": lzma.compress(b"CONFIG_THING=y\n")})
 
+
+def digest(body):
+    return hashlib.sha256(body).hexdigest()
+
+
+def listing(versions, packages):
     return lzma.compress("".join(
-        f"Package: linux-source-6.12\nVersion: {v}\nFilename: pool/updates/main/l/linux/linux-source-6.12_{v}_all.deb\nSize: 1\nSHA256: {hashlib.sha256(digests[v]).hexdigest()}\n\n" for v in versions).encode())
+        f"Package: linux-{what}-6.12\nVersion: {v}\nFilename: pool/updates/main/l/linux/linux-{what}-6.12_{v}_{arch}.deb\nSize: 1\nSHA256: {digest(body)}\n\n"
+        for v in versions for what, arch, body in (("source", "all", packages[v]), ("config", "amd64", config_package()))).encode())
 
 
 TREES = {
@@ -101,6 +108,11 @@ def versions_of(found):
     return {cve: line["versions"] for cve, line in carry.flaws_of(found, "linux").items()}
 
 
+def carried_of(found):
+    """What no reader has looked at."""
+    return {cve: line.get("carried", []) for cve, line in carry.flaws_of(found, "linux").items()}
+
+
 def follow(site, tmp_path, now=FILE, before=None, **options):
     downloads = site.downloads(tmp_path / "feeds")
     try:
@@ -116,6 +128,10 @@ def test_a_new_build(site, tmp_path):
     assert rules.errors(result.lines) == []
     # 3 is repaired in the new build, so nobody asks for it there. 4 says only that nobody has read it, and that stays true.
     assert versions_of(result.lines) == {"2099-0001": [OLD, NEW], "2099-0002": [OLD, NEW], "2099-0003": [OLD], "2099-0004": [OLD, NEW]}
+    assert carried_of(result.lines) == {"2099-0001": [NEW], "2099-0002": [NEW], "2099-0003": [], "2099-0004": [NEW]}
+    first, second = result.lines[0]["builds"]
+    assert (first["version"], second["version"]) == (OLD, NEW) and first["source"] == digest(source_package(TREES[OLD])) and second["settings"] == first["settings"] == {"amd64": debian.digest_of(SETTINGS)}
+    assert "shown" not in first and list(second["shown"]) == [OLD] and second["rules_of"] == OLD
     assert result.waiting == {NEW: []} and carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers carried"
     assert not list((tmp_path / "feeds").glob("*.deb")), "the sources do not stay on the disk"
 
@@ -137,6 +153,7 @@ def test_the_next_one_changes_the_flaw(site, tmp_path):
     # Somebody reads the flaw again and says something else about it. Then the old answer for it is gone.
     other = [*FILE[:3], flaws(["2099-0001"], ["the-gate"], versions=[OLD, NEWER], checked=()), flaws(["2099-0002", "2099-0003"], ["the-gate"], versions=[OLD]), *FILE[4:]]
     third, _ = follow(site, tmp_path, now=other, before=result.lines)
+    assert carried_of(third.lines)["2099-0001"] == [NEW]
     assert versions_of(third.lines)["2099-0001"] == [OLD, NEW, NEWER], "it is carried to the build between, and keeps what was read"
     assert versions_of(third.lines)["2099-0002"] == [OLD, NEW, NEWER]
 
@@ -167,11 +184,152 @@ def test_a_build_that_is_gone_from_the_lists(site, tmp_path):
 
 def test_a_source_that_is_another_one(site, tmp_path):
     site.put(f"{SECURITY}/pool/updates/main/l/linux/linux-source-6.12_{NEW}_all.deb", source_package(TREES[NEWER]))
-    with pytest.raises(FeedError, match="sha256"):
-        follow(site, tmp_path)
+    result, _ = follow(site, tmp_path)
+    assert not result.carried and "sha256" in result.failed[NEW] and versions_of(result.lines)["2099-0001"] == [OLD]
     site.put(f"{SECURITY}/dists/trixie-security/main/binary-amd64/Packages.xz", lzma.compress(b"Package: linux-source-6.12\nVersion: 6.12.2-1\nFilename: ../../etc/passwd\nSHA256: 1\n\n"))
     with pytest.raises(FeedError, match="another form"):
         follow(site, tmp_path)
+
+
+def test_an_answer_that_somebody_took_back_stays_away(site, tmp_path):
+    """Somebody finds that the answer does not hold in NEW, and writes it into the line of the file in the repository."""
+    first, _ = follow(site, tmp_path)
+    assert NEW in versions_of(first.lines)["2099-0001"]
+    now = copy.deepcopy(FILE)
+    now[3] = {**FILE[3], "ids": ["2099-0002", "2099-0003"]}
+    now.insert(3, {**FILE[3], "ids": ["2099-0001"], "not": [NEW]})
+    for before in (None, first.lines):
+        again, _ = follow(site, tmp_path, now, before)
+        assert rules.errors(again.lines) == []
+        assert versions_of(again.lines)["2099-0001"] == [OLD] and versions_of(again.lines)["2099-0002"] == [OLD, NEW]
+    # A later build does not get it either: whatever was overlooked is overlooked there too.
+    offer(site, [OLD, NEW, NEWER])
+    later, _ = follow(site, tmp_path, now, again.lines, thorough=True)
+    assert versions_of(later.lines)["2099-0001"] == [OLD] and versions_of(later.lines)["2099-0002"] == [OLD, NEW, NEWER]
+    # Until somebody reads it again.
+    now[3] = {**now[3], "versions": [OLD, NEWER]}
+    read, _ = follow(site, tmp_path, now, later.lines)
+    assert versions_of(read.lines)["2099-0001"] == [OLD, NEWER] and rules.errors(read.lines) == []
+
+
+@pytest.mark.parametrize("what", ["gates", "places", "rules", "tool", "question"])
+def test_a_repair_reaches_what_was_carried_before(site, tmp_path, monkeypatch, what):
+    """An answer stays only when it would be carried in the same way today."""
+    first, _ = follow(site, tmp_path)
+    loaded, now = carry.load(), copy.deepcopy(FILE)
+    if what == "gates":  # nobody knows any more where the kernel asks for the condition
+        loaded["gates"] = {"gates": {}}
+    elif what == "places":  # the flaw is in the function that has changed
+        loaded["places"] = {**PLACES, "2099-0001": same.Place("0" * 40, {"net/thing.c": ["alone"]}), "2099-0002": same.Place("0" * 40, {"net/thing.c": ["alone"]})}
+    elif what == "rules":
+        loaded["rules"] = {"2099-0001": {"6.12": [{"needs": ["THING"], "part": "thing"}]}}
+    elif what == "question":
+        now[1]["fact"]["key"] = "kernel.another"
+    monkeypatch.setattr(carry, "load", lambda: loaded)
+    if what == "tool":
+        other = tmp_path / "ccode.py"
+        other.write_text("# repaired\n")
+        monkeypatch.setattr(carry.ccode, "__file__", str(other))
+    before = len(site.log)
+    again, _ = follow(site, tmp_path, now, first.lines)
+    assert sources_read(site, before), "everything is compared again"
+    assert (NEW in versions_of(again.lines)["2099-0001"]) is (what not in ("gates", "places"))
+    # When the sources cannot be had for it, the answers are gone.
+    for v in TREES:
+        site.status[f"{SECURITY}/pool/updates/main/l/linux/linux-source-6.12_{v}_all.deb"] = 404
+    gone, _ = follow(site, tmp_path / "another", now, first.lines)
+    assert versions_of(gone.lines)["2099-0001"] == [OLD] and NEW in gone.failed
+    without = carry.without_asking(now, first.lines, **loaded)
+    assert versions_of(without)["2099-0001"] == [OLD]
+
+
+def test_the_same_number_for_another_source(site, tmp_path, monkeypatch):
+    first, _ = follow(site, tmp_path)
+    monkeypatch.setitem(TREES, NEW, TREES[NEWER])  # the flaw has other code there
+    offer(site, [OLD, NEW])
+    again, _ = follow(site, tmp_path, FILE, first.lines)
+    assert versions_of(again.lines)["2099-0001"] == [OLD] and NEW not in again.carried
+    # The build that was read is another one: then nobody has read it, and the scanner finds no settings for it.
+    monkeypatch.setitem(TREES, OLD, {**TREE, "net/thing.c": CODE.replace("return t->a;", "return t->a + 2;")})
+    offer(site, [OLD, NEW])
+    third, _ = follow(site, tmp_path, FILE, first.lines)
+    assert all("settings" not in build for build in third.lines[0]["builds"] if build["version"] == OLD) and not third.carried
+
+
+def test_what_an_older_tool_has_carried_is_shown_again(site, tmp_path):
+    """A file from before the digests names no build and does not say what was carried."""
+    first, _ = follow(site, tmp_path)
+    old = [{k: v for k, v in first.lines[0].items() if k != "builds"}, *({k: v for k, v in line.items() if k != "carried"} for line in first.lines[1:])]
+    assert versions_of(carry.without_asking(FILE, old, **carry.load()))["2099-0001"] == [OLD]
+    again, _ = follow(site, tmp_path, FILE, old)
+    assert again.carried == {NEW: 3} and again.lines == first.lines
+
+
+def old_packages(site, versions, *, packages=None):
+    """snapshot.debian.org has the packages that the archive has thrown away."""
+    for v in versions:
+        for what, arch, body in (("source", "all", (packages or {}).get(v) or source_package(TREES[v])), ("config", "amd64", config_package())):
+            name = f"linux-{what}-6.12_{v}_{arch}.deb"
+            site.status[f"{SECURITY}/pool/updates/main/l/linux/{name}"] = 404
+            number = hashlib.sha1(name.encode()).hexdigest()
+            site.put(f"{debian.SNAPSHOT}/mr/binary/linux-{what}-6.12/{v}/binfiles?fileinfo=1", json.dumps({"fileinfo": {"0" * 40: [{"name": "another.deb"}], number: [{"name": name, "size": len(body)}]}}).encode())
+            site.put(f"{debian.SNAPSHOT}/file/{number}", body)
+
+
+def test_a_build_that_the_archive_has_thrown_away(site, tmp_path):
+    """The one that was read is in no list any more, and its package is gone. Its digest stands in the file."""
+    first, _ = follow(site, tmp_path)
+    offer(site, [NEW, NEWER])
+    old_packages(site, [OLD, NEW])
+    result, _ = follow(site, tmp_path, first.lines, thorough=True)
+    assert versions_of(result.lines)["2099-0002"] == [OLD, NEW, NEWER] and not result.failed
+    # Another package under the same name is refused, and so is one of which nobody knows the digest.
+    old_packages(site, [NEW], packages={NEW: source_package(TREES[NEWER])})
+    result, _ = follow(site, tmp_path, first.lines)
+    assert "sha256" in result.failed[NEWER] and versions_of(result.lines)["2099-0002"] == [OLD, NEW]
+    result, _ = follow(site, tmp_path, FILE)
+    assert OLD not in [b["version"] for b in result.lines[0]["builds"] if b.get("source")] and "404" in result.failed[NEW]
+
+
+def test_a_build_that_cannot_be_had_holds_up_no_other_one(site, tmp_path):
+    offer(site, [OLD, NEW, NEWER])
+    for gone, versions in ((NEWER, [OLD, NEW]), (NEW, [OLD, NEWER])):
+        site.status = {f"{SECURITY}/pool/updates/main/l/linux/linux-source-6.12_{gone}_all.deb": 404}
+        result, _ = follow(site, tmp_path / gone)
+        assert versions_of(result.lines)["2099-0002"] == versions and list(result.failed) == [gone]
+        assert NEWER not in versions_of(result.lines)["2099-0001"]
+    site.status = {}
+    result, _ = follow(site, tmp_path, before=result.lines)  # the one in the middle is there again
+    assert versions_of(result.lines)["2099-0002"] == [OLD, NEW, NEWER] and not result.failed
+
+
+def test_a_package_from_a_directory_needs_the_digest_of_the_list(site, tmp_path, monkeypatch):
+    folder = tmp_path / "packages"
+    folder.mkdir()
+    for v in (OLD, NEW):
+        (folder / f"linux-source-6.12_{v}_all.deb").write_bytes(source_package(TREES[v]))
+
+    def run():
+        downloads = site.downloads(tmp_path / "feeds")
+        builds = debian.builds(downloads, "13", "6.12")
+        return carry.follow(FILE, None, work.statements(downloads, "13"), carry.Archive(downloads, builds, folder=folder), **carry.load())
+
+    before = len(site.log)
+    assert versions_of(run().lines)["2099-0001"] == [OLD, NEW] and not [url for url in sources_read(site, before) if "source" in url]
+    monkeypatch.setitem(TREES, NEW, TREES[NEWER])  # what Debian offers, and the file in the directory is an old one
+    offer(site, [OLD, NEW])
+    result = run()
+    assert versions_of(result.lines)["2099-0002"] == [OLD] and "Debian's list says" in result.failed[NEW]
+    offer(site, [NEW])
+    assert "nobody here knows which one is right" in run().failed[NEW]
+
+
+def test_build_rules_that_changed(site, tmp_path, monkeypatch):
+    monkeypatch.setitem(TREES, NEW, {**TREES[NEW], "Makefile": TREE["Makefile"].replace("SUBLEVEL = 1", "SUBLEVEL = 2")})
+    monkeypatch.setitem(TREES, NEWER, {**TREES[NEWER], "net/Makefile": TREE["net/Makefile"] + "obj-y += core.o\n"})
+    offer(site, [OLD, NEW, NEWER])
+    result, _ = follow(site, tmp_path)
+    assert [b.get("rules_of") for b in result.lines[0]["builds"]] == [None, OLD, None]
 
 
 # --- in the run that makes the version data ------------------------------------------------------
@@ -211,7 +369,8 @@ def test_the_page_says_it_in_one_line(site, tmp_path, monkeypatch):
     offer(site, [OLD, NEW])
     content = in_use(tmp_path, "first")
     summary, report, body = bundle(site, tmp_path, "second", content=content)
-    assert versions_of(body)["2099-0001"] == [OLD, NEW] and body[0] == FILE[0], "the time is that of the readers"
+    assert versions_of(body)["2099-0001"] == [OLD, NEW] and body[0]["feed_time"] == FILE[0]["feed_time"], "the time is that of the readers"
+    assert [b["version"] for b in body[0]["builds"]] == [OLD, NEW]
     assert f"- The kernel of Debian 13, {NEW}: all 2 answers carried." in page(report)
     assert 'can be called "Protected"' not in page(report), "what was carried is nothing new"
     made = parse_json((tmp_path / "second" / "manifest.json").read_bytes())
@@ -233,7 +392,7 @@ def test_an_old_checkout_does_not_replace_what_was_read_since(site, tmp_path, mo
     later = [{**FILE[0], "feed_time": "2026-12-23T00:00:00Z"}, *FILE[1:3], flaws(["2099-0001", "2099-0002", "2099-0003"], ["the-gate"], versions=[OLD], checked=()), *FILE[4:]]
     bundle(site, tmp_path, "first", now=later)
     summary, _, body = bundle(site, tmp_path, "second", content=in_use(tmp_path, "first"))
-    assert body[0] == later[0] and "the one in use from 2026-12-23" in summary["feeds"]["applies debian-13"]
+    assert body[0]["feed_time"] == later[0]["feed_time"] and "the one in use from 2026-12-23" in summary["feeds"]["applies debian-13"]
 
 
 def test_a_source_that_cannot_be_had_holds_up_nothing(site, tmp_path, monkeypatch):
@@ -258,5 +417,6 @@ def test_one_job_for_a_build(site, tmp_path, monkeypatch):
     assert parse_json(path.read_bytes().splitlines()[0])["feed_time"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     # A reader has read it for the new build.
     text = path.read_text(encoding="utf-8")
-    path.write_text(re.sub(rf'"versions":\["{OLD}","{NEW}"\],"ids":\["2099-0001"\]', f'"versions":["{OLD}","{NEW}","{NEWER}"],"ids":["2099-0001"]', text), encoding="utf-8")
+    path.write_text(re.sub(rf'"versions":\["{OLD}","{NEW}"\],("carried":\["{NEW}"\],"ids":\["2099-0001"\])', rf'"versions":["{OLD}","{NEW}","{NEWER}"],\1', text), encoding="utf-8")
+    write.check(path)
     assert work.job(path, tmp_path / "work") is None

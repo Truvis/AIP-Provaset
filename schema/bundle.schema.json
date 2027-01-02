@@ -309,9 +309,32 @@
         "url": {"$ref": "detection.schema.json#/$defs/url"},
         "licence": {"type": "string", "minLength": 1, "maxLength": 200},
         "architectures": {"description": "The processors whose builds were read, as the packages name them. On another one every flaw counts as not read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["amd64", "arm64", "armhf", "armel", "i386", "ppc64el", "riscv64", "s390x", "mips64el", "loong64", "x86_64", "aarch64", "ppc64le"]}},
-        "conditions": {"description": "How many of the lines that follow are conditions.", "type": "integer", "minimum": 1, "maximum": 20000}
+        "conditions": {"description": "How many of the lines that follow are conditions.", "type": "integer", "minimum": 1, "maximum": 20000},
+        "builds": {"description": "The builds of a kernel for which the flaws were read or carried. Each version stands once.", "type": "array", "minItems": 1, "maxItems": 2000, "items": {"$ref": "#/$defs/applies_build"}}
       }
     },
+    "applies_build": {
+      "description": "One build of a kernel. What was read holds for its source and for its settings, and for no other kernel with the same version.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package", "version"],
+      "properties": {
+        "package": {"type": "string", "minLength": 1, "maxLength": 200},
+        "version": {"$ref": "#/$defs/applies_version"},
+        "source": {"description": "Digest of the package with the source that was read or compared.", "$ref": "#/$defs/applies_digest"},
+        "settings": {
+          "description": "For each kind of this kernel that was read, the digest of its settings: the lines about settings of /boot/config, sorted, each with a line feed. The name is the end of the name of its package. A machine with other settings gets the answer of a flaw that nobody has read.",
+          "type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}, "additionalProperties": {"$ref": "#/$defs/applies_digest"}
+        },
+        "shown": {
+          "description": "The earlier builds from which answers were carried to this one. Behind each stands a digest over both sources, both lists of settings and everything that decides what is carried. The scanner does not use it.",
+          "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/applies_version"}, "additionalProperties": {"$ref": "#/$defs/applies_digest"}
+        },
+        "rules_of": {"description": "An earlier build with the same build rules: every Makefile and Kbuild is the same.", "$ref": "#/$defs/applies_version"}
+      }
+    },
+    "applies_version": {"type": "string", "minLength": 1, "maxLength": 256},
+    "applies_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "applies_text": {"description": "One line for people, without an em dash.", "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]([^\u0000-\u001f\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]*[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff])?$"},
     "applies_long": {"type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]([^\u0000-\u001f\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]*[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff])?$"},
     "applies_who": {"description": "What somebody is, reader or checker, and never a name.", "type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9 .,_-]{0,59}$"}},
@@ -398,7 +421,9 @@
       "required": ["package", "versions", "ids", "all", "read_by", "checked_by"],
       "properties": {
         "package": {"type": "string", "minLength": 1, "maxLength": 200},
-        "versions": {"description": "Source versions for which this was read. Another one gets the answer of a flaw that nobody has read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
+        "versions": {"description": "Source versions for which this was read. Another one gets the answer of a flaw that nobody has read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/applies_version"}},
+        "carried": {"description": "Those of the versions that no reader has looked at: code has shown that nothing around the flaws changed.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/applies_version"}},
+        "not": {"description": "Versions for which somebody has taken the line back. Nothing is carried to them or over them.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/applies_version"}},
         "ids": {"$ref": "#/$defs/cves"},
         "all": {
           "description": "Every condition that has to be there. A list inside means one of these.",

@@ -79,8 +79,10 @@ def follow(file: Path, work: Path, now: datetime, *, left: Path | None = None, f
     finally:
         downloads.close()
     out = [carry.line_of(build, result.lines, said) for build in result.waiting]
-    if result.carried and not keep:
-        result.lines[0] = {**result.lines[0], "feed_time": rfc3339(now)}
+    out += [f"{build} could not be compared: {why}" for build, why in result.failed.items()]
+    if not carry.equal(lines, result.lines) and not keep:
+        if result.lines[1:] != lines[1:]:
+            result.lines[0] = {**result.lines[0], "feed_time": rfc3339(now)}
         file.write_bytes(b"".join(files.dump(line) + b"\n" for line in result.lines))
     if left is not None:
         build = newest(result.lines, builds)

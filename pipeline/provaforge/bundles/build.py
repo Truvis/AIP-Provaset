@@ -882,8 +882,9 @@ class Builder:
     def _follow(self, raw: bytes, before: bytes | None) -> bytes:
         """The file with what was carried to later builds of the kernel, by an earlier run or by this one (applies/carry.py).
 
-        A source that cannot be had holds up nothing: the file stays as it is, the report says that no answer was carried
-        to the newest build, and the next run tries again.
+        A source that cannot be had holds up nothing: what was carried before stays, the report says that no answer was carried
+        to the newest build, and the next run tries again. What was carried by a tool or with a list that is another one today
+        is shown again, or it is gone.
         """
         lines, then = ([parse_json(line) for line in text.splitlines()] if text else None for text in (raw, before))
         assert lines is not None
@@ -893,21 +894,22 @@ class Builder:
         if head["distro"] != "debian" or rows is None or not known:
             return raw
         statements = files.read_rows(self.staging, rows).packages.get((kernels.PACKAGE, ""), {})
-        now = carry.take_over(lines, then, kernels.PACKAGE) if then else lines
+        known_things = carry.load()
+        now = carry.without_asking(lines, then, **known_things)
         if not self.downloads.offline:
             try:
                 builds = kernels.builds(self.downloads, head["release"], kernels.series(max(known, key=kernels.order)))
                 now_at(f"the kernel of Debian {head['release']}: what was read about the last build, and the new one")
-                result = carry.follow(lines, then, statements, carry.Archive(self.downloads, builds), **carry.load())
+                result = carry.follow(lines, then, statements, carry.Archive(self.downloads, builds), **known_things)
                 now = result.lines
                 for build, number in result.carried.items():
                     info(f"{kernels.PACKAGE} {build}: {number} answers carried, {len(result.waiting.get(build, []))} wait for a reader")
             except FeedError as exc:
                 loud_warning(f"bundle: nothing was carried to a new build of the kernel of Debian {head['release']}: {exc}")
-        if then and now[1:] == then[1:]:
+        if carry.equal(then, now):
             return before  # type: ignore[return-value]  # the same bytes, so that nobody has to look at them again
         # The time stays that of the readers: a file from before they went on must not replace a newer one.
-        return raw if now[1:] == lines[1:] else b"".join(files.dump(line) + b"\n" for line in now)
+        return raw if carry.equal(lines, now) else b"".join(files.dump(line) + b"\n" for line in now)
 
 
 def _has_applies(directory: Path) -> bool:
