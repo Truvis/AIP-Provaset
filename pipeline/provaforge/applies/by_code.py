@@ -2,8 +2,12 @@
 
 Three things, and each only for a repair that a list or a distribution names, never for one that was guessed:
 
-- The code is not in this source: none of the files of the repair is there under any directory, and no function of it anywhere.
-- It is in no program: the debug symbols of every package of this build were read, and none has one of these files (built.py).
+- The code is not in this source: none of the files of the repair is there under any directory, and none of its functions anywhere.
+- It is in no program: the debug symbols of every package of this build were read, and none has one of these files or functions
+  (built.py).
+
+Both are said for C and C++ alone. A program in Go or Rust has code of other source packages in it, so what is not in its source
+can be in the program all the same.
 - It is the same as in a version that somebody has read: the flaw, everything that leads to it, and what stands beside it.
 
 None of these lines has a checker. They go through the same lot as the answers of readers (lot.py) before they can say more than
@@ -34,6 +38,7 @@ IN_A_PROGRAM: dict[str, Any] = {
     "sources": [{"url": "https://wiki.debian.org/AutomaticDebugPackages", "says": "the debug symbols for a package foo are stored in the package foo-dbgsym", "seen": "2027-01-02"}],
     "read_by": ["code"], "checked_by": [], "proven": {"how": "code", "where": "the source and the debug symbols of exactly this version", "on": "2027-01-02", "states": ["the files that the repair changes are not in the source, or in none of the programs"]}, "approved_by": None,
 }
+LANGUAGES = (".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp")
 NO_SOURCE, NO_PROGRAM, SAME = "not in this source", "in no program", "the same code was read"
 
 
@@ -53,18 +58,18 @@ def not_here(case: Case, system: str, tree: Tree, sight: Sight, built: Built | N
     if not some:
         return None
     paths = {p for r in some for p in paths_of(repairs.code_only(r.diff)) if is_code(p) and not outside(p)}
-    if not paths:
+    names = {name for r in some for t in _touched(r.diff).values() for name in (*t.names, *t.new) if len(name) > 5}
+    if not paths or not names or any(not p.endswith(LANGUAGES) for p in paths) or tree.broken:
         return None
     last = {path.rpartition("/")[2]: path for path in tree.digests}
     there = {p for p in paths if p in tree.digests or p.rpartition("/")[2] in last}
     if not there:
-        names = {name for r in some for t in _touched(r.diff).values() for name in (*t.names, *t.new) if len(name) > 5}
-        if names and not any(sight.where(name) for name in names) and not tree.broken:
+        if not any(name.encode() in raw for name in names for raw in tree.raw.values()):
             return ByCode(NO_SOURCE, [[NOT_BUILT]], f"{', '.join(sorted(paths)[:3])} and the functions of the repair are not in the source of {tree.package} {tree.version}")
         return None
     real = {p if p in tree.digests else last[p.rpartition("/")[2]] for p in there}
-    if built is not None and built.whole and all(built.not_in(path, tree) for path in real):
-        return ByCode(NO_PROGRAM, [[NOT_BUILT]], f"the debug symbols of every package of {tree.package} {tree.version} were read, and none has {', '.join(sorted(real)[:3])}")
+    if built is not None and built.whole and all(built.not_in(path, tree, names) for path in real):
+        return ByCode(NO_PROGRAM, [[NOT_BUILT]], f"the debug symbols of every package of {tree.package} {tree.version} were read, and none has {', '.join(sorted(real)[:3])} or the functions of the repair")
     return None
 
 

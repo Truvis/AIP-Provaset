@@ -264,6 +264,7 @@ class Tree(debian.Source):
     package: str = ""
     patches: dict[str, str] = field(default_factory=dict)  # those that are applied, in their order
     broken: dict[str, str] = field(default_factory=dict)  # a file to the reason why nobody can say what is in it
+    address: str = ""  # the directory of the archive that has the package
     binaries: tuple[str, ...] = ()
     with_code: tuple[str, ...] = ()
 
@@ -292,7 +293,7 @@ def _members(path: Path, name: str, wanted: Callable[[str], bool]) -> Iterator[t
 
 def read(downloads: Downloads, entry: Entry, *, keep: Callable[[str], bool] = is_code, forget: bool = True) -> Tree:
     """A source package from its archive. keep says which files are needed later. The parts are deleted when they were read."""
-    tree = Tree(entry.version, package=entry.package, binaries=entry.binaries, with_code=entry.with_code)
+    tree = Tree(entry.version, package=entry.package, binaries=entry.binaries, with_code=entry.with_code, address=entry.address)
     parts = {name: sha for name, sha, _ in entry.parts}
     stored = {}
     try:

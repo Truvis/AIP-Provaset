@@ -206,22 +206,36 @@ def test_code_that_moved_to_another_file_is_in_the_source(tmp_path):
         assert by_code.not_here(case, "debian-12", tree, sight, None) is None
 
 
-@pytest.mark.parametrize(("where", "whole", "says"), [
-    ({"main.c": {"relpd"}}, True, True),
-    ({"main.c": {"relpd"}, "relp.c": {"relpd"}}, True, False),
-    ({"main.c": {"relpd"}}, False, False),  # the symbols of one package were not there
+LONG_CODE, LONG_REPAIR = CODE.replace("parse(", "relp_parse_it("), REPAIR.replace("int parse(", "int relp_parse_it(")
+
+
+@pytest.mark.parametrize(("where", "whole", "strings", "says"), [
+    ({"main.c": {"relpd"}}, True, b"main\0other\0", True),
+    ({"main.c": {"relpd"}, "relp.c": {"relpd"}}, True, b"main\0", False),
+    ({"main.c": {"relpd"}}, False, b"main\0", False),  # the symbols of one package were not there
+    ({"all.c": {"relpd"}}, True, b"main\0relp_parse_it\0", False),  # compiled from one file that is made of all others, as sqlite3 is
 ])
-def test_code_that_is_in_no_program(tmp_path, where, whole, says):
-    tree = Archive("1-1", {"relp.c": CODE}).tree(tmp_path)
-    case, sight = case_of(tree)
-    said = by_code.not_here(case, "debian-12", tree, sight, built.Built(where, whole))
+def test_code_that_is_in_no_program(tmp_path, where, whole, strings, says):
+    tree = Archive("1-1", {"relp.c": LONG_CODE}).tree(tmp_path)
+    case, sight = case_of(tree, diff=LONG_REPAIR)
+    said = by_code.not_here(case, "debian-12", tree, sight, built.Built(where, whole, [strings]))
     assert (said is not None) is says and (not says or said.why == by_code.NO_PROGRAM)
 
 
 def test_a_file_that_another_one_takes_in_is_not_called_absent(tmp_path):
     tree = Archive("1-1", {"relp.c": CODE, "all.c": '#include "relp.c"\n'}).tree(tmp_path)
-    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", tree)
-    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.h", tree), "a header is in no program by its name"
+    names = ["relp_take_it"]
+    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", tree, names)
+    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.h", tree, names), "a header is in no program by its name"
+    alone = Archive("1-1", {"relp.c": CODE}).tree(tmp_path / "b")
+    assert built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", alone, names) and not built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", alone, ["take"])
+
+
+def test_a_program_in_go_can_have_code_of_another_source(tmp_path):
+    tree = Archive("1-1", {"main.go": "package main\n"}).tree(tmp_path)
+    diff = "--- a/ssh/gss.go\n+++ b/ssh/gss.go\n@@ -1,2 +1,2 @@ func parseGSSAPIPayload(b []byte) {\n-\ta()\n+\tb()\n \tc()\n"
+    case, sight = case_of(tree, diff=diff)
+    assert by_code.not_here(case, "debian-12", tree, sight, None) is None
 
 
 def test_the_package_with_the_file_has_to_be_installed(tmp_path):
@@ -269,6 +283,36 @@ def test_rules_that_switch_the_symbols_off(tmp_path):
     symbols = built.Symbols.__new__(built.Symbols)
     symbols._entries = {}
     assert not symbols.of(tree).whole
+
+
+@pytest.mark.parametrize(("other", "whole"), [
+    (None, False),  # krb5: the library has its symbols in a package with another name, and nobody knows it
+    (b"\x7fELF\x02\x01 a program", False),
+    (b"#!/bin/sh\n", True),
+])
+def test_a_package_without_symbols_must_have_no_program(tmp_path, monkeypatch, other, whole):
+    """A source with two packages, and symbols for one of them."""
+    site = Archive("1-1", {"relp.c": CODE}, packages="relpd deb net optional arch=any\n librelp3 deb libs optional arch=any")
+
+    def deb(name: str, raw: bytes) -> bytes:
+        data = tar({}, "w:xz") if not raw else None
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:xz") as archive:
+            member = tarfile.TarInfo(f"./{name}")
+            member.size = len(raw)
+            archive.addfile(member, io.BytesIO(raw))
+        data = data or out.getvalue()
+        return b"!<arch>\n" + b"data.tar.xz".ljust(16) + b"0".ljust(12) + b"0".ljust(6) + b"0".ljust(6) + b"100644".ljust(8) + str(len(data)).encode().ljust(10) + b"`\n" + data
+
+    symbols = deb("usr/lib/debug/.build-id/ab/cd.debug", program("main.c"))
+    lists = built._lists(sources.system("debian-12"))
+    entry = f"Package: relpd-dbgsym\nSource: relpd\nVersion: 1-1\nFilename: pool/main/r/relpd/relpd-dbgsym_1-1_amd64.deb\nSize: {len(symbols)}\nSHA256: {hashlib.sha256(symbols).hexdigest()}\n"
+    site.files |= {url: lzma.compress(entry.encode() if n == 0 else b"") for n, (_, url) in enumerate(lists)}
+    site.files[f"{lists[0][0]}/pool/main/r/relpd/relpd-dbgsym_1-1_amd64.deb"] = symbols
+    if other is not None:
+        site.files["https://deb.debian.org/debian/pool/main/r/relpd/librelp3_1-1_amd64.deb"] = deb("usr/lib/librelp.so.3", other)
+    found = built.Symbols(site.downloads(tmp_path / "symbols"), sources.system("debian-12")).of(site.tree(tmp_path))
+    assert found.whole is whole and found.packages("main.c") == ["relpd"] and any(b"main.c" in text for text in found.strings)
 
 
 # --- what is open -------------------------------------------------------------------------------------
