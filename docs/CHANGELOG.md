@@ -1,5 +1,16 @@
 # What changes from version to version
 
+## After a try of the update from 0.4.0, 2 January 2027
+
+- **`ONE MORE STEP` is said after an update from 0.4.0 too.** Its version data does not say what a flaw takes. Every flaw of a Debian 13 was "Not checked", and nobody said that new data ends this.
+- **An open console gets the setting with which it comes back after a restart** from `scripts/update-console.sh`. Nobody has to do it by hand.
+- **Linux comes first whenever `scripts/get-version-data.sh` takes long**, also after an update from a version that did not ask the makers, and after a run that was stopped. Before, only a first installation had the two parts, and everybody else waited one to two hours for the Linux machines.
+- **Ctrl-C stops `scripts/get-version-data.sh` on Debian 13.** Docker runs there through a `sudo` that gives it a terminal of its own, so the script did not hear of it and went on with the next lists.
+- **After such a stop new data could not be signed:** "the list titles has another name or stands twice". Two lists had one name. What a stopped run of before has left on the disk is read right too.
+- **SUSE rates only what has neither a rating nor a score.** Its word is that of a whole update. Because of it about 1,500 flaws with a score below 7, mostly of Chromium, were called critical, and about 800 others got milder than with 0.4.0. The first run with all lists held titles and severities back for that, 10,172 of 73,958 entries, and asked for `--accept`. Now they are as with 0.4.0, 5,500 flaws that had no rating get one, and nothing is asked.
+- **Did you take all Linux lists with a build of `main` from before this?** Then some 3,900 flaws get milder now, and the script holds the titles back once: "less severe than before". Type `scripts/get-version-data.sh --accept`.
+- **The way back to the version of before** is more than the backup. `docs/RUNBOOK.md` section 8.1 has the commands.
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:
@@ -32,7 +43,7 @@ And beside that:
 ## Scripts, 1 January 2027
 
 - **Nobody has to build Provaset any more.** GitHub builds both images from the branch `main` and publishes them as `ghcr.io/truvis/provaset`. `scripts/install.sh` and `scripts/update-console.sh` fetch them when they come from exactly the source code of your checkout. When there are none, when GitHub does not answer, or with `--build`, they are built on your machine as before.
-- **An open console comes back after a restart of the machine.** Before, a console that was opened with `--open` often stayed off: Docker opened the port before the network had given the machine its address, and did not try again. `start-console.sh` now writes `/etc/sysctl.d/60-provaset-console.conf` (`net.ipv4.ip_nonlocal_bind = 1`), and `--close` takes the file away. Was your console opened before this? Run `scripts/start-console.sh` once.
+- **An open console comes back after a restart of the machine.** Before, a console that was opened with `--open` often stayed off: Docker opened the port before the network had given the machine its address, and did not try again. `start-console.sh` now writes `/etc/sysctl.d/60-provaset-console.conf` (`net.ipv4.ip_nonlocal_bind = 1`), and `--close` takes the file away. Was your console opened before this? `scripts/update-console.sh` writes the file with the update, and `scripts/start-console.sh` does too.
 - **Debian 13** is a tested system for the machine that Provaset runs on.
 
 ## Engine 0.7.0, not released yet
@@ -128,7 +139,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 ### Before you update
 
 - **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. The last one needs engine 0.6.0, and the others 0.5.0. An engine 0.4.0 says "the index needs engine 0.6.0, this is 0.4.0" and keeps the content that it has, which gets old. **A console that was installed from the branch `main` before this version calls itself 0.5.0** and says the same: update it with `scripts/update-console.sh` first. The ones of before 2 January 2027 would take such an index for a broken one. Content for 0.4.0 goes on working here.
-- **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 14, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 15, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it. The way back is the backup that `scripts/update-console.sh` makes, with the old program in a data directory of its own: `docs/RUNBOOK.md` section 8.1.
 - **A database from a development build** is refused when it is from before version 1, as by 0.4.0. One of a build of 0.5.0 from before this release can be refused too, because its migrations got other numbers since. Then start with a new one, or with the backup of version 1.
 
 ### For programs that read the reports and the API

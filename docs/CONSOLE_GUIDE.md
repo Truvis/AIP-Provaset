@@ -63,7 +63,7 @@ It then shows four things. Leave them on the screen.
    Only when both are the same, go on: **Advanced**, then **Proceed to localhost** (Chrome, Edge) or **Accept the Risk and Continue** (Firefox).
 4. **The setup token** for the first sign-in.
 
-After a restart of the machine the console starts by itself. A console that was opened to the network (section 14) needs one setting of the machine for that, and `--open` writes it: `/etc/sysctl.d/60-provaset-console.conf`. Was yours opened before 1 January 2027? Then run `scripts/start-console.sh` once. `scripts/stop-console.sh` stops it, `scripts/start-console.sh` starts it again and shows how to open it.
+After a restart of the machine the console starts by itself. A console that was opened to the network (section 14) needs one setting of the machine for that, and `--open` writes it: `/etc/sysctl.d/60-provaset-console.conf`. A console that was opened before 1 January 2027 gets it with its update. `scripts/stop-console.sh` stops it, `scripts/start-console.sh` starts it again and shows how to open it.
 
 ## 2. The first sign-in
 
@@ -188,7 +188,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 | `windows` | Windows, Exchange, SQL Server, SharePoint, Office, .NET and others | about 20 minutes | some minutes |
 | `network` | Firewalls, switches and other devices of 45 systems, VMware vCenter and ESXi | an hour | some minutes |
 
-**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. It has two parts: the Linux machines can be scanned after the first one, and the makers are asked in the second. Each minute it says which list it reads or how many notices of a maker are left. You can stop it with Ctrl-C: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps about 2 GB.
+**Start the first run in the evening,** also the first one after an update from a version that did not ask the makers. It asks them for thousands of documents, one after the other and with a pause. It has two parts: the Linux machines can be scanned after the first one, and the makers are asked in the second. Each minute it says which list it reads or how many notices of a maker are left. You can stop it with Ctrl-C: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps about 2 GB.
 
 **What is missing says so.** At its end the script lists what is in the data now. **Settings, Detection content** has a line for each kind, with its age and how many of the attacked flaws on the list of CISA it names. When a kind is missing, the page of every machine that would need it says that the content has no version data about it, and the machine does not count as fully checked.
 
@@ -335,7 +335,9 @@ Nothing of yours is in the project directory. Your data is in `~/provaset-data`.
 
 The script fetches the new program, or builds it when GitHub has none for this version, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
 
-When its last words are `ONE MORE STEP`, the new version needs version data that the old one did not. Run the command that stands there, `scripts/get-version-data.sh --for debian`. It takes some minutes. Then press **Update now** under **Settings, Detection content**, and scan. Until then the flaws of the Linux kernel are "Not checked".
+When its last words are `ONE MORE STEP`, the new version needs version data that the old one did not. Run the command that stands there, `scripts/get-version-data.sh --for debian`. It takes some minutes. Then press **Update now** under **Settings, Detection content**, and scan. Until then the flaws of the Linux kernel are "Not checked", and after an update from 0.4.0 all flaws of a Debian 13.
+
+When the new version runs and you want the old one again, the backup alone is not enough. `docs/RUNBOOK.md` section 8.1 has the commands.
 
 ## 12. When you are locked out
 

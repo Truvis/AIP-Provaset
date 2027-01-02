@@ -728,7 +728,7 @@ None of this was tried on GitHub yet. The answers of GitHub were played by a sta
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |
 | Back up | The state directory (`state.json` and `sets/`). Losing it loses the rollback floor, and the scanner starts from zero at the next pull. Never edit files in it |
 | Upgrade the scanner | Build or pull the new image and restart with the same volumes. Content that needs a newer engine is refused until then, with a clear message |
-| Upgrade the web console | `scripts/update-console.sh`. It makes a backup, keeps a copy of the data, starts the new version and goes back by itself when that does not start. By hand: `provaset console backup`, which also works with the new program before it has changed anything, then the new image with the same directories. The new version brings the database to its schema at the first start and writes that into its log. From then on the old version refuses the database, so the way back is the backup. Machines, findings, exceptions, reports, plans, users, keys and sessions stay as they are, and so do the addresses of pages. Scans of before have no log, and "why not" has its answers after the next scan |
+| Upgrade the web console | `scripts/update-console.sh`. It makes a backup, keeps a copy of the data, starts the new version and goes back by itself when that does not start. By hand: `provaset console backup`, which also works with the new program before it has changed anything, then the new image with the same directories. The new version brings the database to its schema at the first start and writes that into its log. From then on the old version refuses the database: section 8.1 is the way back. Machines, findings, exceptions, reports, plans, users, keys and sessions stay as they are, and so do the addresses of pages. Scans of before have no log, and "why not" has its answers after the next scan |
 | Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, `intel/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
 
 What to look at in every report before trusting it:
@@ -737,3 +737,31 @@ What to look at in every report before trusting it:
 - `content.detections_skipped` is empty, or every entry is one you know about.
 - `targets[].error` is empty for every target. A target that could not be reached has no findings, and that is not the same as clean.
 - `targets[].unknown` and each finding's `missing_facts`. An unknown fact is why a finding says `affected_exposure_unknown`. Fix the cause (credentials, permissions, an offline scan) to get a firm verdict.
+
+### 8.1 Back to the version of before
+
+An update that does not start goes back by itself. This is for one that runs, and that you do not want. The backup alone is not enough: the old program reads neither the new database nor the new detection content, so it gets a data directory of its own. Everything that happened since the update stays in the new one.
+
+1. Find the backup from before the update, `scripts/restore-console.sh --list`, and the commit of the version that made it:
+
+   ```sh
+   tar -xzOf ~/provaset-data/backups/FILE provaset-console/about.txt
+   ```
+
+2. Type these lines in the project directory, with the two names:
+
+   ```sh
+   scripts/stop-console.sh
+   mv ~/provaset-data ~/provaset-data-new
+   git checkout COMMIT
+   scripts/install.sh --yes --no-start
+   scripts/restore-console.sh --master-key ~/provaset-data-new/console/master.key ~/provaset-data-new/backups/FILE
+   ```
+
+   Without git, go into the old project directory in the place of `git checkout`. When you have replaced the master key since the update, name the old one.
+
+Users, machines, keys, findings and version data are then those of the backup. Scan again. Nights that `cron` runs go on with the old scripts.
+
+To the new version again: `scripts/stop-console.sh`, move the directories back, `git switch main`, and `scripts/install.sh`. What happened in the old version stays behind then.
+
+Tried on 2 January 2027 from engine 0.7.0 back to 0.4.0, on a Debian 13, without the scanner in the background. The last paragraph was not tried.
