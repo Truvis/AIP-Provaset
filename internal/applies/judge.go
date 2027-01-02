@@ -315,22 +315,22 @@ type item struct {
 //
 // A line holds for the versions that were read. What a flaw takes can change with the next
 // build, so another version gets the answer of a flaw that nobody has read, until somebody or
-// the pipeline has shown that the line still holds.
+// the pipeline has shown that the line still holds. The reason says which version was read, and
+// what the answer would be there.
 //
 // answered says that the flaw itself has answered to a test, which stands in front already. Then
 // what was read stays as it was read, so that both statements meet in the answer.
 func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answered bool) []item {
-	version, why := j.version(a), ""
-	switch {
-	case !slices.Contains(l.Versions, version):
-		why = "It was read for another version than this one"
-	case !slices.Contains(j.file.Architectures, j.architecture(a)):
-		why = "It was read for another processor than this one"
-	}
-	if why != "" {
+	version := j.version(a)
+	processor := slices.Contains(j.file.Architectures, j.architecture(a))
+	if !processor || !slices.Contains(l.Versions, version) {
 		out := j.ofUse(f.InUse, false)
-		if len(out) > 0 && (f.InUse.StateOf() == model.UseNow || f.InUse.StateOf() == model.UseCanStart) {
-			out = append(out, j.notRead("another-version", "What else this flaw takes", why))
+		if state := f.InUse.StateOf(); state == model.UseNow || state == model.UseCanStart {
+			id, why := "another-processor-read", "It was read for another processor than this one"
+			if processor {
+				id, why = j.elsewhere(f, l, a, version)
+			}
+			out = append(out, j.notRead(id, "What else this flaw takes", why))
 		}
 		return out
 	}
@@ -380,6 +380,23 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answ
 		out = append(out, it)
 	}
 	return out
+}
+
+// elsewhere is the reason of a flaw that was read for other versions than the one of this
+// machine: the newest of them, and which answer everything that was read on this machine gives
+// there. It is a word behind "Not checked" and no answer: a new build can have another way in.
+func (j *Judge) elsewhere(f *model.Finding, l *Flaws, a model.AffectedPackage, version string) (id, why string) {
+	read, as := l.Versions[len(l.Versions)-1], *l
+	as.Versions = []string{version}
+	there, word := j.answer(j.ofLine(f, &as, a, false)).Answer, ""
+	if there != model.AnswerNotChecked {
+		word = " (there: " + there.Word() + ")"
+	}
+	why = "Read for " + read + word + ", not for " + version
+	if len(why) > maxWhy {
+		why = "Read for " + read + word + ", not for this version"
+	}
+	return "another-version-" + idOf(read) + "-" + idOf(string(there)), why
 }
 
 func idOf(s string) string {

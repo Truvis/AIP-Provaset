@@ -168,18 +168,50 @@ func TestJudge(t *testing.T) {
 	}
 }
 
-// A new build of the package gets nothing from a line that was read for the one before.
+// A new build of the package gets no answer from a line that was read for the one before. The
+// reason names the version that was read and the answer there, and it stays a reason.
 func TestAnotherBuildIsNotRead(t *testing.T) {
 	file := testFile(t)
 	facts := machine("1", "1", "1", "none")
 	facts.Kernel.PackageVersion = "6.12.123-1"
-	facts.Pkg["linux-image-6.12.122+deb13-amd64"] = model.PkgFact{Version: "6.12.123-1", Manager: model.ManagerDpkg, Source: "linux"}
+	facts.Pkg["linux-image-6.12.122+deb13-amd64"] = model.PkgFact{Version: "6.12.123-1", Manager: model.ManagerDpkg, Source: "linux", Arch: "amd64"}
+	seen := map[string]bool{}
 	for n := 1; n <= 11; n++ {
-		findings := []model.Finding{finding(fmt.Sprintf("CVE-2099-%04d", n), &model.Use{State: model.UseNow, How: model.HowBuiltIn})}
-		New(file, facts, nil).Mark(findings)
-		if a := findings[0].Applies; a.Answer != model.AnswerNotChecked || a.Why != "It was read for another version than this one" {
-			t.Errorf("%s: %+v", findings[0].ID, a)
+		id := fmt.Sprintf("CVE-2099-%04d", n)
+		use := func() *model.Use { return &model.Use{State: model.UseNow, How: model.HowBuiltIn} }
+		before := []model.Finding{finding(id, use())}
+		New(file, machine("1", "1", "1", "none"), nil).Mark(before)
+		there := before[0].Applies.Answer
+		findings := []model.Finding{finding(id, use())}
+		read := New(file, facts, nil).Mark(findings)
+		want := "Read for 6.12.122-1 (there: " + there.Word() + "), not for 6.12.123-1"
+		if there == model.AnswerNotChecked {
+			want = "Read for 6.12.122-1, not for 6.12.123-1"
 		}
+		if a := findings[0].Applies; a.Answer != model.AnswerNotChecked || a.Why != want {
+			t.Errorf("%s: %+v, want %s", id, a, want)
+		}
+		for _, c := range read { // what was looked up for the other version stands in no list
+			if c.State == model.ConditionNotThere || c.Flaws != 1 {
+				t.Errorf("%s: the condition %+v has no place here", id, c)
+			}
+		}
+		seen[string(there)] = true
+	}
+	for _, a := range []model.Answer{model.AnswerProtected, model.AnswerNotInUse, model.AnswerOnlyIf} {
+		if !seen[string(a)] {
+			t.Errorf("no flaw of the test is %s in the version that was read", a)
+		}
+	}
+
+	// A name that is too long is left out, and never the word "not".
+	long := finding("CVE-2099-0001", &model.Use{State: model.UseNow, How: model.HowBuiltIn})
+	facts.Kernel.PackageVersion = "6.12.123-1" + strings.Repeat("~a", 40)
+	New(file, facts, nil).Mark([]model.Finding{long})
+	findings := []model.Finding{long}
+	New(file, facts, nil).Mark(findings)
+	if a := findings[0].Applies; !strings.HasSuffix(a.Why, ", not for this version") {
+		t.Errorf("a long version: %+v", a)
 	}
 }
 
