@@ -19,8 +19,9 @@
 # What happens: the files of content/detections are copied, every one is
 # checked by the scanner, the list is signed with a key that install.sh made on
 # this machine, and the scanner verifies the signature before it loads anything.
-# With the same key a catalogue is signed. The web console sorts the detections
-# by product with it.
+# With the same key a catalogue and the rules that name devices are signed. The
+# web console sorts the detections by product with the one, and says what a
+# device is with the other.
 # When one step fails, the scanner keeps the content it had. Version data from an
 # earlier get-version-data.sh stays in the content.
 #
@@ -105,11 +106,11 @@ key_name=$(basename -- "$key" .private.json)
 
 step "Sign the detections with the development key $key_name"
 new_temp
-mkdir -p "$TEMP_DIR/content/detections" "$TEMP_DIR/catalogue" "$DATA_DIR/signing/content"
+mkdir -p "$TEMP_DIR/content/detections" "$TEMP_DIR/catalogue" "$TEMP_DIR/devices" "$DATA_DIR/signing/content"
 # The version number, the list of withdrawn detections and the version data
 # carry over from the last signed list. It is kept apart from the copy that
 # scanners read, so a change to that copy cannot get into the next one.
-for part in index.json index.json.sig rows meta attacks signals.json.gz kernel.jsonl.gz; do
+for part in index.json index.json.sig rows meta attacks applies signals.json.gz kernel.jsonl.gz; do
     [ ! -e "$DATA_DIR/signing/content/$part" ] || cp -R -- "$DATA_DIR/signing/content/$part" "$TEMP_DIR/content/$part"
 done
 mkdir -p "$TEMP_DIR/content/keys"
@@ -126,9 +127,11 @@ if [ -d "$PROJECT_DIR/content/intel" ]; then
     cp -- "$PROJECT_DIR"/content/intel/* "$TEMP_DIR/content/intel/"
 fi
 [ ! -d "$PROJECT_DIR/content/claims" ] || cp -R -- "$PROJECT_DIR/content/claims" "$TEMP_DIR/content/claims"
+# The rules that say what a device is, for the search of a network.
+[ ! -d "$PROJECT_DIR/content/fingerprints" ] || cp -R -- "$PROJECT_DIR/content/fingerprints" "$TEMP_DIR/content/fingerprints"
 set --
 if [ "$drop" = yes ]; then
-    for file in "$TEMP_DIR"/content/rows/*.gz "$TEMP_DIR"/content/meta/*.gz "$TEMP_DIR"/content/attacks/*.gz "$TEMP_DIR/content/signals.json.gz" "$TEMP_DIR/content/kernel.jsonl.gz"; do
+    for file in "$TEMP_DIR"/content/rows/*.gz "$TEMP_DIR"/content/meta/*.gz "$TEMP_DIR"/content/attacks/*.gz "$TEMP_DIR"/content/applies/*.gz "$TEMP_DIR/content/signals.json.gz" "$TEMP_DIR/content/kernel.jsonl.gz"; do
         [ ! -f "$file" ] || set -- "$@" --drop-bundle "${file#"$TEMP_DIR/content/"}"
     done
 fi
@@ -170,6 +173,21 @@ if ! contained --network none --user "$user" \
     warn "The catalogue could not be made. Scans are as good as before, and the web console shows no product groups for the detections."
 fi
 
+# The rules for devices belong to this list too. No scan needs them: without them a
+# search of a network finds devices and says of none what it is.
+devices=yes
+if ! contained --network none --user "$user" \
+    --mount "type=bind,source=$TEMP_DIR/content,target=/content,readonly" \
+    --mount "type=bind,source=$TEMP_DIR/devices,target=/devices" \
+    --mount "type=bind,source=$key,target=/signing-key.json,readonly" \
+    "$TOOLS_IMAGE" python3 -m provaforge.cli devices --content /content --index /content --key-file /signing-key.json \
+    --out /devices --allow-unreviewed >"$TEMP_DIR/devices.log" 2>&1 ||
+    [ ! -s "$TEMP_DIR/devices/fingerprints.json" ] || [ ! -s "$TEMP_DIR/devices/fingerprints.json.sig" ]; then
+    devices=no
+    plain <"$TEMP_DIR/devices.log" | sed 's/^/  /'
+    warn "The rules that name devices could not be made. Scans are as good as before, and a search of a network says of no device what it is."
+fi
+
 step "Check the signature and load the content"
 load "$TEMP_DIR/content" "$DATA_DIR/state" || explain "$?"
 
@@ -178,7 +196,7 @@ load "$TEMP_DIR/content" "$DATA_DIR/state" || explain "$?"
 # reads in between sees files that do not fit the list, and keeps what it has.
 mkdir -p "$DATA_DIR/content/detections" "$DATA_DIR/content/keys"
 publish() { # publish <directory>: rows, titles, lists about attacks and links, only what changed
-    for part in rows meta attacks; do
+    for part in rows meta attacks applies; do
         [ ! -d "$TEMP_DIR/content/$part" ] || mkdir -p "$1/$part"
         for file in "$TEMP_DIR/content/$part"/*.gz; do
             [ ! -f "$file" ] || cmp -s -- "$file" "$1/$part/${file##*/}" || cp -- "$file" "$1/$part/"
@@ -192,7 +210,7 @@ publish() { # publish <directory>: rows, titles, lists about attacks and links, 
     done
 }
 withdraw() { # withdraw <directory>: files that no list names any more
-    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1"/attacks/*.gz "$1/signals.json.gz" "$1/kernel.jsonl.gz" "$1"/intel/*.json "$1"/detections/*.json; do
+    for file in "$1"/rows/*.gz "$1"/meta/*.gz "$1"/attacks/*.gz "$1"/applies/*.gz "$1/signals.json.gz" "$1/kernel.jsonl.gz" "$1"/intel/*.json "$1"/detections/*.json; do
         [ ! -f "$file" ] || [ -e "$TEMP_DIR/content/${file#"$1/"}" ] || rm -f -- "$file"
     done
 }
@@ -206,6 +224,11 @@ if [ "$catalogue" = yes ]; then
     cp -- "$TEMP_DIR/catalogue/catalogue.json" "$TEMP_DIR/catalogue/catalogue.json.sig" "$DATA_DIR/content/"
 else
     rm -f -- "$DATA_DIR/content/catalogue.json" "$DATA_DIR/content/catalogue.json.sig" # the one there is of another list
+fi
+if [ "$devices" = yes ]; then
+    cp -- "$TEMP_DIR/devices/fingerprints.json" "$TEMP_DIR/devices/fingerprints.json.sig" "$DATA_DIR/content/"
+else
+    rm -f -- "$DATA_DIR/content/fingerprints.json" "$DATA_DIR/content/fingerprints.json.sig"
 fi
 cp -- "$TEMP_DIR/content/index.json" "$DATA_DIR/content/"
 cp -- "$TEMP_DIR/content/index.json.sig" "$DATA_DIR/content/"

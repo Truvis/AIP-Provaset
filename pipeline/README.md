@@ -36,7 +36,7 @@ Each stage is a subcommand. It reads the files of the stage before it and writes
 | `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
 | `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
 
-Six more commands stand on their own. Five are about version data ("Row bundles" below): `bundle` makes version rows for every supported release and every CVE at once, `approve` is the step of the person, and `offer`, `collect` and `deliver` move the files through git without filling its history. `intel` links CVEs to the threat reports that prove their exploitation ("Links to threat reports" below).
+Seven more commands stand on their own. Five are about version data ("Row bundles" below): `bundle` makes version rows for every supported release and every CVE at once, `approve` is the step of the person, and `offer`, `collect` and `deliver` move the files through git without filling its history. `intel` links CVEs to the threat reports that prove their exploitation ("Links to threat reports" below). `devices` packs and signs the rules that say what a device is, for the search of a network.
 
 `provaforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `provaforge keygen` makes a development key pair. `provaforge <stage> --help` lists the options.
 

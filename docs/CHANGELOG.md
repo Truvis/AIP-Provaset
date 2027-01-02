@@ -22,6 +22,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **What a scan changed:** the machines that could not be read and had something exposed before, filters and an export of the machines of a scan, and for each detection the machines with another answer and how long it took.
 - **Evidence as a file** for a finding: what was read, the rule, the sources with their digests, the day and the content.
 - **For the audit** a choice of the quarter, with machines and findings month by month. All four figures of the management say what they were 30 days ago. The one about late findings begins with the first day after this update.
+- **A search of a network names what it finds** also on a machine that was set up with `scripts/install.sh`. The rules for that were missing there. Run `scripts/update-content.sh` once.
 - **Discovery** leaves addresses out from now on. **An import** reads the importance and the internet. **The account and the port** of a machine can be changed.
 - **Colours,** light and dark, for each person and for the organisation, and a screen for the wall.
 

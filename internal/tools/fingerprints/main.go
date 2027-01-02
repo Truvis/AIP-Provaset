@@ -4,11 +4,12 @@
 //	go run ./internal/tools/fingerprints record -address 172.30.0.5 -ask listen:22 -name openssh-debian-12.5 ...
 //	go run ./internal/tools/fingerprints check
 //	go run ./internal/tools/fingerprints pack -index dist/content -out dist/content -key-file .dev-keys/dev-1.private.json
+//	go run ./internal/tools/fingerprints read -release dist/content -trust dist/content/keys
 //
 // record puts the questions of the scanner to one address, once each, and
 // keeps the answers byte by byte. It is for programs that we have started
 // ourselves in a closed network. check tries every rule on every recording.
-// pack writes the file of a release with its signature.
+// pack writes the file of a release with its signature. read takes it as a console does.
 package main
 
 import (
@@ -43,9 +44,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer) error {
-	commands := map[string]func(context.Context, *flag.FlagSet, []string, io.Writer) error{"record": record, "check": check, "pack": pack}
+	commands := map[string]func(context.Context, *flag.FlagSet, []string, io.Writer) error{"record": record, "check": check, "pack": pack, "read": read}
 	if len(args) == 0 || commands[args[0]] == nil {
-		return errors.New("say record, check or pack")
+		return errors.New("say record, check, pack or read")
 	}
 	return commands[args[0]](ctx, flag.NewFlagSet(args[0], flag.ContinueOnError), args[1:], out)
 }
@@ -193,5 +194,34 @@ func pack(_ context.Context, f *flag.FlagSet, args []string, out io.Writer) erro
 		return err
 	}
 	fmt.Fprintf(out, "%d products in %s, signed with %s\n", len(products), filepath.Join(*dir, content.FingerprintsFile), key.KeyID)
+	return nil
+}
+
+// read takes the rules of a release in the way of a console, with every check.
+func read(ctx context.Context, f *flag.FlagSet, args []string, out io.Writer) error {
+	release := f.String("release", "", "directory of the release, with index.json and the rules")
+	trust := f.String("trust", "", "directory with the public keys")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	index, err := os.ReadFile(filepath.Join(*release, "index.json"))
+	if err != nil {
+		return err
+	}
+	state, err := os.MkdirTemp("", "fingerprints-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(state)
+	digest := sha256.Sum256(index)
+	set, err := content.PullFingerprints(ctx, content.PullOptions{Source: *release, TrustDir: *trust, StateDir: state}, &content.Set{IndexSHA256: hex.EncodeToString(digest[:])})
+	if err != nil {
+		return err
+	}
+	rules := 0
+	for _, p := range set.Products {
+		rules += len(p.Rules)
+	}
+	fmt.Fprintf(out, "%d products with %d rules, signed for this index\n", len(set.Products), rules)
 	return nil
 }

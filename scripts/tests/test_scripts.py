@@ -97,6 +97,10 @@ esac
             *) echo "a reason of the catalogue" >&2; exit 2 ;;
         esac
         exit 0 ;;
+    *" provaforge.cli devices "*)
+        target=/content; dir=$(mounted "$*"); target=/devices; out=$(mounted "$*")
+        [ -e "$FAKE/devices" ] || { echo "a reason of the rules" >&2; exit 2; }
+        { cat "$dir/index.json"; ls "$dir/fingerprints"; } >"$out/fingerprints.json"; echo signature >"$out/fingerprints.json.sig"; exit 0 ;;
     *" provaforge.cli gather "*) echo "a message about a maker" >&2; echo '{}'; exit "$(cat "$FAKE/gather-code")" ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
@@ -565,6 +569,7 @@ class Content(ScriptTest):
         content = self.box.data / "content"
         (self.box.fake / "signs").touch()
         (self.box.fake / "catalogue").write_text("good")
+        (self.box.fake / "devices").touch()
         result = self.box.run("update-content.sh")
         self.assertEqual(result.returncode, 0, result.stdout)
         # Made from the list that was signed just now, with the words of the project, and next to it.
@@ -588,6 +593,51 @@ class Content(ScriptTest):
             self.assertEqual("a reason of the catalogue" in result.stdout, state == "broken")
             self.assertEqual(list(content.glob("catalogue.json*")), [])
             self.assertTrue((content / "index.json").is_file())
+
+    def test_the_rules_for_devices_belong_to_the_list(self) -> None:
+        self.box.installed()
+        content = self.box.data / "content"
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "catalogue").write_text("good")
+        (self.box.fake / "devices").touch()
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        rules = "".join(f"{p.name}\n" for p in sorted((REPO / "content/fingerprints").glob("*.json")))
+        self.assertIn("openssh.json", rules)
+        self.assertEqual((content / "fingerprints.json").read_text(), (content / "index.json").read_text() + rules)
+        self.assertEqual((content / "fingerprints.json.sig").read_text(), "signature\n")
+        self.assertNotIn("NOTE", result.stdout)
+        call = next(c for c in self.box.calls() if "provaforge.cli devices" in c)
+        for option in ("--network none", "target=/content,readonly", "target=/signing-key.json,readonly", "--index /content", "--cap-drop ALL"):
+            self.assertIn(option, call)
+
+        # Without them the content is used all the same, and those of the list before are gone.
+        (self.box.fake / "devices").unlink()
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("a reason of the rules", result.stdout)
+        self.assertIn("The rules that name devices could not be made", result.stdout)
+        self.assertEqual(list(content.glob("fingerprints.json*")), [])
+        self.assertTrue((content / "index.json").is_file())
+
+    def test_every_kind_of_version_data_stays(self) -> None:
+        # What get-version-data.sh has brought is carried over by the next plain run, also the
+        # directories that came last, and --without-version-data takes all of it out.
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        files = ["rows/debian-13.jsonl.gz", "meta/2026.jsonl.gz", "attacks/cisa-kev.jsonl.gz", "applies/debian-13.jsonl.gz", "signals.json.gz", "kernel.jsonl.gz"]
+        for name in files:
+            file = self.box.data / "signing/content" / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(name)
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in files:
+            self.assertEqual((self.box.data / "content" / name).read_text(), name)
+        self.box.run("update-content.sh", "--without-version-data")
+        call = [c for c in self.box.calls() if "provaforge.cli release" in c][-1]
+        for name in files:
+            self.assertIn(f"--drop-bundle {name}", call)
 
 
 class Recorded(ScriptTest):

@@ -15,7 +15,7 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
 | Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never in the history.** They pass through two branches with one commit each (section 6) |
 | Links to threat reports | the reports of the publisher, and `content/intel/tti-review.yaml` for what a person decided | `content/intel/tti.json`, by `provaforge intel` | both yes: the file is small, and a person reviews its change (`docs/INTEL.md`) |
-| Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `internal/tools/fingerprints pack` | source yes, built files no |
+| Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `provaforge devices`, or `internal/tools/fingerprints pack` where Go is | source yes, built files no |
 | Who approved version data | `content/approvals/<id>/`: the change report and one person's approval | the name in the index and in the reports | yes |
 | End of support of each release | `content/platforms.json` (branch `coverage`) | copied into the index | yes |
 | The big searchable list | none, it is an output | built by the console on the customer's machine | never |

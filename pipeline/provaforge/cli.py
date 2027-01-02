@@ -241,6 +241,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
     p.add_argument("--unsigned", action="store_true", help="write the catalogue without a signature, to look at it")
 
+    p = sub.add_parser("devices", help="pack and sign the rules that say what a device is, for one signed release")
+    p.add_argument("--content", type=Path, default=Path("content"), help="source directory with fingerprints/ (default: content)")
+    p.add_argument("--index", type=Path, required=True, metavar="DIR", help="directory of the signed release that they belong to")
+    p.add_argument("--out", type=Path, required=True, metavar="DIR", help="directory to write fingerprints.json and its signature to")
+    p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
+    p.add_argument("--allow-unreviewed", action="store_true", help="development only: also take rules that no person has read; needs a key whose id starts with dev-")
+
     p = sub.add_parser("run", help="run every stage for a batch of candidates")
     _add_common(p)
     p.add_argument("--source", choices=("ids", "kev", "delta"), required=True)
@@ -625,6 +632,13 @@ def _dispatch(args: argparse.Namespace) -> int:
 
         key = None if args.unsigned else load_signing_key(args.key_file)
         _print(build(args.content, args.out, key=key, index_dir=args.index, bundles=args.bundles))
+        return 0
+
+    if args.command == "devices":
+        from .devicerules import pack
+        from .release import load_signing_key
+
+        _print(pack(args.content, args.index, args.out, key=load_signing_key(args.key_file), allow_unreviewed=args.allow_unreviewed))
         return 0
 
     settings = Settings.from_env()
