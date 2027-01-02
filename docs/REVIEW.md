@@ -883,7 +883,9 @@ A model agent did on 1 January 2027 what `docs/CONSOLE_GUIDE.md` says, on an emp
 | `scripts/install.sh` | 4 minutes | 419 MB | not measured |
 | `scripts/get-version-data.sh`, part one: 73 files about Linux, 9.6 million rows | 31 minutes | 1.4 GB | 1,668 MB, with the console running |
 | Part two with the notices on the disk: 105 files more | 39 minutes | 242 MB | 1,420 MB |
-| The same command again, as the next night would | NEXT |
+| The same command again two hours later: the makers asked for what is new | 10 minutes | 113 MB | 1,800 MB |
+
+The Linux lists of that last run were not read to their end. Up to a hundred programs waited for the four processors by then, and it was stopped after two hours and a quarter. A second run on 26 December, on the day of the first, took 37 minutes. **How long the next night takes on a quiet machine was not measured.** The console loaded all 214 files and took 430 MB. The disk keeps 1.8 GB.
 
 The lists of 26 December (1.2 GB) and the 5,000 notices of Cisco, Fortinet, Palo Alto Networks, the NVD and Microsoft were put on the disk before, to ask nobody twice. So a list was fetched only when it had changed since. The run that had fetched them all, on 26 December and in the container of the tools alone, took 1 hour and 42 minutes.
 
