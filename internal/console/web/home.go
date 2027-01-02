@@ -54,11 +54,12 @@ type homeRow struct {
 type homeScan struct {
 	Href, When, Read string
 	// Counted is set when somebody has looked: without it the numbers are none.
-	Counted     bool
-	New, Fixed  int
-	Missing     []homeMissing
-	MissingMore int
-	Paused      int // machines that nobody scans: their numbers are of their last scan
+	Counted    bool
+	New, Fixed int
+	Missing    []homeMissing
+	// MissingMore were not scanned, and NotComparedMore could not be compared, beside Missing.
+	MissingMore, NotComparedMore int
+	Paused                       int // machines that nobody scans: their numbers are of their last scan
 }
 
 type homeMissing struct {
@@ -165,7 +166,7 @@ func (p *homePage) rows() int {
 		beside += 330
 	}
 	beside += 90 + 48*((len(p.Sky)+11)/12) + 38*len(p.Scan.Missing)
-	for _, more := range []int{p.SkyMore, p.Scan.MissingMore} {
+	for _, more := range []int{p.SkyMore, p.Scan.MissingMore, p.Scan.NotComparedMore} {
 		if more > 0 {
 			beside += 30
 		}
@@ -254,7 +255,14 @@ func (p *homePage) scan(s *Server, r *Request) {
 		}
 		p.Scan.Missing = append(p.Scan.Missing, x)
 	}
-	p.Scan.MissingMore = p.MissingTotal - len(p.Missing)
+	p.Scan.MissingMore, p.Scan.NotComparedMore = p.MissingFailed, p.MissingTotal-p.MissingFailed
+	for _, m := range p.Missing {
+		if m.Failed() {
+			p.Scan.MissingMore--
+		} else {
+			p.Scan.NotComparedMore--
+		}
+	}
 }
 
 // blindWord is the mark of a machine of which nobody knows what is open.

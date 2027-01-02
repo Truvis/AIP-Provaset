@@ -640,7 +640,9 @@ func (s *VulnService) homeMachines(ctx context.Context, r Reader, out *Home) err
 	for _, m := range states {
 		x := HomeMachine{m, on[m.Machine.ID]}
 		if m.Blind() {
-			out.MissingTotal++
+			if out.MissingTotal++; m.Failed() {
+				out.MissingFailed++
+			}
 			out.Missing = append(out.Missing, x)
 		}
 		list = append(list, x)
