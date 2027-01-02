@@ -1071,3 +1071,21 @@ The one is CVE-2026-106585. The ordinary account may not read the settings of ss
 Then somebody set `kernel.io_uring_disabled=2` on the machine. The test was refused, which changed nothing, and the setting that was read made CVE-2026-157692 "Protected".
 
 **Not tried:** the joined program on a real Windows machine, on Ubuntu, Red Hat or ARM, and the console of this state with machines that people use.
+
+**The next kernel, read by two and tried again.** On 2 January 2027 two readers read the 103 flaws that code could not carry from 6.12.122-1 to 6.12.124-1, each without the other. Every one of the 634 quotes of the source that they gave was held against the package of Debian, and all stand there. They agree on 87. The differences were looked up in the source, and the answer that lets more in was taken.
+
+One virtual machine with the 360 packages of a small server, once with each kernel, scanned over SSH:
+
+| Kernel, account | Findings | Yes | Not checked | Only if | Protected | Not in use |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6.12.122-1, root | 1,479 | 104 | 289 | 386 | 67 | 633 |
+| 6.12.122-1, ordinary account | 1,479 | 103 | 340 | 359 | 58 | 619 |
+| 6.12.124-1, root | 1,023 | 32 | 221 | 334 | 39 | 397 |
+| 6.12.124-1, ordinary account | 1,023 | 31 | 255 | 315 | 30 | 392 |
+
+- All answers "Protected" and "Not in use" about the kernel 6.12.124-1 were asked again on the machine with commands of the system and as an ordinary account, without the scanner: 325 of 325 have the same answer, 296 of them from the machine and 29 from the source, where no machine can be asked.
+- The lab asked 568 questions in 142 states on each of both kernels, and every answer is the same, but for the two about the maker of the processor. At full speed two accounts brought 453 parts into the kernel. Seven of them the scanner did not know, and it knows them now.
+- Of the findings of 6.12.124-1 about the kernel, 144 are flaws that became known after the reading. Nobody has read them, and the file about the parts of the kernel did not know them either. It was made again, with 308 new flaws: that alone took 70 flaws out of "Not checked".
+- The ordinary account gets "Not checked" for 35 more while a service runs that has its own view of the disks and that it may not look into. That was so in one of its two scans.
+- A program of BPF had a second function (`cut_last`, of systemd-networkd) that the scanner took for a program of somebody else. So 21 flaws were "Not checked" on every machine with this service.
+- Then own networks were switched off on the machine, and root made a bond and installed fuse3 and perf. Six flaws went from "Yes" to "Protected", and two that one person alone has read to "Only if". The flaw in TLS and the two in FUSE stayed "Yes", because an account still gets there, and it was tried. With the lines of before they would have been "Only if".
