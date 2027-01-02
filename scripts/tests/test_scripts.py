@@ -422,6 +422,10 @@ class SigningKeys(ScriptTest):
         self.assertIn("The old key is still in use", result.stdout)
         self.assertEqual(self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"], f"add-{self.month}")
         self.assertTrue((self.keys / f"only-add/add-{self.month}.json").exists() and (self.keys / "only-add/add-2099-02.json").exists())
+        # The scanners do not have the new public half yet. Without an option the script gave GitHub the newest key all the same.
+        result = self.make()
+        self.assertEqual((result.returncode, self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"]), (0, f"add-{self.month}"), result.stdout)
+        self.assertIn("--send add", result.stdout)
         self.assertEqual(self.make("--send", "add").returncode, 0)
         self.assertEqual(self.secret("content-added", "PROVAFORGE_ADDING_KEY")["key_id"], "add-2099-02")
         self.assertEqual(self.make("--rotate", "add").returncode, 0)

@@ -243,7 +243,12 @@ release=$(newest release) add=$(newest add)
 say ""
 if [ "$github" = yes ]; then
     prepare add
-    give add "$add"
+    # Nobody can read there which one it is. After --rotate the newest here is not the one in use.
+    if has_secret add; then
+        say "GitHub has a key that may only add already. It stays. With --send add it gets the newest one from here: $add"
+    else
+        give add "$add"
+    fi
 else
     say "Paste it yourself: Settings, Environments, content-added (only the default branch), new secret PROVAFORGE_ADDING_KEY: the whole text of $keep/$add.private.json"
 fi
