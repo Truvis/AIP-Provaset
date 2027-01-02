@@ -38,7 +38,8 @@ func (w *tour) firstScan() {
 		t.Errorf("%d new things, and the scan: %v", things, s)
 	}
 	c.page("/scans/"+scanID, "3 machines", fmt.Sprint("New ", things), "Fixed 0", text(news, "new.0.title"), "not read")
-	c.page("/scans?st=done", "Tag web", fmt.Sprintf("3 of 3 machines %d new 0 fixed", things))
+	// The content of this test has no version data for two of the systems, and the list says so.
+	c.page("/scans?st=done", "Tag web", fmt.Sprintf("3 of 3 machines 2 not compared %d new 0 fixed", things))
 	onEach := 0
 	for _, x := range at(c.want("/api/v1/scans/"+scanID+"/targets"), "items").([]any) {
 		onEach += int(at(x, "things.new").(float64))

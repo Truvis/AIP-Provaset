@@ -89,7 +89,7 @@ func walked(t *testing.T, n int) *client {
 
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	eventually(t, "the first pull of the content", func() bool { return at(c.want("/api/v1/content"), "active") == true })
 
 	// Somebody who may do and read everything.
@@ -170,7 +170,7 @@ func walked(t *testing.T, n int) *client {
 	must(err)
 	_, err = s.Destinations.Save(ctx, p, core.DestinationInput{Destination: core.Destination{Name: "Chat", Kind: core.DestinationWebhook, Address: "https://127.0.0.1:1/x", Events: core.NoticeKinds(), Enabled: true}, Secret: []byte("a shared key of enough letters")})
 	must(err)
-	c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"ci"}, "role": {"viewer"}, "ends": {"30"}}, 200, "")
+	c.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"ci"}, "role": {"viewer"}}, 200, "")
 	_, _, err = s.Users.Create(ctx, p, core.NewUser{Name: "vera", DisplayName: "V. Example", Roles: core.Roles{core.RoleViewer}})
 	must(err)
 
@@ -237,7 +237,7 @@ func TestWalkWithoutContent(t *testing.T) {
 			t.Errorf("%s names content that is not there: %s", path, page)
 		}
 	}
-	if page := c.page("/detections?q=CVE-2024-9999").main(); !strings.Contains(page, "There is no content on this console yet.") {
+	if page := c.page("/detections?q=CVE-2024-9999").main(); !strings.Contains(page, "No check knows CVE-2024-9999") {
 		t.Errorf("the answer about a flaw without content: %s", page)
 	}
 }
@@ -255,7 +255,7 @@ func TestWalkOfHistory(t *testing.T) {
 
 func crawl(t *testing.T, c *client, n int) {
 	keep := os.Getenv(walkDir)
-	queue, seen := []string{"/", "/access", "/host-keys", "/search?q=openssl", "/search?q=CVE-2024-6387", "/findings/closed", "/settings/due-dates", "/settings/reports", "/account", "/machines/import", "/reports/new", "/reports/brands", "/reauth", "/fixes/save-filter?owner=Web", "/findings?group=update", "/findings?group=none", "/findings?group=machine"}, map[string]bool{}
+	queue, seen := []string{"/", "/access", "/host-keys", "/search?q=openssl", "/search?q=CVE-2024-6387", "/findings/closed", "/settings", "/settings/due-dates", "/settings/reports", "/account", "/machines/import", "/reports/new", "/reports/brands", "/reauth", "/fixes/save-filter?owner=Web", "/findings?group=update", "/findings?group=none", "/findings?group=machine"}, map[string]bool{}
 	visited := map[string]int{} // pages of a route
 	shape := func(path string) string {
 		route := strings.SplitN(path, "?", 2)

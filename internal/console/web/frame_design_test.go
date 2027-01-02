@@ -28,11 +28,11 @@ func sideOf(a answer) string {
 func TestFrame(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	here := regexp.MustCompile(`<a href="([^"]+)" aria-current="page"`)
-	outside := regexp.MustCompile(`(?s)<(?:div class="tabs parts"|div class="old").*`) // old content has marks of its own
+	outside := regexp.MustCompile(`(?s)<(?:div class="tabs parts"|div class="old"|div class="seg mla links").*`) // old content has marks of its own
 	for path, want := range map[string][]string{
 		"/": {"/"}, "/search?q=x": nil, "/machines": {"/machines"}, "/machines/" + machineOf("web-01"): {"/machines"}, "/vulnerabilities": {"/vulnerabilities"}, "/cve/CVE-2024-6387": {"/vulnerabilities"}, "/scans": {"/scans"}, "/stop": {"/scans"}, "/scans/plans": {"/scans"},
-		"/reports": {"/reports"}, "/account": {"/account"}, "/settings/users": {"/settings", "/settings/users"}, "/settings/teams": {"/settings", "/settings/users"}, "/settings/logins/refused": {"/settings", "/settings/logins"}, "/settings/content/checks": {"/settings", "/settings/content"},
-		"/settings/reports/brands": {"/settings", "/settings/reports"}, "/settings": {"/settings", "/settings/discovery"}, "/settings/logs/console": {"/settings", "/settings/logs"}, "/settings/audit": {"/settings", "/settings/audit"},
+		"/reports": {"/reports"}, "/account": {"/account"}, "/settings/users": {"/settings", "/settings/users"}, "/settings/teams": {"/settings", "/settings/users"}, "/settings/logins/refused": {"/settings"}, "/settings/content/checks": {"/settings"},
+		"/settings/reports/brands": {"/settings", "/settings/reports"}, "/settings": {"/settings", "/settings/discovery"}, "/settings/logs?of=console": {"/settings", "/settings/logs"}, "/settings/audit": {"/settings", "/settings/audit"},
 	} {
 		a := v.get(path).has(t, 200)
 		var got []string
@@ -139,7 +139,7 @@ func TestBands(t *testing.T) {
 // What a page of before the design has keeps its own style, and the new ones do not load it.
 func TestTwoStyles(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
-	for path, old := range map[string]bool{"/": false, "/vulnerabilities": false, "/search?q=x": false, "/machines": false, "/scans": false, "/settings/users": true} {
+	for path, old := range map[string]bool{"/": false, "/vulnerabilities": false, "/search?q=x": false, "/machines": false, "/scans": false, "/settings": false, "/settings/users": false, "/account": false, "/login": false} {
 		a := v.get(path)
 		if has := strings.Contains(a.Body, "/static/old.css"); has != old || strings.Contains(a.Body, `<div class="old"`) != old {
 			t.Errorf("%s loads the old style: %v", path, has)
@@ -201,7 +201,8 @@ func TestClassesHaveAStyle(t *testing.T) {
 		}
 	}
 	// Names of columns, of tables and for the script, without a look of their own.
-	for _, name := range []string{"old", "interim", "hp", "c-x", "c-att", "c-sc", "t-cve", "t-risk", "t-run", "all-m", "count"} {
+	for _, name := range []string{"old", "interim", "hp", "c-x", "c-att", "c-sc", "t-cve", "t-risk", "t-run", "all-m", "count",
+		"wall", "nets", "for", "hand", "t-key", "t-log", "t-ref", "t-less", "t-found", "t-to", "t-sent", "t-tok", "t-team", "t-link", "t-imp", "t-kind", "t-kept", "t-wf", "t-plat", "t-cm", "t-fix", "t-gap", "t-test"} {
 		known[name] = true
 	}
 	for _, pattern := range []string{"templates/frame/*.html", "templates/parts/*.html", "templates/areas/*/*.html"} {

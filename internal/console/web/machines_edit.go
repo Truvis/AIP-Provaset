@@ -435,7 +435,7 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 // scanSelection starts a scan of chosen machines.
 func (s *Server) scanSelection(w http.ResponseWriter, r *Request, sel core.MachineSelection) error {
 	ctx := r.Context()
-	in := core.NewScan{MachineIDs: sel.IDs}
+	in := core.NewScan{MachineIDs: sel.IDs, Once: true}
 	if sel.Filter != nil {
 		if len(core.EncodeMachineFilter(*sel.Filter)) == 0 {
 			in.All = true
@@ -492,7 +492,7 @@ func (s *Server) machineCheck(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, "/scans/"+scan.ID)
 		return nil
 	}
-	scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}})
+	scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}, Once: true})
 	if err != nil {
 		return err
 	}

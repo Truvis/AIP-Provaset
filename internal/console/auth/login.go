@@ -33,32 +33,34 @@ const nobodyID = "nobody"
 // own names something that only this user has: the mark of a browser in which he
 // has signed in, or his session. Such an attempt waits for its own failures alone.
 // Anybody else waits for three counters: the account at this address, the address,
-// and the account. Of these, the last two do not hold for an address from which
-// the user has signed in before. Its failures count there all the same.
+// and the account. The last two do not hold for an address from which the user has signed in
+// before, so nobody there keeps him out. A wrong password is then told to wait like any other
+// one at this address, and counts like it: another answer would say which names exist.
 func (b *base) beginPassword(ctx context.Context, account, userID, address, own string) (*attempt, []key, error) {
 	if own != "" {
 		keys := []key{makeKey(passwordPair, account, "own", own)}
 		a, err := b.throttle.begin(keys...)
 		return a, keys, err
 	}
-	keys := []key{makeKey(passwordPair, account, addressKey(address))}
-	shared := []key{makeKey(passwordAddress, addressKey(address)), makeKey(passwordAccount, account)}
-	// Whether the user has been here before matters only while one of the two is
-	// waiting, and the question costs a query.
-	trusted := false
-	if b.throttle.waiting(shared...) > 0 {
-		var err error
-		if trusted, err = b.signedInFrom(ctx, userID, address); err != nil {
-			return nil, nil, err
-		}
-	}
-	if !trusted {
-		keys = append(keys, shared...)
+	pair := makeKey(passwordPair, account, addressKey(address))
+	keys := []key{pair, makeKey(passwordAddress, addressKey(address)), makeKey(passwordAccount, account)}
+	if b.throttle.waiting(keys[1:]...) == 0 {
 		a, err := b.throttle.begin(keys...)
 		return a, keys, err
 	}
-	a, err := b.throttle.beginAlso(keys, shared[:1])
-	return a, keys, err
+	// Whether the user has been here before matters only while one of the two is
+	// waiting, and the question costs a query.
+	wait := b.throttle.waiting(keys...)
+	trusted, err := b.signedInFrom(ctx, userID, address)
+	if err != nil {
+		return nil, nil, err
+	}
+	a, err := b.throttle.begin(pair)
+	if err != nil || !trusted {
+		return nil, keys, tooMany(wait)
+	}
+	a.hidden = tooMany(wait)
+	return a, keys, nil
 }
 
 // signedInFrom reports whether one of the last logins of a user came from an
@@ -107,6 +109,7 @@ func (a *Auth) Login(ctx context.Context, name, password string, c core.Client) 
 	}
 	try, keys, err := a.beginPassword(ctx, core.UserNameKey(name), userID, c.Address, browser)
 	if err != nil {
+		a.hasher.pause(ctx) // the time of a password that was looked at
 		return core.SignIn{}, err
 	}
 	ok, old, err := a.hasher.verify(ctx, stored, password)
@@ -131,6 +134,9 @@ func (a *Auth) Login(ctx context.Context, name, password string, c core.Client) 
 		} else {
 			failed("unknown name")
 		}
+		if try.hidden != nil {
+			return core.SignIn{}, try.hidden
+		}
 		return core.SignIn{}, a.wrong(core.CodeUnauthenticated, "", "The user name or the password is wrong.", keys)
 	}
 	// From here on somebody has the right password, and the answers say more.
@@ -138,10 +144,10 @@ func (a *Auth) Login(ctx context.Context, name, password string, c core.Client) 
 	switch {
 	case u.Disabled:
 		failed("the account is disabled")
-		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Message: "This account is disabled. An admin can enable it again."}
+		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Field: core.FieldAccount, Message: "This account is disabled. An administrator can enable it again."}
 	case u.MustChangePassword && !now.Before(u.PasswordChangedAt.Add(core.OneTimePasswordLife)):
 		failed("the one-time password is too old")
-		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Message: "This one-time password is no longer valid. Ask an admin for a new one."}
+		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Field: core.FieldAccount, Message: "This one-time password is no longer valid. Ask an administrator for a new one."}
 	}
 	upgraded := ""
 	if old {

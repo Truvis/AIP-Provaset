@@ -210,7 +210,10 @@ func (s auth) Login(ctx context.Context, name, password string, c core.Client) (
 	w, done := s.open(ctx)
 	defer done()
 	u, err := w.user(name)
-	if err != nil || password != Password || u.Disabled {
+	if err == nil && password == Password && u.Disabled {
+		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Field: core.FieldAccount, Message: "This account is disabled. An administrator can enable it again."}
+	}
+	if err != nil || password != Password {
 		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Message: "The user name or the password is wrong. Try again in 4 seconds.", RetryAfter: 4 * time.Second}
 	}
 	u.LastLoginAt = w.now()
@@ -437,6 +440,9 @@ func (s users) Create(ctx context.Context, p core.Principal, in core.NewUser) (c
 	if _, err := w.user(in.Name); err == nil {
 		problems.Addf("name", "There is a user with this name already.")
 	}
+	if _, err := w.user(display); err == nil {
+		problems.Addf("display_name", "Somebody signs in with this name. Take another one.")
+	}
 	if err := problems.Err(); err != nil {
 		return core.User{}, "", err
 	}
@@ -449,7 +455,7 @@ func (s users) Create(ctx context.Context, p core.Principal, in core.NewUser) (c
 // lastAdmin refuses to leave the console without an admin.
 func (w *World) lastAdmin(u *user) error {
 	for _, x := range w.users {
-		if x != u && !x.Disabled && x.Roles.Has(core.RoleAdmin) {
+		if x != u && !x.Disabled && !x.MustChangePassword && x.Roles.Has(core.RoleAdmin) {
 			return nil
 		}
 	}

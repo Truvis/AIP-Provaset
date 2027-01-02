@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -21,6 +22,9 @@ func (c *Content) saveLog(ctx context.Context, log *runlog.Recorder, begin time.
 	case failure != nil:
 		log.Step(begin, model.TraceEvent{Stage: model.StageRead, Event: model.TraceContent, Result: model.TraceFailed, Why: model.CauseOf(failure.Error()), Msg: pullProblem(failure)})
 		end.Result, about.What = core.LogFailed, "No content came from the source. The one in use stays"
+		if text := pullProblem(failure); strings.HasPrefix(text, core.ContentRefused) {
+			about.What = core.ContentRefused + " The one in use stays"
+		}
 	case set.Index == nil:
 		return
 	default:

@@ -6,6 +6,9 @@
 {{/* An old page can define "above": a band across the page, before its head. */}}
 {{define "above"}}{{end}}
 
+{{/* A page before the sign-in can define "below": what stands under its card. */}}
+{{define "below"}}{{end}}
+
 {{/* Drawings that a page carries once. Server.Render writes the symbols of the icons that the page uses into the group. */}}
 {{define "defs"}}<svg class="defs" aria-hidden="true"><defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="h1" width="5" height="5"/><rect class="h2" width="1.1" height="5"/></pattern></defs><g id="icons"></g></svg>{{end}}
 
@@ -32,7 +35,7 @@
 {{define "done"}}{{with .}}<div class="result said{{if .Stop}} bad{{end}}" role="{{if .Stop}}alert{{else}}status{{end}}">{{if .Stop}}{{template "i-alert"}}{{else}}{{template "i-check"}}{{end}}<div><b>{{.Lead}}</b>{{with .Text}}<span>{{.}}</span>{{end}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</div></div>{{end}}{{end}}
 
 {{/* The settings: their list at the left, and the page beside it. On a phone each of the two is a page. */}}
-{{define "settings"}}<div class="set{{if not .Frame.List}} in{{end}}"><div class="sl-nav">{{if .Frame.List}}<h1>Settings</h1>{{else}}<p class="h1">Settings</p>{{end}}<nav aria-label="Settings">{{range .Frame.Pages}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}{{.Text}}{{template "i-next"}}</a>{{end}}</nav></div><div class="sbody"><a class="back sback" href="/settings">{{template "i-prev"}}Settings</a>{{template "inside" .}}</div></div>{{end}}
+{{define "settings"}}<div class="set{{if not .Frame.List}} in{{end}}"><div class="sl-nav">{{if .Frame.List}}<h1>Settings</h1>{{else}}<p class="h1">Settings</p>{{end}}<nav aria-label="Settings">{{range .Frame.Pages}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}{{if .Mark}}<span class="needs">{{.Text}}<small>{{.Mark}}</small></span>{{else}}{{.Text}}{{end}}{{template "i-next"}}</a>{{end}}</nav></div><div class="sbody"><a class="back sback" href="/settings">{{template "i-prev"}}Settings</a>{{template "inside" .}}</div></div>{{end}}
 
 {{/* A part of a page for the script: renderBare. */}}
 {{define "bare"}}<!doctype html><title>Part</title>{{template "defs"}}<main>{{template "content" .}}</main>{{end}}

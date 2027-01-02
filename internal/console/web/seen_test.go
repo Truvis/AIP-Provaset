@@ -106,7 +106,7 @@ func TestTwoPeopleOnOnePage(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	seen := v.get("/settings/due-dates").value(t, "seen")
 	form := url.Values{"critical-all": {"15"}, "do": {"save"}, "seen": {seen}}
-	v.post("/settings/due-dates", form).has(t, 200, "Version 2 is in force.")
+	v.post("/settings/due-dates", form).has(t, 200, "Saved")
 	form.Set("critical-all", "20")
 	v.post("/settings/due-dates", form).has(t, 409, "Nothing was saved.", "Somebody else has changed the days since this page was opened")
 }
@@ -137,7 +137,7 @@ func TestAQuestionSaysItInWords(t *testing.T) {
 	}{
 		{"j.hale", opensshPage(), url.Values{"person": {"user:" + demo.ID("user", "s.iyer")}}, url.Values{"person": {"user:" + demo.ID("user", "t.brandt")}}, `who has it since this page was opened, to "S. Iyer"`},
 		{"j.hale", machineHref(machineOf("web-03")) + "/edit", url.Values{"internet": {"no"}}, url.Values{"internet": {"unknown"}}, `whether the internet reaches it since this page was opened, to "Not reachable"`},
-		{"m.okafor", "/settings/users/" + demo.ID("user", "l.costa"), url.Values{"role": {"viewer", "operator"}}, url.Values{"role": {"viewer", "reviewer"}}, `the roles since this page was opened, to "Operator, viewer"`},
+		{"m.okafor", "/settings/users/" + demo.ID("user", "l.costa"), url.Values{"role": {"viewer", "operator"}}, url.Values{"role": {"viewer", "reviewer"}}, `the roles since this page was opened, to "Operator"`},
 	} {
 		v := visit(t, demo.Options{}, c.who)
 		opened := v.get(c.page).has(t, 200)

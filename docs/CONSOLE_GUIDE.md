@@ -67,19 +67,19 @@ After a restart of the machine the console starts by itself. A console that was 
 
 ## 2. The first sign-in
 
-The first page asks for the setup token. Type it and choose a user name and a password of at least 12 characters. A sentence is easy to remember. Your name, the word Provaset and common passwords are refused. You are now the first administrator. Reports call you "Administrator" until you change that under **Settings, Users**, your name, **Name in reports**. The token has no use any more.
+The first page asks for the setup token. Type it, write your name, and choose a name for the login and a password of at least 12 characters. A sentence is easy to remember. Your name, the word Provaset and common passwords are refused. Reports and every page show your name, and the name for the login stands beside it in the audit log. You are now the first administrator. The token has no use any more.
 
 When you closed the terminal too early, `scripts/start-console.sh` shows the token again, as long as there is no user.
 
 ## 3. One-time codes
 
-Switch them on before you store the first SSH key: click your name, then **Account**, then **One-time code**. Scan the picture with an app on your phone that makes codes of six digits. Write down the ten recovery codes and keep them away from the phone.
+The first sign-in offers them at once, and they can wait: later click your name, then **One-time code**. Switch them on before you store the first SSH key. Scan the picture with an app on your phone that makes codes of six digits. Write down the ten recovery codes and keep them away from the phone.
 
 To require codes from everybody who may change something, set `require_totp: true` in the configuration file (section 15).
 
 ## 4. The first machine
 
-One SSH key for all machines is enough to begin with. The console makes it with the first machine, keeps the private half encrypted and never shows it. Later ones are made under **Machines, SSH keys**.
+One SSH key for all machines is enough to begin with. The console makes it with the first machine, keeps the private half encrypted and never shows it. Later ones are made under **Settings, Logins and keys**.
 
 **Machines, Add a machine.** Four steps, and you can stop after each one. The machine waits in the list with the words "Not scanned", and its page leads back to the step that is next.
 
@@ -90,7 +90,7 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 
 **Many machines at once:** **Add from a list** takes a file or lines that you paste, such as `web-01,10.20.1.11,Web,shop`. It shows every line first, with the reason for each one that is left out.
 
-**Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 2 open **Machines, SSH keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 3.
+**Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 2 open **Settings, Logins and keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 3.
 
 ## 4a. The first days
 
@@ -131,7 +131,7 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
 
-A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Machines, Access** names it with the next step. Its page then has the button **Check access again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Settings, Logins and keys** names it with the next step. There is the button **Try again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
 
 **Programs that nobody packaged.** With version data about programs (see "Version data" below) a scan of a Linux machine also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks. The page of the machine then says that the version data covers it only in part. A directory that the account may not enter counts there as well: `scripts/scan-ssh.sh` on the same machine names each one.
 
@@ -204,15 +204,15 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced, and no values of settings. The page shows all of the text first. You send it yourself, the console sends nothing.
 
-**Do attackers use it?** A flaw has one of four answers: used in attacks, exploit code public, no report found, not known. "No report found" says that the lists that were read have none, not that nobody uses the flaw. None of them says that you were attacked. **Settings, Attack data** names the lists with their age. An admin can switch off the links to the threat reports of TRUV.IS there.
+**Do attackers use it?** A flaw has one of four answers: used in attacks, exploit code public, no report found, not known. "No report found" says that the lists that were read have none, not that nobody uses the flaw. None of them says that you were attacked. **Settings, Detection content** names the lists with their age. An admin can switch off the links to the threat reports of TRUV.IS there.
 
 ## 6. Many machines at once
 
-**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,importance,internet`. Only `address` is needed. `importance` is high, normal or low, and `internet` is yes, no or unknown. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Machines, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,importance,internet`. Only `address` is needed. `importance` is high, normal or low, and `internet` is yes, no or unknown. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, Logins and keys**, your key, **Put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
 
-**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back.
+**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back. Only what answers on SSH is added there. For a printer or a web server the button leads to **Add a machine** with the address filled in, and the control of a machine has no button.
 
-The account and the port of a machine are fields of its **Settings**. The address is not: another address is another machine. When another server answers at a new port, its host key is another one too, and nothing is sent before you have compared it.
+The account and the port of a machine are fields of its **Settings**. The address is not: another address is another machine. When another server answers at a new port, its host key is another one too, and nothing is sent before you have compared it. Delete a machine and add it again at the same address, and its approved host key is still known: when another one answers there, an admin decides.
 
 - It pings each address, looks at a few ports of the devices that answer, one after the other with a second between, and reads what they say to everybody. It logs in nowhere and tries no password.
 - **Is there a factory, a building control or a medical device on a network?** Then write that network into the configuration with the profile `lists-only`. Nothing of the console sends a packet there any more, also when somebody adds a machine in it. Some of these devices fail when somebody only knocks.
@@ -235,11 +235,11 @@ Give machines **tags**, for example `web` or `berlin`. Plans and reports use the
 scripts/start-console.sh --mail-networks "192.168.1.25"
 ```
 
-Then **Settings, Notifications, Add a mail server** (or a webhook), choose what it is told, and press **Send a test message**. The certificate of the server has to come from a public authority. One of your own company is refused, and there is no setting for it yet.
+Then **Settings, Notifications, Add mail** (or a web address), choose what it gets, and press **Send a test**. The certificate of the server has to come from a public authority. One of your own company is refused, and there is no setting for it yet.
 
 ## 8. Users and roles
 
-**Settings, Users, Add a user.** The console shows a one-time password that you hand over. It works for 48 hours.
+**Settings, Users and teams, Add a person.** The console shows a one-time password that you hand over. It works for 48 hours.
 
 | Role | May |
 | --- | --- |
@@ -250,7 +250,7 @@ Then **Settings, Notifications, Add a mail server** (or a webhook), choose what 
 
 Give everybody an account of their own. The audit log names who did what.
 
-**API tokens** under Settings are for programs. `docs/openapi.yaml` describes the API.
+**Settings, API and screens** makes tokens for programs. `docs/openapi.yaml` describes the API.
 
 ## 9. Every day, every month
 
@@ -258,7 +258,7 @@ Give everybody an account of their own. The audit log names who did what.
 | --- | --- |
 | Every day | Look at the overview: what is new, which machines could not be checked. **Programme** says how many exposed findings of each team are in no task, **Security** which scans start in the next three days |
 | For an audit | The start page **Audit** has the last 12 months, or one quarter: the machines, the scans and the findings that were open to attack, month by month |
-| Now and then | **Detections, Quality**: which detections failed on a machine, and which installed packages nothing can be compared with. A flaw in one of these packages is not found |
+| Now and then | **Settings, Detection content**: which checks could not be read on a machine, and which installed packages have no data. A flaw in one of these packages is not found |
 | Every night | `scripts/get-version-data.sh` and `scripts/backup-console.sh --keep 14`, see below |
 | Every 14 days at the latest | `scripts/update-content.sh`. Signed content has an end date, and after it every page warns. `get-version-data.sh` does this as well |
 | Every month | Update the machine itself and Provaset (section 11). Copy a backup to another computer. Try a restore now and then |
@@ -302,7 +302,7 @@ On a **new machine** run `scripts/install.sh` first, copy the backup and your co
 
 What is there before the restore is moved to `~/provaset-data/before-restore-...` and not deleted. When the console from the backup does not start, the script puts everything back. After a restore start a scan: the console does not know what happened since the backup. That holds for a stop as well: look whether everything is stopped, or not, as it was when the backup was made.
 
-**A restore brings back access that was taken away.** Users, passwords, roles and API tokens are those of the day of the backup. Somebody who was deleted since can sign in again, and a revoked token works again. After every restore look at **Settings, Users** and **Settings, API tokens** and take away again what was taken away since. The audit log of the backup ends with the backup too: the console writes "Started with a restored backup" and the time of the backup into it, and what happened in between is only in the log of the console before, in `~/provaset-data/before-restore-...`.
+**A restore brings back access that was taken away.** Users, passwords, roles and API tokens are those of the day of the backup. Somebody who was deleted since can sign in again, and a revoked token works again. After every restore look at **Settings, Users and teams** and **Settings, API and screens** and take away again what was taken away since. The audit log of the backup ends with the backup too: the console writes "Started with a restored backup" and the time of the backup into it, and what happened in between is only in the log of the console before, in `~/provaset-data/before-restore-...`.
 
 ## 11. Update
 
@@ -327,7 +327,7 @@ The script builds the new program, makes a backup, starts it and waits until it 
 
 ## 12. When you are locked out
 
-**Password forgotten.** Another admin can make a new one under Settings, Users. When you are the only admin, type this on the machine with the console:
+**Password forgotten.** Another admin can make a new one under Settings, Users and teams. When you are the only admin, type this on the machine with the console:
 
 ```sh
 scripts/reset-admin.sh NAME
@@ -431,14 +431,14 @@ The script checks the file first. When something is wrong it names the line, and
 | The host key of a machine changed | When you installed the machine again, an admin approves the new key. When nobody did, find out who answers there |
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
 | One CVE is missing at a machine | Ask on the page **Log** of the machine (section 5a). The answer names its reason |
-| Something fails and no page says why | An admin finds the last 2,000 lines of the console itself in **Settings, Log of the console** |
+| Something fails and no page says why | An admin finds the last 2,000 lines of the console itself in **Settings, Logs, The console** |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
 | `The clock of this server is wrong, or it was` | Set the clock of the server (`timedatectl`). Schedules are planned again by themselves. Scan again: a scan with a time that is still to come does not count. Nothing is deleted for its age before the clock has run evenly for three days |
 | `Somebody else has changed ... since this page was opened` | Two people had the same page open. Nothing was saved. The page shows what is stored now: look at it and save again when you still mean it |
-| **Nothing** in a line under **Settings, Detection content, Version data** | The content has no data of this kind. `scripts/get-version-data.sh` gets it, and names the reason when it cannot |
+| **Nothing** in a line under **Settings, Detection content, What is in it** | The content has no data of this kind. `scripts/get-version-data.sh` gets it, and names the reason when it cannot |
 | `Files with a problem` under **Settings, Detection content** | The console could not use a file, or uses an older copy. It fetches the file again every hour. When it stays there, run `scripts/update-content.sh` |
-| Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Get new content now** |
+| Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Update now** |
 
 More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys and without the values of settings.
 

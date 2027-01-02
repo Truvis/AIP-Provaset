@@ -1,5 +1,0 @@
-{{define "content"}}{{with .Data}}
-<div><h1>Set up this console</h1><p class="q">Nobody has claimed it yet. The person who can read its log becomes the first admin.</p></div>{{template "flash" $.Flash}}{{template "refused" .Form}}
-<form action="/setup" method="post" novalidate><div><p class="sm">The console wrote a one-time token to its log when it started. <code>scripts/start-console.sh</code> shows it too. This is the line of the log:</p>{{template "cmd" (command "sudo docker logs provaset-console 2>&1 | grep -A1 \"setup token\"")}}</div>{{template "field" .Fields.token}}{{template "field" .Fields.name}}{{template "field" .Fields.pw}}{{template "field" .Fields.pw2}}<button class="btn main wide" type="submit">Create the admin</button></form>
-<div class="foot"><p>A sentence works well as a password. Not your name, not the word Provaset, not one of the common ones. You are signed in right away and can add the first machine. A one-time code for your sign-in can be switched on under Account.</p></div>
-{{end}}{{end}}

@@ -12564,6 +12564,10 @@ components:
         - first
         - content_version
         - content_stale
+        - content_loading
+        - content_bad_files
+        - content_failed
+        - content_refused
         - review
         - reviews_waiting
       properties:
@@ -12588,6 +12592,14 @@ components:
           type: string
           format: date-time
         content_stale:
+          type: boolean
+        content_loading:
+          type: boolean
+        content_bad_files:
+          type: integer
+        content_failed:
+          type: boolean
+        content_refused:
           type: boolean
         review:
           type: boolean
@@ -13907,6 +13919,7 @@ components:
       type: object
       required:
         - feed
+        - kinds
         - url
         - licence
         - oldest
@@ -13923,6 +13936,10 @@ components:
       properties:
         feed:
           type: string
+        kinds:
+          type: array
+          items:
+            type: string
         url:
           type: string
         licence:

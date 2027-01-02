@@ -122,7 +122,8 @@ func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState,
 		return core.DataState{}, err
 	}
 	h, c := w.health(), w.contentStatus()
-	out := core.DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: len(w.issues()), NotCompared: h.NotCompared, ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true, Clock: w.clockDoubt()}
+	out := core.DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: len(w.issues()), NotCompared: h.NotCompared, ReadLess: h.ReadLess, Review: true, Clock: w.clockDoubt()}
+	out.SetContent(c)
 	scans := 0
 	for _, m := range w.machines {
 		if m.LastScanAt.After(out.LastScanAt) && !core.InFuture(m.LastScanAt, w.now()) {
@@ -536,6 +537,7 @@ func (w *World) contentStatus() core.ContentStatus {
 		out.LastError = "Get \"https://content.fennmark.example/provaset/index.json\": dial tcp: lookup content.fennmark.example: no such host"
 	}
 	out.Feeds = append(out.Feeds, w.badFiles()...)
+	out.Feeds = append(out.Feeds, w.feeds(out.Info.Bundles)...)
 	w.describeContent(&out)
 	return out
 }

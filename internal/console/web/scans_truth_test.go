@@ -103,30 +103,32 @@ func withoutLog(s string) string {
 	return regexp.MustCompile(`[\d.]+:\d\d:\d\d|[\d.]{7,}:\d+`).ReplaceAllString(s, "")
 }
 
-// TestPagesHaveOneClock looks through the code of the pages of design A for a time that is not
-// written by the functions of scans_time.go. The pages of before have UTC in their heads, and
-// they go.
+// TestPagesHaveOneClock looks through the code of the pages of design A for a time that stays
+// in UTC for a reader whose zone is known. A screen on a wall belongs to nobody, and the pages
+// of before the design have UTC in their heads and go.
 func TestPagesHaveOneClock(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := regexp.MustCompile(`^(pages_|finding_|api|export|machine_parts\.go|old_helpers\.go|scans_beside_old\.go|flaw_parts\.go|words_reports\.go|parts\.go|view\.go|reports_data\.go)|_test\.go$`)
-	wrong := regexp.MustCompile(`\bmoment\(|UTC\(\)\.Format\("[^"]*15:04|\bdays?\((r\.Now|now), (?:\w+\.)*(?:At|StartedAt|FinishedAt|CreatedAt|LastGoodScanAt|ReadAt|CheckedAt)\)`)
-	for _, f := range files {
-		if old.MatchString(f) {
-			continue
+	look := func(pattern, old, wrong, help string) {
+		files, err := filepath.Glob(pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatal(files, err)
 		}
-		code, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i, line := range strings.Split(string(code), "\n") {
-			if wrong.MatchString(line) {
-				t.Errorf("%s:%d writes a time in UTC. Use whenIn, whenAt, atTime or dayIn, and take a fixed \" UTC\" away: %s", f, i+1, strings.TrimSpace(line))
+		for _, f := range files {
+			if old != "" && regexp.MustCompile(old).MatchString(f) {
+				continue
+			}
+			code, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(code), "\n") {
+				if m := regexp.MustCompile(wrong).FindString(line); m != "" {
+					t.Errorf("%s:%d %s: %s", f, i+1, help, m)
+				}
 			}
 		}
 	}
+	look("*.go", `^(pages_report|finding_|api|export|flaw_parts\.go|words_reports\.go|parts\.go|settings_wall\.go|view\.go)|_test\.go$`, `\bmoment\(.*\+ " UTC|UTC\(\)\.Format\("[^"]*15:04.{0,12}`, "has a time in UTC, where whenIn, atTime or momentIn has the zone of the reader")
+	look("templates/areas/*/*.html", "", `.{0,20}\bUTC\b`, "has a fixed UTC, where {{zone $.Now}} or {{zoneword $.Now}} knows better")
 }
 
 // List and Get of blindScans: nothing could be compared with the content.

@@ -70,7 +70,33 @@ func (w *World) badFiles() []core.FeedStatus {
 	if !w.opts.Gaps {
 		return nil
 	}
-	return []core.FeedStatus{{Feed: "debian-security-tracker", URL: "https://security-tracker.debian.org/tracker/data/json", Licence: "MIT", ApprovedBy: []string{}, Platforms: []string{"debian 12", "debian 13"}, Files: 3, Old: 1, Missing: 1, Problems: []string{
+	return []core.FeedStatus{{Feed: "debian-security-tracker", Kinds: []model.BundleKind{model.BundleRows}, URL: "https://security-tracker.debian.org/tracker/data/json", Licence: "MIT", ApprovedBy: []string{}, Platforms: []string{"debian 12", "debian 13"}, Files: 3, Old: 1, Missing: 1, Problems: []string{
 		"rows/debian-11.jsonl.gz cannot be used, and there is no older copy: size mismatch: the file is 18 bytes, the index says 311",
 		"rows/debian-12.jsonl.gz is an older copy, because the newer file was refused: sha256 mismatch"}}}
+}
+
+// feeds are the other publishers, in the form in which a real release has them: the lists about
+// attacks are feeds like those with versions, the address is that of one flaw, and a feed can have
+// a text about itself among its problems, which is about no file.
+func (w *World) feeds(attacks []model.BundleInfo) []core.FeedStatus {
+	out := []core.FeedStatus{}
+	if w.opts.Size == Large {
+		whole := []string{"it names only flaws that an update repairs. A machine can have flaws without an update, and no list here has them"}
+		for _, x := range []struct {
+			feed, url, licence string
+			problems           []string
+		}{
+			{"ubuntu-osv", "https://ubuntu.com/security/{id}", "CC-BY-SA-4.0, attribution: Canonical Ltd", []string{}},
+			{"redhat-csaf-vex", "https://access.redhat.com/security/cve/{id}", "CC-BY-4.0, attribution: Red Hat, Inc.", []string{}},
+			{"msrc-cvrf", "https://www.cve.org/CVERecord?id={id}", "Microsoft, terms of learn.microsoft.com", []string{}},
+			{"maker-apple", "https://sofafeed.macadmins.io/v2/macos_data_feed.json", "Apache-2.0 for the project only", []string{}},
+			{"suse-oval-updates", "https://www.suse.com/security/cve/{id}/", "CC-BY-4.0, attribution: SUSE LLC", whole},
+		} {
+			out = append(out, core.FeedStatus{Feed: x.feed, Kinds: []model.BundleKind{model.BundleRows}, URL: x.url, Licence: x.licence, Oldest: feedsRead, Newest: feedsRead, ApprovedBy: []string{"R. Lindqvist"}, Platforms: []string{}, Files: 2, Problems: x.problems})
+		}
+	}
+	for _, b := range attacks {
+		out = append(out, core.FeedStatus{Feed: b.Feed, Kinds: []model.BundleKind{b.Kind}, URL: b.URL, Licence: b.Licence, Oldest: b.FeedTime, Newest: b.FeedTime, ApprovedBy: []string{}, Platforms: []string{}, Files: 1, Problems: []string{}})
+	}
+	return out
 }

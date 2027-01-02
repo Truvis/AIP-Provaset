@@ -883,14 +883,17 @@ func TestOldMessagesAreDeleted(t *testing.T) {
 	d := b.hook(t, h, core.NoticeScanFailed)
 	b.notify(t, failedScan())
 	b.round(t)
+	b.set(testNow.Add(time.Minute))
+	b.notify(t, failedScan())
+	b.round(t)
 	b.set(testNow.Add(29 * 24 * time.Hour))
 	b.round(t)
-	if len(b.deliveries(t, d.ID)) != 1 {
+	if len(b.deliveries(t, d.ID)) != 2 {
 		t.Error("deleted too early")
 	}
 	b.set(testNow.Add(31 * 24 * time.Hour))
 	b.round(t)
-	if len(b.deliveries(t, d.ID)) != 1 {
+	if len(b.deliveries(t, d.ID)) != 2 {
 		t.Error("deleted by a clock that nobody has looked at for three days")
 	}
 	b.set(testNow.Add(31*24*time.Hour + 2*time.Hour))
@@ -905,8 +908,9 @@ func TestOldMessagesAreDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.round(t)
-	if len(b.deliveries(t, d.ID)) != 0 {
-		t.Error("an old message is still there")
+	// The last one that arrived stays: it says since when no other one did.
+	if list := b.deliveries(t, d.ID); len(list) != 1 || !list[0].CreatedAt.Equal(testNow.Add(time.Minute)) {
+		t.Errorf("of two old messages %d are still there", len(list))
 	}
 }
 

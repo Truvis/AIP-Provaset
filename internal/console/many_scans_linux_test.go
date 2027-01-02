@@ -43,7 +43,7 @@ func fillScans(t *testing.T, file string) (first, last string) {
 	}
 	scanOf := func(n int) core.Scan {
 		at := now.AddDate(0, 0, -n)
-		return core.Scan{ID: core.NewID(), Kind: core.KindScan, Trigger: core.TriggerManual, RequestedBy: by, State: core.ScanCompletedWithErrors, Scope: core.ScanScope{All: true}, Machines: manyMachines, MachinesFailed: 9, CreatedAt: at, StartedAt: at, FinishedAt: at.Add(40 * time.Minute)}
+		return core.Scan{ID: core.NewID(), Kind: core.KindScan, Trigger: core.TriggerManual, RequestedBy: by, State: core.ScanCompletedWithErrors, Scope: core.ScanScope{All: true}, Machines: manyMachines, MachinesFailed: 10, MachinesCompared: manyMachines - 10, CreatedAt: at, StartedAt: at, FinishedAt: at.Add(40 * time.Minute)}
 	}
 	targets := func(x core.Scan, fresh bool) (out []core.ScanTarget) {
 		for i, m := range machines {

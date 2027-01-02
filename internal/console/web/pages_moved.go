@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"context"
-	"net/http"
 	"net/url"
 	"slices"
 
@@ -116,19 +115,4 @@ func (s *Server) whyMoved(r *Request) (string, error) {
 // cveMoved answers the old box "Are we affected by it?".
 func (s *Server) cveMoved(r *Request) (string, error) {
 	return address("/search", url.Values{"q": r.URL.Query()["q"]}), nil
-}
-
-// settingsStart is the list of the settings. In a wide window its first page stands beside it.
-func (s *Server) settingsStart(w http.ResponseWriter, r *Request) error {
-	for _, e := range settings {
-		if !s.mayOpen(r.Principal, e.Href) {
-			continue
-		}
-		for _, x := range s.routes {
-			if x.Method == get && x.Pattern == e.Href {
-				return x.Handler(w, r)
-			}
-		}
-	}
-	return core.Forbiddenf("Your account cannot change any setting.")
 }

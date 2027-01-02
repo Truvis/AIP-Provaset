@@ -259,7 +259,7 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 				row.Run, row.Pick = "/reports?run="+ms, runPrefix+ms
 				row.Kind += ", " + num(row.RunN) + " reports"
 				row.Href, row.Title = row.Run, core.Visible(x.Definition.Title, 300)
-				row.Label = "Select the " + num(row.RunN) + " reports " + row.Title + ", " + sentence(moment(r.Now, x.CreatedAt))
+				row.Label = "Select the " + num(row.RunN) + " reports " + row.Title + ", " + sentence(moment(r.Now.UTC(), x.CreatedAt))
 				for i := range row.Cells {
 					if row.Cells[i].Name == "covers" {
 						row.Cells[i].Text = "Each owner"
@@ -279,7 +279,7 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 // reportRow puts one report into the cells of the list.
 func (s *Server) reportRow(r *Request, x core.Report, columns []string, brands map[string]string) reportRow {
 	d := x.Definition
-	made := sentence(moment(r.Now, x.CreatedAt))
+	made := sentence(moment(r.Now.UTC(), x.CreatedAt))
 	row := reportRow{Report: x, Pick: x.ID, Href: "/reports/" + x.ID, Title: core.Visible(d.Title, 300), Kind: core.ReportTypeLabel(d.Type)}
 	if d.Type == core.ReportCustom {
 		row.Kind += ", " + count(len(d.Items), "part", "parts")
@@ -413,7 +413,7 @@ func (s *Server) reportFilters(ctx context.Context, r *Request, page *reportsPag
 	if q.Get("run") != "" {
 		text := "One run"
 		if ms, err := strconv.ParseInt(q.Get("run"), 10, 64); err == nil {
-			text = "The run of " + moment(r.Now, time.UnixMilli(ms))
+			text = "The run of " + moment(r.Now.UTC(), time.UnixMilli(ms))
 		}
 		page.Filters.Tokens = append(page.Filters.Tokens, Token{text, address("/reports", with(q, "run", ""))})
 		page.Filters.Keep = append(page.Filters.Keep, Hidden{"run", q.Get("run")})
@@ -790,7 +790,7 @@ func (s *Server) reportView(w http.ResponseWriter, r *Request) error {
 	switch x.State {
 	case core.ReportQueued, core.ReportRunning:
 		title = "Being made"
-		page.Sub += ". Asked for " + moment(r.Now, x.CreatedAt) + " UTC, by " + core.Visible(cmp.Or(x.RequestedBy.DisplayName, x.RequestedBy.Name), 60) + "."
+		page.Sub += ". Asked for " + momentIn(r.Now, x.CreatedAt) + ", by " + core.Visible(cmp.Or(x.RequestedBy.DisplayName, x.RequestedBy.Name), 60) + "."
 		page.making(x)
 	case core.ReportFailed:
 		title = "Not made"

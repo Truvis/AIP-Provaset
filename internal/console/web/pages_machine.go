@@ -547,7 +547,7 @@ func (p *machinePage) head() {
 	case p.Late:
 		p.Checked = "Not checked since " + longDay(m.LastGoodScanAt)
 	default:
-		p.Checked = "Checked " + moment(p.Now, m.LastGoodScanAt) + " UTC"
+		p.Checked = "Checked " + momentIn(p.Now, m.LastGoodScanAt)
 	}
 }
 

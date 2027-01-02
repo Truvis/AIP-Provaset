@@ -12,11 +12,7 @@ POST   /scans/plans/{id}                             operator
 GET    /stop                                         operator
 POST   /stop                                         operator
 POST   /stop/lift                                    operator
-GET    /settings/logs                                viewer
-GET    /settings/logs/export                         viewer
-GET    /settings/logs/console                        admin
 GET    /settings/logs/{id}                           viewer
-POST   /settings/log                                 admin
 GET    /scans/export                                 viewer
 GET    /scans/{id}/machines/export                   viewer
 GET    /scans/{id}/machines/{n}/facts                operator
@@ -29,4 +25,3 @@ GET    /schedules/{id}                               operator
 GET    /logs                                         viewer
 GET    /logs/export                                  viewer
 GET    /logs/{id}                                    viewer
-GET    /settings/log                                 admin

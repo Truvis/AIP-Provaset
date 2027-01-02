@@ -45,7 +45,7 @@ func TestStopPages(t *testing.T) {
 	}
 	v.as("j.hale")
 	find := url.Values{"net": {"192.168.8.0/24"}, "port": {"22"}}
-	v.post("/discovery", find).has(t, 200)
+	v.post("/settings/discovery", find).has(t, 200)
 	a := v.get("/stop").has(t, 200, "1 scan: 4 machines are being read, 37 wait", "1 search of a network")
 	v.checkPage(a)
 	if !strings.Contains(a.Body, "autofocus") {
@@ -57,7 +57,7 @@ func TestStopPages(t *testing.T) {
 	v.post("/stop", url.Values{"reason": {strings.Repeat("x", 201)}}).has(t, 422, "Nothing was stopped.", "at most 200 characters")
 	v.get("/").hasNot(t, "All scans are stopped")
 
-	search := v.post("/discovery", find).has(t, 200) // in the sample each look moves it on
+	search := v.post("/settings/discovery", find).has(t, 200) // in the sample each look moves it on
 	const bar = "All scans are stopped"
 	a = v.post("/stop", url.Values{"reason": {"storage <b>alarm</b>."}}).has(t, 200, "Stopped. Nothing is connected to a machine any more", bar, "J. Hale, today, 07:40 UTC: storage <b>alarm</b>.", "Go on", "Not scanned", "Next plan")
 	v.checkPage(a)
@@ -65,7 +65,7 @@ func TestStopPages(t *testing.T) {
 		t.Error("the reason is not text")
 	}
 	v.get(run.Path).has(t, 200, "Stopped by J. Hale", "What was open on the ")
-	v.get(search.Path).has(t, 200, "The search was stopped.")
+	v.get(search.Path).has(t, 200, "The search was stopped")
 	v.get("/scans").has(t, 200, "Waits", "Planned").hasNot(t, "Stop all scans")
 
 	// Everybody sees it on every page, and only who may lift it the way on.
@@ -84,7 +84,7 @@ func TestStopPages(t *testing.T) {
 	// Nothing starts, whoever asks.
 	v.as("j.hale")
 	v.post("/scans", url.Values{"m": {"some"}, "machine": {machineOf("web-01")}}).has(t, 422, "Nothing was started.", "All scans are stopped.")
-	v.post("/discovery", find).has(t, 409, "Nothing is scanned before an operator lifts that.")
+	v.post("/settings/discovery", find).has(t, 409, "Nothing is scanned before an operator lifts that.")
 	v.post("/machines/"+machineOf("web-01")+"/check", nil).has(t, 409)
 	v.post("/stop", url.Values{"reason": {"again"}}).has(t, 200, "All scans were stopped before", "storage <b>alarm</b>")
 

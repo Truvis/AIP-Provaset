@@ -138,8 +138,8 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	} else if f.Fix.Kernel() { // the scanner decides by the kernel that runs
 		rest = ""
 	}
-	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. " + rest,
-		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + moment(now, f.ClosedAt) + " UTC."}[f.Resolution == core.ResolvedFixedVersion]
+	page.Answer = map[bool]string{true: "A scan read the fixed version " + momentIn(now, f.ClosedAt) + ". " + rest,
+		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + momentIn(now, f.ClosedAt) + "."}[f.Resolution == core.ResolvedFixedVersion]
 	if f.Resolution == core.ResolvedPackageGone { // and its program may be there
 		page.Answer += " " + cmp.Or(core.OldProgramsText(page.Machine.OldPrograms), "A program that ran before the removal has the old code until it is stopped.")
 	}
@@ -249,4 +249,22 @@ func feedReadAt(bundles []model.BundleInfo, f *model.Finding) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// cvssOf is the score, the version of the standard, and the vector in pieces
+// between which it may break. Older flaws have a vector of version 3.0.
+func cvssOf(s model.Severity) (score, version string, vector []string) {
+	v := core.Visible(s.Vector, 200)
+	version = "3"
+	if name, rest, ok := strings.Cut(v, "/"); ok && strings.HasPrefix(name, "CVSS:") {
+		version, v = strings.TrimPrefix(name, "CVSS:"), rest
+	}
+	for v != "" {
+		i := strings.IndexByte(v, '/') + 1
+		if i == 0 {
+			i = len(v)
+		}
+		vector, v = append(vector, v[:i]), v[i:]
+	}
+	return oneDecimal(*s.CVSSv3), version, vector
 }

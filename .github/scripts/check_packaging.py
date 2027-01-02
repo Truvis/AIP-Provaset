@@ -643,7 +643,7 @@ WITH_THE_WORD = {
     r'''say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"''',
     r'''[ "$releases" -eq 0 ] || say "  Version data ($releases files) is in it. Nobody has approved it, and every report says so."''',
     # The host key of a machine of the lab, in the console. No version data.
-    r'''send "$step" "/host-keys/$waiting/approve"''',
+    r'''send "$keys/$(machine)" "$keys/$(machine)/decide" do=approve''',
     r'''is "the approval of the host key" "$STATUS" 303''',
     # The same about a device of the lab.
     r'''return facts.get("device", {}).get("approved")''',

@@ -198,6 +198,21 @@ type Delivery struct {
 	DeliveredAt time.Time `json:"delivered_at,omitzero"`
 }
 
+// DestinationHealth says how the messages to a destination went, over all of them: trouble does
+// not end because it gets old.
+type DestinationHealth struct {
+	// Any is false when there was no message yet. LastDelivered is when the last one arrived.
+	Any           bool      `json:"any"`
+	LastDelivered time.Time `json:"last_delivered,omitzero"`
+	// FailingSince is the time of the first message that did not get through since then, zero
+	// while nothing is wrong. Error is what the other side said last.
+	FailingSince time.Time `json:"failing_since,omitzero"`
+	Error        string    `json:"error,omitempty"`
+	// Waiting is how many messages wait for another try, NextTry when the next one is.
+	Waiting int       `json:"waiting"`
+	NextTry time.Time `json:"next_try,omitzero"`
+}
+
 // Destinations manages where notices go. All methods need admin.
 // internal/console/notify implements it.
 //
@@ -214,6 +229,8 @@ type Destinations interface {
 	// Resend tries one delivery again that waits or was given up.
 	Resend(ctx context.Context, p Principal, deliveryID string) (Delivery, error)
 	Deliveries(ctx context.Context, p Principal, destinationID string, page Page) (List[Delivery], error)
+	// Health sums the messages to a destination up.
+	Health(ctx context.Context, p Principal, id string) (DestinationHealth, error)
 }
 
 // Notifier queues notices. internal/console/notify implements it, the engine,
@@ -239,6 +256,8 @@ type DestinationReader interface {
 	Delivery(ctx context.Context, id string) (Delivery, error)
 	// Deliveries lists the newest first. An empty id means all destinations.
 	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
+	// DestinationHealth reads all messages to a destination that are kept.
+	DestinationHealth(ctx context.Context, id string) (DestinationHealth, error)
 	// DueDeliveries returns pending deliveries whose next attempt is due, those
 	// of one destination together, the oldest first. It returns at most limit
 	// of each destination, so that none hides the others.
@@ -255,6 +274,8 @@ type DestinationWriter interface {
 	// UpdateDelivery stores State, Attempts, NextAttemptAt, LastError and
 	// DeliveredAt.
 	UpdateDelivery(ctx context.Context, d Delivery) error
-	// DeleteOldDeliveries removes ended deliveries made before t.
+	// DeleteOldDeliveries removes ended deliveries made before t. The last one that arrived at a
+	// destination stays, and the first one that did not since then: DestinationHealth rests on
+	// them.
 	DeleteOldDeliveries(ctx context.Context, before time.Time) (int, error)
 }

@@ -3,40 +3,21 @@ package web
 import (
 	"context"
 	"net/http"
-	"strconv"
-	"time"
+	"strings"
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
 )
 
-// What old pages of other areas still call: the list of the logs in the settings, the old list
-// of what cannot be read, and the files of the reports. It goes with them.
-
-// logBlock are the lines of a stage.
-type logBlock struct {
-	ID, Title, Sub string
-	Lines          []LogLine
-}
+// What other areas call: the list of the logs in the settings, and the files of the reports.
 
 // allLogDays is the period of "all that is kept".
 const allLogDays = 400
 
-// inSeconds is the same for the length of a run or of a stage.
-func inSeconds(ms int64) string {
-	switch {
-	case ms < 100:
-		return strconv.FormatFloat(float64(ms)/1000, 'f', 2, 64) + " s"
-	case ms < 10_000:
-		return oneDecimal(float64(ms)/1000) + " s"
-	}
-	return duration(time.Duration(ms) * time.Millisecond)
-}
-
 // runHref is the log of a run.
 func runHref(x core.RunLog) string {
 	if x.ScanID == "" {
-		return "/logs/" + x.ID
+		return "/settings/logs/" + x.ID
 	}
 	return "/scans/" + x.ScanID + "/machines/" + itoa(x.Position) + "/log"
 }
@@ -49,6 +30,9 @@ func runResult(x core.RunLog) Mark {
 	case x.Result == core.LogCancelled:
 		return Mark{Text: "Cancelled", Icon: "more", Kind: "quiet"}
 	case x.Result == core.LogFailed && x.Kind == core.LogContent:
+		if strings.HasPrefix(x.What, core.ContentRefused) {
+			return Mark{Text: "Refused", Icon: "alert", Kind: "attend"}
+		}
 		return Mark{Text: "No content came", Icon: "alert", Kind: "attend"}
 	case x.Result == core.LogFailed:
 		title, _ := core.LogCauseTitle(x.Cause)
@@ -66,21 +50,6 @@ func runResult(x core.RunLog) Mark {
 		return Mark{Text: count(x.Unclear, "answer", "answers") + " not known", Icon: "question", Kind: "attend"}
 	}
 	return Mark{Text: "Everything read", Icon: "check"}
-}
-
-// logKindIcons are the icons of the kinds of runs.
-var logKindIcons = map[core.LogKind]string{core.LogSSH: "terminal", core.LogWeb: "globe", core.LogAccess: "key", core.LogRootfs: "box", core.LogDiscovery: "search", core.LogContent: "detections"}
-
-// nextFor is the step that a person can take, for somebody who may take it.
-func nextFor(p core.Principal, x core.MachineIssue) Segment {
-	out := Segment{Text: core.NextStepLabel(x.Trouble), Href: nextStepHref(x)}
-	if x.Trouble == core.TroubleKeyWaits && p.Roles.Has(core.RoleOperator) {
-		out.Href = "/machines/new?machine=" + x.Machine.ID
-	}
-	if !p.Roles.Has(core.RoleOperator) {
-		out = Segment{Text: "See its access", Href: machineHref(x.Machine.ID) + "/access"}
-	}
-	return out
 }
 
 func (s *Server) scanExport(w http.ResponseWriter, r *Request) error {

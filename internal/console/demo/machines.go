@@ -911,8 +911,8 @@ func (s hostKeys) Fetch(ctx context.Context, p core.Principal, machineID string)
 		return core.HostKey{}, err
 	}
 	for _, k := range w.hostKeys {
-		if k.Machine.ID == machineID && k.State == core.HostKeyPending {
-			return k, nil
+		if k.Machine.ID == machineID && (k.State == core.HostKeyPending || k.State == core.HostKeyRejected && m.HostKey == core.HostKeyRefused) {
+			return k, nil // it still shows this one
 		}
 	}
 	if m.HostKey == core.HostKeyApproved {
@@ -986,6 +986,10 @@ func (s hostKeys) ApproveChanged(ctx context.Context, p core.Principal, keyID st
 	w, done := s.open(ctx)
 	defer done()
 	k, m, err := w.waitingKey(keyID)
+	if i := slices.IndexFunc(w.hostKeys, func(x core.HostKey) bool { return x.ID == keyID && x.State == core.HostKeyRejected }); i >= 0 { // an admin can take a refusal back
+		k = &w.hostKeys[i]
+		m, err = w.machine(k.Machine.ID)
+	}
 	if err = cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now()), err); err != nil {
 		return "", err
 	}
