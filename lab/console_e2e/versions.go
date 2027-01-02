@@ -48,9 +48,9 @@ func (r *run) versionData() {
 	check(number(status, "rows.platforms") > 10 && at(status, "catalogue") == true, "the version data on the page of the content: %v", at(status, "rows"))
 	page.has(cmp.Or(r.approvedBy, "Nobody yet"))
 	for _, f := range list(status, "feeds") {
-		// Links and claims about attacks are approved one by one and not as a batch.
-		single := text(f, "feed") == "tti" || text(f, "feed") == "provaset"
-		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && (single || (number(f, "unapproved") == 0) == (r.approvedBy != "")), "a feed without its source, licence or approval: %v", f)
+		// Rows are approved as a batch. Links and claims about attacks are so one by one.
+		rows := slices.Contains(list(f, "kinds"), any("rows"))
+		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && (!rows || (number(f, "unapproved") == 0) == (r.approvedBy != "")), "a feed without its source or licence, or with another approval: %v", f)
 	}
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "version_state") == "full" && len(list(m, "version_check.files")) > 0, "the version data does not cover %s: %v", r.stays.name, m)

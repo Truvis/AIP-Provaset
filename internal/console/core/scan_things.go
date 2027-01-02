@@ -286,7 +286,7 @@ type ScanNews struct {
 	// Fixed those of which it has closed the last finding on at least one. RuledOut are closed
 	// too, but nobody has repaired them: the machine is as it was, and the content says now
 	// that it does not have them, or they could be read for the first time. The worst come
-	// first. What waits for its maker is in WaitsNew alone.
+	// first, and of two that are as bad the one that applies here. What waits for its maker is in WaitsNew alone.
 	New      []ScanNewsRow `json:"new"`
 	Fixed    []ScanNewsRow `json:"fixed"`
 	RuledOut []ScanNewsRow `json:"ruled_out"`
@@ -343,13 +343,11 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 			things = append(things, g.Fix.Thing())
 			return false
 		})
-		known, err := s.withPage(ctx, r, things)
+		known, answers, err := s.withPage(ctx, r, things)
 		if err != nil {
 			return out, err
 		}
-		slices.SortStableFunc(list, func(a, b ScanThingGroup) int {
-			return cmp.Or(max(b.Severity.Rank(), 0)-max(a.Severity.Rank(), 0), map[bool]int{true: 1}[b.Attacked]-map[bool]int{true: 1}[a.Attacked], b.Machines-a.Machines, strings.Compare(a.Fix.join(), b.Fix.join()))
-		})
+		sortNews(list, answers)
 		for _, g := range list {
 			v := Vulnerability{Fix: g.Fix, Name: ProgramName(g.Fix.Package), FlawID: g.DetectionID, FixedVersion: g.Version}
 			if g.Fix.Kind == FixSetting || v.Name == "" {
@@ -377,27 +375,39 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 	})
 }
 
-// withPage says which of some things have a page: see one.
-func (s *VulnService) withPage(ctx context.Context, r Reader, list []Fix) (map[Fix]bool, error) {
-	out := map[Fix]bool{}
+// sortNews puts first what somebody has to see first, in the order of the list of
+// vulnerabilities: how bad it is, whether attackers use it, and whether it applies here.
+func sortNews(list []ScanThingGroup, answers map[Fix]Answer) {
+	one := map[bool]int{true: 1}
+	slices.SortStableFunc(list, func(a, b ScanThingGroup) int {
+		return cmp.Or(max(b.Severity.Rank(), 0)-max(a.Severity.Rank(), 0), one[b.Attacked]-one[a.Attacked], answers[a.Fix.Thing()].Place()-answers[b.Fix.Thing()].Place(), b.Machines-a.Machines, strings.Compare(a.Fix.join(), b.Fix.join()))
+	})
+}
+
+// withPage says which of some things have a page: see one. And what each of them that is open
+// says now to whether it applies here, for the order.
+func (s *VulnService) withPage(ctx context.Context, r Reader, list []Fix) (map[Fix]bool, map[Fix]Answer, error) {
+	out, answers := map[Fix]bool{}, map[Fix]Answer{}
 	if len(list) == 0 {
-		return out, nil
+		return out, answers, nil
 	}
 	things, err := s.things(ctx, r, FindingFilter{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	all := true
 	for _, f := range list {
-		out[f] = things[f] != nil
+		if out[f] = things[f] != nil; out[f] {
+			answers[f] = things[f].Answer
+		}
 		all = all && out[f]
 	}
 	if all {
-		return out, nil
+		return out, answers, nil
 	}
 	closed, err := s.fixed(ctx, r, FindingFilter{}, things)
 	for _, t := range closed {
 		out[t.fix] = true
 	}
-	return out, err
+	return out, answers, err
 }

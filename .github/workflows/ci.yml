@@ -216,7 +216,7 @@ jobs:
           mkdir -p dist/content && cp content/platforms.json dist/content/
           # 1: everything is there, and the report has something to look at first.
           python -m provaforge.cli bundle --out dist/bundles --content dist/content --downloads work/feeds --with-kernel-parts \
-            --only debian --only redhat --only kev --meta-from redhat,debian || [ $? -eq 1 ]
+            --only debian --only redhat --only kev --only vulnrichment --meta-from redhat,debian || [ $? -eq 1 ]
           make content-release-dev BATCH=dist/bundles
       - name: Run it with the version data
         run: make console-e2e CONSOLE_E2E_ARGS="-release dist/content"

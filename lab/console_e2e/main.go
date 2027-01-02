@@ -456,6 +456,15 @@ func (r *run) approve(m *machine) {
 	check(text(r.api.get(at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
 }
 
+// alone are words that hold only as long as the detections are all there is. The lists of
+// version data find more every day.
+func (r *run) alone(words ...string) []string {
+	if r.release != "" {
+		return nil
+	}
+	return words
+}
+
 // leads opens an address of the console before design A. Links in mails that were
 // sent before have to go on working.
 func (r *run) leads(from, to string) {
@@ -518,14 +527,16 @@ func (r *run) scan() {
 	}
 	check(found, "no update for openssh: %v", fixes)
 	// The dashboard names the one thing to do, and the list has one row for both machines.
-	r.admin.page("/", "1 to fix", "1 High", "OpenSSH is out of date", "Update to 1:9.2p1-2+deb12u", "on db-01, web-01", "One step closes 1 CVE that applies here", "all 2 machines")
-	r.openssh = r.admin.page("/vulnerabilities", "1 to fix", "db-01, web-01", "1 of 2 CVEs Yes").find(`href="(/vulnerabilities/[A-Za-z0-9_-]+)"[^>]*>OpenSSH is out of date`)
+	// With version data there are more, and OpenSSH comes first: it is the one that applies here.
+	r.admin.page("/", r.alone("1 to fix", "1 High", "One step closes 1 CVE that applies here")...).has("OpenSSH is out of date", "Update to 1:9.2p1-2+deb12u", "on db-01, web-01", "all 2 machines")
+	r.openssh = r.admin.page("/vulnerabilities", r.alone("1 to fix", "1 of 2 CVEs Yes")...).has("db-01, web-01").find(`href="(/vulnerabilities/[A-Za-z0-9_-]+)"[^>]*>OpenSSH is out of date`)
 	// What is installed, what closes it, what to type, and why it applies here: all of it on one page.
 	page := r.admin.page(r.openssh, oldBuild+" to 1:9.2p1-2+deb12u", "Run this on db-01 and web-01", "No restart of the machine", "Yes on all 2 machines",
-		"There: The fix is missing "+oldBuild, "There: An ssh server is set to start, or one is running", "There: No setting stands in the way LoginGraceTime 120", "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config", newBuild)
+		"There: The fix is missing "+oldBuild, "There: An ssh server is set to start, or one is running", "There: No setting stands in the way LoginGraceTime 120", newBuild)
+	r.admin.page("/cve/CVE-2025-26465", "2 machines have it", "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config").hasNot("could not be opened")
 	check(strings.Contains(page.find(`(?s)<div class="cmd[^"]*"><code[^>]*>(.*?)</code>`), "--only-upgrade"), "the page has no command to copy: %s", page.main())
 	r.admin.page("/cve/"+cve, "2 machines have it", "db-01", "web-01", "LoginGraceTime 120")
-	r.admin.page("/machines/"+r.stays.id, "Debian 12", "Scanned today", "1 High", "OpenSSH is out of date", "1 of 2 CVEs Yes")
+	r.admin.page("/machines/"+r.stays.id, r.alone("1 High", "1 of 2 CVEs Yes")...).has("Debian 12", "Scanned today", "OpenSSH is out of date")
 	r.leads("/findings/"+text(d, "finding.id"), r.openssh) // a link in a mail of before
 	a := r.api.do("GET", "/api/v1/findings/export?state=open&columns=machine,detection_id,verdict", "", nil)
 	rows, _ := strconv.Atoi(a.header.Get("Provaset-Rows"))
@@ -562,10 +573,11 @@ func (r *run) repair() {
 	f := r.finding(r.repaired)
 	check(text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "restart", "an update without a restart: %v", f)
 	r.leads("/findings/"+text(f, "id"), r.openssh) // the same thing as before, with its person and its date
-	r.admin.page(r.openssh, "Restart sshd", "Yes on 1 machine", "not checked on 1", "sshd still runs from a program file of before the update: it has to be restarted")
+	// The page names one flaw of each machine, and with version data that can be another one.
+	r.admin.page(r.openssh, r.alone("sshd still runs from a program file of before the update: it has to be restarted")...).has("Restart sshd", "Yes on 1 machine", "not checked on 1")
 	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd runs since before it.")
 	r.admin.page("/cve/"+cve, "1 machine has it, 1 not known", "The update is installed, the old version still runs")
-	r.admin.page("/", "1 to fix", "on db-01, web-01").hasNot("OpenSSH client is out of date")
+	r.admin.page("/", r.alone("1 to fix")...).has("on db-01, web-01").hasNot("OpenSSH client is out of date")
 	check(len(list(r.api.get("/api/v1/machines?restart=true"), "items")) == 1, "the machines that wait for a restart")
 	docker("restart", "-t", "2", r.repaired.container)
 	r.repaired.up()
@@ -581,7 +593,7 @@ func (r *run) repair() {
 	r.admin.page("/cve/"+cve, "1 machine has it").hasNot("1 not known")
 	r.admin.page("/machines/"+r.repaired.id+"/history", "openssh-server updated "+oldBuild+" to "+newBuild).hasNot("waits for a restart")
 	// The other flaw of OpenSSH needs a later build, so the thing is still there, with that flaw only.
-	r.admin.page(r.openssh, newBuild, "For CVE-2025-26465").hasNot("it has to be restarted")
+	r.admin.page(r.openssh, r.alone("For CVE-2025-26465")...).has(newBuild).hasNot("it has to be restarted", "Restart sshd")
 	r.versionsRepaired()
 }
 
