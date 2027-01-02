@@ -253,7 +253,7 @@ class EveryScript(ScriptTest):
         self.assertTrue(named)
         for button, page in named:
             with self.subTest(button=button, page=page):
-                self.assertRegex(pages, rf">{re.escape(button)}<")
+                self.assertTrue(re.search(rf"[>}}]{re.escape(button)}</button>", pages), "no page has a button of this name")
                 self.assertIn(f'"{page}"', pages)
 
     def test_nothing_is_written_before_the_installation(self) -> None:
