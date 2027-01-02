@@ -57,6 +57,7 @@ Marks: **[M]** measured for this file, **[E]** measured earlier in this reposito
 | Checks as rows, sketch | 500,000: 20 MB on disk, 56 MB memory, 0.2 s for a server with 512 packages | E |
 | Database, 5,000 devices | About 23 GB as stored today. 47 MB in a sketch that stores findings by installed build, without history | X, E |
 | One scan over SSH, Debian 12, 14 checks with a condition | 1 login, 55 commands, 0.27 s on the device, 0.05 MB received, 0.2 MB sent | E |
+| One scan over SSH today, Debian 12 with six servers, 368 flaws (2027-01-02) | 1 login, 156 commands, 1.0 s on the device, 0.64 MB received. With 800 processes more 378 commands, 3.4 s and 8.6 MB, which is above `careful` in 5.1 (LIMITS 7.4d) | M |
 | The same with 304 and 1,005 processes | 370 commands and 1.9 s. About 1,070 and 5.1 s. **Repaired (10.7):** 14 commands in the place of 300 | E, X, M |
 | Connection cut, or device silent, in the middle | Exit code 0, no error, "checked". A silent device holds its place for 12.5 minutes. **Repaired (10.1):** an error, and 35 s | E, M |
 | Newer OpenSSH (9.9) after 21 host key fetches in a row | Refuses us for at least 16 s, also with the right key | E |
@@ -88,7 +89,7 @@ S1 to S10 keep their numbers from the first version of this file. Corrected ones
 | S1 | A check costs only where it applies | An index by software name decides first. Keys are the names on the device, programs found on it, the kernel, the bucket `always`, **and all earlier findings** (corrected). The release is no part of it, because a build can come from another one. 50 checks that were not chosen are evaluated in full in each scan, at random |
 | S2 | Data before code | A check is a row: shape, parameters, keys (7.2). A shape is one expression that is compiled once, and **a parameter is never a part of an expression**. Logic, texts, proof and version rows are separate files. Where the tests run: question 1 of section 0 |
 | S3 | Ask once | A fact is read once in a scan. The number of commands follows the closed list of programs and settings, **not the number of checks and not the number of processes** (corrected: today it grows with the processes, and the access check asks for everything) |
-| S4 | Budget for each device | Processor time, commands, bytes, elapsed time, connections (5.1). When one is used up the scan ends. **What was read as a whole counts, first of all the package list. The rest is "not known"** (corrected: today everything is thrown away) |
+| S4 | Budget for each device | Processor time, commands, bytes, elapsed time, connections (5.1). When one is used up the scan ends. **What was read as a whole counts, first of all the package list. The rest is "not known"**. Built for the elapsed time: nothing new is read in its last fifth, and what was read counts. The other budgets are not built |
 | S5 | Spread | Devices that share a host, a cluster, storage, a site or a directory server have a limit as a group. Starts are spread over the window. No order by name (corrected: that is the order today) |
 | S6 | Fallbacks are a written ladder | Section 6. A step down only when a way **does not exist**. Never because a device is busy or silent, never after a refused login or a changed identity |
 | S7 | One list of situations | `docs/situations.yaml`. Its id stands in the log, on the page and in the test |
@@ -615,6 +616,8 @@ Package `internal/simfleet`, for tests only. Tried as a sketch (1.2).
 | 12 | Two runs with one seed are equal | tests that lie |
 
 ### 8.4 The load ledger
+
+**Built so far:** `internal/scan/cost_test.go` scans two recorded machines, an OpenSSH server with an ordinary account and an nginx server as root, and holds the number of commands, the bytes and the questions that are sent twice. The number stands in the test. The ledger with every platform is the plan:
 
 `lab/load/ledger.yaml`. One entry for each recorded device: Debian, Ubuntu, Red Hat, Alpine without `ps`, 1,000 processes, 3,510 packages, a container host, later each platform.
 

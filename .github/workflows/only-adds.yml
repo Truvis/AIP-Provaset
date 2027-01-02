@@ -1,4 +1,4 @@
-# The rule for the run that works without a person (docs/RUN-PROMPTS.md): its
+# The rule for the run that works without a person: its
 # pull requests hold checks, their proofs, real tests that only ask, and new
 # lines of the ledger, and nothing else. A workflow, the engine, a key or an
 # approval in one of them makes this check red, and the run merges nothing red.

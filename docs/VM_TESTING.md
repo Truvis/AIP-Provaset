@@ -211,19 +211,19 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 
 **Work**
 
-- [ ] **4.26 The first machine.** Make an SSH key, add `172.30.77.11`, and let the key in with `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 ..."`. The line is in the console under **Settings, SSH keys**, your key. The fingerprint that the console shows is one of those that the script prints. **Try it once** ends without an error.
+- [ ] **4.26 The first machine.** Make an SSH key, add `172.30.77.11`, and let the key in with `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 ..."`. The line is in the console under **Settings, Logins and keys**, your key. The fingerprint that the console shows is one of those that the script prints. The last step says that the login works.
 - [ ] **4.27 An address that is not yours.** Adding a machine with the address `198.51.100.7` is refused, with the reason.
-- [ ] **4.28 The first scan.** CVE-2024-6387 is **Exposed**, with the installed version, the version that has the fix, and the setting that was read.
-- [ ] **4.29 The machine is off.** `scripts/stop-test-targets.sh ssh-vuln`, then **Check again**. The scan fails, the page **Machines, Access** names the machine, and the finding is still open.
-- [ ] **4.30 The machine is repaired.** `scripts/start-test-targets.sh ssh-vuln`, then `scripts/start-test-targets.sh --updated`. On the page of the machine press **Check access again**, and when the login works **Check again**. The finding is closed, and its history says why.
-- [ ] **4.31 Another host key.** `scripts/start-test-targets.sh --new-host-key`, then **Check again**. Nobody logs in, and the console shows the old and the new fingerprint. An admin has to decide.
+- [ ] **4.28 The first scan.** Under **Vulnerabilities**, "OpenSSH" has CVE-2024-6387 with the answer **Yes**, the installed version, the version that has the fix, and the setting that was read.
+- [ ] **4.29 The machine is off.** `scripts/stop-test-targets.sh ssh-vuln`, then **Scan now** on the page of the machine. The scan fails, the list **Machines** says "No answer" in the line of the machine, and the finding is still open.
+- [ ] **4.30 The machine is repaired.** `scripts/start-test-targets.sh ssh-vuln`, then `scripts/start-test-targets.sh --updated`. On the page of the machine press **Scan now**. The finding is closed, and **History** of the machine says when.
+- [ ] **4.31 Another host key.** `scripts/start-test-targets.sh --new-host-key`, then **Scan now**. Nobody logs in, and the console shows the old and the new fingerprint. An admin has to decide.
 
 **Version data**
 
-- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Get new content now** under Settings, Detection content, then **Check again**: about 280 findings more on the old target, marked as **Exposed by version**, in a few updates on the page **Fixes**.
+- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Update now** under **Settings, Detection content**, then **Scan now** on the old target: about 280 findings more, in a few entries under **Vulnerabilities**.
 - [ ] **4.33 Without the internet.** Disconnect the adapter with the way to the internet and start the script again. It says `the older data stays in use`, exit code 1, and the findings stay.
 - [ ] **4.33a A kind that is missing.** After 4.32 alone the page **Settings, Detection content** has four lines under **Version data**: three of them say **Nothing**. The page of the old target says that the content has no version data about programs and libraries that no distribution packages.
-- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Get new content now**, and the four lines of the page have numbers. After the first part it says `PART ONE IS DONE`, and a Linux machine can be scanned. Stop the script once after that with Ctrl-C and start it again: it says that the packages of Linux distributions are done, and goes on with the makers.
+- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Update now**, and the four lines of the page have numbers. After the first part it says `PART ONE IS DONE`, and a Linux machine can be scanned. Stop the script once after that with Ctrl-C and start it again: it says that the packages of Linux distributions are done, and goes on with the makers.
 - [ ] **4.33c A recorded Windows.** `docs/WINDOWS_TESTING.md` section 0.
 
 **When something goes wrong**
