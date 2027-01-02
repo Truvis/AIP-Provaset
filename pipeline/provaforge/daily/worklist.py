@@ -1,15 +1,22 @@
 """What a run works on, in the order that docs/RUN-PROMPTS.md gives, and why.
 
-    1 kev        new in CISA's list of attacked flaws
-    2 reports    called exploited in the threat reports of the owner
-    3 condition  the next flaw of a condition that decides about many (conditions.yaml)
-    4 attacked   attacked for longer, and no check says more than the version
+    changed, wrong   older checks that a weekly run has to open again
+    kev              new in CISA's list of attacked flaws
+    reports          called exploited in the threat reports of the owner
+    test             attacked, and its door can be tried without harm (doors.yaml)
+    due              put off earlier, and its day or what it needed has come
+    attacked         attacked for longer, and no check says more than the version. First what the lab can
+                     start, then programs without a recipe, then flaws that no Debian of today ever had
+    condition        the next flaw of a condition that decides about many (conditions.yaml)
 
-A flaw that is settled in content/ledger.jsonl or has a check is left out. For the
-others the trackers of Debian and Ubuntu say whether a package has the program. When not,
-the lab cannot build it, so it is not offered, and the list says so: an appliance or
-a program of Windows is found by its version, and a check of this kind cannot be
-proven here.
+Flaws that attackers use and that can be built or tested with what is here come first.
+No group takes all places of a day: PLACES says how many each may have. What is left
+over goes to attacked flaws, and never to conditions.
+
+A flaw that is settled in the ledger or has a check is left out, and the ledger of a
+branch that is not in main yet counts as well. What can be settled by code takes no
+place: a program that is in no package and whose door nobody can try, a browser, a test
+that needs a phrase which the engine does not have. put_off() writes their lines.
 
 From a report only the numbers of flaws are taken, and only from lines that speak of
 an attack. Nothing else of a report reaches this repository.
@@ -29,13 +36,17 @@ import yaml
 from .. import ledger
 from ..config import DEBIAN_TRACKER_DATA_URL
 from ..util import PipelineError, parse_json
+from . import doors
 
 HERE = Path(__file__).resolve().parent
 KEV = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 CVE = re.compile(r"\bCVE-[0-9]{4}-(?:[0-9]{4}|[1-9][0-9]{4,11})\b")
 ATTACKED = re.compile(r"(?i)exploited|in the wild|under attack|attackers? (?:use|are using)|actively used")
-ORDER = ("wrong", "changed", "kev", "reports", "condition", "attacked")
 MOST = 6  # flaws in one run
+# How many places of a day a group may have. None: as many as there are.
+PLACES = {"first": None, "kev": None, "reports": None, "test": 2, "due": 2, "attacked": None, "attacked kernel": 2, "condition of the kernel": 1, "condition": 1, "test without a program": 1, "attacked without a recipe": None}
+SPARE = 4  # more flaws of conditions. They are only looked at when the pages of the first one name no condition
+SOON = 7  # days until a new attacked flaw for which no place was left is offered again
 FIRST_LOOK = 21  # days that the first run looks back
 ASK = 60  # flaws that Ubuntu is asked about in one run at most
 
@@ -47,21 +58,38 @@ class Candidate:
     why: str
     packages: dict[str, list[str]] = field(default_factory=dict)  # distribution to source packages
     lab: list[str] = field(default_factory=list)  # programs of these packages that the lab has a recipe for
+    door: dict[str, str] = field(default_factory=dict)  # of doors.yaml: what a real test would try, and where the program comes from
+    old: bool = False  # every Debian that the lab starts came out with the repair, so no machine with the flaw can be made from its packages
 
 
-def handled(content: Path, day: date) -> set[str]:
-    """Flaws that are settled: a check is there, the ledger says "out", or it was put off and its day has not come."""
-    out = {p.stem for p in (content / "detections").glob("*.json")} | {p.stem for p in (content / "added" / "detections").glob("*.json")}
-    for name, entry in ledger.last(ledger.read(content / "ledger.jsonl")).items():
-        if entry["state"] != "put_off" or entry.get("again", "9999") > day.isoformat():
-            out.add(name)
-        else:
-            out.discard(name)
-    return out
+def handled(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> set[str]:
+    """Flaws that are settled: a check is there, the ledger says so, or it was put off and its day has not come.
+    more: lines of branches of earlier runs that are not in main yet."""
+    return _checks(content) | {name for name, entry in _book(content, more).items() if entry["state"] != "put_off" or entry["again"] > day.isoformat() and not needs_met(entry)}
 
 
-def last_run(content: Path) -> date | None:
-    days = [entry["day"] for entry in ledger.read(content / "ledger.jsonl") if entry["from"] == "kev"]
+def _checks(content: Path) -> set[str]:
+    return {p.stem for p in (content / "detections").glob("*.json")} | {p.stem for p in (content / "added" / "detections").glob("*.json")}
+
+
+def _book(content: Path, more: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return ledger.last([*more, *ledger.read(content / "ledger.jsonl")])
+
+
+PRODUCT, RECIPE, PHRASE = "a-product-for-the-lab", "a-recipe-for-", "a-phrase-for-"  # the needs that code can look up again
+
+
+def needs_met(entry: dict[str, Any]) -> bool:
+    """Whether something that a flaw waited for is there by now: a recipe of the lab, or a phrase of the engine."""
+    for need in entry.get("needs") or []:
+        wanted = need.removeprefix(RECIPE)  # the name of the program or of its package, whichever somebody wrote
+        if need.startswith(RECIPE) and (wanted in SOURCES or recipes_for({"": [wanted]})) or need.startswith(PHRASE) and doors.phrase_there(need.removeprefix(PHRASE)):
+            return True
+    return False
+
+
+def last_run(content: Path, more: Iterable[dict[str, Any]] = ()) -> date | None:
+    days = [entry["day"] for entry in [*more, *ledger.read(content / "ledger.jsonl")] if entry["from"] == "kev"]
     return date.fromisoformat(max(days)) if days else None
 
 
@@ -88,15 +116,48 @@ def of_reports(places: Iterable[Path], since: date) -> list[Candidate]:
     return [Candidate(name, "reports", "A threat report calls it exploited") for name in found]
 
 
-def of_conditions(done: set[str]) -> list[Candidate]:
-    """The next flaw of each condition, the one that decides about the most flaws first. One that has a check already comes later."""
-    groups = yaml.safe_load((HERE / "conditions.yaml").read_text(encoding="utf-8"))["conditions"]
+def conditions() -> list[dict[str, Any]]:
+    return yaml.safe_load((HERE / "conditions.yaml").read_text(encoding="utf-8"))["conditions"]
+
+
+def of_conditions(done: set[str], kernel: bool = True) -> list[Candidate]:
+    """The next flaws of each condition that the lab can prove, in turn: the condition of which the fewest were looked at comes first, and among those the largest."""
     out = []
-    for group in groups:
+    for size, group in enumerate(conditions()):
+        if group.get("no_lab") or (group["package"] == "linux") is not kernel:
+            continue
         rest = [name for name in group["flaws"] if name not in done]
-        if rest:
-            out.append((len(rest) == len(group["flaws"]), Candidate(rest[0], "condition", f"{group['what']}. {len(rest)} flaws hang on it. Form: {group['shape']}", {"debian": [group["package"]]})))
-    return [candidate for _, candidate in sorted(out, key=lambda pair: not pair[0])]
+        why = f"{group['what']}. {len(rest)} flaws hang on it. Form: {group['shape']}"
+        out += [((len(group["flaws"]) - len(rest) + number, size), Candidate(name, "condition", why, {"debian": [group["package"]]})) for number, name in enumerate(rest)]
+    return [candidate for _, candidate in sorted(out, key=lambda pair: pair[0])]
+
+
+def of_doors(done: set[str], have: set[str], *, program: bool) -> list[Candidate]:
+    """Attacked flaws for a real test, the newest first. program: whether the program can be had for nothing. Of these the ones whose page the engine knows come first."""
+    out = []
+    for one in doors.known().values():
+        if one["id"] in have or one["id"] in done or ("get" in one) is not program or one["test"] == "phrase" and not doors.phrase_there(one["needs"].removeprefix(PHRASE)):
+            continue
+        get = f"The program: {one['get']}" if program else "Nobody here has the program. Look whether the maker gives an image or a trial without a login"
+        later = "" if one["test"] == "today" else ". The engine asks for this page only after a person has read the test"
+        out.append((program and one["test"] != "today", Candidate(one["id"], "test", f"Attacked, and a test without harm is possible: {one['door']} ({one['step']}){later}. {get}", door=one)))
+    return [candidate for _, candidate in sorted(out, key=lambda pair: pair[0])]
+
+
+def of_due(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> tuple[list[Candidate], list[Candidate]]:
+    """(to be offered, to be looked up by code) of what was put off and whose day or need has come."""
+    offered, lookup = [], []
+    there = _checks(content)
+    for name, entry in _book(content, more).items():
+        if entry["state"] != "put_off" or name in there:
+            continue
+        met = needs_met(entry)
+        if not met and entry["again"] > day.isoformat():
+            continue
+        why = f"Put off on {entry['day']}: {entry['why'][:200]} " + ("What it needed is there now." if met else "Its day has come.")
+        by_code = not met and any(need == PRODUCT or need.startswith(PHRASE) for need in entry.get("needs") or [])
+        (lookup if by_code else offered).append((not met, entry["again"], Candidate(name, entry["from"], why, door=doors.known().get(name, {}))))
+    return tuple([one for _, _, one in sorted(some, key=lambda x: x[:2])] for some in (offered, lookup))  # type: ignore[return-value]
 
 
 def by_flaw(tracker: dict[str, Any], wanted: set[str]) -> dict[str, list[str]]:
@@ -106,6 +167,26 @@ def by_flaw(tracker: dict[str, Any], wanted: set[str]) -> dict[str, list[str]]:
         for name in flaws.keys() & wanted:
             out.setdefault(name, []).append(package)
     return out
+
+
+def too_old(tracker: dict[str, Any], name: str, packages: list[str]) -> bool:
+    """Whether the repair is older than every Debian that the tracker still has: then no release ever had a build before it. The lab takes a
+    build of the same series only (on_demand.last_without), because another one does not fit into the release. Not known is not too old."""
+    found = [(package, (tracker[package].get(name) or {}).get("releases") or {}) for package in packages if package in tracker]
+    seen = False
+    for _, releases in found:
+        for release in releases.values():
+            fixed, now = str(release.get("fixed_version") or ""), next(iter((release.get("repositories") or {}).values()), "")
+            if release.get("status") != "resolved" or not fixed or fixed == "0" or not now:
+                return False
+            seen = True
+            if _series(fixed) == _series(str(now)) and fixed != now:
+                return False
+    return seen
+
+
+def _series(version: str) -> list[str]:
+    return re.findall(r"[0-9]+", version.rpartition(":")[2])[:2]
 
 
 def of_ubuntu(name: str, ask: Callable[[str], Any]) -> list[str]:
@@ -118,6 +199,10 @@ SOURCES = {
     "sshd": r"openssh", "ssh": r"openssh", "nginx": r"nginx", "httpd": r"apache2|httpd", "smbd": r"samba", "samba": r"samba", "squid": r"squid3?", "miniserv": r"webmin", "cups-browsed": r"cups-filters|cups-browsed",
     "mongod": r"mongodb(-org-server)?", "postfix": r"postfix", "kernel": r"linux(-.+)?",
 }  # fmt: skip
+
+
+# Programs that a person opens. They answer nobody, so there is no door to try and no setting of a server to read. The version decides.
+BROWSERS = re.compile(r"chromium|firefox(-esr)?|thunderbird|webkit2gtk|wpewebkit|qtwebengine-opensource-src|qt6-webengine")
 
 
 def recipes_for(packages: dict[str, list[str]]) -> list[str]:
@@ -144,63 +229,164 @@ def online(work: Path) -> Callable[[str], Any]:
     return ask
 
 
-def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterable[Path] = (), first: Iterable[Candidate] = (), most: int = MOST) -> dict[str, Any]:
-    """{"day", "since", "work", "not_here", "later"}. "first" are the older checks that a weekly run has to open again."""
-    done = handled(content, day)
-    since = (last_run(content) or day - timedelta(days=FIRST_LOOK)) - timedelta(days=2)
+def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterable[Path] = (), first: Iterable[Candidate] = (), more: Iterable[dict[str, Any]] = (), most: int = MOST) -> dict[str, Any]:
+    """{"day", "since", "work", "spare", "by_code", "later"}. first: the older checks that a weekly run has to open again. more: lines of branches that are not in main yet.
+
+    Each place goes to the first group that has somebody left and is below its number. by_code has (flaw, line for the ledger)."""
+    more = list(more)
+    done = handled(content, day, more)
+    since = (last_run(content, more) or day - timedelta(days=FIRST_LOOK)) - timedelta(days=2)
     catalogue = ask(KEV)
     tracker = ask(DEBIAN_TRACKER_DATA_URL)
-    groups = [list(first), of_kev(catalogue, since), of_reports(reports, since - timedelta(days=5)), of_conditions(done), of_kev(catalogue, since, older=True)]
-    debian = by_flaw(tracker, {one.id for group in groups for one in group})
-    work: list[Candidate] = []
-    weaker: list[Candidate] = []
-    absent: list[Candidate] = []
+    have = doors.tested(content)
+    due, lookup = of_due(content, day, more)
+    new, old = of_kev(catalogue, since), of_kev(catalogue, since, older=True)
+    everybody = [*first, *new, *of_reports(reports, since - timedelta(days=5)), *lookup, *due, *old]
+    debian = by_flaw(tracker, {one.id for one in everybody} | doors.known().keys())
+    by_code: dict[str, tuple[Candidate, dict[str, Any]]] = {}
+    groups: dict[str, list[Candidate]] = {name: [] for name in PLACES}
+    asked = 0
     seen: set[str] = set()
-    asked = left = 0
-    for group in groups:
-        for one in group:
-            if one.id in seen or one.id in done and one.source not in ("changed", "wrong"):
-                continue
-            seen.add(one.id)
-            if len(work) >= most:
-                left += 1
-                continue
-            if one.id in debian:
-                one.packages = {"debian": sorted(debian[one.id])}
-            elif not one.packages:
-                if asked >= ASK:
-                    left += 1
-                    continue
-                asked += 1
-                if found := of_ubuntu(one.id, ask):
-                    one.packages = {"ubuntu": found}
-            if not one.packages:
-                absent.append(one)
-                continue
-            one.lab = recipes_for(one.packages)
-            (work if one.lab else weaker).append(one)
-    # A flaw without a recipe is offered when there is room: its page may name a program that the lab has.
-    work += weaker[: max(0, most - len(work))]
-    return {"day": day.isoformat(), "since": since.isoformat(), "work": [asdict(c) for c in work], "no_recipe": [asdict(c) for c in weaker if c not in work], "not_here": [asdict(c) for c in absent], "later": left}
+    waits: list[str] = []
+    offered_as_test = {one.id for one in of_doors(done, have, program=True)}
+
+    def sort(one: Candidate, group: str) -> None:
+        nonlocal asked
+        again = group in ("first", "due")
+        if one.id in seen or one.id in done and not again:
+            return
+        seen.add(one.id)
+        one.door = one.door or doors.known().get(one.id, {})
+        if one.id in debian:
+            one.packages = {"debian": sorted(debian[one.id])}
+        elif group != "attacked" and not one.packages and not one.door:
+            if asked >= ASK:  # nobody knows yet whether Ubuntu has it, so no line says so
+                waits.append(one.id)
+                return
+            asked += 1
+            if found := of_ubuntu(one.id, ask):
+                one.packages = {"ubuntu": found}
+        one.lab = recipes_for(one.packages)
+        one.old = too_old(tracker, one.id, one.packages.get("debian", []))
+        names = {name for some in one.packages.values() for name in some}
+        if again:
+            groups[group].append(one)
+        elif names and all(BROWSERS.fullmatch(name) for name in names):
+            if group != "attacked":
+                by_code[one.id] = (one, {"state": "out", "why": f"A person opens this program ({sorted(names)[0]}), and it answers nobody. So there is no door to try and no setting of a server to read, and the version decides."})
+        elif one.door.get("test") == "phrase" and not doors.phrase_there(one.door["needs"].removeprefix(PHRASE)) and not one.lab:
+            by_code[one.id] = (one, {"needs": [one.door["needs"]], "why": f"A test without harm is possible ({one.door['door']}), and the engine lacks the step: {one.door['step']}."})
+        elif one.id in offered_as_test and not one.lab:
+            pass  # it has its place in the group of tests
+        elif one.door and not one.lab and "get" not in one.door:
+            pass  # the same, among those for which nobody has the program
+        elif not one.packages:
+            if group != "attacked":  # of the older ones nobody writes a line, because there are more than a thousand
+                by_code[one.id] = (one, {"needs": [PRODUCT], "why": "Neither Debian nor Ubuntu has the program in a package, and no test without harm is known for it. So nothing of it can be built here. The scanner compares its version where it can read one."})
+        elif not one.lab or one.old:
+            groups["attacked without a recipe"].append(one)
+        elif group == "attacked" and one.lab == ["kernel"]:
+            groups["attacked kernel"].append(one)
+        else:
+            groups[group].append(one)
+
+    for one in first:
+        sort(one, "first")
+    for one in due:
+        sort(one, "due")
+    for one in new:
+        sort(one, "kev")
+    for one in of_reports(reports, since - timedelta(days=5)):
+        sort(one, "reports")
+    for one in lookup:  # takes no place: code looks again whether the program is in a package by now
+        one.door = doors.known().get(one.id, {})
+        sort(one, "kev")
+    for one in old:
+        sort(one, "attacked")
+    groups["attacked kernel"].sort(key=lambda one: one.id in have)
+    groups["attacked without a recipe"].sort(key=lambda one: one.old)
+    groups["test"] = of_doors(done, have, program=True)
+    groups["test without a program"] = of_doors(done, have, program=False)
+    groups["condition of the kernel"], groups["condition"] = of_conditions(done), of_conditions(done, kernel=False)
+    work, taken = _places(groups, most)
+    spare = [one for one in groups["condition of the kernel"] if one.id not in taken][:SPARE] if any(one.source == "condition" for one in work) else []
+    # A new attacked flaw for which there was no place has its line on the same day, and comes back in a week.
+    for one in new:
+        if one.id in seen and one.id not in taken and one.id not in by_code and one.packages:
+            name = re.sub(r"[^a-z0-9]+", "-", next(iter(one.packages.values()))[0].lower()).strip("-")[:60]
+            why = "every Debian of the lab came out with the repair" if one.lab and one.old else "the lab has a recipe" if one.lab else "the lab has no recipe"
+            by_code[one.id] = (one, {**({} if one.lab else {"needs": [f"{RECIPE}{name}"]}), "again": (day + timedelta(days=SOON)).isoformat(), "why": f"New in CISA's list, in the package {name}: {why}. There was no place for it today, and nobody has looked at it yet."})
+    later = len(waits) + sum(one.id not in taken for some in groups.values() for one in some)
+    return {"day": day.isoformat(), "since": since.isoformat(), "work": [asdict(c) for c in work], "spare": [asdict(c) for c in spare], "by_code": [{"id": one.id, "from": one.source, **line} for one, line in by_code.values()], "later": later}
 
 
-def put_off(document: dict[str, Any], run: str, content: Path, again_after: int = 90) -> int:
-    """One line in the ledger for each flaw that was looked up and is in no package, so that it is not looked up every day."""
-    day, count = date.fromisoformat(document["day"]), 0
-    for one in document["not_here"]:
-        ledger.add({"id": one["id"], "day": document["day"], "run": run, "from": one["source"], "state": "put_off",
-                    "why": "Neither Debian nor Ubuntu has the program in a package, so the lab cannot build it. The scanner compares its version where it can read one.",
-                    "needs": ["a-product-for-the-lab"], "again": (day + timedelta(days=again_after)).isoformat()}, content / "ledger.jsonl")  # fmt: skip
-        count += 1
-    return count
+def _places(groups: dict[str, list[Candidate]], most: int) -> tuple[list[Candidate], set[str]]:
+    work: list[tuple[int, Candidate]] = []
+    taken: set[str] = set()
+
+    def take(group: str, limit: int | None) -> None:
+        count = 0
+        for one in groups[group]:
+            if len(work) >= most or limit is not None and count >= limit:
+                return
+            if one.id not in taken:
+                taken.add(one.id)
+                work.append((list(PLACES).index(group), one))
+                count += 1
+
+    for group, limit in PLACES.items():
+        take(group, limit)
+    for group in PLACES:  # places that are left over. Conditions get none of them, or the month belongs to them
+        if not group.startswith("condition"):
+            take(group, None)
+    return [one for _, one in sorted(work, key=lambda pair: pair[0])], taken
+
+
+def put_off(document: dict[str, Any], run: str, content: Path) -> int:
+    """The lines of the flaws that code has settled, so that none of them is looked up again every day."""
+    day = date.fromisoformat(document["day"])
+    for one in document["by_code"]:
+        line = {"day": document["day"], "run": run, "state": "put_off", **one}
+        if line["state"] == "put_off":
+            line.setdefault("again", (day + timedelta(days=ledger.AGAIN)).isoformat())
+        ledger.add(line, content / "ledger.jsonl")
+    return len(document["by_code"])
+
+
+def sift(document: dict[str, Any], work: Path, content: Path, run: str) -> tuple[dict[str, Any], list[str]]:
+    """Takes out the flaws of conditions whose pages do not name the condition, before anybody reads them. The step research has to have run
+    for the work and the spare ones. Returns the list as it is now, and what was put off."""
+    words = {name: group["named"] for group in conditions() if "named" in group for name in group["flaws"]}
+    told, kept, spare = [], [], list(document["spare"])
+
+    def names_it(one: dict[str, Any]) -> bool:
+        from ..forge.front import pages
+
+        try:
+            _, given = pages.load(work, one["id"])
+        except PipelineError:
+            return True  # nobody has its pages, so nobody knows. The step read says so
+        return not given or any(re.search(words[one["id"]], page["text"], re.I) for page in given)
+
+    for one in document["work"]:
+        while one is not None and one["source"] == "condition" and one["id"] in words and not names_it(one):
+            ledger.add({"id": one["id"], "day": document["day"], "run": run, "from": "condition", "state": "put_off", "needs": ["a-page-that-names-the-condition"], "again": (date.fromisoformat(document["day"]) + timedelta(days=ledger.AGAIN)).isoformat(),
+                        "why": f"No page names the condition under which it was sorted ({one['why'].split('. ')[0]}), so there is nothing to read."[:500]}, content / "ledger.jsonl")  # fmt: skip
+            told.append(one["id"])
+            one = spare.pop(0) if spare else None
+        if one is not None:
+            kept.append(one)
+    return document | {"work": kept, "spare": spare}, told
 
 
 def text(document: dict[str, Any]) -> str:
     out = [f"Work of {document['day']}. Attacked flaws are new from {document['since']} on."]
     for number, one in enumerate(document["work"], 1):
-        names = ", ".join(f"{d}: {' '.join(p[:4])}" for d, p in one["packages"].items())
-        out.append(f"{number}. {one['id']} ({one['source']}). {one['why']}. {names}. Lab: {', '.join(one['lab']) or 'no recipe'}")
-    out.append(f"{len(document['not_here'])} are in no package of Debian or Ubuntu, {len(document['no_recipe'])} have no recipe in the lab, {document['later']} wait for another day.")
+        names = ", ".join(f"{d}: {' '.join(p[:4])}" for d, p in one["packages"].items()) + (", and every Debian here came out with the repair" if one["old"] else "")
+        out.append(f"{number}. {one['id']} ({one['source']}). {one['why'].rstrip('.')}. {names + '. ' if names else ''}Lab: {', '.join(one['lab']) or ('a real test' if one['door'] else 'no recipe, look whether a real test is possible')}")
+    if document["spare"]:
+        out.append(f"Spare, in case that no page names the condition: {', '.join(one['id'] for one in document['spare'])}")
+    out.append(f"{len(document['by_code'])} were settled by code, {document['later']} wait for another day.")
     return "\n".join(out)
 
 

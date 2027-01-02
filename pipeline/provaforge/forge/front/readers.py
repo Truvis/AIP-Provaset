@@ -187,10 +187,11 @@ class Batch:
 
 
 class Handoff:
-    """A folder for each packet. Somebody else reads it and writes answer.json and model.txt.
+    """A folder for each packet. Somebody else reads it and writes answer.json.
 
-    The answer is checked by schema when it is fetched. A wrong one is named and
-    left where it is, so that it can be put right.
+    The answer is checked by schema when it is fetched. One that cannot be used is no
+    answer: the run waits for it like for one that is missing, and names the folder
+    and the fault. It never goes on with one reading where two are needed.
 
     With apart each reader gets a directory of its own with one folder for each
     flaw, and the questions of a third reading get another one:
@@ -253,7 +254,7 @@ class Handoff:
         try:
             output, model = packets.read_handoff(packet, self.home(packet))
         except (PipelineError, ValueError, OSError) as exc:
-            return Answer("schema_failed", detail=str(exc)[:500])
+            return Answer("waiting", detail=f"the answer in {folder} cannot be used: {str(exc)[:300]}. Take answer.json away and start a fresh reader for this folder")
         return checked(packet, Answer("ok", output, model))
 
 

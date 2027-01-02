@@ -10,6 +10,7 @@ package, because the rule for pull requests (onlyadds.py) runs without them.
     python -m provaforge.ledger check
     python -m provaforge.ledger add --id CVE-2026-0001 --run daily --from kev --state put_off --why "..." --again 2027-02-01
     python -m provaforge.ledger show --id CVE-2026-0001
+    python -m provaforge.ledger alive --days 3       has a run written anything lately?
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import hashlib
 import json
 import re
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,14 +36,21 @@ SOURCES = {
     "reports": "a threat report calls it exploited",
     "condition": "one of the conditions that decide about many flaws",
     "attacked": "attacked, and the scanner could compare the version only",
+    "test": "attacked, and its door can be tried without harm",
     "changed": "a page behind the check has changed",
     "wrong": "a user or a lab found the check wrong",
     "by-name": "somebody asked for it",
 }
-# built: the check is in content/added. put_off: later, or when something is there that is missing.
+# built: the check is in content/added. tested: no check, and a real test in content/tests tries its door.
+# put_off: later. It always names the day on which the work list offers it again, and may name what it needs.
 # out: no check can say more than the version data, and nobody has to look again.
-STATES = ("built", "put_off", "out")
+STATES = ("built", "tested", "put_off", "out")
 SAYS = ("condition", "version")
+AGAIN = 90  # days until a flaw is looked at again when nobody names a day
+
+
+# A run may only write behind what is there, so it cannot repair what is on main. A person can.
+WHO = "A run may take out a line that it wrote itself today. One that is on main already is repaired by a person, on a branch whose name does not begin with daily/ or weekly/"
 
 
 class LedgerError(Exception):
@@ -54,7 +62,7 @@ def problems(line: Any) -> list[str]:
     if not isinstance(line, dict):
         return ["it is no object"]
     out = []
-    known = {"id", "day", "run", "from", "state", "why", "check", "needs", "again"}
+    known = {"id", "day", "run", "from", "state", "why", "check", "test", "needs", "again"}
     if extra := sorted(line.keys() - known):
         out.append(f"unknown fields: {', '.join(map(str, extra))[:100]}")
     for name, ok in (
@@ -67,8 +75,8 @@ def problems(line: Any) -> list[str]:
             out.append(f"{name} does not have its form")
     if "again" in line and not _is_day(line["again"]):
         out.append("again is no day")
-    if line.get("state") == "put_off" and "again" not in line and not line.get("needs"):
-        out.append("what is put off names the day on which it is tried again, or what it needs")
+    if line.get("state") == "put_off" and "again" not in line:
+        out.append("what is put off names the day on which it is tried again, or nobody ever looks at it again")
     needs = line.get("needs", [])
     if not isinstance(needs, list) or len(needs) > 10 or not all(isinstance(n, str) and NAME_RE.match(n) for n in needs):
         out.append("needs is no list of names")
@@ -83,6 +91,11 @@ def problems(line: Any) -> list[str]:
         tests = check.get("tests", [])
         if not isinstance(tests, list) or len(tests) > 10 or not all(isinstance(n, str) and NAME_RE.match(n) for n in tests):
             out.append("check.tests is no list of names")
+    test = line.get("test")
+    if (line.get("state") == "tested") != (test is not None):
+        out.append("test belongs to a flaw that a real test alone answers for, and to no other")
+    elif test is not None and (not isinstance(test, dict) or test.keys() != {"name", "sha256"} or not NAME_RE.match(str(test["name"])) or not re.fullmatch(r"[0-9a-f]{64}", str(test["sha256"]))):
+        out.append("test names no test, or no digest")
     return out
 
 
@@ -97,19 +110,19 @@ def _is_day(value: Any) -> bool:
 
 
 def parse(raw: bytes) -> list[dict[str, Any]]:
-    """All entries. An error names the line."""
+    """All entries. An error names the file and the line."""
     if len(raw) > MAX_BYTES:
-        raise LedgerError(f"the ledger has {len(raw)} bytes")
+        raise LedgerError(f"{PATH} has {len(raw)} bytes")
     if raw and not raw.endswith(b"\n"):
-        raise LedgerError("the last line has no end")
+        raise LedgerError(f"the last line of {PATH} has no end")
     out = []
     for number, text in enumerate(raw.decode("utf-8").splitlines(), 1):
         try:
             line = json.loads(text)
         except ValueError:
-            raise LedgerError(f"line {number} is not JSON") from None
+            raise LedgerError(f"{PATH}, line {number} is not JSON. {WHO}") from None
         if wrong := problems(line):
-            raise LedgerError(f"line {number}: {'; '.join(wrong)}")
+            raise LedgerError(f"{PATH}, line {number}: {'; '.join(wrong)}. {WHO}")
         out.append(line)
     return out
 
@@ -124,11 +137,39 @@ def last(lines: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def appended(before: bytes, after: bytes) -> list[dict[str, Any]]:
-    """The new entries of a ledger. Whatever was there has to be there still, to the byte."""
+    """The new entries of a ledger. Whatever was there has to be there still, to the byte, and stands first."""
     if not after.startswith(before):
+        if set(before.splitlines()) <= set(after.splitlines()):
+            raise LedgerError("every line is there, in another order: the lines of main come first, and the new ones behind them. \"python -m provaforge.daily save\" puts them so")
         raise LedgerError("a line of the ledger was changed or taken out. It only grows at its end")
     parse(after)
     return parse(after[len(before) :])
+
+
+def joined(start: bytes, main: bytes, mine: bytes) -> bytes:
+    """The ledger of a branch after main has grown: all of main, and behind it what the branch has written since it left main at start."""
+    appended(start, mine), appended(start, main)
+    there = set(main.splitlines(keepends=True))
+    return main + b"".join(line for line in mine[len(start) :].splitlines(keepends=True) if line not in there)
+
+
+def runs(lines: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """(day, run) of every run that wrote something, oldest first."""
+    return sorted({(line["day"], line["run"]) for line in lines})
+
+
+def since_built(lines: list[dict[str, Any]]) -> tuple[int, str]:
+    """(how many runs have come and gone since the last new check or test, its day or "")"""
+    made = [(line["day"], line["run"]) for line in lines if line["state"] in ("built", "tested") and line["from"] not in ("changed", "wrong")]
+    return (len([r for r in runs(lines) if r > max(made)]), max(made)[0]) if made else (len(runs(lines)), "")
+
+
+def alive(lines: list[dict[str, Any]], today: date, days: int) -> str:
+    """"" when a run has written something lately, else what a person should know. GitHub asks this every day, because a session that never started cannot say so."""
+    newest = max((line["day"] for line in lines), default="")
+    if newest and date.fromisoformat(newest) >= today - timedelta(days=days):
+        return ""
+    return f"no run has written a line into {PATH} since {newest or 'the beginning'}. Look at the scheduled task, and at branches daily/ and weekly/ that were not merged"
 
 
 def add(line: dict[str, Any], path: Path = PATH) -> None:
@@ -143,6 +184,9 @@ def against_checks(content: Path) -> list[str]:
     """Where the ledger and the checks of the run do not say the same."""
     counts, out = last(read(Path(content) / "ledger.jsonl")), []
     there = {path.stem: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted((Path(content) / "added" / "detections").glob("*.json"))}
+    for name, entry in counts.items():
+        if entry["state"] == "tested" and not (Path(content) / "tests" / f"{entry['test']['name']}.json").is_file():
+            out.append(f"the ledger says that the test {entry['test']['name']} answers for {name}, and there is no such test")
     for name, digest in there.items():
         entry = counts.get(name)
         if entry is None or entry["state"] != "built":
@@ -167,16 +211,24 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--from", required=True, choices=sorted(SOURCES), dest="source")
     p.add_argument("--state", required=True, choices=("put_off", "out"), help="a built one is written by the step that puts the check in its place")
     p.add_argument("--why", required=True)
-    p.add_argument("--again", default=None, metavar="DAY")
+    p.add_argument("--again", default=None, metavar="DAY", help=f"when the work list offers it again. Without it: in {AGAIN} days, or at once when what it needs is there")
     p.add_argument("--needs", action="append", default=None, metavar="NAME", help="a work order, a lab recipe or a fact that is missing")
+    p = sub.add_parser("alive", help="exit status 1 when no run has written anything for some days")
+    p.add_argument("--days", type=int, default=3)
     args = parser.parse_args(argv)
     path = args.content / "ledger.jsonl"
     try:
         if args.command == "add":
             line = {"id": args.id, "day": args.day or date.today().isoformat(), "run": args.run, "from": args.source, "state": args.state, "why": args.why}
+            if args.state == "put_off" and not args.again:
+                args.again = (date.fromisoformat(line["day"]) + timedelta(days=AGAIN)).isoformat()
             add(line | ({"again": args.again} if args.again else {}) | ({"needs": args.needs} if args.needs else {}), path)
             return 0
         lines = read(path)
+        if args.command == "alive":
+            if text := alive(lines, date.today(), args.days):
+                print(f"ledger: {text}", file=sys.stderr)
+            return 1 if text else 0
         if args.command == "show":
             day = max((line["day"] for line in lines), default="")
             for line in lines:

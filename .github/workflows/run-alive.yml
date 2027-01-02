@@ -1,0 +1,37 @@
+# Has a run that builds checks written anything lately? (docs/RUN-PROMPTS.md section 4)
+#
+# A scheduled task is green when its session ended, whatever it did, and one
+# that never starts says nothing at all. The signed part stays fresh all the
+# same, because content-added signs it again every day. So this asks the ledger
+# on main once a day, and fails when its newest line is older than three days.
+# GitHub sends its mail about a failed job to the owner.
+#
+# It is switched on together with content-added, by the same variable. It has no
+# secret, can only read, and starts one program of the default branch.
+name: run-alive
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  alive:
+    name: A run has written something in the last three days
+    if: >-
+      vars.PROVAFORGE_ADDED_ENABLED == 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Look at the newest line of the ledger
+        env:
+          PYTHONPATH: pipeline
+        run: |
+          python3 -m provaforge.ledger alive --days 3

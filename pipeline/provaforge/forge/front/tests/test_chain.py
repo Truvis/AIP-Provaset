@@ -202,6 +202,62 @@ def test_a_page_that_changes_opens_the_flaw_again(work):
         chain.run(work, CVE, readers.Handoff(chain.forge_dir(work, CVE).packets))
 
 
+@pytest.mark.parametrize("error, gone", [("{url}: HTTP 503", False), ("{url}: HTTP 404", True), ("{url}: HTTP 410", True), ("timed out", False)])
+def test_a_page_that_was_not_reached_is_not_gone(work, error, gone):
+    """A site that is down for a minute cost two readers, a lab and an attacker for each check, or the check."""
+    chain.run(work, CVE, handed(work))
+    layout = chain.WorkDir(work).cve(CVE)
+    bundle = read_json(layout.bundle)
+    url = next(p["url"] for p in read_json(chain.forge_dir(work, CVE).inputs)["pages"] if p["claims"])
+    item = next(i for i in bundle["items"] if i["url"] == url and i.get("text_file"))
+    item.pop("text_file")
+    item |= {"status": "failed", "error": error.format(url=url)}
+    write_json(layout.bundle, bundle)
+    (reason,) = reopen.look(work, CVE)
+    assert reason["weight"] == "look" and reason.get("gone") == (url if gone else None) and ("is gone" if gone else "was not reached") in reason["why"]
+
+
+def test_a_page_that_gives_orders_is_no_source_any_more(work):
+    """Nobody reads what the form says "for a person" in the daily run. So code takes the consequence."""
+    from provaforge.forge.front import doubtful
+
+    chain.run(work, CVE, handed(work))
+    folder = chain.forge_dir(work, CVE)
+    claims, form = read_json(folder.claims), read_json(folder.form)
+    rows = read_json(chain.WorkDir(work).cve(CVE).rows)["rows"]
+    decides = next(c for c in claims["claims"] if c["setting"] == "resolver" and c["kind"] == "precondition")
+    page = decides["sources"][0]["page"]
+    other = next(n for n in range(1, 9) if n != page)
+    assert doubtful.weaker(claims) == (claims, []) and form["shape"]["id"] == "server-setting"
+
+    claims["instructions_found"] = [{"page": page, "reader": r, "what": "The page tells automated readers what to write."} for r in "ab"]
+    now = doubtful.filled(claims, rows, made_at=form["made_at"])
+    assert now["shape"]["id"] == "package-only" and any("tries to give a reader an order" in line for line in now["needs_person"]), now["needs_person"]
+    assert now["claims_sha256"] == contracts.digest(claims), "the form still belongs to the claims as the readers gave them"
+
+    decides["sources"].append({"page": other, "quote": "The same condition on another page."})
+    now = doubtful.filled(claims, rows, made_at=form["made_at"])
+    assert now["shape"]["id"] == "server-setting", "a page that others carry as well cannot stop a check"
+    claims["instructions_found"] = []
+    claims["unknown_settings"] = [{"setting": "something_else", "manual": "https://nginx.org/"}]
+    assert doubtful.filled(claims, rows, made_at=form["made_at"])["shape"]["id"] == "server-setting", "a setting that the check does not use blocks nothing"
+    claims["unknown_settings"] = [{"setting": "resolver", "manual": "https://nginx.org/"}]
+    assert doubtful.filled(claims, rows, made_at=form["made_at"])["shape"]["id"] == "package-only"
+
+
+def test_a_condition_that_one_page_names_is_marked(work):
+    from provaforge.forge.front import doubtful
+
+    chain.run(work, CVE, handed(work))
+    folder = chain.forge_dir(work, CVE)
+    claims, form = read_json(folder.claims), read_json(folder.form)
+    (page,) = doubtful.by_one_page(claims, form)
+    assert f"Page {page} alone names the condition of this check." in form["needs_person"]
+    for claim in claims["claims"]:
+        claim["sources"].append({"page": page + 1, "quote": "x"})
+    assert doubtful.by_one_page(claims, form) == []
+
+
 def test_a_feed_that_changes_opens_the_flaw_again(work):
     chain.run(work, CVE, handed(work))
     path = chain.WorkDir(work).cve(CVE).rows
@@ -228,7 +284,18 @@ def test_a_form_of_older_rules_is_filled_again_without_a_reader(work, monkeypatc
     assert reopen.look(work, CVE) == []
     monkeypatch.undo()
     (reason,) = reopen.look(work, CVE)
-    assert reason["weight"] == "must" and "1.2" in reason["why"]
+    assert reason["weight"] == "look" and "1.2" in reason["why"] and "comes out the same" in reason["why"], "the claims are kept with the check, so code can look"
+    real = fill.fill
+
+    def other(*argv, **more):
+        form = real(*argv, **more)
+        next(slot for slot in form["slots"] if slot["slot"] == "check")["value"]["safe_values"] = ["off"]
+        return form
+
+    monkeypatch.setattr(fill, "fill", other)
+    (reason,) = reopen.look(work, CVE)
+    assert reason["weight"] == "must" and "comes out otherwise" in reason["why"]
+    monkeypatch.undo()
     chain.run(work, CVE, way)
     assert reopen.look(work, CVE) == []
     # A file from before the rules had a number.

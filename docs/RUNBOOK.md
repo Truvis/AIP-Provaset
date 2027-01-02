@@ -10,9 +10,7 @@ The review gate is made of repository settings, not code. Apply them before the 
 
 | Setting | Where | Why |
 | --- | --- | --- |
-| Protect the default branch: require a pull request and at least one approving review from someone other than the author. No direct pushes, no force pushes | Branch protection rule or ruleset | Without it, anything that can push can change content that will be signed |
-| Require the `ci` checks to pass before merge | Same rule | Lint and embedded tests are the deterministic part of the gate |
-| Require review from code owners for `content/` and `.github/` | A `CODEOWNERS` file and the rule above | A workflow change can read a secret. A content change can remove a finding |
+| **One rule for the default branch**: a pull request, the green checks of `ci` and "A run without a person only adds", a branch that is up to date with main, no force push, no deletion, no needed approval, and no bypass for anybody | `python -m provaforge.daily rule --make` in `pipeline/`, once, with your own `gh`. Without `--make` it says what is missing. By hand: Settings, Rules, Rulesets | Without it, anything that can push can change content that will be signed, and a red pull request can be merged. The daily run merges nothing until it is there |
 | Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release` and `content-propose` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add persons as required reviewers, and none whose account a program works with. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository**. `scripts/make-signing-keys.sh --send release` does all of it, asks GitHub afterwards, and sends nothing when one of it is missing | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run. A key that was there before the reviewer counts as known to others |
@@ -21,7 +19,7 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Leave the branches `content-live`, `version-data/next`, `version-data/offer` and `content-release/next` without protection against force pushes. Let only the workflows and the people who release push to them | Branch rules | The workflows replace them. Nothing on them is believed without a signature or an approval, but whoever changes `content-live` can keep updates away |
 | Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
 
-**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The required review stays: you give it on the page of the pull request, after your last push (section 3.6, step 7). Pull requests with your own changes need a second person or an exception for administrators. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
+**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The rule for the default branch asks for no approval, and that is on purpose: GitHub lets nobody approve a pull request of his own. So with one account for the owner and the daily run a needed approval would stop both, and an exception for the owner would be one for the run. What a person has to let through is held elsewhere: `only-adds` is red for everything but checks of a run as long as the owner does not stand behind it, and the environment of the key for releases asks a reviewer. You still read the pull requests of releases and of version data before you merge them (section 3.6, step 7). Once a second person or an account of its own for the run is there, ask for one approval outside of `content/added/`, `content/tests/` and `content/ledger.jsonl`. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
 
 None of this was tried on GitHub yet, because Actions could not run when it was written. The words of the settings are those of GitHub's documentation.
 
@@ -554,7 +552,8 @@ A session of Claude Code in the cloud does it, started by a scheduled task, with
 | Two readings that do not know of each other | Two agents with a brief of their own (`.claude/agents/reader.md`), each with one folder |
 | The lab | Docker in the session, started by `python -m provaforge.daily preflight --start`. The builds before and after a fix come from the archives of the distributions, the kernel runs in an emulator |
 | The attack | An agent that did not build the check. `place` takes no check without its file |
-| Publishing | A pull request that the run merges itself when every check is green, and the key of section 7.3 |
+| Publishing | `python -m provaforge.daily publish`: a pull request that the run merges itself when every check is green, and the key of section 7.3 |
+| Noticing that nothing comes any more | `.github/workflows/run-alive.yml` fails, and GitHub sends its mail, when no run has written for three days |
 
 Over the interface of a provider (`--way api`, `--way batch`) the same readings are possible. Nobody has done it live: it needs a key, and a limit on money in the console of the provider.
 
@@ -569,7 +568,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **Once, by the owner**
 
 1. On your own computer, in a checkout: `scripts/make-signing-keys.sh OWNER/REPO`. It makes the key for releases (section 2.2) and the one that may only add, gives GitHub the private half of **the second one only**, and writes the public halves to `content/keys/` and `content/keys/only-add/`. Without the program `gh` it says what to paste where. Started again, also in another month, it keeps the keys that are there.
-2. Put the two public halves into the repository with a pull request, and move `~/provaset-keys` to a disk that you keep offline.
+2. Put the two public halves into the repository with a pull request, and move `~/provaset-keys` to a disk that you keep offline. **Then hold `main`:** `python -m provaforge.daily rule --make` in `pipeline/` (section 1). It also makes the label `wrong-check` for what users report.
 3. Switch it on: `gh variable set PROVAFORGE_ADDED_ENABLED --body true`. From then on `.github/workflows/content-added.yml` signs after each merge, and once a day so that the date does not run out.
 4. On the computer with the console, after `scripts/update-console.sh`: `scripts/take-daily-checks.sh`. A scanner without a console gets the public half in `only-add/` inside its trust directory and pulls as before, because the part lies beside the release. Where nobody has released the other part yet, `provaset content pull --only-added --source ADDRESS/content/added` takes this one alone.
 
@@ -597,8 +596,9 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **What stands against a run that was talked into something**
 
 - **The pull request.** `.github/workflows/only-adds.yml` takes its rules from the default branch. What no owner of the repository stands behind may hold checks, proofs, tests that only ask, and new lines of the ledger, whatever its branch is called. It is red for everything else, and for every pull request from a fork.
+- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks and no real test, and a check that is made again must find no less than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/` or `weekly/`.
 - **The key for releases** is not at GitHub before a person stands in front of it. A run that merged a workflow of its own would find the adding key at most.
-- **The scanner** has the last word about what the adding key signs, and about nothing else. Whoever can merge into `main` can also change the engine, and `image.yml` publishes an image from `main`. So the two points above have to hold, and three settings belong to them:
+- **The scanner** has the last word about what the adding key signs, and about nothing else. Whoever can merge into `main` can also change the engine, and `image.yml` publishes an image from `main`. So the three points above have to hold, and three settings belong to them:
 
 **1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, "Checks of").
 
@@ -606,7 +606,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 - Put it into the cloud environment of the scheduled task in the place of yours.
 - It may not be a reviewer of the environment `content-release`. `scripts/make-signing-keys.sh --send release --run-as ACCOUNT` looks at both and refuses an account that may change settings.
 
-**2. Shut the direct way to `main`.** Settings, Rules, Rulesets: a rule for the default branch that wants a pull request, the green checks "A run without a person only adds" and those of `ci`, and **"Require branches to be up to date before merging"**. No bypass for anybody, and no force push. No approval is asked for, because nobody is awake. Without "up to date" a person can write their name into a test on `main` while the run changes the same test, and Git merges the two.
+**2. Shut the direct way to `main`.** `python -m provaforge.daily rule --make` in `pipeline/` does it with your own `gh`. The run looks whether the rule is there and merges nothing without it. By hand: Settings, Rules, Rulesets: a rule for the default branch that wants a pull request, the green checks "A run without a person only adds" and those of `ci`, and **"Require branches to be up to date before merging"**. No bypass for anybody, and no force push. No approval is asked for, because nobody is awake. Without "up to date" a person can write their name into a test on `main` while the run changes the same test, and Git merges the two.
 
 **3. Look at the list of merged pull requests once a week.** One that you do not remember is a question.
 

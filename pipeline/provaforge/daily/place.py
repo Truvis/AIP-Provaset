@@ -76,6 +76,8 @@ def published(raw: bytes) -> bytes:
     document["validation"] = {**document["validation"], "tier": "T3" if document["validation"].get("tier") == "T1" else document["validation"].get("tier"), "may_lower": False}
     document["validation"].pop("approved_by", None)
     document.pop("probes", None)
+    # Old records name pages without https. Neither the rule for pull requests nor the scanner takes such an address, and the check does not need it.
+    document["references"] = [ref for ref in document.get("references") or [] if str(ref.get("url") if isinstance(ref, dict) else ref).startswith("https://")]
     if wrong := claims(document):
         raise PipelineError("; ".join(wrong))
     return (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode()
@@ -144,25 +146,3 @@ def place(work: Path, content: Path, cve: str, *, run: str, source: str, scanner
     path.write_bytes(kept)
     ledger.add(line, content / "ledger.jsonl")
     return line
-
-
-def changed(work: Path, content: Path, scanner: str | None = None) -> list[tuple[str, str, str]]:
-    """(flaw, must or look, why) for each check of the run behind which something has changed. The new pages and rows have to be in work."""
-    from ..forge.front import reopen
-
-    out = []
-    for path in sorted((content / "added" / "proofs").glob("*.json")):
-        cve, document = path.stem, read_json(path)
-        behind = document.get("behind") or {}
-        folder = work / cve / "forge"
-        if not (work / cve / "rows.json").is_file():
-            out.append((cve, "look", "its pages and rows were not fetched in this run"))
-            continue
-        if set(behind) < {"form", "claims", "inputs"}:
-            out.append((cve, "look", "its proof does not say what it rests on"))
-            continue
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, value in behind.items():
-            (folder / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
-        out += [(cve, entry["weight"], entry["why"]) for entry in reopen.look(work, cve, scanner=scanner)]
-    return out

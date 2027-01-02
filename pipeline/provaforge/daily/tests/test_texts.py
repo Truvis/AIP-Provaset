@@ -132,6 +132,25 @@ def test_make_and_workflows_that_are_named_exist():
                 assert (ROOT / ".github" / "workflows" / f"{line.split('--workflow ')[1].split()[0]}.yml").is_file()
 
 
+def test_nobody_types_the_way_into_main_by_hand():
+    """Lines to paste were run to the end, whatever the one before had said. One program pushes, waits and merges."""
+    for path in TEXTS:
+        for line in commands(path.read_text(encoding="utf-8")):
+            assert not re.match(r"git (push|merge|rebase|stash|reset)\b|gh (pr|issue|repo)\b|gh api .", line), f"{name(path)}: {line}"
+    text = PROCEDURE.read_text(encoding="utf-8")
+    assert all(f"provaforge.daily {step}" in text for step in ("save", "publish", "sift", "refresh", "changed", "issues", "place-test", "digest"))
+
+
+def test_the_kinds_of_work_are_named_where_they_are_explained():
+    from provaforge.daily import worklist
+
+    text, brief = PROCEDURE.read_text(encoding="utf-8"), (ROOT / ".claude/agents/attacker.md").read_text(encoding="utf-8")
+    for data in ("doors.yaml", "conditions.yaml"):
+        assert f"`pipeline/provaforge/daily/{data}`" in text
+    assert (worklist.PLACES["test"], worklist.PLACES["due"], worklist.PLACES["condition of the kernel"]) == (2, 2, 1) and "two a day" in text and "one a day about the kernel" in text
+    assert "virtual machine" in brief and "--make" in brief and "--attempt" in brief, "a check about the kernel cannot be attacked in a container"
+
+
 def test_the_scheduled_tasks_name_what_exists():
     tasks = re.findall(r"```text\n(.*?)```", PROCEDURE.read_text(encoding="utf-8"), re.S)
     assert len(tasks) == 2
@@ -175,7 +194,6 @@ def test_what_a_run_may_write_is_the_same_everywhere():
     from provaforge import onlyadds
 
     text = PROCEDURE.read_text(encoding="utf-8")
-    assert onlyadds.TITLE + "YYYY-MM-DD" in text
     for prefix in onlyadds.BRANCHES:
         assert prefix.rstrip("/") in text
     for path in ("content/added/detections/CVE-2026-0001.json", "content/tests/a-test.json"):

@@ -18,7 +18,7 @@ from ...workdir import WorkDir
 from .. import contracts, packets
 from ..contracts import ForgeDir
 from ..packets import Answer, Packet, Reader
-from . import compare, fill, manuals, names, orders, other_builds, pages, readers, vendor_rows
+from . import compare, doubtful, fill, manuals, names, orders, other_builds, pages, readers, vendor_rows
 from .compare import Got
 
 
@@ -112,7 +112,7 @@ def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner:
         raise
     claims = keep(folder.claims, compare.settle(claims, given, answers, decisions(folder, claims)))
     maker, said = of_the_maker(evidence, cve)
-    form = keep(folder.form, fill.fill(claims, vendor_rows.add(rows["rows"], maker), made_at=stamp, hints=rows.get("hints")))
+    form = keep(folder.form, doubtful.filled(claims, vendor_rows.add(rows["rows"], maker), made_at=stamp, hints=rows.get("hints")))
     found = _rows(folder, evidence, rows, form, published, scanner, maker, said)
     keep(folder.inputs, _inputs(cve, given, claims, form, rows, found, stamp))
     keep(folder.orders, orders.orders([form], made_at=stamp, exploited={cve} if evidence.summary.get("kev") else set()))

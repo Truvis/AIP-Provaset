@@ -28,4 +28,6 @@ A scanner that says whether a machine has a flaw, and whether somebody can reall
 
 ## Before a commit
 
-`make vet test lint-content lint-added check-packaging` for Go and content, `make pytest` for the pipeline. `internal/console/store/migrations/0001_initial.sql` never changes. In a run without a person only `content/added/`, `content/tests/` and `content/ledger.jsonl` change, and GitHub refuses the rest.
+`make vet test lint-content lint-added check-packaging` for Go and content, `make pytest` for the pipeline. `internal/console/store/migrations/0001_initial.sql` never changes. In a run without a person only `content/added/`, `content/tests/` and `content/ledger.jsonl` change. Its own program stops at anything else, and GitHub does when the rule for main is there (`docs/RUNBOOK.md` section 7.3).
+
+In a cloud session GitHub answers over its REST way alone: `gh api` and `gh run` work, the commands for pull requests and issues are refused. What a run needs of them is in `python -m provaforge.daily`.

@@ -153,9 +153,47 @@
             "how": {"$ref": "#/$defs/line"}
           }
         },
-        "not_proven": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/line"}}
+        "not_proven": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/line"}},
+        "machines": {
+          "description": "How the machines are made, in the form of lab/realtests/states/<id>.yaml, for a test that has no such file. lab/realtests/prove.py makes them again from here.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["logs", "states", "not_proven"],
+          "properties": {
+            "logs": {"$ref": "#/$defs/shell"},
+            "login": {"type": "string", "maxLength": 1000},
+            "cost": {"type": "object"},
+            "not_proven": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/line"}},
+            "states": {
+              "type": "array", "minItems": 4, "maxItems": 40,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "name", "expected", "finding", "software"],
+                "properties": {
+                  "kind": {"enum": ["open", "repaired", "shut", "other"]},
+                  "name": {"$ref": "#/$defs/line"},
+                  "note": {"$ref": "#/$defs/line"},
+                  "image": {"type": "string", "pattern": "^[a-z0-9][a-zA-Z0-9._/:@-]{1,199}$"},
+                  "vm": {"enum": ["debian12-old", "debian12-new", "debian13-new"]},
+                  "install": {"$ref": "#/$defs/shell"},
+                  "start": {"$ref": "#/$defs/shell"},
+                  "software": {"$ref": "#/$defs/shell"},
+                  "logs": {"$ref": "#/$defs/shell"},
+                  "docker": {"description": "prove.py takes a few of them and refuses the others.", "type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 100}},
+                  "target": {"type": "string", "maxLength": 200},
+                  "wait": {"type": "integer", "minimum": 0, "maximum": 600},
+                  "expected": {"enum": ["open", "shut", "not_checked"]},
+                  "finding": {"type": "boolean"},
+                  "row": {"type": "boolean"}
+                }
+              }
+            }
+          }
+        }
       }
     },
+    "shell": {"description": "Lines of shell that run inside of a machine of the lab.", "type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 4000}},
     "state": {
       "type": "object",
       "additionalProperties": false,
