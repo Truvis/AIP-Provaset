@@ -71,7 +71,7 @@ Then compare its host key: run the line that the page shows on that machine, and
   <img src="docs/images/first-result-light.webp" width="932" alt="The page of a machine after its scan: one critical thing to fix, the Linux kernel is out of date, with the version to update to. 77 of its 1,178 CVEs apply here. 8 packages wait for an update from Debian.">
 </picture>
 
-| Afterwards | |
+| Afterwards | Do this |
 | --- | --- |
 | New version data | `scripts/get-version-data.sh`, best every night ([how](docs/CONSOLE_GUIDE.md#9-every-day-every-month)) |
 | Update Provaset | `git pull`, then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
@@ -98,18 +98,18 @@ Only scan machines that you own or may scan.
 
 ### Give Provaset access
 
-| | How | What it may do |
+| System | How | What it may do |
 | --- | --- | --- |
 | **Linux** | The block of commands from step 6. It makes the account `provaset` | Log in with one key and read what every user of the machine can read. No password, no `sudo`, no forwarding of connections, and it cannot change its own key. What only root can read is "Not checked" |
 | **Windows** | Choose Windows in step 6. The page gives you one script and the lines for it ([step by step](docs/WINDOWS_SSH.md)) | Get one document with facts about the machine, and nothing else, from the address of Provaset only |
 | **Firewalls, switches, storage** | An SNMPv3 user that may only read, or a key. From the command line, the console has no page for them yet ([steps](docs/DEVICES.md#0-ask-one-device)) | Ask for the version |
-| **VMware vCenter, ESXi** | Nothing to set up. From the command line too | Ask for the version, which every visitor gets |
+| **VMware vCenter, ESXi** | Nothing to set up. From the command line too ([steps](docs/DEVICES.md#0-ask-one-device)) | Ask for the version, which every visitor gets |
 
 To tie the Linux key to one address, put `from="192.0.2.10",` in front of `restrict` in the block, with the address of Provaset.
 
 ### Take the access away
 
-| | |
+| On | Do this |
 | --- | --- |
 | **Linux** | `sudo userdel provaset && sudo rm -r /home/provaset` |
 | **Windows** | The line with `-Undo` that the page shows. It removes the account, the key, the task, the rule of the firewall, and the SSH server when the script has installed it |
@@ -154,7 +154,7 @@ Then remove the machine in the console. Without that it stays in the list as "No
   <img src="docs/images/content-light.webp" width="714" alt="The settings of the detection content: version 42, up to date, 7 checks, 62,484 CVEs, approved by nobody yet, read by a person none yet. Below it the data for Linux, programs and Windows with its day, and nothing for network devices, so no flaw of these is found.">
 </picture>
 
-| It looks for flaws in | |
+| It looks for flaws in | That is |
 | --- | --- |
 | Linux | Packages of Debian, Ubuntu, Red Hat, Alma, Rocky, SUSE, openSUSE, Alpine, Amazon Linux 2023 and Azure Linux |
 | Programs without a package | 66 programs such as Jenkins, Confluence and Tomcat, and 63 libraries such as Log4j and Struts |
@@ -191,11 +191,11 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e "./pipeline[dev]"
 make pytest check-packaging          # the pipeline that makes the content, in Python
 make console-demo                    # the console with sample data, http://localhost:8041/demo
-make e2e                             # old and repaired machines in containers, against known answers
+make e2e                             # old and repaired machines, in containers
 make readme-pictures                 # the pictures of this page
 ```
 
-| | |
+| Read | For |
 | --- | --- |
 | [Developing](docs/DEVELOPING.md) | Build, test, the lab, how a check gets to a scanner, every directory and document |
 | [Command line](docs/COMMAND_LINE.md) | The scanner without the console: a mounted disk, SSH, as a service, exit codes |

@@ -135,17 +135,17 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 
 **"Tried here."** For some flaws the scan asks the machine itself, with an ordinary and harmless request: does the web server offer HTTP/2, does Redis answer without a password. The page says what was asked, what came back, when, and whether a person has read the test. When the flaw itself has answered, that counts more than a setting that says no. "Shut for us" holds for the account and the place of the scan alone, and changes no answer. Which tests there are comes with the content: **Settings, Detection content** says "On, 12 tests", or "None in this content yet". Tests that no person has read come in the part that may only add, and that part is off until its key is in place (`docs/RUNBOOK.md` section 7.3). When a test cannot be asked again, because of a limit, the time or the network, the page keeps an open door with the time of the last answer and says why. Tests with unusual input are off. An admin switches them on for a tag or a network on **Settings, Detection content, Real tests** (`docs/REAL_TESTS.md`).
 
-Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
+Begin on the page **Vulnerabilities**: each line is one thing to fix, and one update often ends many findings. What is used in attacks and applies here comes first. After you have updated a machine, press **Scan again to check** on the page of the update. This installs nothing, it looks. The scan takes some seconds. When a page still shows the state of before, load it again.
 
-A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Settings, Logins and keys** names it with the next step. There is the button **Try again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Settings, Logins and keys** names it with the next step. When you live with a risk, set the **Status** on the page of the vulnerability to **Accept the risk** and write down why. It comes back by itself when the time is over.
 
 **Programs that nobody packaged.** With version data about programs (see "Version data" below) a scan of a Linux machine also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks. The page of the machine then says that the version data covers it only in part. A directory that the account may not enter counts there as well: `scripts/scan-ssh.sh` on the same machine names each one.
 
-**"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, press **Accept risk or false alarm** on the page of the finding and write that down.
+**"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, set the **Status** to **False alarm** and write that down.
 
 **"Gets no security fixes any more."** The release or the program has reached its end. The line names no flaw. New flaws stay open for good, so plan the replacement.
 
-**An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
+**An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the dashboard, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
 **Which service has to restart?** The steps on the page of a vulnerability say it. "Restart sshd" stands there only when the last scan saw this program of the package run. For a kernel it is the machine. "Restart what still uses the old version" means that no scan has seen a program, and that others can use the package too.
 
@@ -264,8 +264,8 @@ Give everybody an account of their own. The audit log names who did what.
 
 | When | What |
 | --- | --- |
-| Every day | Look at the overview: what is new, which machines could not be checked. **Programme** says how many exposed findings of each team are in no task, **Security** which scans start in the next three days |
-| For an audit | The start page **Audit** has the last 12 months, or one quarter: the machines, the scans and the findings that were open to attack, month by month |
+| Every day | Look at the dashboard: what to fix first, what is new, which machines could not be scanned |
+| For an audit | **Reports**: what was closed, which dates were kept, which risks were accepted, and a ZIP file with every list. **Settings, Audit log** has who did what |
 | Now and then | **Settings, Detection content**: which checks could not be read on a machine, and which installed packages have no data. A flaw in one of these packages is not found |
 | Every night | `scripts/get-version-data.sh` and `scripts/backup-console.sh --keep 14`, see below |
 | Every 14 days at the latest | `scripts/update-content.sh`. Signed content has an end date, and after it every page warns. `get-version-data.sh` does this as well |

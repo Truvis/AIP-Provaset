@@ -30,7 +30,7 @@ const PICTURES = {
   dashboard: { page: {}, width: 1280, height: 984 },
   "first-start": { page: { size: "setup", path: "/setup" }, width: 700, from: ".logo", to: ".gbox" },
   "let-it-in": { page: { size: "none", as: "m.okafor", path: "/machines/new" }, width: 1180, steps: letIn, from: "main h1", to: ".wiz" },
-  "compare-the-key": { page: { size: "none", as: "m.okafor", path: "/machines/new" }, width: 1180, steps: async (tab) => { await letIn(tab); await click(tab, ".wiz .now button.main"); }, from: "main h1", to: ".wiz" },
+  "compare-the-key": { page: { size: "none", as: "m.okafor", path: "/machines/new" }, width: 1180, steps: async (tab) => { await letIn(tab); await click(tab, ".wiz .now button.main"); }, from: ".wiz .now", to: ".wiz .now", above: 0, below: 0 },
   "first-result": { ...SERVER, steps: machine, from: ".acts", above: 9, to: "main .card" },
   vulnerability: { page: { size: "1", path: "/vulnerabilities" }, width: 1440, steps: (tab) => click(tab, 'a[href^="/vulnerabilities/"]'), from: "main .back", to: "#applies .keep", across: ".act", below: 14 },
   machine: { ...SERVER, steps: async (tab) => { await machine(tab); await click(tab, 'a[href$="/services"]'); }, from: ".acts", above: 9, to: ".grid", across: ".grid" },
