@@ -15,11 +15,15 @@ Written on 1 January 2027. What the owner wants: an agent that runs as a schedul
 In this order, and every choice is written into a ledger (`content/ledger.jsonl`) with its reason, so that no flaw is done twice and none is forgotten:
 
 1. New entries in the list of attacked flaws of CISA since the last run.
-2. Flaws that the owner's threat reports call exploited.
-3. Conditions that decide about many flaws at once (`study-applies/`, the 20 largest).
-4. Flaws that are attacked and where the scanner can say nothing but the version today.
+2. Flaws that the owner's threat reports call exploited, and answers from users that a check was wrong.
+3. Attacked flaws for which a harmless test is possible (`doors.yaml`): 2 places a day, and 1 more for programs that nobody here has.
+4. What was put off and is due again: 2 places a day. Every flaw that is put off has a day, 90 days later unless something else is said.
+5. Attacked flaws in a program that the lab can start. Of the kernel at most 2 a day.
+6. One condition of the kernel that decides about many flaws, and one other condition.
 
-Three to six flaws in a run, at most four agents at a time. The work is saved with a push before each wave, because a session that reaches the usage limit stops where it stands.
+Six places in a run, and each group has its share, so none can take them all. At most four agents at a time. In the first simulation the conditions of the kernel took 178 of 180 places in 30 days, and attacked flaws got 2. With these shares attacked flaws get 143 (`repair-procedure` 52fa0592).
+
+The work is saved with a push to the branch of the run after each flaw, because a session that reaches the usage limit stops where it stands.
 
 ## 3. What one check goes through
 
