@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -492,13 +493,24 @@ func (e *Engine) do(ctx, jctx context.Context, r *run, j *job, s core.Scan, t co
 	j.phase.Store(int32(core.PhaseStore))
 	out.log, out.done = j.log, time.Now()
 	tries := 0
+	failed := func(why string) outcome {
+		return outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: why}, log: j.log, done: out.done}
+	}
 	e.again(ctx, "the result of a machine could not be stored", func(ctx context.Context) error {
 		// A result that cannot be stored must not keep the machine out of every
 		// later scan. After some time, only that it failed is stored.
 		if tries++; tries == maxStoreTries {
-			out = outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: "The result could not be stored in the database of the console."}, log: j.log, done: out.done}
+			out = failed("The result could not be stored in the database of the console.")
 		}
-		return e.store(ctx, r, s, t, out)
+		err := e.store(ctx, r, s, t, out)
+		if value, number := (*json.MarshalerError)(nil), (*json.UnsupportedValueError)(nil); errors.As(err, &value) || errors.As(err, &number) {
+			// The machine has written something that no time or number can be. Another try
+			// changes nothing, and the database is not at fault.
+			e.log.Error("a machine gave an answer that cannot be written down", "machine", m.ID, "error", err)
+			out = failed("The machine gave an answer that cannot be read.")
+			return e.store(ctx, r, s, t, out)
+		}
+		return err
 	})
 }
 

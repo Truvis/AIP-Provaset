@@ -473,6 +473,11 @@ func TestLineOfAScan(t *testing.T) {
 	many = append(many, core.ThingChange{Step: core.ThingNew, Key: "deb/x", Name: "x is out of date", CVEs: 3}, core.ThingChange{Step: core.ThingNew, Key: "deb/y", Name: "y is out of date", CVEs: 1, Waits: true})
 	lost := scan
 	lost.Target.Lost = []string{"instances.sshd"}
+	another := scan // another ssh server can run that nobody sees. The settings of this one were read
+	another.Target.Lost = []string{"instances.sshd.complete", "sshd"}
+	blind := scan
+	blind.Target.VersionState = core.VersionNone
+	restart := core.ContentsChanges{N: 2, Changes: []core.ContentsChange{{Kind: core.ContentsProgram, Step: core.ContentsWaits, Name: "sshd", From: "9.2", To: "9.3"}, {Kind: core.ContentsProgram, Step: core.ContentsWaits, Name: "nginx", To: "1.22"}}}
 	failed := core.MachineScan{Target: core.ScanTarget{State: core.TargetFailed, ErrorKind: core.ErrorLogin, FinishedAt: at}}
 	for name, tc := range map[string]struct {
 		scan   core.MachineScan
@@ -485,6 +490,11 @@ func TestLineOfAScan(t *testing.T) {
 		"the first":          {scan: scan, first: true, want: []string{"First scan/"}},
 		"failed":             {scan: failed, things: many, want: []string{"Not scanned/" + core.ErrorKindLabel(core.ErrorLogin)}},
 		"read less":          {scan: lost, want: []string{"Scanned/", "Cannot be read any more: " + sourceName("instances.sshd") + "/"}},
+		"another server":     {scan: another, want: []string{"Scanned/", "Cannot be read any more: Whether another sshd runs/"}},
+		"nothing compared":   {scan: blind, want: []string{"Scanned/"}},
+		"before the restart": {scan: scan, seen: restart, want: []string{"Scanned/", "sshd waits for a restart/9.2 still runs, 9.3 is installed", "nginx waits for a restart/"}},
+		"the worst first": {scan: scan, things: []core.ThingChange{{Step: core.ThingNew, Name: "libzstd", CVEs: 1, Severity: model.LevelLow}, {Step: core.ThingNew, Name: "OpenSSH", CVEs: 2, Severity: model.LevelCritical}, {Step: core.ThingFixed, Name: "curl", CVEs: 1, Severity: model.LevelInfo}},
+			want: []string{"Scanned/2 new, 1 fixed", "Fixed: curl/", "New: OpenSSH/2 CVEs", "New: libzstd/1 CVE"}},
 		"a program changed":  {scan: scan, seen: core.ContentsChanges{N: 1, Changes: []core.ContentsChange{{Kind: core.ContentsPackage, Step: core.ContentsVersion, Name: "curl", From: "7.88.1-10", To: "7.88.1-10+deb12u8"}}}, want: []string{"Scanned/", "curl updated/7.88.1-10 to 7.88.1-10+deb12u8"}},
 		"more than it holds": {scan: scan, seen: core.ContentsChanges{N: 40, Changes: []core.ContentsChange{{Kind: core.ContentsPackage, Step: core.ContentsWent, Name: "curl", From: "7.88.1-10"}}}, want: []string{"Scanned/", "curl removed/7.88.1-10", "39 more changes in this scan/"}},
 	} {
