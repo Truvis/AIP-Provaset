@@ -1104,3 +1104,20 @@ One virtual machine with the 360 packages of a small server, once with each kern
 
 - The program of `main` and this one pulled the same signed content, first with the file of `main` and then with the new one. At the second one 0.6.0 said "content needs a newer engine: the index needs engine 0.7.0, this is 0.6.0", and kept the first.
 - The job about a new kernel was started on Debian's real sources, with the answers of `main` and 6.12.124-1 as a kernel that nobody had read. It took 4 minutes and 36 seconds. Of 90 flaws that code could not carry, 70 were ones for readers, 14 have no known place in the code, and 6 have too much of it to show. The first twelve folders had between 11 and 208 kB. The answers of the two readers were played: no agent has read for it yet, and no pull request of this kind was ever opened on GitHub.
+
+## Lanes and Ubuntu 20.04: what was tried, 2 January 2027
+
+**Two runs at once.** Two clones of this repository and one origin on the same machine, with CISA's list of 31 December 2026 and Debian's file of 25 December, started in the same second: a daily run beside the backlog twice, two daily runs four times, two runs of the backlog once. No flaw was in both lists. In a test eight sessions want the same flaws at once. Nobody has tried it on GitHub, and not whether a session in the cloud may push to the branch `claims`. Where it may not, the daily run goes on and says so, and a lane takes nothing.
+
+**Ubuntu 20.04.** A container with 336 packages and every public update, and one with the packages of the first day, with Ubuntu's records of 1 January 2027:
+
+| | Before | After |
+| --- | --- | --- |
+| Findings, all updates | 1, the end of support | 1,896: 858 repaired for subscribers alone, 1,037 for nobody, and the end of support |
+| Findings, no update | the same | 2,937: 1,041 with an update for everybody |
+
+- **Against Ubuntu's VEX documents, 20 packages, 2,094 flaws:** all updates: 2,093 the same. CVE-2023-39978 in ImageMagick is missing, because its record is withdrawn. For 208 that Ubuntu has not looked at yet the scanner says "affected".
+- **Against its OVAL file, 653 repairs for everybody:** the same on both machines. CVE-2022-41742 is answered by the detection of CVE-2022-41741.
+- **What the comparison found:** the data called 320 repairs of OpenJDK and of drivers ones for everybody. Repaired (test_after_the_end_a_version_without_a_mark_can_be_for_subscribers).
+- **Unmarked versions for subscribers:** 587, and none is as high as what everybody has. So no public build is called safe because of them.
+- **The kernel:** with the settings of the real packages 718 of 6,846 open flaws of 5.4.0-216 and 951 of 8,726 of 5.15.0-139 are "not in this kernel". No machine that runs one of them was scanned, and none that has a subscription.
