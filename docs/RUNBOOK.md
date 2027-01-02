@@ -651,7 +651,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 
 | What | How |
 | --- | --- |
-| One wrong check | Remove its file in `content/added/detections/` and let the workflow run, or name it in `content/withdrawn.yaml`, which also keeps the run from bringing it back. Scanners drop it at their next pull |
+| One wrong check | Remove its file in `content/added/detections/` and let the workflow run, or name it in `content/withdrawn.yaml`, which also keeps the run from bringing it back. Scanners drop it at their next pull. The first 19 checks lie in `content/detections/`, and nobody has read them either. No run may touch them: remove the file there, or name it in `content/withdrawn.yaml` |
 | One wrong test | Remove its file in `content/tests/`. It ends with the first pull after the next signing |
 | On one scanner | `scripts/take-daily-checks.sh --off`. The checks are gone when the console has started again. Without a console: take the files out of `only-add/` and pull |
 | The signing | `gh variable set PROVAFORGE_ADDED_ENABLED --body false`. **This ends nothing on a scanner.** The last part stays in use, also after its 14 days. The report and the console say then that it is out of date, and a new scanner does not take it any more |

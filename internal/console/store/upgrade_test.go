@@ -167,7 +167,9 @@ func TestAnUpgradeMarksWhatNobodyHasRead(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("schema %d:\n%+v\nwant\n%+v", last, got, want)
 		}
-		for _, x := range get(t, s, func(r core.Reader) (core.List[core.Exception], error) { return r.Exceptions(ctx, core.ExceptionFilter{}, core.Page{}) }).Items {
+		for _, x := range get(t, s, func(r core.Reader) (core.List[core.Exception], error) {
+			return r.Exceptions(ctx, core.ExceptionFilter{}, core.Page{})
+		}).Items {
 			if x.Unread != (x.DetectionID == alone.DetectionID) {
 				t.Errorf("schema %d: the exception for %s: %v", last, x.DetectionID, x.Unread)
 			}

@@ -81,8 +81,10 @@ def attack_problems(document: Any, cve: str, digest: str) -> list[str]:
     out = [] if document.get("check_sha256") == digest else ["the attack was against another text of this test"]
     tried = [one for one in document["tried"] if isinstance(one, dict)]
     for number, one in enumerate(tried, 1):
-        if not all(isinstance(one.get(k), str) and one[k].strip() for k in ("name", "what", "truth", "truth_by", "answer")) or one["truth"] not in ("open", "shut") or one["answer"] not in ANSWERS:
-            out.append(f"attempt {number} does not have its form")
+        lacks = [k for k in ("name", "what", "truth", "truth_by", "answer") if not isinstance(one.get(k), str) or not one[k].strip()]
+        lacks += [f"{k} is {' or '.join(words)}" for k, words in (("truth", ("open", "shut")), ("answer", ANSWERS)) if k not in lacks and one[k] not in words]
+        if lacks:
+            out.append(f"attempt {number} does not have its form: {', '.join(lacks)}")
         elif one["answer"] != "not_checked" and one["answer"] != one["truth"] or one.get("held") is not True:
             out.append(f"attempt {number} broke the test: {one['name'][:80]}")
     said = [one for one in tried if one.get("truth") == "open" and one.get("answer") == "open"]
@@ -103,6 +105,9 @@ def proven(content: Path, cve: str, name: str) -> tuple[bytes, dict[str, Any], d
         wrong.append("only a test of the class asks may come without a person")
     if cve not in {flaw.get("id") for flaw in test.get("flaws", [])}:
         wrong.append(f"it does not name {cve}")
+    # A proof from before this was kept does not have it. What is added to a test needs a new proof.
+    elif "flaws_found" in proof and cve not in proof["flaws_found"]:
+        wrong.append(f"its proof has no machine on which the scanner found {cve}")
     return raw, test, proof, wrong
 
 
@@ -119,6 +124,8 @@ def checked(work: Path, content: Path, cve: str, name: str) -> tuple[bytes, dict
 def place_test(work: Path, content: Path, cve: str, name: str, *, run: str, source: str, scanner: Path, day: date) -> dict[str, Any]:
     """Writes the line for a test that stands alone. Raises PipelineError with the reason, and then nothing was written."""
     raw, test, proof, wrong = checked(work, content, cve, name)
+    if raw and "flaws_found" not in proof:
+        wrong.append("its proof does not say on which flaws it was tried: make it again with lab/realtests/prove.py")
     if not wrong:
         done = subprocess.run([str(scanner), "lint-test", str(content / "tests" / f"{name}.json")], capture_output=True, text=True, check=False)
         wrong = [f"the scanner refuses it: {(done.stdout + done.stderr).strip()[-400:]}"] if done.returncode else []

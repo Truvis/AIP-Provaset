@@ -210,6 +210,11 @@ def machines_of(name, states):
     return spec
 
 
+def missed(ids, seen):
+    """What to say about the flaws of a test that no machine of it has: the test was never tried for them."""
+    return [f"{one}: the scanner found it on no machine, so nothing was proven for it. Give its detection with --detection, and a machine that has the flaw" for one in sorted(ids - seen)]
+
+
 def prove(name, args, work, key):
     spec = machines_of(name, args.states)
     file = ROOT / "content" / "tests" / f"{name}.json"
@@ -223,11 +228,13 @@ def prove(name, args, work, key):
             shutil.copy2(made, content / "detections" / made.name)
     for more in args.detection:
         shutil.copy2(more, content / "detections" / more.name)
+        if (number := json.loads(more.read_text()).get("id")) != more.stem:
+            raise SystemExit(f"{more}: the scanner reads a detection only from a file with its number as the name, {number}.json")
     (content / "tests").mkdir(exist_ok=True)
     (content / "tests" / file.name).write_bytes(raw)
     ids = {f["id"] for f in test["flaws"]}
     ssh = ["--ssh-key", str(key), "--ssh-insecure-host-key"]
-    states, rows, cost, wrong = [], [], None, []
+    states, rows, cost, wrong, seen = [], [], None, [], set()
     print(name, flush=True)
     for n, state in enumerate(spec["states"]):
         if args.only and args.only not in state["name"]:
@@ -259,7 +266,10 @@ def prove(name, args, work, key):
 
             one = ask(1)
             last = one["last"]
-            report = json.loads(sh("nice", "-n", "15", args.provaset, "scan", "--content", str(content), "--allow-unsigned", "--target", machine.ssh, *ssh, check=False).stdout)["targets"][0]
+            whole = json.loads(sh("nice", "-n", "15", args.provaset, "scan", "--content", str(content), "--allow-unsigned", "--target", machine.ssh, *ssh, check=False).stdout)
+            report = whole["targets"][0]
+            if left := [f"{x.get('id') or x.get('path')}: {x['reason']}" for x in whole["content"]["detections_skipped"]]:
+                raise SystemExit("the scanner did not load a detection: " + "; ".join(left)[:600])
             if report.get("error"):
                 raise SystemExit(f"{state['name']}: {report['error']}")
             found = sorted(f["id"] for f in report["findings"] if f["id"] in ids)
@@ -270,6 +280,7 @@ def prove(name, args, work, key):
             note = state.get("note")
             if note:
                 got["note"] = note
+            seen.update(found)
             states.append(got)
             print(f"  {state['kind']:9} {state['name']}: {last['result']}, flaws found: {', '.join(found) or 'none'}", last.get("reason", ""), flush=True)
             if last["result"] != state["expected"]:
@@ -312,6 +323,8 @@ def prove(name, args, work, key):
         finally:
             if not args.keep:
                 machine.close()
+    if not args.only:
+        wrong += missed(ids, seen)
     for x in wrong:
         print("  WRONG", x)
     if wrong or args.only:
@@ -322,7 +335,7 @@ def prove(name, args, work, key):
     built = dict(re.findall(r"vcs\.(revision|modified)=(\w+)", pathlib.Path(args.provaset).read_bytes().decode("latin-1")))
     commit = built.get("revision", "unknown")[:12] + (" with changes" if built.get("modified") == "true" else "")
     proof = {"schema_version": "1.0", "test": name, "test_version": test["version"], "test_sha256": hashlib.sha256(raw).hexdigest(), "made_on": datetime.date.today().isoformat(),
-             "engine": f"{version}, commit {commit}", "states": states, "row": rows, "cost": cost, "not_proven": spec["not_proven"]}
+             "engine": f"{version}, commit {commit}", "states": states, "flaws_found": sorted(seen), "row": rows, "cost": cost, "not_proven": spec["not_proven"]}
     if not (HERE / "states" / f"{name}.yaml").is_file():  # the file of states stays on this computer, so the proof takes it along
         proof["machines"] = spec
     (ROOT / "content" / "tests" / f"{name}.proof.json").write_text(json.dumps(proof, indent=2, ensure_ascii=False) + "\n")

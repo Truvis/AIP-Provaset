@@ -50,7 +50,7 @@ def note(work: Path, cve: str, path: Path, attempt: str, answer: str, **more: An
         handle.write(json.dumps({"attempt": attempt, "check_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "answer": answer, **more}, ensure_ascii=False) + "\n")
 
 
-def ask_test(work: Path, content: Path, cve: str, name: str, target: str, scanner: Path, attempt: str, key: Path | None) -> int:
+def ask_test(work: Path, content: Path, cve: str, name: str, target: str, scanner: Path, attempt: str, key: Path | None, what: str = "") -> int:
     """What a real test says about a machine that runs here."""
     path = content / "tests" / f"{name}.json"
     if not path.is_file():
@@ -64,7 +64,7 @@ def ask_test(work: Path, content: Path, cve: str, name: str, target: str, scanne
     except (ValueError, KeyError, TypeError):
         raise PipelineError(f"the scanner gave no answer: {done.stderr.strip()[-300:]}") from None
     print(f"{last['result']}: {last.get('text') or last.get('reason') or ''}"[:400])
-    note(work, cve, path, attempt, last["result"], machine=target.split("://")[0])
+    note(work, cve, path, attempt, last["result"], machine=target.split("://")[0], **({"what": what.strip()} if what.strip() else {}))
     return 0
 
 
