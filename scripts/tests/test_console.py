@@ -268,11 +268,12 @@ class Start(ConsoleTest):
         early = "/etc/sysctl.d/60-provaset-console.conf"
         self.assertIn(early, text)
         self.assertEqual(len(self.early()), 1)
-        # A console that was opened before the scripts knew of this gets it with the update, or when somebody starts it.
-        (self.box.fake / "image").write_text("layer-two\n")
-        for number, script in enumerate((("update-console.sh", "--no-build"), ("start-console.sh",)), 2):
+        # A console that was opened before the scripts knew of this gets it while it runs, and with the update.
+        for number, script, said in ((2, ("start-console.sh",), "The console runs already"), (3, ("update-console.sh", "--no-build"), "runs with the new version")):
+            (self.box.fake / "image").write_text(f"layer-{number}\n")
             result = self.box.run(*script)
             self.assertEqual((result.returncode, len(self.early())), (0, number), result.stdout)
+            self.assertIn(said, result.stdout)
             self.assertIn("comes back after a restart", result.stdout)
         result = self.box.run("start-console.sh", "--close")
         self.assertEqual(result.returncode, 0, result.stdout)
