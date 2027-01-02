@@ -110,6 +110,16 @@ def test_a_published_check_can_be_asked(tmp_path):
         cli._which(args)
 
 
+def test_an_old_address_stops_no_check():
+    """The rule for pull requests refuses a page without https, and the records of the CVE List are full of them."""
+    from provaforge.daily import place
+
+    check = json.loads((ROOT / "schema/forge/examples/detection.json").read_text())
+    check["references"] = [{"type": "vendor-advisory", "url": "http://mailman.nginx.org/pipermail/a.html"}, {"type": "vendor-advisory", "url": "https://nginx.org/en/security_advisories.html"}]
+    made = json.loads(place.published(json.dumps(check).encode()))
+    assert [ref["url"] for ref in made["references"]] == ["https://nginx.org/en/security_advisories.html"] and onlyadds.claims(made) == []
+
+
 # --- a real test without a check --------------------------------------------------------------------------
 
 
