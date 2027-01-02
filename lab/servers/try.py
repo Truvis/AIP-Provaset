@@ -225,10 +225,13 @@ def main() -> int:
     source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../internal/applies/servers.go"), encoding="utf-8").read()
     KEYS["rsyslogd"] = re.findall(r'"([a-z0-9.-]+)"', source.split("ServerRsyslog: {")[1].split("\n\t},")[0])
     m = Machine(image, system, program)
+    package = {"rsyslogd": "rsyslog", "dnsmasq": "dnsmasq-base dnsmasq", "avahi-daemon": "avahi-daemon avahi", "mariadbd": "mariadb-server"}
     total = {"same": 0, "no answer": 0, "more than there is": 0, "WRONG": 0}
     for server, list_ in c.CASES.items():
         if only and only[0] != server:
             continue
+        version = sh(f"for p in {package[server]}; do dpkg-query -W -f '${{Version}} ' $p 2>/dev/null || {{ rpm -q $p >/dev/null 2>&1 && rpm -q --qf '%{{EVR}} ' $p; }}; done").split() or ["?"]
+        print(f"{system} {server} {version[0]}", flush=True)
         for case in list_:
             if system in case.not_on or len(only) > 1 and only[1] not in case.name:
                 continue
