@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/content"
 	"provaset/internal/scan"
 )
 
@@ -67,5 +69,61 @@ func TestSourceMark(t *testing.T) {
 	}
 	if m := NewContent(ContentOptions{Source: "https://example.com/content"}).sourceMark(); m != "" {
 		t.Errorf("an address is not looked at: %q", m)
+	}
+}
+
+// TestAPersonWaitsForTheConsole: the console looks at a directory by itself when something new is
+// there. Somebody who presses "Update now" at that moment gets the new content and no refusal.
+func TestAPersonWaitsForTheConsole(t *testing.T) {
+	b := newBench(t)
+	began, release, n := make(chan struct{}), make(chan struct{}), 0
+	b.content.opts.pull = func(context.Context) (*content.Set, error) {
+		if n++; n == 1 {
+			close(began)
+			<-release
+		}
+		return contentSet(int64(1+n), "CVE-1"), nil
+	}
+	close(b.content.loaded)
+	own, person := make(chan error), make(chan error)
+	go func() { own <- b.content.pullOnce(bg, core.System("content")) }()
+	<-began
+	go func() { _, err := b.content.Pull(bg, operator); person <- err }()
+	select {
+	case err := <-person:
+		t.Fatalf("nobody waited: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	no(t, <-own)
+	no(t, <-person)
+	if v := b.content.active.Load().version; v != 3 {
+		t.Errorf("version %d is in use", v)
+	}
+}
+
+// TestNewContentInADirectory: nobody waits an hour for what is there already.
+func TestNewContentInADirectory(t *testing.T) {
+	dir := t.TempDir()
+	c := NewContent(ContentOptions{Source: dir})
+	sig := filepath.Join(dir, "index.json.sig")
+	if err := os.WriteFile(sig, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := sourceWatch
+	sourceWatch = 20 * time.Millisecond
+	defer func() { sourceWatch = old }()
+	if fresh, ok := c.waitFor(bg, 60*time.Millisecond, c.sourceMark()); fresh || !ok {
+		t.Error("nothing is new, and it says so")
+	}
+	seen := c.sourceMark()
+	go func() { time.Sleep(50 * time.Millisecond); os.WriteFile(sig, []byte("the second"), 0o644) }()
+	if fresh, ok := c.waitFor(bg, time.Minute, seen); !fresh || !ok {
+		t.Error("the new content was not seen")
+	}
+	ctx, cancel := context.WithCancel(bg)
+	cancel()
+	if _, ok := c.waitFor(ctx, time.Minute, c.sourceMark()); ok {
+		t.Error("it goes on after the end")
 	}
 }

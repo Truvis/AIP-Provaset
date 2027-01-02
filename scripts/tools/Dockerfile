@@ -65,8 +65,8 @@ RUN python3 -m provaforge.cli --version && python3 -c 'from provaforge import re
 RUN for name in helper fetch-now accept backup restore reset-password new-master-key; do ln -s /opt/provaset/scripts/tools/helper.sh "/usr/local/bin/$name"; done \
     && mkdir -p /console/data /console/state /published/content /published/trust /published/status /sign /fetch /backups \
     && chown -R 65532:65532 /console /published /sign /fetch /backups \
-    && chmod 0700 /console /console/data /console/state /sign /backups \
-    && chmod 0755 /fetch /published /published/content /published/trust /published/status
+    && chmod 0700 /console /console/data /console/state /sign \
+    && chmod 0755 /backups /fetch /published /published/content /published/trust /published/status
 
 WORKDIR /tmp
 USER 65532:65532

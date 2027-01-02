@@ -32,6 +32,7 @@ SIGN=${PROVASET_SIGN:-/sign}
 FETCH=${PROVASET_FETCH:-/fetch}
 BACKUPS=${PROVASET_BACKUP_DIR:-/backups}
 READY=${PROVASET_READY:-/tmp/ready}
+ASKED=${PROVASET_ASKED:-/tmp}
 
 job=$(basename -- "$0")
 case $job in helper | helper.sh) job=${1:-}; [ "$#" -eq 0 ] || shift ;; esac
@@ -55,6 +56,70 @@ stored() { number "$(cat "$1" 2>/dev/null || true)"; }
 # nap <seconds> sleeps so that a stop of the container does not have to wait.
 nap() { sleep "$1" & wait "$!" || true; }
 trap 'exit 0' TERM INT
+
+# ---- a terminal of root -------------------------------------------------------
+
+# Dockhand and Portainer open a terminal as root, whatever the user of the
+# container is. Root has no rights here: it can neither read what belongs to 65532
+# nor become that user. So a command of root leaves its words in a file, and the
+# container itself does what they say. Both are in a directory that only this
+# container sees.
+#
+#   ask.N    the word and what follows it, a line each, from the terminal
+#   said.N   what the command says, done.N its exit code
+
+# listen <name of the container> runs beside the work of a container.
+listen() {
+    printf '%s\n' "$1" >"$ASKED/service"
+    (
+        while :; do
+            for file in "$ASKED"/ask.*; do
+                number=${file##*.}
+                case $number in *[!0-9]*) continue ;; esac
+                [ ! -e "$ASKED/said.$number" ] || continue
+                word='' what='' more=''
+                { read -r word && read -r what && read -r more; } <"$file" || true
+                case $word in
+                    fetch-now | accept | backup | look | restore | reset-password) ;;
+                    *) continue ;;
+                esac
+                # In this file and nowhere else: a log must not have a password.
+                "$SCRIPTS_DIR/tools/helper.sh" "$word" ${what:+"$what"} ${more:+"$more"} >"$ASKED/said.$number" 2>&1 </dev/null && code=0 || code=$?
+                echo "$code" >"$ASKED/done.$number"
+            done
+            for file in "$ASKED"/said.*; do
+                number=${file##*.}
+                if [ -e "$file" ] && [ ! -e "$ASKED/ask.$number" ]; then rm -f -- "$file" "$ASKED/done.$number"; fi
+            done
+            sleep 1
+        done
+    ) &
+}
+
+# through <word> <what> <more> lets the container do it, and shows what it says.
+through() {
+    file=$ASKED/ask.$$
+    printf '%s\n%s\n%s\n' "$1" "${2:-}" "${3:-}" >"$file.new"
+    mv -- "$file.new" "$file"
+    waited=0
+    until [ -e "$ASKED/done.$$" ]; do
+        if [ "$waited" -ge 1800 ]; then
+            rm -f -- "$file"
+            echo "The container does not answer. Its log may say why." >&2
+            exit 2
+        fi
+        waited=$((waited + 1))
+        sleep 1
+    done
+    cat "$ASKED/said.$$"
+    code=$(cat "$ASKED/done.$$")
+    rm -f -- "$file"
+    while [ -e "$ASKED/done.$$" ] && [ "$waited" -lt 1810 ]; do # the next command of this process needs its own answer
+        waited=$((waited + 1))
+        sleep 1
+    done
+    return "$code"
+}
 
 # ---- the set hour -----------------------------------------------------------
 
@@ -145,6 +210,7 @@ how_it_went() {
 fetch_service() {
     due=0
     fetch_ready
+    listen fetch
     check_hour
     wanted=$(printf '%s' "${PROVASET_VERSION_DATA:-linux programs windows network}" | tr ',;' '  ' | tr -s ' ' | sed 's/^ //; s/ $//')
     case $wanted in
@@ -324,6 +390,7 @@ forget_old() {
 
 backup_service() {
     backup_ready
+    listen backup
     check_hour
     keep=$(number "${PROVASET_BACKUPS:-7}")
     # Compose starts the new console only when this container is ready, so the copy
@@ -353,14 +420,9 @@ backup_service() {
 
 list_backups() { find "$BACKUPS" -maxdepth 1 -type f -name '*.tar.gz' -printf '%f\n' | sort -r; }
 
-restore() {
-    if [ -z "${1:-}" ]; then
-        found=$(list_backups)
-        say "${found:-There is no backup in $BACKUPS yet.}"
-        say ""
-        say "To bring one back: stop the container console, then type: restore NAME"
-        return 0
-    fi
+# look <name> says what a backup is and whether its master key is the one of this
+# console. Nothing is changed.
+look() {
     file=$BACKUPS/${1##*/}
     [ -r "$file" ] || fail "There is no backup $1." "This shows them all: restore"
     [ -d "$CONSOLE/data" ] || fail "There is no volume of a console here."
@@ -375,7 +437,19 @@ restore() {
         say "your copy of that key into PROVASET_MASTER_KEY and deploy again. Without it the console does"
         say "not start, because nobody can open the logins in the backup."
     fi
-    ask "Replace the data of this console by the backup?" || fail "Nothing was changed."
+}
+REPLACE="Replace the data of this console by the backup?"
+
+restore() {
+    if [ -z "${1:-}" ]; then
+        found=$(list_backups)
+        say "${found:-There is no backup in $BACKUPS yet.}"
+        say ""
+        say "To bring one back: stop the container console, then type: restore NAME"
+        return 0
+    fi
+    look "$1"
+    [ "${2:-}" = --yes ] || ask "$REPLACE" || fail "Nothing was changed."
     step "Bring it back"
     mkdir -m 0700 "$TEMP_DIR/data" "$TEMP_DIR/state"
     cp -- "$FROM/console/console.db" "$TEMP_DIR/data/"
@@ -430,16 +504,12 @@ healthy() {
     esac
 }
 
-# here <directory> <container> stops a command that was typed in the wrong place.
-# Root has no rights in these containers and cannot read what belongs to 65532.
+# here <directory> <container> reports whether this process can do it itself.
+# When it cannot, the container does, if it is the right one.
 here() {
     if [ -w "$1" ]; then return 0; fi
-    if [ "$(id -u)" -eq 0 ] && [ -d "$1" ]; then
-        echo "Open the terminal as the user of the container (65532), and not as root." >&2
-    else
-        echo "Type this in a terminal of the container $2." >&2
-    fi
-    exit 2
+    [ "$(cat "$ASKED/service" 2>/dev/null)" = "$2" ] || { echo "Type this in a terminal of the container $2." >&2; exit 2; }
+    return 1
 }
 
 case $job in
@@ -449,30 +519,41 @@ case $job in
     make-backup) backup_ready; make_one "$1" ;;
     healthy) healthy "$@" ;;
     fetch-now)
-        here "$FETCH" fetch
+        here "$FETCH" fetch || { through fetch-now && exit 0 || exit "$?"; }
         : >"$FETCH/asked"
         echo "It begins within half a minute. The log of this container shows how it goes." ;;
     accept)
-        here "$FETCH" fetch
+        here "$FETCH" fetch || { through accept && exit 0 || exit "$?"; }
         [ -s "$FETCH/version-data/held-back" ] || { echo "Nothing was held back." >&2; exit 2; }
         echo "Taken: $(held_lists)."
         : >"$FETCH/accept"
         echo "It begins within half a minute. The log of this container shows how it goes." ;;
-    backup | restore | reset-password)
-        here "$BACKUPS" backup
-        case $job in
-            backup)
-                backup_ready
-                [ -s "$CONSOLE/data/console.db" ] || fail "There is no console to back up yet."
-                one_backup "provaset-$(stamp)"
-                say "Take it away from this machine: it is in the volume that ends in backups." ;;
-            restore) backup_ready; restore "${1:-}" ;;
-            reset-password)
-                [ -n "${1:-}" ] || { echo "Type the name of the user: reset-password NAME" >&2; exit 2; }
-                user=$1
-                shift
-                exec provaset console reset-password --data-dir "$CONSOLE/data" --user "$user" "$@" ;;
-        esac ;;
+    backup)
+        here "$BACKUPS" backup || { through backup && exit 0 || exit "$?"; }
+        backup_ready
+        [ -s "$CONSOLE/data/console.db" ] || fail "There is no console to back up yet."
+        one_backup "provaset-$(stamp)"
+        say "Take it away from this machine: it is in the volume that ends in backups." ;;
+    look) backup_ready; look "$1" ;;
+    restore)
+        if here "$BACKUPS" backup; then
+            backup_ready
+            restore "$@"
+        elif [ -z "${1:-}" ]; then
+            through restore
+        else
+            through look "$1"
+            printf '%s [y/N] ' "$REPLACE"
+            answer=
+            IFS= read -r answer || true
+            case $answer in y | Y | yes | Yes | YES) through restore "$1" --yes ;; *) echo "Nothing was changed."; exit 2 ;; esac
+        fi ;;
+    reset-password)
+        [ -n "${1:-}" ] || { echo "Type the name of the user: reset-password NAME" >&2; exit 2; }
+        here "$BACKUPS" backup || { through reset-password "$@" && exit 0 || exit "$?"; }
+        user=$1
+        shift
+        exec provaset console reset-password --data-dir "$CONSOLE/data" --user "$user" "$@" ;;
     new-master-key) head -c 32 /dev/urandom | base64 ;;
     *) sed -n '2,/^set -eu/{/^#/s/^# \{0,1\}//p;}' "$SCRIPTS_DIR/tools/helper.sh"; [ "$job" = help ] || exit 2 ;;
 esac

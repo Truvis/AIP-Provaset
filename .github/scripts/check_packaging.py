@@ -448,7 +448,7 @@ def check_stack() -> None:
     for where in ("/console/data", "/console/state", "/published/content", "/published/trust", "/published/status"):
         check(f"/rootfs{where}" in main and f" {where}" in helper, f"Dockerfile and {SCRIPT_DIR}/tools/Dockerfile: both must have {where}, because {STACK} mounts the same volume in both")
     check("chmod 0700 /rootfs/console /rootfs/console/data /rootfs/console/state /rootfs/key" in main, "Dockerfile: /key must be for the console alone (mode 0700)")
-    check("chmod 0700 /console /console/data /console/state /sign /backups" in helper, f"{SCRIPT_DIR}/tools/Dockerfile: the volumes with keys must have the mode 0700")
+    check("chmod 0700 /console /console/data /console/state /sign " in helper, f"{SCRIPT_DIR}/tools/Dockerfile: the volumes with keys must have the mode 0700")
 
     # The README has both files to copy. They must be these.
     readme = read("README.md")

@@ -103,6 +103,7 @@ class Box:
         self.volumes = {name: self.root / name for name in ("console", "published", "sign", "fetch", "backups")}
         for path in self.volumes.values():
             path.mkdir()
+        (self.root / "asked").mkdir()
         for rel in ("console/data", "console/state", "published/content", "published/trust", "published/status"):
             (self.root / rel).mkdir()
         (self.fake / "calls").write_text("")
@@ -111,7 +112,7 @@ class Box:
             "PATH": f"{bin_dir}:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": str(self.root), "FAKE": str(self.fake), "REAL_PYTHON": sys.executable, "TZ": "UTC",
             "PROVASET_SCRIPTS": str(self.app / "scripts"), "PROVASET_PUBLISHED": str(self.volumes["published"]), "PROVASET_CONSOLE": str(self.volumes["console"]),
             "PROVASET_SIGN": str(self.volumes["sign"]), "PROVASET_FETCH": str(self.volumes["fetch"]), "PROVASET_BACKUP_DIR": str(self.volumes["backups"]),
-            "PROVASET_READY": str(self.root / "ready"),
+            "PROVASET_READY": str(self.root / "ready"), "PROVASET_ASKED": str(self.root / "asked"),
         }
         self.running: list[subprocess.Popen] = []
 
@@ -372,6 +373,31 @@ class HelperTest(unittest.TestCase):
         self.assertEqual([p.name for p in (self.box.root / "published/trust").iterdir()], ["dev-1.json"])
         aside = next((self.box.root / "console").glob("before-restore-*"))
         self.assertEqual((aside / "data/console.db").read_text(), "another database")
+
+    def test_a_terminal_of_root(self) -> None:
+        """Dockhand opens every terminal as root, who can neither read nor write here. The container does it."""
+        self.console()
+        as_root = {"PROVASET_BACKUP_DIR": "/nowhere", "PROVASET_FETCH": "/nowhere"}
+        self.box.start("backups", PROVASET_BACKUPS="0")
+        self.until("it does not listen", lambda: (self.box.root / "asked/service").exists() and (self.box.root / "ready").exists())
+        self.assertIn("There is no backup", self.box.run("restore", **as_root).stdout)
+        made = self.box.run("backup", **as_root)
+        self.assertEqual((made.returncode, len(self.backups())), (0, 1), made.stdout + made.stderr)
+        self.assertIn("Made provaset-", made.stdout)
+        name = self.backups()[0]
+        said = self.box.run("reset-password", "anna", "--reset-one-time-codes", **as_root)
+        self.assertEqual(said.stdout, "one-time-word\n")
+        self.assertIn("--user anna --reset-one-time-codes", self.box.calls())
+        self.assertNotIn("one-time-word", self.box.log("backups"), "a password is in the log")
+        (self.box.root / "console/data/console.db").write_text("another database")
+        self.assertEqual(self.box.run("restore", "nothing", **as_root).returncode, 2)
+        no = self.box.run("restore", name, answer="n\n", **as_root)
+        self.assertEqual((no.returncode, (self.box.root / "console/data/console.db").read_text()), (2, "another database"))
+        self.assertIn("The master key of this console belongs to it.", no.stdout)
+        yes = self.box.run("restore", name, answer="y\n", **as_root)
+        self.assertEqual((yes.returncode, (self.box.root / "console/data/console.db").read_text()), (0, "a copy of the database\n"), yes.stdout)
+        self.assertEqual(self.box.run("accept", **as_root).returncode, 2, "the wrong container")
+        self.until("an answer stays there", lambda: not [p for p in (self.box.root / "asked").iterdir() if p.name != "service"])
 
     def in_terminal(self, *command: str) -> str:
         """A terminal as a program such as Dockhand opens one, with somebody who types y."""

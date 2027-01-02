@@ -230,6 +230,22 @@ grep -q '^provaset-before-update-' "$WORK/list" || bad "there is no backup from 
 grep -q PROVASET_NETWORKS <<<"$(api POST /api/v1/machines '{"kind":"ssh","address":"10.250.0.9"}')" || bad "the changed networks do not count"
 ok "everything is there, a backup was made before, and the changed variable counts"
 
+# A backup that cannot be made keeps the new console away, and the old one goes on.
+inside sh -c 'echo another-version >/backups/.work/program; mv /sign/signing /sign/away'
+cat >"$WORK/hurry.yaml" <<'YAML'
+services:
+  backup: {healthcheck: {interval: 2s, retries: 2, start_period: 10s}}
+YAML
+before=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$NAME-console-1")
+if docker compose -p "$NAME" --env-file "$ENV" -f compose.yaml -f "$WORK/hurry.yaml" up -d --force-recreate backup console >"$WORK/up.log" 2>&1; then bad "the new console starts without a backup"; fi
+grep -q "$NAME-backup-1 is unhealthy" "$WORK/up.log" || { tail -n 5 "$WORK/up.log" >&2; bad "nobody says that the backup is the reason"; }
+is "the console that runs" "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$NAME-console-1")" "$before"
+is "the machine" "$(machines)" old-server
+inside sh -c 'mv /sign/away /sign/signing'
+deploy
+until_is 180 "the console" healthy health console
+ok "without a backup the old console goes on"
+
 # ---- a backup, and back --------------------------------------------------------------------
 
 echo "== backup and restore"
@@ -245,7 +261,7 @@ is "a machine that was removed" "$(machines)" ""
 if printf 'y\n' | stack exec -T backup restore "$file" >"$WORK/restore.log" 2>&1; then bad "a restore under a running console is not refused"; fi
 grep -q 'The console runs. Stop the container console first' "$WORK/restore.log" || bad "the refusal says something else: $(cat "$WORK/restore.log")"
 # A terminal of a program such as Dockhand is one, and so is this.
-restore() { script -qec "docker exec -it $NAME-backup-1 restore $file" /dev/null <<<y >"$WORK/restore.log" 2>&1 || { cat "$WORK/restore.log" >&2; bad "the restore failed"; }; }
+restore() { script -qec "docker exec -it -u ${1:-65532} $NAME-backup-1 restore $file" /dev/null <<<y >"$WORK/restore.log" 2>&1 || { cat "$WORK/restore.log" >&2; bad "the restore failed"; }; }
 stack stop console >/dev/null 2>&1
 restore
 stack start console >/dev/null 2>&1
@@ -254,7 +270,8 @@ is "the machine after the restore" "$(machines)" old-server
 is "the findings after the restore" "$(findings)" "$count"
 ok "the machine and its $count findings are back"
 
-inside reset-password admin >"$WORK/once" 2>/dev/null
+# As root, like the terminal of Dockhand and Portainer.
+docker exec -u 0 "$NAME-backup-1" reset-password admin | head -n 1 >"$WORK/once"
 once=$(tr -d '\r\n' <"$WORK/once")
 rm -f "$JAR"
 send /login /login name=admin "pw=$once"
@@ -270,7 +287,7 @@ until_is 180 "the console" healthy health console
 chmod 0644 "$WORK/$file"
 docker cp -q "$WORK/$file" "$NAME-backup-1:/backups/$file" 2>/dev/null || docker exec -i "$NAME-backup-1" sh -c "cat >/backups/$file" <"$WORK/$file"
 stack stop console >/dev/null 2>&1
-restore
+restore 0
 grep -q 'THIS BACKUP NEEDS ANOTHER MASTER KEY' "$WORK/restore.log" || bad "the restore does not say that the key is another one"
 fill PROVASET_MASTER_KEY "$(tr -d '\r\n' <"$WORK/master.key")"
 deploy
@@ -284,6 +301,23 @@ until_is 180 "the console" healthy health console
 if docker inspect "$NAME-console-1" | grep -qF "$(tr -d '\r\n' <"$WORK/master.key")"; then bad "the key is still in the container"; fi
 is "the machine without the variable" "$(machines)" old-server
 ok "the stored logins work with the master key from the variable, and then without it"
+
+# ---- a reverse proxy ---------------------------------------------------------------------------
+
+echo "== behind a reverse proxy on this computer"
+asked() { curl --silent --output "$BODY" --noproxy '*' --max-time 20 --write-out '%{http_code}' -H "Host: $1" -H 'X-Forwarded-For: 203.0.113.9' "http://127.0.0.1:$port/login"; }
+fill PROVASET_ADDRESS https://provaset.example.com
+fill PROVASET_REVERSE_PROXY docker
+deploy
+until_is 180 "the console" healthy health console
+is "the page through the proxy" "$(asked provaset.example.com)" 200
+is "another name" "$(asked other.example.com)" 421
+until_is 20 "the address of the client in the log" yes sh -c "docker logs $NAME-console-1 2>&1 | grep -q 'path=/login .*client=203.0.113.9' && echo yes"
+fill PROVASET_REVERSE_PROXY 192.0.2.77
+deploy
+until_is 180 "the console" healthy health console
+is "somebody who is not the proxy" "$(asked provaset.example.com)" 403
+ok "only the proxy gets an answer, and the log has the address of the client"
 
 # ---- what the logs say ------------------------------------------------------------------------
 

@@ -61,8 +61,9 @@ type Content struct {
 	loaded chan struct{}
 	// asked is true once the first pull since the start has ended, well or not.
 	asked atomic.Bool
-	// pulling is held for the time of a pull.
-	pulling sync.Mutex
+	// pulling is held for the time of a pull, and byPerson is true when a person asked for it.
+	pulling  sync.Mutex
+	byPerson atomic.Bool
 	// changed wakes who waits for the stored content.
 	changed func()
 
@@ -443,10 +444,22 @@ func (c *Content) tell(a *activeSet) {
 // pullOnce pulls and records the outcome. An error leaves the active set in
 // use.
 func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
-	if !c.pulling.TryLock() {
-		return core.Conflictf("The content is being pulled right now. Look again in a moment.")
+	person := p.Kind != core.KindSystem
+	for !c.pulling.TryLock() {
+		// The console itself looks at new content by now. A person who asks at the same moment
+		// waits for that, and then gets an answer about what is there now.
+		if !person || c.byPerson.Load() {
+			return core.Conflictf("The content is being pulled right now. Look again in a moment.")
+		}
+		if !sleep(ctx, 50*time.Millisecond) {
+			return ctx.Err()
+		}
 	}
-	defer c.pulling.Unlock()
+	c.byPerson.Store(person)
+	defer func() {
+		c.byPerson.Store(false)
+		c.pulling.Unlock()
+	}()
 	before := c.active.Load()
 	log := runlog.New(core.RunLog{Kind: core.LogContent, Name: "content", Engine: scan.Version(), StartedAt: c.now(), Level: core.LogNormal})
 	begin := time.Now()

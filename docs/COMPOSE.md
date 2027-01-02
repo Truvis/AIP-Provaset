@@ -124,7 +124,7 @@ A key in the variable that is not the one of this console stops it with a messag
 
 **Take them away from this machine.** In Dockhand, browse the volume, or give it to its own backups: this volume alone is enough, because a copy of a running database can be damaged. With a shell: `docker compose cp backup:/backups ./provaset-backups`. Whoever has a backup has the names and the gaps of your machines. Keep it like a key.
 
-**By hand,** in a terminal of the container `backup`, opened as its own user and not as root:
+**By hand,** in a terminal of the container `backup`:
 
 ```sh
 backup             # makes one now
@@ -140,7 +140,7 @@ To bring one back:
 
 What was there before stays in the volume of the console until the next restore. What happened after the backup is not known to this console, so scan again.
 
-**On a new machine:** deploy, and put the file into the volume `backups` (upload it in Dockhand, or `docker compose cp FILE backup:/backups/`). Do the three steps above, with one more before the last: put your copy of the master key into `PROVASET_MASTER_KEY` and deploy. The key that you type wins then, because it opens the database. Take it out again afterwards.
+**On a new machine:** deploy, and put the file into the volume `backups` (in Dockhand with the files of the container `backup`, or `docker compose cp FILE backup:/backups/`). Do the three steps above, with one more before the last: put your copy of the master key into `PROVASET_MASTER_KEY` and deploy. The key that you type wins then, because it opens the database. Take it out again afterwards.
 
 **A forgotten password,** when there is no other administrator: `reset-password NAME` in a terminal of `backup`. It shows a password that works once, within 48 hours. `reset-password NAME --reset-one-time-codes` also switches the one-time codes off.
 
@@ -217,11 +217,17 @@ Do not put the console on the internet, with a proxy or without. It holds the ke
 | From Git | Repository and the path `compose.yaml`, which is its default | Repository, with the compose path `compose.yaml` | No. It works on files | `repo`, and `file_paths` with `compose.yaml` |
 | What a change in Git does | On a schedule or by a webhook, when a file beside `compose.yaml` changed. That is the whole repository here, and a deploy that changes nothing leaves the containers alone | On a schedule or by a webhook | | By a webhook |
 | Newer images | Redeploy with "Pull images". For a stack from Git the option "Re-pull images" | "Re-pull image" at the update of the stack | Update | `auto_pull` is on. `auto_update` looks for them |
-| A terminal in `backup` or `fetch` | Yes. Take the user of the container | Yes. Leave the field for the user empty, or type 65532 | Yes | Yes |
-| What is in a volume | Shows it, and up and down | Not everywhere | No | No |
+| A terminal in `backup` or `fetch` | Shell. It opens one as root, and that works | Console, as root or any other user | Yes | Yes |
+| What is in a volume | Shows it and gives files out. It takes files while no container uses the volume | Not everywhere | No | No |
 | Read in its documentation | [Stacks, Git, labels, volumes](https://dockhand.pro/manual/) and the [README](https://github.com/Finsys/dockhand) | [Add a stack](https://docs.portainer.io/user/docker/stacks/add), [webhooks](https://docs.portainer.io/user/docker/stacks/webhooks), which only its Business Edition has for a stack that is not from Git | [README](https://github.com/louislam/dockge) | [Docker Compose](https://komo.do/docs/deploy/compose), [variables](https://komo.do/docs/configuration/variables) |
 
-This was read on 2 January 2027. Nobody has tried compose.yaml in one of these programs yet. What was tried is `docker compose` itself, which all of them call or build on, with the steps of a person: `lab/stack/run.sh`, on GitHub after every change.
+This was read on 2 January 2027. What was tried:
+
+- **Docker Compose** with every step of a person: `lab/stack/run.sh`.
+- **Dockhand 1.0.62** on 2 January 2027, with both files pasted, in a browser that a program drove: its check finds no problem, the stack starts, the log has the token, the volume shows the master key, and the commands work in its terminal. Not tried: a stack from Git, an update with "Pull images", and its own backups.
+- **Portainer, Dockge and Komodo** were not tried.
+
+A terminal of root can do nothing by itself in these containers, because root has no rights there. So the commands hand their work to the container, and show what it says.
 
 The label `dockhand.url` on `console` gives Dockhand a link with the right address. The others ignore it.
 
@@ -240,7 +246,7 @@ Docker Swarm does not work: it knows no `depends_on` with a condition.
 | The token does not stand in the log any more | Restart `console`. As long as there is no user it shows a new one at every start |
 | "This console may not connect to ..." | The address is not in `PROVASET_NETWORKS` |
 | The version data is not fetched | The log of `fetch`. It needs a way to the internet: see `PROVASET_HTTPS_PROXY` |
-| `Open the terminal as the user of the container` | The terminal was opened as root, and root has no rights here |
+| `Type this in a terminal of the container ...` | The command belongs to another container of the stack |
 
 **To take everything away:** remove the stack with its volumes, or `docker compose down --volumes`. This deletes the backups too.
 

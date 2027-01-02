@@ -51,7 +51,7 @@ const helperSilence = 20 * time.Minute
 
 // sourceWatch is how often a source that is a directory is looked at. New content
 // is in use a moment after it was signed, and nobody has to press a button.
-const sourceWatch = 10 * time.Second
+var sourceWatch = 10 * time.Second // shorter in tests
 
 // sourceMark tells whether the signature in a source directory is another one than
 // before. It is the file that is written last. "" for a source with an address.
