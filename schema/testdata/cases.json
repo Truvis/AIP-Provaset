@@ -5177,5 +5177,267 @@
    "package": "python3-ldap",
    "package_kind": "binary"
   }
+ },
+ {
+  "name": "kernel ok: the header",
+  "ref": "bundle.schema.json#/$defs/kernel_header",
+  "valid": true,
+  "doc": {
+   "kind": "kernel",
+   "schema_version": "1.0",
+   "feed": "kernel-cna",
+   "feed_time": "2026-12-24T14:49:13Z",
+   "url": "https://www.cve.org/CVERecord?id={id}",
+   "licence": "CVE Terms of Use",
+   "trees": [
+    {
+     "name": "6.12",
+     "version": "6.12.123",
+     "checked": [
+      {
+       "distro": "debian",
+       "release": "13",
+       "build": "6.12.117-1",
+       "parts": 4230,
+       "named": 4226,
+       "denied": 0
+      }
+     ]
+    }
+   ],
+   "rules": 1
+  }
+ },
+ {
+  "name": "kernel bad: a header without the checks",
+  "ref": "bundle.schema.json#/$defs/kernel_header",
+  "valid": false,
+  "doc": {
+   "kind": "kernel",
+   "schema_version": "1.0",
+   "feed": "kernel-cna",
+   "feed_time": "2026-12-24T14:49:13Z",
+   "url": "https://www.cve.org/CVERecord?id={id}",
+   "licence": "CVE Terms of Use",
+   "trees": [
+    {
+     "name": "6.12",
+     "version": "6.12.123"
+    }
+   ],
+   "rules": 1
+  }
+ },
+ {
+  "name": "kernel ok: a part of its own",
+  "ref": "bundle.schema.json#/$defs/kernel_rule",
+  "valid": true,
+  "doc": {
+   "part": "nf_tables",
+   "needs": [
+    "NETFILTER",
+    "NF_TABLES"
+   ]
+  }
+ },
+ {
+  "name": "kernel ok: in the kernel itself",
+  "ref": "bundle.schema.json#/$defs/kernel_rule",
+  "valid": true,
+  "doc": {
+   "needs": [
+    "NET"
+   ]
+  }
+ },
+ {
+  "name": "kernel ok: a file of a part that has a setting of its own",
+  "ref": "bundle.schema.json#/$defs/kernel_rule",
+  "valid": true,
+  "doc": {
+   "part": "amdgpu",
+   "needs": [
+    "DRM_AMD"
+   ],
+   "piece": [
+    "DEBUG_FS"
+   ],
+   "unsure": true
+  }
+ },
+ {
+  "name": "kernel bad: a part with a path",
+  "ref": "bundle.schema.json#/$defs/kernel_rule",
+  "valid": false,
+  "doc": {
+   "part": "../nf_tables"
+  }
+ },
+ {
+  "name": "kernel bad: two settings in one text",
+  "ref": "bundle.schema.json#/$defs/kernel_rule",
+  "valid": false,
+  "doc": {
+   "needs": [
+    "NET NETFILTER"
+   ]
+  }
+ },
+ {
+  "name": "kernel bad: unsure and false",
+  "ref": "bundle.schema.json#/$defs/kernel_rule",
+  "valid": false,
+  "doc": {
+   "unsure": false
+  }
+ },
+ {
+  "name": "kernel ok: flaws that share their rules",
+  "ref": "bundle.schema.json#/$defs/kernel_place",
+  "valid": true,
+  "doc": {
+   "ids": [
+    "2099-0001",
+    "2099-0002"
+   ],
+   "rules": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "kernel ok: other rules in one tree",
+  "ref": "bundle.schema.json#/$defs/kernel_place",
+  "valid": true,
+  "doc": {
+   "ids": [
+    "2099-0001"
+   ],
+   "rules": [
+    0
+   ],
+   "else": [
+    {
+     "trees": [
+      0
+     ],
+     "rules": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "kernel bad: a place for no flaw",
+  "ref": "bundle.schema.json#/$defs/kernel_place",
+  "valid": false,
+  "doc": {
+   "ids": [],
+   "rules": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "kernel bad: a rule with a number below 0",
+  "ref": "bundle.schema.json#/$defs/kernel_place",
+  "valid": false,
+  "doc": {
+   "ids": [
+    "2099-0001"
+   ],
+   "rules": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "kernel bad: an id with its prefix",
+  "ref": "bundle.schema.json#/$defs/kernel_place",
+  "valid": false,
+  "doc": {
+   "ids": [
+    "CVE-2099-0001"
+   ],
+   "rules": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "running ok: a program",
+  "ref": "facts.schema.json#/$defs/running_program",
+  "valid": true,
+  "doc": {
+   "name": "sshd",
+   "package": "openssh-server",
+   "version": "1:9.2p1-2",
+   "account": "root",
+   "processes": 1,
+   "since": "2026-12-01T00:00:00Z",
+   "unit": "ssh.service",
+   "ports": [
+    {
+     "proto": "tcp",
+     "address": "0.0.0.0",
+     "port": 22
+    }
+   ]
+  }
+ },
+ {
+  "name": "running bad: a command line",
+  "ref": "facts.schema.json#/$defs/running_program",
+  "valid": false,
+  "doc": {
+   "name": "sshd",
+   "package": "openssh-server",
+   "version": "1:9.2p1-2",
+   "account": "root",
+   "processes": 1,
+   "since": "2026-12-01T00:00:00Z",
+   "unit": "ssh.service",
+   "ports": [
+    {
+     "proto": "tcp",
+     "address": "0.0.0.0",
+     "port": 22
+    }
+   ],
+   "command": "sshd -D"
+  }
+ },
+ {
+  "name": "running bad: arguments",
+  "ref": "facts.schema.json#/$defs/running_program",
+  "valid": false,
+  "doc": {
+   "name": "sshd",
+   "package": "openssh-server",
+   "version": "1:9.2p1-2",
+   "account": "root",
+   "processes": 1,
+   "since": "2026-12-01T00:00:00Z",
+   "unit": "ssh.service",
+   "ports": [
+    {
+     "proto": "tcp",
+     "address": "0.0.0.0",
+     "port": 22
+    }
+   ],
+   "args": [
+    "-D"
+   ]
+  }
+ },
+ {
+  "name": "running bad: a port that is none",
+  "ref": "facts.schema.json#/$defs/open_port",
+  "valid": false,
+  "doc": {
+   "proto": "tcp",
+   "address": "0.0.0.0",
+   "port": 70000
+  }
  }
 ]

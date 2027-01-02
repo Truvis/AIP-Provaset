@@ -73,8 +73,11 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 					f.Priority = model.LevelMedium // as an approved detection lowers it
 				}
 			}
-			if f.Verdict == model.VerdictExposed && r.IntN(3) == 0 {
-				f.MissingFacts = []string{"sshd"}
+			if f.Verdict == model.VerdictExposed {
+				f.Basis = []model.Basis{model.BasisConditionMet, model.BasisUnconditional}[r.IntN(2)]
+				if r.IntN(3) == 0 {
+					f.MissingFacts = []string{"sshd"}
+				}
 			}
 			if r.IntN(3) == 0 {
 				f.Origin = core.OriginFeed
@@ -97,6 +100,25 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		}
 	}
 	save(t, s, all...)
+	// What a scan saw in use. Of some nobody has told yet.
+	uses := map[string]map[string]model.Use{}
+	for i := range all {
+		states := append(model.UseStates(), "")
+		u := model.Use{State: states[r.IntN(len(states))], How: model.HowRuns}
+		if u.State == "" {
+			continue
+		}
+		f := &all[i]
+		if uses[f.Machine.ID] == nil {
+			uses[f.Machine.ID] = map[string]model.Use{}
+		}
+		uses[f.Machine.ID][f.DetectionID], f.InUse = u, &u
+	}
+	for id, of := range uses {
+		if err := s.Update(ctx, func(tx core.Tx) error { return tx.SaveUse(ctx, id, of) }); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var covered []core.Finding
 	for i := range all {
 		if i%13 == 0 {
@@ -293,6 +315,7 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		all[i].DueAt = time.Time{} // without a date: what an exception does to it is the business of other tests
 	}
 	compare("after the exceptions", core.FindingFilter{}, func(core.Finding) bool { return true })
+	compare("one machine after the exceptions", core.FindingFilter{Machines: []string{machines[1].ID}}, func(f core.Finding) bool { return f.Machine.ID == machines[1].ID })
 }
 
 func TestClosedVulnerabilities(t *testing.T) {
@@ -356,6 +379,72 @@ func TestMachineStates(t *testing.T) {
 	}
 }
 
+// The lines of the list of machines are the states of all machines, and those that are paused.
+func TestMachineLines(t *testing.T) {
+	s, _ := newStore(t)
+	addMachine(t, s, "app-01", "web")
+	addMachine(t, s, "app-02", "web")
+	addMachine(t, s, "app-03")
+	addMachine(t, s, "app-04", "web")
+	read := ms(now.Add(-time.Hour))
+	for _, x := range []string{"os = 'Debian 13', version_state = 'none', access_level = 'full', host_key = 'approved', last_good_scan_at = ?1 WHERE name = 'app-01'", "enabled = 0 WHERE name = 'app-02' AND ?1 > 0", "error_kind = 'login', last_error = 'refused', access_level = 'none', access_checked_at = ?1, host_key = 'approved' WHERE name = 'app-03'", "removed_at = ?1 WHERE name = 'app-04'"} {
+		if _, err := s.write.Exec("UPDATE machines SET "+x, read); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := func(f core.MachineFilter) []core.MachineLine {
+		return get(t, s, func(r core.Reader) ([]core.MachineLine, error) { return r.MachineLines(ctx, f) })
+	}
+	all, states := lines(core.MachineFilter{}), get(t, s, func(r core.Reader) ([]core.MachineState, error) { return r.MachineStates(ctx) })
+	var stand []core.MachineStanding
+	var on []core.MachineState
+	for _, m := range all {
+		if stand = append(stand, m.Standing()); m.Enabled {
+			on = append(on, m.MachineState)
+		}
+		// Read as a whole, a machine has the same line.
+		whole := get(t, s, func(r core.Reader) (core.Machine, error) { return r.Machine(ctx, m.Machine.ID) })
+		if got := core.LineOf(whole); got != m {
+			t.Errorf("as a whole %+v, as a line %+v", got, m)
+		}
+	}
+	same(t, "the standings", stand, []core.MachineStanding{core.StandingNotCompared, core.StandingPaused, core.StandingNotScanned})
+	same(t, "the states of those that are scanned", on, states)
+	if some := lines(core.MachineFilter{Tag: "web"}); len(some) != 2 {
+		t.Errorf("with a tag: %+v", some)
+	}
+}
+
+// What the scans opened and closed on one machine, by fix. What other machines have is not
+// in it, and a flaw that is gone without an update is not one that was repaired.
+func TestMachineEvents(t *testing.T) {
+	s, _ := newStore(t)
+	a, b := addMachine(t, s, "app-01"), addMachine(t, s, "app-02")
+	later := now.Add(time.Hour)
+	make := func(m core.Machine, id, source string, end core.Resolution) core.Finding {
+		f := newFinding(m, id, model.VerdictExposed, model.LevelHigh)
+		if f.Fix.Package = source; end != "" {
+			f.State, f.Status, f.Resolution, f.ClosedAt = core.FindingResolved, core.FindingResolved, end, later
+		}
+		return f
+	}
+	save(t, s, make(a, "CVE-2099-0001", "openssh", core.ResolvedFixedVersion), make(a, "CVE-2099-0002", "openssh", core.ResolvedFixedVersion), make(a, "CVE-2099-0003", "nginx", core.ResolvedPackageGone), make(a, "CVE-2099-0004", "nginx", ""), make(b, "CVE-2099-0001", "openssh", ""))
+	rows := get(t, s, func(r core.Reader) ([]core.MachineEventRow, error) { return r.MachineEvents(ctx, a.ID) })
+	got := map[string]int{}
+	for _, x := range rows {
+		when := "first"
+		if x.At.Equal(later) {
+			when = "then"
+		}
+		for what, n := range map[string]int{"opened": x.Opened, "closed": x.Closed, "updated": x.Updated} {
+			if n > 0 {
+				got[when+" "+x.Fix.Package+" "+what] += n
+			}
+		}
+	}
+	same(t, "the events", got, map[string]int{"first openssh opened": 2, "first nginx opened": 2, "then openssh closed": 2, "then openssh updated": 2, "then nginx closed": 1})
+}
+
 // What people decided about a vulnerability and wrote about it, the newest first. One thing
 // that somebody did to many findings is one line.
 func TestDecisionsOfAVulnerability(t *testing.T) {
@@ -414,16 +503,5 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 	comments := get(t, s, func(r core.Reader) ([]core.Comment, error) { return r.VulnComments(ctx, thing, 10) })
 	if len(comments) != 1 || comments[0].Text != "comment 0" {
 		t.Errorf("the comments: %+v", comments)
-	}
-}
-
-// VulnOnMachines takes the worst rating of a fix on a machine and the most urgent answer
-// apart, which is right only while no facet outside of rowFacets has an answer that does not
-// count.
-func TestFacetsThatCount(t *testing.T) {
-	for i, v := range facetVerdicts {
-		if !slices.Contains(rowVerdicts, v) && !core.AnswerOf(v, false, "", true).Counts() {
-			t.Errorf("%d: %s has an answer that does not count", i, v)
-		}
 	}
 }

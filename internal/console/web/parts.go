@@ -74,12 +74,6 @@ type Numbered struct {
 	Text string
 }
 
-// groupNumbers are the numbers of a group in the order that is the same
-// everywhere. The first three count findings, the last one machines.
-func groupNumbers(exposed, used, late, notChecked int) []Numbered {
-	return []Numbered{{exposed, "exposed"}, {used, "used"}, {late, "late"}, {notChecked, "not checked"}}
-}
-
 // LogLine is a line of the log of a machine. Tone is u for a problem, x, v1 and
 // s1 for the verdict of a detection, off for what was left out.
 type LogLine struct {

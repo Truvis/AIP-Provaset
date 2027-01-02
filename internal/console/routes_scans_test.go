@@ -85,7 +85,7 @@ func (w *tour) schedules() {
 	if a := c.send("DELETE", "/api/v1/schedules/"+other, "", nil); a.status != 204 {
 		t.Errorf("deleting a schedule: %d", a.status)
 	}
-	c.page("/machines/"+mounts["debian12"]+"/scans", "Nightly", "Why this one It has the tag web")
+	c.page("/machines/"+mounts["debian12"]+"/scans", "Scanned", "Nightly")
 	big := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
 	c.page("/scans/" + big)
 	c.send("POST", "/scans/"+big+"/cancel", "application/x-www-form-urlencoded", nil)

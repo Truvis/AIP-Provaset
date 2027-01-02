@@ -75,6 +75,46 @@ func manyFindings(i int, m core.Machine, now time.Time) (out []core.Finding) {
 	return out
 }
 
+// manyUses is what the scan saw in use: most of the kernel is not in this build, or was never
+// loaded, and a third of the packages runs.
+func manyUses(i int, list []core.Finding) map[string]model.Use {
+	out := map[string]model.Use{}
+	kernel := []model.UseState{model.UseNotBuilt, model.UseNotBuilt, model.UseOnDisk, model.UseCanStart, model.UseNow}
+	others := []model.UseState{model.UseNow, model.UseOnDisk, model.UseNotKnown}
+	for n, f := range list {
+		states := others
+		if f.Fix.Package == "linux" {
+			states = kernel
+		}
+		u := model.Use{State: states[(n+i)%len(states)]}
+		if u.State == model.UseNow {
+			u.How = model.HowRuns
+		}
+		out[f.DetectionID] = u
+	}
+	return out
+}
+
+// manyContents is a machine with 800 packages and 40 programs, five of them with a port.
+func manyContents(i int, now time.Time) *core.MachineContents {
+	inv := &model.Inventory{Complete: true}
+	for n := range 800 {
+		p := model.InventoryPackage{Name: fmt.Sprintf("package-%03d", n), Source: fmt.Sprintf("package-%03d", n-n%2), Version: "1.0-1"}
+		if n%5 == 0 {
+			p.InUse = model.HowRuns
+		}
+		inv.Packages = append(inv.Packages, p)
+	}
+	for n := range 40 {
+		p := model.RunningProgram{Name: fmt.Sprintf("program-%02d", n), Package: fmt.Sprintf("package-%03d", n*5), Version: "1.0-1", Account: "root", Unit: fmt.Sprintf("program-%02d.service", n), Processes: 1}
+		if n < 5 {
+			p.Ports = []model.OpenPort{{Proto: "tcp", Port: 8000 + n, Address: "0.0.0.0"}}
+		}
+		inv.Programs = append(inv.Programs, p)
+	}
+	return &core.MachineContents{Measured: true, At: now, Inventory: inv}
+}
+
 // fillMany writes the machines and their findings as scans would have done it.
 func fillMany(t *testing.T, file string) {
 	t.Helper()
@@ -104,7 +144,13 @@ func fillMany(t *testing.T, file string) {
 			if err := tx.InsertMachine(ctx, m); err != nil {
 				return err
 			}
-			return tx.SaveFindings(ctx, changes, by)
+			if err := tx.SaveFindings(ctx, changes, by); err != nil {
+				return err
+			}
+			if err := tx.SaveUse(ctx, m.ID, manyUses(i, list)); err != nil {
+				return err
+			}
+			return tx.SaveContents(ctx, m.ID, manyContents(i, now))
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -173,8 +219,10 @@ func TestPagesOfManyMachines(t *testing.T) {
 		return "/vulnerabilities/" + core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: distro, Release: release, Package: pkg}.Thing().Key()
 	}
 	kernel, waits, ssh := key("debian", "12", "linux"), key("debian", "13", "linux"), key("debian", "12", "openssh")
+	one := "/machines/" + text(c.want("/api/v1/machines?q=host-017"), "items.0.id")
 	time.Sleep(3 * time.Second) // the keeper computes the past weeks
-	for _, path := range []string{"/", "/vulnerabilities", "/vulnerabilities?page=5", "/vulnerabilities?sev=high&ans=yes", "/vulnerabilities?q=openssh", "/vulnerabilities?owner=Team+3", "/vulnerabilities?who=nobody&more=late", "/vulnerabilities?kind=waits", "/vulnerabilities?st=fixed",
+	for _, path := range []string{"/", "/vulnerabilities", "/vulnerabilities?page=5", "/vulnerabilities?sev=high&ans=yes", "/vulnerabilities?q=openssh", "/vulnerabilities?owner=Team+3", "/vulnerabilities?who=nobody&more=late", "/vulnerabilities?kind=waits", "/vulnerabilities?st=fixed", "/vulnerabilities?ans=not_in_use",
+		"/machines", "/machines?page=20", "/machines?sev=critical&who==Team+3", "/machines?tag=zone-1", "/machines?q=host-1", one, one + "?sev=high&ans=yes", one + "/software", one + "/software?is=open", one + "/services", one + "/history", "/machines/change?tag=zone-1",
 		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance",
 		"/reports", "/reports?type=work", "/reports?type=work&file=txt", "/reports?type=machine", "/reports?type=proof", "/reports?type=data", "/reports?type=data&file=pdf", "/reports?type=cve&for=CVE-2023-10003", "/reports/plans/new", "/settings/reports/brands/new"} {
 		if only := os.Getenv(timingDir + "_ONLY"); !strings.Contains(path, only) { // to look at a few of them again
@@ -201,7 +249,7 @@ func TestPagesOfManyMachines(t *testing.T) {
 		}
 	}
 	// A decision about some hundred findings, and back again. The kernel of 166 machines has
-	// 195,548: to accept them takes a minute and a half, to open them again two and a half. Put
+	// 195,548: to accept them takes some minutes, in steps that let others write in between. Put
 	// waits into the list to measure it.
 	until := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly)
 	for _, about := range []string{ssh} {

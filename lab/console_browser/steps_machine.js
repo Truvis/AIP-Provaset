@@ -1,4 +1,4 @@
-// The first machine in five steps, its first scan, the exposed finding, the
+// The first machine in four steps, its first scan, the exposed finding, the
 // update that the page shows, and the finding that is then closed.
 "use strict";
 const { signedIn } = require("./steps_begin.js").help;
@@ -7,27 +7,27 @@ const { until, sleep } = require("./lab.js");
 const CVE = "CVE-2024-6387";
 const last = (url) => /[a-z2-7]{26}/.exec(url)[0];
 
-/* Runs what the page "Let Provaset in" shows on a machine, block by block,
-   copied with its button. The first list is for every system but Alpine, and its
-   last command is for Red Hat and its relatives. */
+/* Runs what the step "Let Provaset in" shows on a machine, copied with its button. Red Hat and
+   its relatives have one line more, behind a line that opens. */
 async function typeAll(p, lab, m, again = false) {
-  const out = [];
-  for (const task of await p.tab.locator("main ol.nums").first().locator("li").all()) {
-    if (!m.redHat && (await task.innerText()).includes("Only on Red Hat")) continue;
-    const command = await p.copied(task.locator(".cmd"));
-    out.push({ command, said: await lab.type(m, command, again) });
+  const command = await p.copied(p.tab.locator("main .wb > .cmd").first()), out = [{ command, said: await lab.type(m, command, again) }];
+  if (m.redHat) {
+    const more = p.tab.locator("main .wb details", { hasText: "Red Hat, Rocky or Alma" });
+    if (!await more.evaluate((d) => d.open)) await more.locator("summary").click();
+    const one = await p.copied(more.locator(".cmd"));
+    out.push({ command: one, said: await lab.type(m, one, again) });
   }
   return out;
 }
 
-/* From the third step to the fourth: print the key on the machine, compare,
-   approve. */
+/* The third step: print the key on the machine and paste it. When it is the same, the check of
+   the login begins at once. */
 async function compareKey(p, lab, m, ok) {
-  const print = await p.copied(p.tab.locator("main .cmd").first());
+  const print = await p.copied(p.tab.locator("main .wb > .cmd").first());
   const line = await lab.type(m, print);
   await p.fill({ line });
   await p.press("Compare");
-  ok((await p.text()).includes("Both are the same"), `the host key of ${m.name} is the same`, [print, line, (await p.text()).slice(0, 400)]);
+  ok(/^Check and scan$/m.test(await p.text("main .wiz li.now h2")), `the host key of ${m.name} is the same`, [print, line, (await p.text()).slice(0, 400)]);
   return { print, line };
 }
 
@@ -49,61 +49,58 @@ const steps = {
     await p.follow("Add a machine");
     // Mistakes first: an address outside of the allowed networks, and no port.
     await p.fill({ addr: "198.51.100.7", port: "70000" });
-    await p.press("Continue");
+    await p.press("Next");
     ok(p.answer.status() === 400, "an address that may not be scanned is refused", p.answer.status());
     await p.view("machine-refused");
+    await p.tab.locator("main details.more:not([open]) summary").first().click().catch(() => {}); // it can be open already
     await p.fill({ addr: m.address, port: "22", mname: "web-01", mowner: "Web team", mtags: "web, berlin" });
-    await p.press("Continue");
+    await p.press("Next");
     state.web = last(p.tab.url());
     await p.view("machine-no-key");
-    // No key is stored yet, so an admin makes one here.
-    ok(await p.tab.inputValue("#kname") === "fleet", "the first key has a name for all machines", await p.tab.inputValue("#kname"));
-    await p.click("main form[action$='/key'] button[type=submit]");
+    // No login is stored yet, so an admin makes one here. It is for all machines, and its name says so.
+    await p.fill({ kname: "fleet" });
+    await p.press("Make a login");
     await p.shot("add-a-machine-commands", { full: true });
     const typed = await typeAll(p, lab, m);
-    ok(typed.length === 2 && typed.every((t) => t.command.startsWith("sudo ")), "the commands of the page run as they are", typed);
+    ok(typed.length === 1 && typed[0].command.startsWith("sudo "), "the command of the page runs as it is", typed);
     state.commands = typed.map((t) => t.command);
     const again = await typeAll(p, lab, m, true);
-    ok(/already exists/.test(again[0].said) && !/was not installed/.test(again[1].said), "a second time does no harm, and the first line says why", again);
+    ok(/already exists/.test(again[0].said) && !/was not installed/.test(again[0].said), "a second time does no harm, and the first line says why", again);
 
-    await p.press("I ran the commands, continue");
-    ok((await p.text()).includes("Compare it with the machine"), "the console has asked for the host key", (await p.text()).slice(0, 400));
+    await p.press("I did it, go on");
+    ok((await p.text()).includes("Show the key on web-01 itself"), "the console has asked for the host key", (await p.text()).slice(0, 400));
     // The key of another machine is refused.
     await p.fill({ line: "256 SHA256:" + "A".repeat(43) + " root@web-01 (ED25519)" });
     await p.press("Compare");
     ok((await p.text()).includes("These are two different keys"), "another key is not the same");
     await p.view("host-key-differs");
     await p.follow("Compare again");
+    ok(!(await lab.type(m, "sudo journalctl -u ssh --no-pager")).includes("Accepted publickey"), "nobody has logged in before the keys were compared");
     const { print } = await compareKey(p, lab, m, ok);
     state.print = print;
-    await p.shot("host-key-compared");
-    ok(!(await lab.type(m, "sudo journalctl -u ssh --no-pager")).includes("Accepted publickey"), "nobody has logged in before the approval");
-    await p.press("Approve this host key");
 
-    // The access check. It starts by itself or with a button.
-    if (await p.tab.locator("main button:has-text('Try it')").count()) await p.click("main button:has-text('Try it')");
+    // The check of the login has begun by itself.
     await p.view("access-running");
-    await moves(p, "main a:has-text('Continue to the first scan')");
+    await moves(p, "main button:has-text('Start the first scan')");
     await p.look();
     await p.shot("access-check", { full: true });
-    ok((await p.text()).includes("What could be read"), "the check says what it could read", (await p.text()).slice(0, 500));
-    await p.go("/findings", { look: false });
-    ok((await p.text()).includes("No machine has been checked yet"), "an access check makes no finding", (await p.text()).slice(0, 300));
+    ok((await p.tab.locator("main .reads li").count()) === 4, "the check says what it could read", (await p.text()).slice(0, 500));
+    await p.go("/vulnerabilities", { look: false });
+    ok(!/OpenSSH is out of date/.test(await p.text()), "a check of the login makes no finding", (await p.text()).slice(0, 300));
     await p.go(`/machines/new?machine=${state.web}`);
-    if (await p.tab.locator("main a:has-text('Continue to the first scan')").count()) await p.follow("Continue to the first scan");
 
-    // The first scan, on a page that nobody loads again.
+    // The first scan, on the page of the machine, which nobody loads again.
     const begin = Date.now();
     await p.press("Start the first scan");
     await p.view("scan-running");
     await p.tab.evaluate(() => { window.stays = true; });
-    const said = await moves(p, "main a:has-text('Show the result')");
+    const said = await moves(p, "main .mh:has-text('Scanned today')");
     state.firstScan = { seconds: Math.round((Date.now() - begin) / 1000), said };
     ok(await p.tab.evaluate(() => window.stays === true), "the page moved on its own");
     ok(said.length > 1, "and showed what happens meanwhile", said);
-    await p.follow("Show the result");
     await p.shot("machine-added");
-    ok(/web-01 is in the list and checked/.test(await p.text()), "the machine is checked", (await p.text()).slice(0, 600));
+    for (const tab of ["Software", "Services", "History"]) { await p.click(`main .tabs a:has-text('${tab}')`); await p.view("machine-" + tab.toLowerCase()); }
+    ok(/First scan/.test(await p.text()), "its history begins with the first scan", (await p.text()).slice(0, 600));
   },
 
   async exposed({ person, state, ok }) {

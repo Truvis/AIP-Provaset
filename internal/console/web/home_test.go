@@ -66,7 +66,7 @@ func TestFirstDays(t *testing.T) {
 	if l.Numbers.ToFix != 0 || !l.WaitsOnly || l.Numbers.Waiting != 9 {
 		t.Fatalf("%+v", l.Numbers)
 	}
-	a = v.get("/").has(t, 200, "0to fix", "9 packages wait for an update from Debian", "194 CVEs wait for an update", "Not checked whether they apply here", "All 9", "log-01", "4, not scanned", "Runs now", "sshd")
+	a = v.get("/").has(t, 200, "0to fix", "9 packages wait for an update from Debian", "194 CVEs wait for an update", "149 not checked", "All 9", "log-01", "4, not scanned", "Runs now", "sshd")
 	a.hasNot(t, "Nothing to fix", "0 CVEs apply", "Trend")
 	if !strings.Contains(a.Body, `class="five wait"`) {
 		t.Error("what waits looks like something to fix")

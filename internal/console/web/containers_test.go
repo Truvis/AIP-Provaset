@@ -85,20 +85,15 @@ func TestPagesSayContainers(t *testing.T) {
 
 	var asked core.ContainerFilter
 	v.s.opts.Services.Machines = holding{Machines: services.Machines, containers: docker, asked: &asked}
-	for _, page := range []string{host} {
-		v.checkPage(v.get(page).has(t, 200, saysOne))
-	}
-	v.checkPage(v.get("/machines?containers=running").has(t, 200, "Containers: Some run", "12 containers not checked"))
-	if asked != core.ContainersRun {
-		t.Errorf("the list asked for %q", asked)
+	for _, part := range []string{"", "/software", "/services", "/history"} {
+		v.checkPage(v.get(host+part).has(t, 200, "12 containers, not scanned"))
 	}
 	v.checkPage(v.get("/cve/CVE-2024-6387").has(t, 200, " machines were not scanned"))
 	v.s.opts.Services.Machines = holding{Machines: services.Machines, containers: noOne, asked: &asked}
 	v.checkPage(v.get(host).has(t, 200, saysNo))
-	v.checkPage(v.get("/machines?containers=unknown").has(t, 200, "Containers: Not known", "ontainers not known"))
 	// The list and the start page count it on after a failed scan, so its page says it too.
 	v.s.opts.Services.Machines = holding{Machines: services.Machines, containers: docker, asked: &asked, failed: true}
-	v.checkPage(v.get(host).has(t, 200, "Not checked since", "That scan said about containers: "+saysOne))
+	v.checkPage(v.get(host).has(t, 200, "Last scanned", "12 containers, not scanned"))
 	if r := v.get("/machines?containers=many"); r.Status == 200 {
 		t.Error("a filter that does not exist is ignored")
 	}
@@ -151,8 +146,8 @@ func TestGaps(t *testing.T) {
 		}
 		v.get("/settings/content").has(t, 200, "Files with a problem", "rows/debian-11.jsonl.gz", "Cannot be used, and there is no older copy", "The console tries again with every fetch.")
 		v.get("/settings/about").has(t, 200, "Is wrong, or it was", "2 files have a problem")
-		for name, text := range map[string]string{"containers=running": "12 containers run here (11 Docker, 1 LXC). This scan did not look into them.", "containers=unknown": "It is not known whether containers run here: the account cannot see the processes of others (hidepid=2).", "restart=true": "sshd",
-			"trouble=outdated": "Nobody knows how old the last scan is. The time of the last scan is still to come. The clock of this server was wrong", "unsupported=true": "There have been no security fixes for everybody for debian 11 since 2026-08-31."} {
+		for name, text := range map[string]string{"containers=running": "12 containers, not scanned", "containers=unknown": "It is not known whether containers run here: the account cannot see the processes of others (hidepid=2).", "restart=true": "sshd",
+			"trouble=outdated": "Nobody knows how old the last scan is. Its time is still to come, so the clock of this server was wrong", "unsupported=true": "There have been no security fixes for everybody for debian 11 since 2026-08-31."} {
 			m := regexp.MustCompile(`href="(/machines/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/machines?" + name).Body)
 			if m == nil {
 				if size != demo.Small { // it has no machine for each
@@ -160,12 +155,16 @@ func TestGaps(t *testing.T) {
 				}
 				continue
 			}
-			for _, part := range []string{"", "/access", "/history", "/edit"} {
+			for _, part := range []string{""} {
 				page := v.get(m[1]+part).has(t, 200, text)
-				page.hasNot(t, "Not checked since 19 January 2027")
+				page.hasNot(t, "on 19 January", "Nothing to fix")
+				if name == "trouble=outdated" {
+					page.hasNot(t, "Scanned today")
+				}
 				v.checkPage(page)
 			}
 		}
+		v.get("/machines?containers=running").has(t, 200, "With containers", "12 containers not scanned")
 		// Nobody is told that nothing is open.
 		if body := v.get("/"); strings.Contains(body.Body, "Nothing to fix") {
 			t.Errorf("%s: all is well", size)

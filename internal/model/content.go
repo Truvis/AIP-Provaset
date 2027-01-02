@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,8 @@ const (
 	// IndexSchema14 adds rows whose release is all, about systems and programs, rows
 	// about Windows, retired, and the attacked flaws of a platform without support.
 	IndexSchema14 = "1.4"
+	// IndexSchema15 adds the bundle of the kind kernel.
+	IndexSchema15 = "1.5"
 	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
 	// name: the first engine that reads bundles.
 	IndexMinEngine11 = "0.2.0"
@@ -67,7 +70,16 @@ const (
 	// IndexMinEngine14 is the same for version 1.4: the first engine that reads rows
 	// about something else than packages.
 	IndexMinEngine14 = "0.5.0"
+	// IndexMinEngine15 is the same for version 1.5: the first engine that knows in which part
+	// of the kernel a flaw is.
+	IndexMinEngine15 = "0.5.0"
 )
+
+// HasAtLeast reports whether the index is of a schema version or a later one.
+func (x *Index) HasAtLeast(version string) bool {
+	all := []string{IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14, IndexSchema15}
+	return slices.Index(all, x.SchemaVersion) >= slices.Index(all, version)
+}
 
 // BundleKind says what a bundle file holds.
 type BundleKind string
@@ -82,6 +94,8 @@ const (
 	// BundleAttacks is what one public list says about attacks (SPEC section
 	// 7.4). The feed says which list, and how its lines are read.
 	BundleAttacks BundleKind = "attacks"
+	// BundleKernel says in which part of the kernel each flaw is (SPEC section 7.5).
+	BundleKernel BundleKind = "kernel"
 )
 
 // Bundle describes one bundle file in the index.
@@ -126,6 +140,8 @@ func BundlePath(b Bundle) string {
 		return "intel/" + b.Feed + ".json"
 	case BundleAttacks:
 		return "attacks/" + b.Feed + ".jsonl.gz"
+	case BundleKernel:
+		return "kernel.jsonl.gz"
 	}
 	return ""
 }

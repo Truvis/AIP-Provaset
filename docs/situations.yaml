@@ -2608,7 +2608,7 @@ situations:
     you_can: "Go on"
     today: "yes"
     note: "The bar only. The message each day is stage 18"
-    test: {at: U, name: [internal/console/core.TestStopSentence, internal/console/web.TestPagesOfTheSample]}
+    test: {at: U, name: [internal/console/core.TestStopSentence, internal/console/web.TestStopPages]}
     from: "SCAN_CONTROL 5.6"
   - id: self-23
     name: "Somebody lifts a stop"

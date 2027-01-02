@@ -354,6 +354,8 @@ type FixGroup struct {
 	// Care says who takes care of it on these machines. Only Findings.Fixes and
 	// Findings.Fix set it.
 	Care *FixCare `json:"care,omitempty"`
+	// InUse says what of it is in use. Only InUse.ToFix sets it.
+	InUse *FixUse `json:"in_use,omitempty"`
 }
 
 // FixCare is how far open tasks take care of an update, on the machines that a list or a

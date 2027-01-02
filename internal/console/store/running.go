@@ -46,7 +46,7 @@ func (t *tx) ServicesOf(ctx context.Context, machineID string) (core.MachineServ
 	return out, missing(err, "machine")
 }
 
-func (t *tx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]core.RunningProgram, error) {
+func (t *tx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]core.RestartProgram, error) {
 	stored := make([]string, len(fixKeys))
 	for i, key := range fixKeys {
 		fix, err := core.ParseFixKey(key)
@@ -57,7 +57,7 @@ func (t *tx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[
 	}
 	type run struct {
 		fix string
-		core.RunningProgram
+		core.RestartProgram
 	}
 	machines, args := "EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = p.machine AND o.fix = x.seq)", []any{asJSON{stored}}
 	if len(machineIDs) > 0 {
@@ -67,10 +67,10 @@ func (t *tx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[
 		return r, row.Scan(&r.fix, &r.Name, &r.Unit, &r.Machines)
 	}, "SELECT x.fix, p.program, p.unit, count(DISTINCT p.machine) FROM fixes x JOIN machine_programs p ON p.package = "+packageOfFix+
 		" WHERE x.fix IN (SELECT value FROM json_each(?)) AND "+machines+" GROUP BY x.seq, p.program, p.unit", args...)
-	out := map[string][]core.RunningProgram{}
+	out := map[string][]core.RestartProgram{}
 	for _, r := range list {
 		if fix, ok := core.FixFromStored(r.fix); ok {
-			out[fix.Key()] = append(out[fix.Key()], r.RunningProgram)
+			out[fix.Key()] = append(out[fix.Key()], r.RestartProgram)
 		}
 	}
 	return out, err

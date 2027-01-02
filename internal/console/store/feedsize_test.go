@@ -164,8 +164,33 @@ func feedScan(tx core.Tx, scanID string, m core.Machine, h feedHost, policy *cor
 	if err := tx.SaveInventory(ctx, m.ID, inv); err != nil {
 		return 0, err
 	}
+	begin = time.Now()
+	uses := feedUses(h, res.Results)
+	*invented += time.Since(begin)
+	if err := tx.SaveUse(ctx, m.ID, uses); err != nil {
+		return 0, err
+	}
 	return len(changes), tx.MarkScanned(ctx, m.ID, core.ScanMark{At: at, ScanID: scanID, OS: "Debian GNU/Linux 12", Access: core.AccessState{Level: core.AccessFull, Facts: []string{"os"}, Since: at},
 		Versions: core.VersionCheck{State: core.VersionFull, Platform: releases[h.index%len(releases)].Platform()}})
+}
+
+// feedUses says what the machine uses: a quarter of the kernel and a third of the packages.
+func feedUses(h feedHost, results []core.DetectionResult) map[string]model.Use {
+	out := map[string]model.Use{}
+	for _, r := range results {
+		if r.Finding == nil || r.Finding.MatchedRow == nil {
+			continue
+		}
+		u := model.Use{State: model.UseOnDisk, How: model.HowNotRunning}
+		if source := r.Finding.MatchedRow.Package; source == "linux" {
+			n := len(r.DetectionID) + int(r.DetectionID[len(r.DetectionID)-1]) + int(r.DetectionID[len(r.DetectionID)-2])*10
+			u = model.Use{State: []model.UseState{model.UseNow, model.UseOnDisk, model.UseOnDisk, model.UseNotBuilt}[n%4], How: model.HowLoaded, Part: fmt.Sprint("part", n)}
+		} else if (len(source)+int(source[len(source)-1])+h.index)%3 == 0 {
+			u = model.Use{State: model.UseNow, How: model.HowRuns, Part: "daemon"}
+		}
+		out[r.DetectionID] = u
+	}
+	return out
 }
 
 func fillFeed(t testing.TB, s *Store, machines int) {
@@ -213,6 +238,13 @@ func feedPages(machines []core.Machine) []webPage {
 			return r.FindingsByFix(ctx, f, core.Page{Limit: limit, Cursor: p.Cursor})
 		})}
 	}
+	toDo := func(f core.FindingFilter) []query {
+		f = core.ToDoFilter(f)
+		return []query{{"to fix", paging(func(r core.Reader, p core.Page) (core.List[core.FixGroup], error) {
+			return r.FixesToDo(ctx, f, core.Page{Limit: 50, Cursor: p.Cursor})
+		})},
+			{"counts to fix", plain(func(r core.Reader) (core.ToFixCounts, error) { return r.CountToDo(ctx, f) })}}
+	}
 	byMachine := func(f core.FindingFilter) query {
 		return query{"machines", paging(func(r core.Reader, p core.Page) (core.List[core.MachineGroup], error) {
 			return r.FindingsByMachine(ctx, f, p)
@@ -253,6 +285,13 @@ func feedPages(machines []core.Machine) []webPage {
 		{"fixes", []query{fixes(core.FindingFilter{}, 50), counts(core.FindingFilter{States: open})}},
 		{"fixes, one tag", []query{fixes(core.FindingFilter{Tags: []string{"team-3"}}, 50)}},
 		{"fixes, one owner", []query{fixes(core.FindingFilter{Owners: []string{"owner 3"}}, 50)}},
+		{"to fix", toDo(core.FindingFilter{})},
+		{"to fix, one machine", toDo(core.FindingFilter{Machines: []string{m.ID}})},
+		{"to fix, the largest machine", toDo(core.FindingFilter{Machines: []string{big.ID}})},
+		{"to fix, one tag", toDo(core.FindingFilter{Tags: []string{"team-3"}})},
+		{"to fix, one owner", toDo(core.FindingFilter{Owners: []string{"owner 3"}})},
+		list("in use", core.FindingFilter{States: open, Use: []model.UseState{model.UseNow}}, core.SortFindingUrgency, core.Descending),
+		list("in use, one machine", core.FindingFilter{States: open, Machines: []string{m.ID}, Use: []model.UseState{model.UseNow, model.UseNotKnown}}, core.SortFindingUrgency, core.Descending),
 		{"the kernel update, its machines", []query{fixes(core.FindingFilter{FixKey: kernel}, 1), byMachine(core.FindingFilter{States: open, FixKey: kernel}), counts(core.FindingFilter{States: open, FixKey: kernel})}},
 		{"a small update, its machines", []query{fixes(core.FindingFilter{FixKey: small}, 1), byMachine(core.FindingFilter{States: open, FixKey: small})}},
 		{"findings, grouped by detection", []query{grouped(core.FindingFilter{States: open}), counts(core.FindingFilter{States: open})}},

@@ -133,16 +133,6 @@ func (s *Server) settingsStart(w http.ResponseWriter, r *Request) error {
 	return core.Forbiddenf("Your account cannot change any setting.")
 }
 
-// toMachine leads to the first tab of a machine while another one is not built yet.
-func (s *Server) toMachine(w http.ResponseWriter, r *Request) error {
-	id, err := r.PathID()
-	if err != nil {
-		return err
-	}
-	http.Redirect(w, r.Request, "/machines/"+id, http.StatusFound)
-	return nil
-}
-
 // scanPart reads the last part of an address below a scan.
 func (s *Server) scanPart(w http.ResponseWriter, r *Request) error {
 	if r.PathValue("what") == "report" {

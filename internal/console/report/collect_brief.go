@@ -66,9 +66,11 @@ func (c *collector) reasonOf(id string, answer core.Answer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	result, err := c.r.FindingResult(c.ctx, id)
-	if err != nil {
-		return "", err
+	var result *model.Finding // what only the version data has says no more than its row
+	if f.Origin == core.OriginDetection {
+		if result, err = c.r.FindingResult(c.ctx, id); err != nil {
+			return "", err
+		}
 	}
 	var det *model.Detection
 	if c.content.detail != nil {

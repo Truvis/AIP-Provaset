@@ -33,6 +33,7 @@ const (
 	byFix       = "fix"
 	byDetection = "detection"
 	byVersion   = "fixed_version" // only together with byFix
+	byUse       = "use"           // only together with byFix, and not with byVersion
 )
 
 // exceptionKinds are the kinds of exception that a filter leaves, as numbers
@@ -86,7 +87,7 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	}
 	kinds, none := exceptionKinds(f)
 	if none {
-		return numbers{from: "(SELECT 0 AS machine, 0 AS fix, 0 AS detection, '' AS fixed_version, 0 AS facet, 0 AS urgency, 0 AS n WHERE 0) f"}, true, nil
+		return numbers{from: "(SELECT 0 AS machine, 0 AS fix, 0 AS detection, '' AS fixed_version, 2 AS use, 0 AS facet, 0 AS urgency, 0 AS n WHERE 0) f"}, true, nil
 	}
 	fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, f.Reviewed)
 	ofKind := func(kinds []int) []facet {
@@ -139,6 +140,12 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	switch {
 	case (need[byDetection] || need[byVersion]) && need[byMachine]:
 		return n, false, nil
+	case need[byUse] && need[byDetection]:
+		table = "open_use_flaws"
+	case need[byUse] && need[byMachine]:
+		table = "open_use"
+	case need[byUse]:
+		table = "open_use_by_fix"
 	case need[byVersion]:
 		table = "open_fix_versions"
 	case need[byDetection] && need[byFix]:

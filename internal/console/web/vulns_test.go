@@ -280,14 +280,15 @@ func TestAppliesOnThePage(t *testing.T) {
 			}
 		}
 	}
-	// A server with a kernel: one line, because only the version is known, and the answer is
-	// "Not checked" and nothing else.
+	// A server with a kernel: the version is known, and what the scan saw of the part that a
+	// flaw is in. That it is loaded is no "Yes", and what is not in this build is not in use.
 	v = visit(t, demo.Options{Size: demo.One}, "j.hale")
-	a = v.get(vulnHref(kernelKey)).has(t, 200, "Linux kernel is out of date", "6.12.90-2", "6.12.122-1", "Closes 1,081 CVEs of 1,178", "97 CVEs wait for the next update from Debian", "Restart log-01", "Scan again to check", "Not checked", "All 1,178 CVEs on log-01", "1 to 10 of 1,178", "778")
+	a = v.get(vulnHref(kernelKey)).has(t, 200, "Linux kernel is out of date", "6.12.90-2", "6.12.122-1", "Closes 1,081 CVEs of 1,178", "97 CVEs wait for the next update from Debian", "Restart log-01", "Scan again to check", "595 of 1,178 CVEs on log-01", "This kernel uses the part", "Loaded now", "456 more CVEs", "127 more CVEs", "1 to 10 of 595", "403")
 	if n := strings.Count(a.Body, `class="conds"`); n != 1 {
 		t.Errorf("%d tables of conditions", n)
 	}
-	a.hasNot(t, "Protected", "Not in use", "not exposed", "by version")
+	a.hasNot(t, "Protected", "not exposed", "by version")
+	v.get(vulnHref(kernelKey)+"?ans=not_in_use").has(t, 200, "Not in this build of the kernel", "1 to 10 of 127")
 	v.get(vulnHref(kernelKey)+"?in=ebt_snat").has(t, 200, "CVE-2026-53266", "CVEs 1 of 1,178")
 	v.get(vulnHref(kernelKey)+"?sev=critical&page=2").has(t, 200, "11 to 20 of ")
 }

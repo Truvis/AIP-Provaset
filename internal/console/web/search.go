@@ -119,7 +119,7 @@ func (s *Server) searched(r *Request, first int) (*searchPage, error) {
 	add(cves)
 	programs := searchGroup{Name: "Programs"}
 	for _, x := range found.Programs {
-		programs.Hits = append(programs.Hits, searchHit{Icon: "box", Text: core.Visible(x.Name, 100), Href: address("/machines/"+x.First.ID+"/software", url.Values{"in": {x.Name}}), Sub: "on " + onMachines([]core.MachineRef{x.First}, x.Machines)})
+		programs.Hits = append(programs.Hits, searchHit{Icon: "box", Text: core.Visible(x.Name, 100), Href: address("/machines/"+x.First.ID+"/software", url.Values{"q": {x.Name}}), Sub: "on " + onMachines([]core.MachineRef{x.First}, x.Machines)})
 	}
 	add(programs)
 	ports := searchGroup{Name: "Ports"}

@@ -507,16 +507,24 @@ func TestConnectionThatBreaks(t *testing.T) {
 	if was.Verdict != model.VerdictExposed || was.State != core.FindingOpen {
 		t.Fatalf("the finding: %+v", was)
 	}
-	all := int(srv.commands.Load())
-	if all < 4 {
-		t.Fatalf("a scan has %d commands", all)
-	}
 	// The package was updated since, so a scan that is read to its end closes the
 	// finding, and only such a scan.
 	srv.change(func() {
 		srv.files = maps.Clone(srv.files)
 		srv.files["/var/lib/dpkg/status"] = strings.ReplaceAll(srv.files["/var/lib/dpkg/status"], "2.36-9", "2.36-9+deb12u3")
 	})
+	// Less is asked about a machine without a flaw, so the commands of such a scan are counted.
+	twin := serveSSH(t, hostKey(t))
+	twin.change(func() { twin.authorized, twin.files = publicKey(t, r.key), srv.files })
+	other := r.ssh("db-02", twin.addr, r.key)
+	r.approve(other)
+	if x := r.one(other); x.State != core.TargetCompleted || x.Counts.Exposed != 0 {
+		t.Fatalf("the scan that is counted: %+v", x)
+	}
+	all := int(twin.commands.Load())
+	if all < 4 {
+		t.Fatalf("a scan has %d commands", all)
+	}
 	for n := 1; n <= all; n++ {
 		r.wait(time.Hour)
 		srv.change(func() { srv.endsAfter = n })

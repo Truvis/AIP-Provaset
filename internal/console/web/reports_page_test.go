@@ -218,6 +218,9 @@ func TestReportFromOtherPages(t *testing.T) {
 	if strings.Contains(a.Body, `name="on"`) {
 		t.Error("a report about one vulnerability asks for machines")
 	}
+	// A machine leads to the report about it, with the same number to fix.
+	to = v.get("/machines/"+demo.ID("machine", "db-replica-01")).href(t, "/reports?type=machine")
+	v.get(to).has(t, 200, "All about it").shows(t, "db-replica-01", "2 to fix")
 	v.get("/tasks/calendar").has(t, 200, "Tasks for each person")
 	// The filter of a list goes along: the work of one person, and the data of the rest.
 	to = v.get("/vulnerabilities?who="+demo.ID("user", "s.iyer")).href(t, "/reports?type=work")

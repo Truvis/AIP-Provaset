@@ -243,7 +243,7 @@ func (s *VulnService) rows(ctx context.Context, r Reader, q VulnReportQuery, lis
 		if err := s.detail(ctx, r, base, part); err != nil {
 			return nil, err
 		}
-		programs := map[string][]RunningProgram{}
+		programs := map[string][]RestartProgram{}
 		if q.Steps {
 			var keys []string
 			for _, t := range part {
@@ -307,7 +307,7 @@ func (s *VulnService) rows(ctx context.Context, r Reader, q VulnReportQuery, lis
 
 // steps are what somebody has to do for a thing, in the words of its page. The last one is
 // always a scan: only that proves it.
-func (s *VulnService) steps(ctx context.Context, r Reader, t *thing, machines []string, programs []RunningProgram) ([]VulnDo, error) {
+func (s *VulnService) steps(ctx context.Context, r Reader, t *thing, machines []string, programs []RestartProgram) ([]VulnDo, error) {
 	var out []VulnDo
 	add := func(text, command string) { out = append(out, VulnDo{Text: text, Command: command}) }
 	has := func(kinds ...FixKind) bool {
@@ -559,12 +559,14 @@ func (s *VulnService) FlawsFor(ctx context.Context, r Reader, key string, machin
 			x := &part[i]
 			for _, one := range found[x.ID] {
 				x.FixedVersion = cmp.Or(x.FixedVersion, one.FixedVersion)
-				if one.Answer() != x.Answer || one.Origin != OriginDetection {
+				if one.Answer() != x.Answer {
 					continue
 				}
-				result, err := r.FindingResult(ctx, one.ID)
-				if err != nil {
-					return nil, err
+				var result *model.Finding // what only the version data has says no more than its row
+				if one.Origin == OriginDetection {
+					if result, err = r.FindingResult(ctx, one.ID); err != nil {
+						return nil, err
+					}
 				}
 				conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
 				x.Why = Judge(conditions, alone).Why

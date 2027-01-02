@@ -2,8 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://provaset.example/schema/bundle.schema.json",
   "title": "provaset bundle lines",
-  "description": "The JSON objects inside the bundle files of the content index (SPEC section 7.1): the header line and the package lines of rows/<distro>-<release>.jsonl.gz, the header line and the CVE lines of meta/<year>.jsonl.gz, and signals.json.gz. A rows file of version 1.3 is about something else than packages of a distribution: windows_header with windows_line, maker_header with maker_line or branch_line. Order of lines and lists, repeated ids and version syntax are rules of the engine and are not expressed here.",
-  "anyOf": [{"$ref": "#/$defs/rows_header"}, {"$ref": "#/$defs/rows_line"}, {"$ref": "#/$defs/windows_header"}, {"$ref": "#/$defs/windows_line"}, {"$ref": "#/$defs/maker_header"}, {"$ref": "#/$defs/maker_line"}, {"$ref": "#/$defs/branch_line"}, {"$ref": "#/$defs/meta_header"}, {"$ref": "#/$defs/meta_line"}, {"$ref": "#/$defs/signals"}],
+  "description": "The JSON objects inside the bundle files of the content index (SPEC section 7.1): the header line and the package lines of rows/<distro>-<release>.jsonl.gz, the header line and the CVE lines of meta/<year>.jsonl.gz, signals.json.gz, and the header, the rules and the places of kernel.jsonl.gz. A rows file of version 1.3 is about something else than packages of a distribution: windows_header with windows_line, maker_header with maker_line or branch_line. Order of lines and lists, repeated ids and version syntax are rules of the engine and are not expressed here.",
+  "anyOf": [{"$ref": "#/$defs/rows_header"}, {"$ref": "#/$defs/rows_line"}, {"$ref": "#/$defs/windows_header"}, {"$ref": "#/$defs/windows_line"}, {"$ref": "#/$defs/maker_header"}, {"$ref": "#/$defs/maker_line"}, {"$ref": "#/$defs/branch_line"}, {"$ref": "#/$defs/meta_header"}, {"$ref": "#/$defs/meta_line"}, {"$ref": "#/$defs/signals"},
+    {"$ref": "#/$defs/kernel_header"},
+    {"$ref": "#/$defs/kernel_rule"},
+    {"$ref": "#/$defs/kernel_place"}],
   "$defs": {
     "cve": {"description": "A CVE id without the prefix CVE-.", "type": "string", "pattern": "^[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
     "cves": {"description": "In ascending byte order.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/cve"}},
@@ -289,6 +292,90 @@
         "url": {"$ref": "detection.schema.json#/$defs/url"},
         "licence": {"type": "string", "minLength": 1, "maxLength": 200},
         "kev": {"description": "In ascending order of id.", "type": "array", "minItems": 1, "maxItems": 100000, "items": {"$ref": "#/$defs/kev"}}
+      }
+    },
+    "kernel_header": {
+      "description": "First line of kernel.jsonl.gz (SPEC section 7.5). The rules follow, and behind them the places.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "feed", "feed_time", "url", "licence", "trees", "rules"],
+      "properties": {
+        "kind": {"const": "kernel"},
+        "schema_version": {"const": "1.0"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "rules": {"description": "How many of the lines that follow are rules.", "type": "integer", "minimum": 1, "maximum": 200000},
+        "trees": {
+          "description": "The series of the kernel whose build rules were read. A place names them by their number in this list, from 0.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version", "checked"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^(el)?[0-9]{1,3}(\\.[0-9]{1,3})?$"},
+              "version": {"type": "string", "minLength": 1, "maxLength": 100},
+              "checked": {
+                "description": "Real builds whose parts the rules named.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["distro", "release", "build", "parts", "named", "denied"],
+                  "properties": {
+                    "distro": {"$ref": "index.schema.json#/$defs/distro"},
+                    "release": {"$ref": "index.schema.json#/$defs/release"},
+                    "build": {"type": "string", "minLength": 1, "maxLength": 100},
+                    "parts": {"type": "integer", "minimum": 1},
+                    "named": {"type": "integer", "minimum": 0},
+                    "denied": {"type": "integer", "minimum": 0}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "kernel_settings": {"type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9_]{1,120}$"}},
+    "kernel_rule": {
+      "description": "One way of a source file into a kernel.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 0,
+      "properties": {
+        "part": {"description": "The part that it becomes. Absent for a file that can only be built into the kernel itself.", "type": "string", "pattern": "^[A-Za-z0-9_.+@,-]{1,100}$"},
+        "needs": {"description": "Settings that the part needs, without CONFIG_. All of them have to be on.", "$ref": "#/$defs/kernel_settings"},
+        "piece": {"description": "Settings that the file needs beside them, to be in the part.", "$ref": "#/$defs/kernel_settings"},
+        "unsure": {"description": "The build rules have a condition that could not be read.", "const": true}
+      }
+    },
+    "kernel_rules": {"type": "array", "maxItems": 2000, "uniqueItems": true, "items": {"type": "integer", "minimum": 0}},
+    "kernel_place": {
+      "description": "Flaws whose files are in the same place in every tree: the rules by their number, and other ones for some trees. Without a rule the files become no part of any kernel.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ids", "rules"],
+      "properties": {
+        "ids": {"$ref": "#/$defs/cves"},
+        "rules": {"$ref": "#/$defs/kernel_rules"},
+        "else": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trees", "rules"],
+            "properties": {
+              "trees": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 63}},
+              "rules": {"$ref": "#/$defs/kernel_rules"}
+            }
+          }
+        }
       }
     },
     "kev": {

@@ -306,7 +306,7 @@ func notScanned(state core.DataState) (out []Pair) {
 		out = append(out, Pair{Text: count(state.NotChecked, "machine was not scanned", "machines were not scanned"), Href: "/settings/logins/refused"})
 	}
 	if state.NotCompared > 0 {
-		out = append(out, Pair{Text: count(state.NotCompared, "machine could not be compared", "machines could not be compared"), Href: "/machines"})
+		out = append(out, Pair{Text: count(state.NotCompared, "machine could not be compared", "machines could not be compared"), Href: "/machines?st=not_compared"})
 	}
 	if state.Paused > 0 {
 		out = append(out, Pair{Text: count(state.Paused, "machine is paused", "machines are paused"), Href: "/machines?enabled=false"})

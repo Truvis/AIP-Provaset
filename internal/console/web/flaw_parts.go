@@ -74,19 +74,6 @@ func attackOptions() []Option {
 	return out
 }
 
-// attackChip is the answer at the head of a page.
-func attackChip(a core.Attack) Chip {
-	switch a {
-	case core.AttackUsed:
-		return Chip{Text: core.AttackLabel(a), Icon: "flag-on", Kind: "used"}
-	case core.AttackCodePublic:
-		return Chip{Text: core.AttackLabel(a), Icon: "code"}
-	case core.AttackNoReport:
-		return Chip{Text: "No report of attacks found", Icon: "eye"}
-	}
-	return Chip{Text: "Attacks: not known", Icon: "question"}
-}
-
 // attackChangeLook is how a change of what is known looks in a list.
 func attackChangeLook(c core.AttackChange) (icon, tone string) {
 	switch {
@@ -285,12 +272,6 @@ func (s *Server) attackRecord(ctx context.Context, r *Request, id string) (core.
 		return core.NewAttackRecord(&model.AttackRecord{ID: id, Answer: core.AttackNotKnown, Missing: model.AttackNotNamed}, ""), nil
 	}
 	return s.opts.Services.Attacks.Record(ctx, r.Principal, id)
-}
-
-// attackOf is the answer alone, for a list whose rows do not have it.
-func (s *Server) attackOf(ctx context.Context, r *Request, id string) (core.Attack, error) {
-	x, err := s.attackRecord(ctx, r, id)
-	return x.Answer, err
 }
 
 // flawReports are the links of the organisation, and the ticket of a finding.
