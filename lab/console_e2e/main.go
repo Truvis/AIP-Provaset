@@ -954,7 +954,7 @@ func (r *run) byHand() {
 	page = r.admin.page(page.submit("/machines/"+m.id+"/host-key/fetch", nil, 303).next(), "Compare the key", "Show the key on "+m.name+" itself")
 	check(m.logins() == 0, "somebody has logged in to %s before its key was compared", m.name)
 	// The whole output of the command, as somebody selects it. A field of one line has no line breaks.
-	printed := strings.ReplaceAll(m.sh(html.UnescapeString(page.find(`(?s)<code[^>]*>(for f in [^<]*)</code>`))), "\n", " ")
+	printed := strings.ReplaceAll(m.sh(html.UnescapeString(page.find(`<code[^>]*>([^<]*ssh-keygen -l [^<]*)</code>`))), "\n", " ")
 	other := page.submit("/machines/"+m.id+"/host-key", url.Values{"line": {"256 SHA256:" + strings.Repeat("A", 43) + " root@lab (ED25519)"}}, 303).next()
 	page = r.admin.page(r.admin.page(other, "These are two different keys").find(`href="([^"]*)"[^>]*>(?:<svg.{0,200}?</svg>)?Compare again`), "Compare the key")
 	page.submit("/machines/"+m.id+"/host-key", url.Values{"line": {printed}}, 303)
