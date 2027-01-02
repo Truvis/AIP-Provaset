@@ -219,6 +219,19 @@ def test_from_two_readers_to_the_file(place, capsys):
     assert not any(cve[4:] in text for cve in SECRET) and "checked_by\":[\"checker" not in text.replace(" ", ""), "nobody learns which the known ones were"
 
 
+def test_a_release_that_has_packets_alone_is_packed_too(place, tmp_path, monkeypatch):
+    data, work = place
+    for who in packets.READERS:
+        says(work / "packets" / "openssh-1", who, {cve: ["somebody-opens-it"] for cve in FLAWS})
+    assert join.join("openssh-1", work, NOW, data=data) == join.DONE
+    monkeypatch.setattr(write, "DATA", data)
+    assert [path.name for path in write.sources()] == ["debian-12.jsonl", "debian-13.jsonl"] and not (data / "debian-12.jsonl").exists()
+    entries = write.write(write.sources(), tmp_path / "out")
+    assert [(one["distro"], one["release"]) for one in entries] == [("debian", "12"), ("debian", "13")] and sorted(p.name for p in (tmp_path / "out" / "applies").iterdir()) == ["debian-12.jsonl.gz", "debian-13.jsonl.gz"]
+    contents, _ = write.check(data / "debian-12.jsonl")
+    assert len(contents) == 6 and not contents.proven()
+
+
 def test_what_a_packet_cost(place):
     data, work = place
     for who in packets.READERS:
