@@ -95,7 +95,12 @@ func check(ok bool, format string, args ...any) {
 	}
 }
 
+// patience multiplies every limit of wait. The race detector makes the console about ten
+// times slower, and then a limit says nothing about it.
+var patience time.Duration = 1
+
 func wait(what string, limit time.Duration, f func() bool) {
+	limit *= patience
 	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
 		if f() {
 			return
@@ -154,6 +159,9 @@ func main() {
 	until := flag.String("until", "", "end after the step whose name begins like this, for a look with -keep: -until repair")
 	flag.Parse()
 
+	if *race {
+		patience = 10
+	}
 	r := &run{until: *until, only: *only, image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
 	code := 0
 	func() {
