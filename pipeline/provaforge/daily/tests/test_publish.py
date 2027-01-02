@@ -291,12 +291,12 @@ def test_a_run_that_was_cut_off_is_found_by_the_next_one(origin, clone):
     (one,) = tree.left()
     assert one.branch == "daily/2027-01-05" and [line["id"] for line in one.lines] == ["CVE-2026-0001"]
     line = preflight.earlier(DAY)
-    assert line.state == "weak" and "git switch daily/2027-01-05, then publish" in line.text
+    assert line.state == "weak" and "git switch -C daily/2027-01-05 origin/daily/2027-01-05, then publish" in line.text
     from provaforge.daily import worklist
 
     assert "CVE-2026-0001" in worklist.handled(there / "content", DAY, one.lines) and "CVE-2026-0001" not in worklist.handled(there / "content", DAY)
     assert "a person decides" in preflight.earlier(date(2027, 1, 20)).text, "only-adds refuses lines that old, so a run would try for ever"
-    git(there, "switch", "--quiet", "daily/2027-01-05")
+    git(there, "switch", "--quiet", "-C", "daily/2027-01-05", "origin/daily/2027-01-05")  # a clone of one branch knows no shorter way
     assert go(StandIn(origin), there)[0] == 0
     tree.fetch()
     assert tree.left() == [] and preflight.earlier(DAY).state == "ok", "the branch stays on GitHub after its merge, and is not taken for an open one"
