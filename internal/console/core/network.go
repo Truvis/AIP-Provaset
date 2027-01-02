@@ -24,6 +24,25 @@ type NetworkPolicy struct {
 	// Setting is the name of the list of allowed networks in the
 	// configuration, for messages. "" means "network.allowed_networks".
 	Setting string
+	// FromEnv: the lists come from variables of the environment (compose.yaml),
+	// so a message names those.
+	FromEnv bool
+}
+
+// envNames are the variables of compose.yaml for the lists of networks.
+var envNames = map[string]string{
+	"network.allowed_networks":      "PROVASET_NETWORKS",
+	"network.denied_networks":       "PROVASET_NETWORKS_EXCEPT",
+	"network.notification_networks": "PROVASET_MAIL_NETWORKS",
+	"network.discovery_networks":    "PROVASET_FIND_IN",
+}
+
+// named is how a message names a list.
+func (p NetworkPolicy) named(setting string) string {
+	if name := envNames[setting]; p.FromEnv && name != "" {
+		return name
+	}
+	return setting
 }
 
 // specialRanges are never opened by a wide entry such as 0.0.0.0/0. The entry
@@ -101,7 +120,7 @@ func (p NetworkPolicy) check(addr netip.Addr) error {
 	}
 	for _, d := range p.Denied {
 		if d.Contains(addr) {
-			return refuse("network.denied_networks has " + d.String() + ".")
+			return refuse(p.named("network.denied_networks") + " has " + d.String() + ".")
 		}
 	}
 	for _, l := range p.ListsOnly {
@@ -117,14 +136,14 @@ func (p NetworkPolicy) check(addr netip.Addr) error {
 			return a.Contains(addr) && a.Bits() >= s.network.Bits()
 		})
 		if !opened {
-			return refuse("it is " + s.what + ". Only an entry of " + p.setting() + " inside " + s.network.String() + " opens it.")
+			return refuse("it is " + s.what + ". Only an entry of " + p.named(p.setting()) + " inside " + s.network.String() + " opens it.")
 		}
 		return nil
 	}
 	if slices.ContainsFunc(p.Allowed, func(a netip.Prefix) bool { return a.Contains(addr) }) {
 		return nil
 	}
-	return refuse("it is outside of " + p.setting() + " (" + p.networks() + "). Whoever runs the server can add one: " + p.remedy() + ".")
+	return refuse("it is outside of " + p.named(p.setting()) + " (" + p.networks() + "). Whoever runs the server can add one: " + p.remedy() + ".")
 }
 
 func (p NetworkPolicy) setting() string {
@@ -134,9 +153,12 @@ func (p NetworkPolicy) setting() string {
 	return p.Setting
 }
 
-// remedy is the command that changes the list. It takes the whole list and not
+// remedy is the command, or the variable, that changes the list. It takes the whole list and not
 // only what is new.
 func (p NetworkPolicy) remedy() string {
+	if p.FromEnv {
+		return "the variable " + p.named(p.setting()) + " with the whole list, and then a new deploy"
+	}
 	option := "--networks"
 	switch p.setting() {
 	case "network.notification_networks":

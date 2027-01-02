@@ -107,6 +107,9 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 	var page notificationsPage
 	if s.opts.NotificationsOff {
 		c := newCommand("network:\n  notification_networks:\n    - 10.20.0.25/32")
+		if s.opts.Deployed {
+			c = newCommand("PROVASET_MAIL_NETWORKS=10.20.0.25/32")
+		}
 		page.Off = &c
 	} else if len(list) == 0 {
 		page.Start = &Empty{Icon: "inbox", Head: "Nobody gets a message yet", Actions: []Button{{Href: "/settings/notifications/new?kind=smtp", Text: "Add a mail server", Icon: "plus", Main: true}, {Href: "/settings/notifications/new?kind=webhook", Text: "Add a web address"}}}

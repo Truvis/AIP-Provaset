@@ -149,7 +149,8 @@ docs/                 contract, architecture, authoring guide, security notes, r
 design/               the approved look of the console
 .github/workflows/    ci, image, the releases of content and of version data
 Dockerfile            scanner image: static binary on an empty base, non-root
-docker-compose.yml    the scanner as a service
+compose.yaml          the console with its helpers, for Docker Compose, Dockhand, Portainer
+.env.example          its variables
 Makefile              build, test, lint, release and lab targets
 ```
 

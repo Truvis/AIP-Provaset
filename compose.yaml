@@ -1,0 +1,150 @@
+# Provaset with its web console, for Docker Compose, Dockhand, Portainer, Dockge
+# and Komodo. This file and a few variables are all it needs: no script, no file
+# of the machine, no shell.
+#
+#   1. Fill in PROVASET_NETWORKS and PROVASET_ADDRESS. .env.example explains every
+#      variable. Beside this file it is called .env
+#   2. docker compose up -d, or the button of your program
+#   3. The log of the container "console" ends with the setup token. Open the
+#      address and type it
+#
+# The README has the steps for each program, updates and backups. An update is
+# "fetch the images again and deploy". The volumes keep everything.
+
+name: provaset
+
+# What holds for every container: no rights, never root, and nothing to write to
+# but its volumes.
+x-careful: &careful
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-helper: &helper
+  <<: *careful
+  image: ${PROVASET_IMAGE:-ghcr.io/truvis/provaset}:tools-${PROVASET_TAG:-latest}
+  init: true
+
+services:
+  # The scanner and its web pages. It is the only one with an open port. It has the
+  # master key, and it cannot sign content.
+  console:
+    <<: *careful
+    image: ${PROVASET_IMAGE:-ghcr.io/truvis/provaset}:${PROVASET_TAG:-latest}
+    command: ["console", "--from-env"]
+    # A new version starts after the backup, and there is content to scan with.
+    depends_on:
+      backup: {condition: service_healthy}
+      sign: {condition: service_healthy}
+    environment:
+      PROVASET_NETWORKS: "${PROVASET_NETWORKS:?fill it in. It names the networks that may be scanned, for example 192.168.1.0/24}"
+      PROVASET_ADDRESS: "${PROVASET_ADDRESS:?fill it in. It is the address as you type it into the browser, for example https://192.168.1.20:8443}"
+      PROVASET_PORT: ${PROVASET_PORT:-8443}
+      PROVASET_NETWORKS_EXCEPT: ${PROVASET_NETWORKS_EXCEPT:-}
+      PROVASET_FIND_IN: ${PROVASET_FIND_IN:-}
+      PROVASET_MAIL_NETWORKS: ${PROVASET_MAIL_NETWORKS:-}
+      PROVASET_REQUIRE_CODES: ${PROVASET_REQUIRE_CODES:-no}
+      PROVASET_REVERSE_PROXY: ${PROVASET_REVERSE_PROXY:-}
+      PROVASET_MASTER_KEY: ${PROVASET_MASTER_KEY:-}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${PROVASET_LISTEN:-0.0.0.0}:${PROVASET_PORT:-8443}:8443"
+    volumes:
+      - console:/console
+      - master-key:/key
+      - published:/published:ro
+    tmpfs:
+      - /tmp
+      - /data:ro,size=64k # the image has a volume there that the console does not use
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--from-env"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+    stop_grace_period: 40s
+    labels:
+      dockhand.url: "[Provaset](${PROVASET_ADDRESS})"
+
+  # Reads the public lists of flaws, at the first start and then once a day. It is
+  # the only one that needs the internet, and it has no key.
+  fetch:
+    <<: *helper
+    command: ["helper", "fetch"]
+    depends_on:
+      sign: {condition: service_healthy}
+    environment:
+      PROVASET_VERSION_DATA: ${PROVASET_VERSION_DATA:-linux programs windows network}
+      PROVASET_UPDATE_AT: "${PROVASET_UPDATE_AT:-03:10}"
+      PROVASET_HTTPS_PROXY: ${PROVASET_HTTPS_PROXY:-}
+      PROVASET_PROXY_CA: ${PROVASET_PROXY_CA:-}
+      TZ: ${TZ:-UTC}
+    networks: [internet]
+    volumes:
+      - version-data:/fetch
+      - published:/published:ro
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "helper", "healthy", "fetch"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+
+  # Makes the key that signs content on this machine and signs with it. No network.
+  sign:
+    <<: *helper
+    command: ["helper", "sign"]
+    network_mode: none
+    volumes:
+      - signing:/sign
+      - published:/published
+      - version-data:/fetch:ro
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "helper", "healthy", "sign"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+
+  # Makes a backup every day, and one before a new version touches the data. In a
+  # terminal of it: backup, restore, reset-password. No network, no master key.
+  backup:
+    <<: *helper
+    command: ["helper", "backups"]
+    network_mode: none
+    environment:
+      PROVASET_BACKUPS: ${PROVASET_BACKUPS:-7}
+      PROVASET_UPDATE_AT: "${PROVASET_UPDATE_AT:-03:10}"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - console:/console
+      - signing:/sign
+      - published:/published
+      - backups:/backups
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "helper", "healthy", "backup"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+
+networks:
+  default:
+  internet:
+
+volumes:
+  console: # the database: users, machines, findings, reports
+  master-key: # opens the logins in the database. Keep a copy of it elsewhere
+  published: # signed content, which every scan reads
+  signing: # the key that signs on this machine
+  version-data: # the lists as they were downloaded, 1.5 GB. Can be made again
+  backups:

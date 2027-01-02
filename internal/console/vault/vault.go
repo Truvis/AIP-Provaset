@@ -116,6 +116,27 @@ func Open(ctx context.Context, keyFile string, s core.Store, opts Options) (*Vau
 	return v, nil
 }
 
+// Fits says whether a key file has the master key of a database. It changes
+// nothing. A database without a mark has no secrets yet, and every key fits.
+func Fits(ctx context.Context, keyFile string, s core.Store) error {
+	master, err := readMasterKey(keyFile)
+	if err != nil {
+		return err
+	}
+	var mark core.Setting
+	err = s.View(ctx, func(r core.Reader) (err error) {
+		mark, err = r.Setting(ctx, checkKey)
+		return err
+	})
+	if errors.Is(err, core.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return (&Vault{now: time.Now, master: master}).compare(mark, keyFile)
+}
+
 // CheckKeyFile reads a master key file and says what is wrong with its
 // contents.
 func CheckKeyFile(file string) error {

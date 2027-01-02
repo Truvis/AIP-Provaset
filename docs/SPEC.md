@@ -54,7 +54,7 @@ content/platforms.json, retired.json   until when releases, models and programs 
 pipeline/                  Python package provaforge, pyproject.toml, tests
 lab/                       Docker fixtures and the end-to-end harness
 docs/                      this file, architecture, authoring guide, security notes, runbook
-Dockerfile, docker-compose.yml, Makefile, .github/workflows/
+Dockerfile, compose.yaml, .env.example, Makefile, .github/workflows/
 ```
 
 Go module path: `provaset`. Go 1.27. Python 3.11 or later.

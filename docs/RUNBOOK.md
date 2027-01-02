@@ -29,6 +29,20 @@ The check "A run without a person only adds" is red for a pull request of the Ac
 
 Pull requests opened by a workflow with the workflow token do not start other workflows. To get `ci` results on a release or proposal pull request, start `ci` by hand on its branch (Actions, ci, Run workflow, choose the branch), or close and reopen the pull request.
 
+### 1.1 The images
+
+`.github/workflows/image.yml` builds both images after every change of `main` and publishes them as a pair: the scanner with its console, and the helper that signs content and makes version data.
+
+| Tag of the scanner | Tag of the helper | It is |
+| --- | --- | --- |
+| `latest` | `tools-latest` | What was built last from `main`. `compose.yaml` takes it when nobody says otherwise |
+| `0.7.0` | `tools-0.7.0` | The first build that had this number. It never moves, so somebody who stays on it gets nothing new |
+| `scanner-<key>` | `tools-<key>` | The build of exactly this source code. `scripts/install.sh` looks for it |
+
+**A new number** is a change of `EngineVersion` in `internal/model/doc.go` and of `VERSION` in the root `Dockerfile`. The next build of `main` publishes it. Until then every change is in `latest` alone, also a repair that matters for people who stay on the number. So give a number after each repair that they should have.
+
+A number that is wrong is not replaced. Delete its two tags under Packages on GitHub, and publish the next one.
+
 ## 2. Key generation
 
 Two kinds of key exist. Do not mix them.
@@ -728,6 +742,7 @@ None of this was tried on GitHub yet. The answers of GitHub were played by a sta
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |
 | Back up | The state directory (`state.json` and `sets/`). Losing it loses the rollback floor, and the scanner starts from zero at the next pull. Never edit files in it |
 | Upgrade the scanner | Build or pull the new image and restart with the same volumes. Content that needs a newer engine is refused until then, with a clear message |
+| Upgrade a console from `compose.yaml` | Fetch both images again and deploy. It makes a backup before (`docs/COMPOSE.md` section 4) |
 | Upgrade the web console | `scripts/update-console.sh`. It makes a backup, keeps a copy of the data, starts the new version and goes back by itself when that does not start. By hand: `provaset console backup`, which also works with the new program before it has changed anything, then the new image with the same directories. The new version brings the database to its schema at the first start and writes that into its log. From then on the old version refuses the database, so the way back is the backup. Machines, findings, exceptions, reports, plans, users, keys and sessions stay as they are, and so do the addresses of pages. Scans of before have no log, and "why not" has its answers after the next scan |
 | Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, `intel/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
 

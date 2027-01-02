@@ -36,6 +36,7 @@ type ContentOptions struct {
 	// The settings of the configuration.
 	Source, TrustDir, StateDir string
 	AddedSource                string // empty: the directory added of Source
+	StatusFile                 string // what the helper says about the version data, empty: there is none
 	PullInterval, PullJitter   time.Duration
 	MaxAge                     time.Duration // 0: content of any age is used
 
@@ -323,12 +324,13 @@ func (c *Content) Name() string { return "content" }
 
 // Run loads the stored content, pulls at once, and then pulls again and again.
 // The next pull starts one interval and a random part of the jitter after the
-// end of the one before.
+// end of the one before, and at once when a source directory has new content.
 func (c *Content) Run(ctx context.Context) error {
 	c.load(ctx)
 	close(c.loaded)
 	c.changed()
 	for {
+		seen := c.sourceMark()
 		// The outcome is on the page of the content and in the log.
 		c.pullOnce(ctx, core.System("content"))
 		if !c.asked.Swap(true) {
@@ -344,8 +346,12 @@ func (c *Content) Run(ctx context.Context) error {
 		for left := wait; left > 0; {
 			// Content can become stale between two pulls.
 			step := min(left, time.Hour)
-			if !sleep(ctx, step) {
+			fresh, ok := c.waitFor(ctx, step, seen)
+			if !ok {
 				return nil
+			}
+			if fresh {
+				break
 			}
 			left -= step
 			if err := c.tellStale(ctx); err != nil && ctx.Err() == nil {
@@ -731,6 +737,7 @@ func (c *Content) status() core.ContentStatus {
 	c.mu.Unlock()
 	s.Source, s.PullInterval, s.MaxAge, s.Keys, s.Revoked = c.opts.Source, c.opts.PullInterval, c.opts.MaxAge, c.keys(), []string{}
 	s.Feeds, s.Kinds = []core.FeedStatus{}, []model.DataKindState{}
+	s.Helper = helperStatus(c.opts.StatusFile, now)
 	select {
 	case <-c.loaded:
 	default:

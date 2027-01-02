@@ -86,6 +86,9 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	if at := self.BackupAt; at.IsZero() {
 		add("Last backup", "None is known", "", "", false)
 		c := newCommand("scripts/backup-console.sh")
+		if s.opts.Deployed { // in a terminal of the container backup
+			c = newCommand("backup")
+		}
 		page.Health[len(page.Health)-1].Command = &c
 	} else {
 		add("Last backup", sentence(momentIn(r.Now, at)), fileSize(self.BackupSize), "", days(at, r.Now) <= backupDays)

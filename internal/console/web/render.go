@@ -58,6 +58,8 @@ type View struct {
 	Flash *Flash
 	// AskZone is set while nobody knows the time zone of the reader: see askZone.
 	AskZone bool
+	// Deployed: see Options.Deployed.
+	Deployed bool
 	// Sample is the notice of a console that shows invented data. "" in a real
 	// one.
 	Sample string
@@ -182,7 +184,7 @@ func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, tit
 		return core.Internal(fmt.Errorf("there is no page template %q", page))
 	}
 	view := View{Product: brand.Name, Version: brand.Version, Page: page, Title: title, Path: r.URL.Path, Here: "/",
-		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Sample: s.opts.Sample, Old: t.old,
+		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Sample: s.opts.Sample, Deployed: s.opts.Deployed, Old: t.old,
 		opens: func(address string) bool { return s.mayOpen(r.Principal, address) }}
 	if r.Method == http.MethodGet {
 		view.Here = r.URL.RequestURI()

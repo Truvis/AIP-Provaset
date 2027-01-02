@@ -34,3 +34,6 @@ __pycache__/
 *.egg-info/
 .ruff_cache/
 lab/realtests/vm/images/
+
+# The variables of compose.yaml, with the addresses of a person and maybe a key.
+/.env

@@ -139,6 +139,9 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 	networks = slices.DeleteFunc(networks, func(n core.SearchNetwork) bool { return n.Network == "" })
 	page := discoveryPage{Form: form}
 	config := newCommand("network:\n  discovery_networks:\n    - 10.20.0.0/16\n    - 192.168.8.0/24")
+	if s.opts.Deployed {
+		config = newCommand("PROVASET_FIND_IN=10.20.0.0/16 192.168.8.0/24")
+	}
 	if page.Off = &config; len(networks) == 0 {
 		return s.Render(w, r, status, "settings-discovery", "Discovery", page)
 	}

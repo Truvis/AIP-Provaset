@@ -77,9 +77,9 @@ The pull verifies the index signature against the keys in the trust directory be
 ```sh
 make docker
 cp examples/provaset.yaml /etc/provaset/provaset.yaml      # edit content.source and targets
-PROVASET_CONFIG=/etc/provaset/provaset.yaml PROVASET_TRUST_DIR=/etc/provaset/trust docker compose up -d
-docker compose logs -f scanner
-docker compose cp scanner:/data/reports ./reports
+PROVASET_CONFIG=/etc/provaset/provaset.yaml PROVASET_TRUST_DIR=/etc/provaset/trust docker compose -f examples/scanner/docker-compose.yml up -d
+docker compose -f examples/scanner/docker-compose.yml logs -f scanner
+docker compose -f examples/scanner/docker-compose.yml cp scanner:/data/reports ./reports
 ```
 
 Before the first release, try the service with the content of `make content-release-dev`. The compose file mounts it at `/content`:
@@ -88,7 +88,7 @@ Before the first release, try the service with the content of `make content-rele
 sed 's#^  source: .*#  source: /content#' examples/provaset.yaml > dist/provaset.yaml   # then edit targets
 export PROVASET_CONFIG="$PWD/dist/provaset.yaml"
 export PROVASET_CONTENT_DIR="$PWD/dist/content" PROVASET_TRUST_DIR="$PWD/dist/content/keys"
-docker compose up -d
+docker compose -f examples/scanner/docker-compose.yml up -d
 ```
 
 `provaset run` pulls content on an interval with jitter, scans the configured targets on a schedule and writes one report per round. The configuration keys are listed in `examples/README.md`.

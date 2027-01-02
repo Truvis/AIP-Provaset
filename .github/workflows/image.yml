@@ -2,17 +2,25 @@
 # build them: the scanner with its console, and the helper that signs content.
 #
 #   ghcr.io/truvis/provaset:latest            the scanner and console
-#   ghcr.io/truvis/provaset:scanner-<key>     the same, by its source code
-#   ghcr.io/truvis/provaset:tools-<key>       the helper, by its source code
+#   ghcr.io/truvis/provaset:tools-latest      the helper that belongs to it
+#   ghcr.io/truvis/provaset:0.7.0             both by the version number, for
+#   ghcr.io/truvis/provaset:tools-0.7.0       somebody who stays on a version
+#   ghcr.io/truvis/provaset:scanner-<key>     both by their source code
+#   ghcr.io/truvis/provaset:tools-<key>
+#
+# compose.yaml takes the first four, always as a pair. A number is given once, by
+# the first build that has it, and never moves: what comes after it is "latest"
+# until internal/model/doc.go has the next number.
 #
 # <key> is a checksum of the files that the images are built from (ready_key in
 # scripts/lib/common.sh). scripts/install.sh computes it from its own checkout
 # and takes these images only when it is the same.
 #
-# The last job does on an empty machine what the README tells a person to do.
+# The last two jobs do on an empty machine what the README tells a person to do,
+# one with the scripts and one with compose.yaml.
 #
-# The package is public since its first run on 1 January 2027. The last job
-# fetches it without a login, so it warns when that changes.
+# The package is public since its first run on 1 January 2027. These jobs fetch
+# it without a login, so they notice when that changes.
 name: image
 
 on:
@@ -53,8 +61,8 @@ jobs:
           . scripts/lib/common.sh
           key=$(ready_key)
           build_images "$READY_IMAGES:scanner-$key" "$READY_IMAGES:tools-$key"
-          docker tag "$READY_IMAGES:scanner-$key" "$READY_IMAGES:latest"
           echo "key=$key" >>"$GITHUB_OUTPUT"
+          echo "version=$(sed -n 's/^const EngineVersion = "\(.*\)"$/\1/p' internal/model/doc.go)" >>"$GITHUB_OUTPUT"
           echo "image=$READY_IMAGES" >>"$GITHUB_OUTPUT"
       - name: Both run, without rights and not as root
         env:
@@ -72,10 +80,29 @@ jobs:
         env:
           IMAGE: ${{ steps.build.outputs.image }}
           KEY: ${{ steps.build.outputs.key }}
+          VERSION: ${{ steps.build.outputs.version }}
           TOKEN: ${{ github.token }}
         run: |
           printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for tag in "scanner-$KEY" "tools-$KEY" latest; do docker push --quiet "$IMAGE:$tag"; done
+          # publish <tag of the scanner> <tag of the helper>. The helper goes first: whoever
+          # fetches in between has the newer helper, and the older console says so.
+          publish() {
+            docker tag "$IMAGE:tools-$KEY" "$IMAGE:$2"
+            docker tag "$IMAGE:scanner-$KEY" "$IMAGE:$1"
+            docker push --quiet "$IMAGE:$2"
+            docker push --quiet "$IMAGE:$1"
+          }
+          publish "scanner-$KEY" "tools-$KEY"
+          publish latest tools-latest
+          # A number that is there stays what it is. An answer that is not "there is none" ends the run.
+          if said=$(docker manifest inspect "$IMAGE:$VERSION" 2>&1); then
+            echo "$VERSION is published already and stays as it is."
+          else
+            case $said in
+              *"manifest unknown"* | *"not found"*) publish "$VERSION" "tools-$VERSION" ;;
+              *) echo "::error::It is not known whether $VERSION is published: $said"; exit 1 ;;
+            esac
+          fi
           docker logout ghcr.io
           for part in scanner tools; do
             digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$part-$KEY")
@@ -121,3 +148,15 @@ jobs:
           curl --fail --silent --show-error --insecure --output /dev/null "https://$address:8443/setup"
       - name: An update with nothing new keeps the console running
         run: scripts/update-console.sh --yes
+
+  compose:
+    name: compose.yaml on an empty machine
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy, sign in, scan a machine, deploy again, restore a backup
+        run: lab/stack/run.sh

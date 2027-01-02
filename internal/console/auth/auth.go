@@ -87,6 +87,22 @@ func New(ctx context.Context, opts Options) (*Services, error) {
 	return &Services{Setup: &Setup{base: b}, Auth: &Auth{base: b, enrolments: map[[32]byte]enrolment{}}, Users: &Users{base: b}, Tokens: &Tokens{base: b}}, nil
 }
 
+// NewUsers makes Users alone, for a command that changes a password and has no
+// master key: a hash of a password is no secret of the vault. Nobody can sign in
+// with it.
+func NewUsers(opts Options) *Users {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.Log == nil {
+		opts.Log = slog.New(slog.DiscardHandler)
+	}
+	if opts.params == (params{}) {
+		opts.params = defaultParams
+	}
+	return &Users{base: &base{Options: opts, hasher: newHasher(opts.params), throttle: newThrottle(opts.Now)}}
+}
+
 // loadNameKey reads the key for names, or makes it at the first start.
 func (b *base) loadNameKey(ctx context.Context) ([]byte, error) {
 	var stored core.Setting

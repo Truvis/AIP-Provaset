@@ -8,6 +8,21 @@
 !sources/register.yaml
 !scripts/tools/show_report.py
 !scripts/tools/show_batch.py
+!scripts/tools/helper.sh
+!scripts/tools/helper_status.py
+!scripts/get-version-data.sh
+!scripts/update-content.sh
+!scripts/lib/common.sh
+!scripts/lib/inside.sh
+!scripts/lib/backup.sh
+!content/platforms.json
+!content/retired.json
+!content/taxonomy.yaml
+!content/withdrawn.yaml
+!content/detections/
+!content/claims/
+!content/fingerprints/
+!content/intel/
 
 **/__pycache__/
 **/*.private.json

@@ -186,18 +186,7 @@ else
     [ -e "$DATA_DIR/ssh/known_hosts" ] || : >"$DATA_DIR/ssh/known_hosts"
     chmod 0600 "$DATA_DIR/ssh/id_ed25519" "$DATA_DIR/ssh/known_hosts"
     give_to_scanner "$DATA_DIR/ssh"
-    if ls "$DATA_DIR"/signing/dev-*.private.json >/dev/null 2>&1; then
-        say "The key that signs content on this machine is there."
-    else
-        [ ! -e "$DATA_DIR/signing/content/index.json" ] || fail "The signing key is gone, and content signed with it is still there." "Move $DATA_DIR away and start again."
-        name=dev-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
-        contained --network none --user "$(scanner_uid):$(scanner_gid)" \
-            --mount "type=bind,source=$DATA_DIR/signing,target=/signing" \
-            "$TOOLS_IMAGE" python3 -m provaforge.cli keygen --out /signing --key-id "$name" >/dev/null
-        cp -- "$DATA_DIR/signing/$name.public.json" "$DATA_DIR/trust/$name.json"
-        chmod 0644 "$DATA_DIR/trust/$name.json"
-        say "Made a development key for content: $name. The scanner here trusts this key and no other."
-    fi
+    make_signing_key "Move $DATA_DIR away and start again."
 fi
 
 # ---- 5. content ----------------------------------------------------------------

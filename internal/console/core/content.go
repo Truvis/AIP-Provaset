@@ -49,6 +49,9 @@ type ContentStatus struct {
 	PullInterval time.Duration `json:"-"`
 	MaxAge       time.Duration `json:"-"`
 	Keys         []TrustedKey  `json:"keys"`
+	// Helper is what the containers say that fetch and sign the version data. Nil
+	// for a console that compose.yaml has not started.
+	Helper *HelperStatus `json:"helper,omitempty"`
 }
 
 // SetContent fills in what every page says about the content.

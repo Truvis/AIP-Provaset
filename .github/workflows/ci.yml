@@ -125,9 +125,9 @@ jobs:
           fi
 
   docker:
-    name: Docker build
+    name: Docker build, and compose.yaml
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
@@ -151,6 +151,13 @@ jobs:
           ready_key
           build_images provaset:both provaset-tools:both
           docker run --rm --read-only --cap-drop ALL --network none provaset-tools:both python3 -m provaforge.cli --version
+      # What a person does in Dockhand or Portainer: the variables, a deploy, the first
+      # sign-in, a scan that finds flaws, a second deploy, and a backup that comes back.
+      - name: Deploy compose.yaml with them
+        run: |
+          docker tag provaset:both provaset-ci:both
+          docker tag provaset-tools:both provaset-ci:tools-both
+          lab/stack/run.sh --image provaset-ci --tag both
       # Same check as the content job, through the image: read-only root
       # filesystem, no capabilities, no network, state written to /data.
       - name: The image pulls and verifies the repository content

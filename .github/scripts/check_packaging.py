@@ -83,7 +83,8 @@ def exists(rel: str) -> bool:
 REQUIRED_FILES = [
     "Dockerfile",
     ".dockerignore",
-    "docker-compose.yml",
+    "compose.yaml",
+    ".env.example",
     "Makefile",
     "README.md",
     "docs/ARCHITECTURE.md",
@@ -100,6 +101,7 @@ REQUIRED_FILES = [
     "examples/console/docker-compose.yml",
     "examples/console/docker-compose.open.yml",
     "examples/provaset.yaml",
+    "examples/scanner/docker-compose.yml",
     "examples/host-rootfs/docker-compose.yml",
     "examples/host-rootfs/provaset.yaml",
     "examples/ssh/docker-compose.yml",
@@ -156,7 +158,8 @@ def owned_text_files() -> list[str]:
     out = [
         "Dockerfile",
         ".dockerignore",
-        "docker-compose.yml",
+        "compose.yaml",
+        ".env.example",
         "Makefile",
         "README.md",
     ]
@@ -308,7 +311,7 @@ def check_dockerfile() -> None:
 # --------------------------------------------------------------------------
 
 COMPOSE_FILES = [
-    "docker-compose.yml",
+    "examples/scanner/docker-compose.yml",
     "examples/host-rootfs/docker-compose.yml",
     "examples/ssh/docker-compose.yml",
 ]
@@ -368,12 +371,94 @@ def check_console_compose() -> None:
     for v in svc.get("volumes", []):
         check("docker.sock" not in str(v), f"{rel}: the Docker socket must not be mounted")
     dockerfile = read("Dockerfile")
-    check("chmod 0700 /rootfs/console/data /rootfs/console/state" in dockerfile and re.search(r"chown -R 65532:65532 [^\n]*/rootfs/console/data /rootfs/console/state", dockerfile) is not None,
+    check("/rootfs/console/data /rootfs/console/state" in dockerfile and re.search(r"chmod 0700 [^\n]*/rootfs/console/data /rootfs/console/state", dockerfile) is not None
+          and re.search(r"chown -R 65532:65532 [^\n]*/rootfs/console ", dockerfile) is not None,
           "Dockerfile: /console/data and /console/state must belong to 65532 with mode 0700, because a new volume takes both from the image")
+
+
+# compose.yaml, which a person pastes into a program. Each volume is there for one reader or
+# writer, and "ro" is a part of that: the key that signs is in "signing", the key that opens the
+# stored logins in "master-key".
+STACK = "compose.yaml"
+STACK_ENV = ".env.example"
+STACK_COMMANDS = {"console": ["console", "--from-env"], "fetch": ["helper", "fetch"], "sign": ["helper", "sign"], "backup": ["helper", "backups"]}
+STACK_VOLUMES = {
+    "console": {"console:/console", "master-key:/key", "published:/published:ro"},
+    "fetch": {"version-data:/fetch", "published:/published:ro"},
+    "sign": {"signing:/sign", "published:/published", "version-data:/fetch:ro"},
+    "backup": {"console:/console", "signing:/sign", "published:/published", "backups:/backups"},
+}
+STACK_NEEDED = {"PROVASET_NETWORKS", "PROVASET_ADDRESS"}
+VARIABLE = re.compile(r"\$\{([A-Z_]+)(?:(:[-?])([^}]*))?\}")
+
+
+def env_example(text: str) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in text.splitlines() if line and not line.startswith("#") and "=" in line)
+
+
+def check_stack() -> None:
+    text = read(STACK)
+    try:
+        services = yaml.safe_load(text)["services"]
+    except (yaml.YAMLError, KeyError, TypeError) as err:
+        check(False, f"{STACK}: not usable: {err}")
+        return
+    check(set(services) == set(STACK_COMMANDS), f"{STACK}: expected the services {sorted(STACK_COMMANDS)}, found {sorted(services)}")
+    for name, svc in services.items():
+        at = f"{STACK}: {name}"
+        check(svc.get("command") == STACK_COMMANDS.get(name), f"{at}: command must be {STACK_COMMANDS.get(name)}")
+        check(svc.get("read_only") is True and svc.get("cap_drop") == ["ALL"] and "cap_add" not in svc and svc.get("security_opt") == ["no-new-privileges:true"],
+              f"{at}: read_only, cap_drop and no-new-privileges must be set, and nothing is added")
+        check(not svc.get("privileged") and "user" not in svc and "devices" not in svc and "pid" not in svc, f"{at}: must run as the user of the image, without rights")
+        check(re.match(r"^[0-9]+[mg]$", str(svc.get("mem_limit", ""))) is not None, f"{at}: no mem_limit")
+        check(svc.get("restart") == "unless-stopped" and "healthcheck" in svc, f"{at}: restart and healthcheck must be set")
+        check("container_name" not in svc and "build" not in svc and "env_file" not in svc, f"{at}: container_name, build and env_file do not work with every program that deploys it")
+        # A folder of the machine, or its socket, is never a volume here.
+        check(set(svc.get("volumes") or []) == STACK_VOLUMES.get(name, set()), f"{at}: the volumes must be {sorted(STACK_VOLUMES.get(name, set()))}")
+        check(name == "console" or "ports" not in svc, f"{at}: only the console has a port")
+        check(name not in ("sign", "backup") or svc.get("network_mode") == "none", f"{at}: what has the key that signs has no network")
+        check(name in ("sign", "backup") or "network_mode" not in svc, f"{at}: network_mode must not be set")
+        wanted = "${PROVASET_IMAGE:-ghcr.io/truvis/provaset}:" + ("" if name == "console" else "tools-") + "${PROVASET_TAG:-latest}"
+        check(svc.get("image") == wanted, f"{at}: the image must be {wanted}, so that both images are of one version")
+    check(any(str(t).startswith("/data:ro") for t in services.get("console", {}).get("tmpfs") or []), f"{STACK}: /data must be covered, or every start leaves a volume behind")
+    test = (services.get("console", {}).get("healthcheck") or {}).get("test") or []
+    check(test[:1] == ["CMD"] and test[2:] == ["console", "health", "--from-env"], f"{STACK}: the health check of the console must be \"console health --from-env\"")
+    after = services.get("console", {}).get("depends_on") or {}
+    check(all(after.get(n) == {"condition": "service_healthy"} for n in ("backup", "sign")), f"{STACK}: the console must wait for the backup of before and for content")
+
+    # Each variable stands in both files, and the values that both name are the same.
+    example = env_example(read(STACK_ENV))
+    used: dict[str, set[tuple[str, str]]] = {}
+    for name, kind, value in VARIABLE.findall(re.sub(r"(?m)^\s*#.*$", "", text)):
+        used.setdefault(name, set()).add((kind, value))
+    check(set(used) == set(example), f"{STACK} and {STACK_ENV}: only in one of them: {sorted(set(used) ^ set(example))}")
+    for name, forms in used.items():
+        defaults = {value for kind, value in forms if kind == ":-"}
+        needed = any(kind == ":?" for kind, _ in forms)
+        check(needed == (name in STACK_NEEDED) and len(defaults) <= 1, f"{STACK}: {name} must have one default, or stop with a message when it is needed")
+        if not needed:
+            check(example.get(name) == next(iter(defaults), ""), f"{STACK_ENV}: {name} is {example.get(name)!r}, and {STACK} takes {next(iter(defaults), '')!r} without it")
+        else:
+            check(example.get(name) == "", f"{STACK_ENV}: {name} is for the person to fill in")
+    for name in ("PROVASET_MASTER_KEY", "PROVASET_PROXY_CA"):
+        check(example.get(name) == "", f"{STACK_ENV}: {name} must be empty")
+
+    # A new volume takes owner and mode from the image that mounts it first.
+    main, helper = read("Dockerfile"), read(f"{SCRIPT_DIR}/tools/Dockerfile")
+    for where in ("/console/data", "/console/state", "/published/content", "/published/trust", "/published/status"):
+        check(f"/rootfs{where}" in main and f" {where}" in helper, f"Dockerfile and {SCRIPT_DIR}/tools/Dockerfile: both must have {where}, because {STACK} mounts the same volume in both")
+    check("chmod 0700 /rootfs/console /rootfs/console/data /rootfs/console/state /rootfs/key" in main, "Dockerfile: /key must be for the console alone (mode 0700)")
+    check("chmod 0700 /console /console/data /console/state /sign /backups" in helper, f"{SCRIPT_DIR}/tools/Dockerfile: the volumes with keys must have the mode 0700")
+
+    # The README has both files to copy. They must be these.
+    readme = read("README.md")
+    for rel, kind in ((STACK, "yaml"), (STACK_ENV, "sh")):
+        check(f"```{kind}\n{read(rel)}```" in readme, f"README.md: the text of {rel} in it is not the one of the file. Copy it over")
 
 
 def check_compose() -> None:
     check_console_compose()
+    check_stack()
     for rel in COMPOSE_FILES:
         try:
             doc = yaml.safe_load(read(rel))
@@ -553,7 +638,7 @@ def check_scripts() -> None:
     check(found == SCRIPT_NAMES, f"scripts: expected {SCRIPT_NAMES}, found {found}")
     guide = read("docs/VM_TESTING.md") if exists("docs/VM_TESTING.md") else ""
     shell_files = [f"{SCRIPT_DIR}/{name}" for name in found]
-    libraries = [rel for rel in listed_files(f"{SCRIPT_DIR}/lib") if rel.endswith(".sh")]
+    libraries = [rel for rel in listed_files(f"{SCRIPT_DIR}/lib") + listed_files(f"{SCRIPT_DIR}/tools") if rel.endswith(".sh")]
 
     for rel in shell_files:
         text = read(rel)
@@ -602,7 +687,7 @@ def check_scripts() -> None:
         check(n != "ADD", f"{SCRIPT_DIR}/tools/Dockerfile: ADD is not used (COPY only)")
         if n == "COPY" and "--from=" not in a:
             for src in a.split()[:-1]:
-                check(exists(src.rstrip("/")) or src.startswith("pipeline/provaforge"), f"{SCRIPT_DIR}/tools/Dockerfile: COPY source {src} does not exist in the repository")
+                check(exists(src.rstrip("/")) or src.startswith(("pipeline/provaforge", "content/")), f"{SCRIPT_DIR}/tools/Dockerfile: COPY source {src} does not exist in the repository")
     ignore = [ln.strip() for ln in read(f"{SCRIPT_DIR}/tools/Dockerfile.dockerignore").splitlines() if ln.strip() and not ln.startswith("#")]
     check(bool(ignore) and ignore[0] == "*", f"{SCRIPT_DIR}/tools/Dockerfile.dockerignore: must start by excluding everything")
     check("**/*.private.json" in ignore, f"{SCRIPT_DIR}/tools/Dockerfile.dockerignore: must keep private keys out")

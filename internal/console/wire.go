@@ -80,7 +80,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	// A stop of the time before the start holds: it closes the dialer for
 	// machines before anything can use it.
 	quiet := discover.ListsOnly(c.cfg.Network.Discovery) // nothing of the console ever connects there
-	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied, ListsOnly: quiet})
+	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied, ListsOnly: quiet, FromEnv: c.cfg.Deployed()})
 	p.dialer = dialer
 	if err := c.store.View(ctx, func(r core.Reader) error {
 		stop, err := core.StoredStop(ctx, r)
@@ -92,7 +92,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	}); err != nil {
 		return p, fmt.Errorf("the stop of everything could not be read: %w", err)
 	}
-	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, ListsOnly: quiet, Setting: "network.notification_networks"})
+	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, ListsOnly: quiet, Setting: "network.notification_networks", FromEnv: c.cfg.Deployed()})
 
 	// 3. notify: Notifier, Destinations and the worker that sends, from the
 	// store, the vault and noticeDialer. The worker is the first in the list, so
@@ -126,7 +126,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	// store, the dialer, Credentials, HostKeys, the notifier, cfg.Content and
 	// cfg.Scan. Nothing of it touches the database before the workers start.
 	set := engine.NewContent(engine.ContentOptions{
-		Store: c.store, Notifier: p.notifier, Log: c.log, Now: c.opts.Now, Source: c.cfg.Content.Source, AddedSource: c.cfg.Content.AddedSource, TrustDir: c.cfg.Content.TrustDir, StateDir: c.cfg.Content.StateDir,
+		Store: c.store, Notifier: p.notifier, Log: c.log, Now: c.opts.Now, Source: c.cfg.Content.Source, AddedSource: c.cfg.Content.AddedSource, StatusFile: c.cfg.Content.StatusFile, TrustDir: c.cfg.Content.TrustDir, StateDir: c.cfg.Content.StateDir,
 		PullInterval: c.cfg.Content.PullInterval, PullJitter: c.cfg.Content.PullJitter, MaxAge: c.cfg.Content.MaxContentAge,
 	})
 	var paths []string

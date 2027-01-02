@@ -1,5 +1,14 @@
 # What changes from version to version
 
+## One file to deploy, 2 January 2027
+
+- **`compose.yaml` and `.env.example`** start the whole of Provaset in Docker Compose, Dockhand, Portainer, Dockge or Komodo: fill in two variables, deploy, read the setup token in the log. No script and no shell on the machine is needed. It makes its keys itself, fetches and signs the version data every day, makes a backup every day and before an update, and needs nothing but "fetch the images and deploy" for a new version. `docs/COMPOSE.md` has the rest. Nothing changes for an installation with the scripts.
+- **The `docker-compose.yml` of before has moved** from the root to `examples/scanner/docker-compose.yml`. It is the scanner without a console. Do you use it? What runs goes on. After `git pull`, name the file in your commands: `docker compose -f examples/scanner/docker-compose.yml up -d`. Without that, Docker takes the new `compose.yaml`, says that `PROVASET_NETWORKS` is missing, and changes nothing. Its volumes and its default folders are the same.
+- **The images have more tags:** `tools-latest` for the helper, and both with their number, `0.7.0` and `tools-0.7.0`, for somebody who stays on a version.
+- **`provaset console --from-env`** takes the configuration from variables. `backup` and `reset-password` take `--data-dir` and need no configuration and no master key then.
+- **New content is in use within seconds** when its source is a directory, as with the scripts. Before, it took up to 70 minutes or the button "Update now".
+- The answer of `/api/v1/content` has `helper` on a console from `compose.yaml`: what is being fetched, when it was done, and why not.
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:

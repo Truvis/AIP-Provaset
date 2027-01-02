@@ -7,6 +7,7 @@
 | `rules.yaml` | The file for `rules_file` and `provaset scan --rules`: where real tests run and where not |
 | `console.yaml` | The reference configuration for `provaset console`, with every key explained. `provaset console init --dir <dir>` writes it with your paths |
 | `console/` | The web console in one container: `docker-compose.yml`, and `docker-compose.open.yml` for an address that others reach. `scripts/start-console.sh` makes what they need, `docs/CONSOLE_GUIDE.md` explains the use |
+| `scanner/` | The scanner as a service without a console. Until version 0.7.0 this was `docker-compose.yml` in the root. The `compose.yaml` that is there now is the console for Docker Compose, Dockhand and Portainer |
 | `host-rootfs/` | Scan the Docker host by mounting its root filesystem read-only at `/host` and using the `rootfs:` target |
 | `ssh/` | Scan live hosts over SSH with a key file and a `known_hosts` file mounted read-only |
 | `detections/PROVASET-EXAMPLE-0001.json` | The worked example from `docs/AUTHORING.md`. Synthetic, and linted in CI |
@@ -129,16 +130,16 @@ bin/provaset scan --target ssh://provaset@host1.example.internal \
   --state /var/lib/provaset/state --format table
 ```
 
-## The general service (`../docker-compose.yml`)
+## The general service (`scanner/`)
 
-The compose file in the repository root is the same service without target-specific mounts. Point it at your own configuration and trust directory:
+The same service without target-specific mounts. Point it at your own configuration and trust directory:
 
 ```sh
-PROVASET_CONFIG=/etc/provaset/provaset.yaml PROVASET_TRUST_DIR=/etc/provaset/trust docker compose up -d
+PROVASET_CONFIG=/etc/provaset/provaset.yaml PROVASET_TRUST_DIR=/etc/provaset/trust docker compose -f examples/scanner/docker-compose.yml up -d
 ```
 
 To use content that you signed yourself, set `content.source: /content` in your configuration and export `PROVASET_CONTENT_DIR` and `PROVASET_TRUST_DIR` as above.
 
 For a private content repository, export `PROVASET_CONTENT_TOKEN` in the shell that runs `docker compose`. The compose file passes the variable by name and never stores its value.
 
-Reports are written to the `reports` volume. Copy them out with `docker compose cp scanner:/data/reports ./reports`. To write them straight to a host directory, replace the volume with a bind mount of a directory owned by uid 65532.
+Reports are written to the `reports` volume. Copy them out with `docker compose -f examples/scanner/docker-compose.yml cp scanner:/data/reports ./reports`. To write them straight to a host directory, replace the volume with a bind mount of a directory owned by uid 65532.

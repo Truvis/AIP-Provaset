@@ -342,25 +342,13 @@ show_token() {
     say "It is good until the console starts again. Then this script shows a new one."
 }
 
-# free_kb <directory> prints the free space of its disk in KB, used_kb how much it takes.
-free_kb() { df -Pk -- "$1" | awk 'NR == 2 {print $4}'; }
-used_kb() { du -sk -- "$@" 2>/dev/null | awk '{n += $1} END {print n + 0}'; }
-# need_space <directory> <KB> <for what>
-need_space() {
-    [ "$(free_kb "$1")" -gt "$2" ] ||
-        fail "The disk is too full for $3: it needs $(($2 / 1024 + 1)) MB, and $(($(free_kb "$1") / 1024)) MB are free in $1." "Nothing was changed. \"sudo docker image prune\" and \"sudo docker builder prune\" often free space."
-}
-
 # ---- backups ----------------------------------------------------------------
 
-# key_digest names a master key without telling it. A key that somebody typed in
-# again may have other line ends.
-key_digest() { tr -d ' \t\r\n' <"$1" | sha256sum | cut -d' ' -f1; }
+# shellcheck source=backup.sh
+. "$SCRIPTS_DIR/lib/backup.sh"
 
 # make_backup <directory> [name] writes one backup and sets BACKUP to its file.
-# The console may run. The master key is left out on purpose. What stands in the
-# file about it is a digest, so that a restore can tell the right key from another.
-BACKUP=
+# The console may run.
 make_backup() {
     mkdir -p -- "$1"
     chmod 0700 "$1"
@@ -381,22 +369,8 @@ make_backup() {
     for part in "$CONSOLE_DIR/data/tls" "$CONSOLE_DIR/tls"; do
         [ ! -d "$part" ] || { mkdir -p "$pack/${part#"$DATA_DIR/"}" && cp -R -- "$part/." "$pack/${part#"$DATA_DIR/"}/"; }
     done
-    # The content and the key that signs it on this machine. Without them the
-    # findings that came from version data would have nothing to rest on.
-    for part in signing content trust; do cp -R -- "$DATA_DIR/$part" "$pack/$part"; done
-    {
-        say "format 1"
-        say "made $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        say "program $(dk image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$(console_image)")"
-        say "master-key-sha256 $(key_digest "$CONSOLE_DIR/master.key")"
-    } >"$pack/about.txt"
-    (cd "$pack" && find . -type f -exec sha256sum {} +) | sort -k 2 >"$TEMP_DIR/sums"
-    mv -- "$TEMP_DIR/sums" "$pack/SHA256SUMS"
-    BACKUP=$1/${2:-provaset-console-$(stamp)}.tar.gz
-    (umask 077 && tar -C "$TEMP_DIR/backup" --owner=0 --group=0 --numeric-owner -czf "$BACKUP.part" provaset-console) || {
-        rm -f -- "$BACKUP.part"
-        fail "The backup could not be written to $1." "Is the disk full? df -h $1"
-    }
-    mv -- "$BACKUP.part" "$BACKUP"
-    rm -rf -- "$TEMP_DIR/backup" "$TEMP_DIR/copy"
+    pack_backup "$1" "${2:-provaset-console-$(stamp)}" \
+        "$(dk image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$(console_image)")" \
+        "$(key_digest "$CONSOLE_DIR/master.key")"
+    rm -rf -- "$TEMP_DIR/copy"
 }

@@ -23,7 +23,7 @@ func (c *Config) CheckEnvironment() (warnings []string, err error) {
 	problem := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	warn := func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }
 
-	if err := CheckMasterKeyFile(c.MasterKeyFile, c.DataDir); err != nil {
+	if err := c.checkKeyPlace(); err != nil {
 		problem("master_key_file: %v", err)
 	} else if err := vault.CheckKeyFile(c.MasterKeyFile); err != nil {
 		problem("master_key_file: %v", err)
@@ -74,10 +74,35 @@ func (c *Config) CheckEnvironment() (warnings []string, err error) {
 			warn("network.notification_networks: %s lets an admin send notices to every address. Name the networks of your mail server and webhooks when you know them", p)
 		}
 	}
+	if c.deployed != nil {
+		for i := range problems {
+			problems[i] = inVariables(problems[i])
+		}
+		for i := range warnings {
+			warnings[i] = inVariables(warnings[i])
+		}
+	}
 	if len(problems) > 0 {
 		return warnings, problems
 	}
 	return warnings, nil
+}
+
+// checkKeyPlace is CheckMasterKeyFile for this configuration. A secret of Docker
+// has the mode 0444 and is seen by this container alone, so its mode says nothing.
+func (c *Config) checkKeyPlace() error {
+	if c.deployed == nil || !c.deployed.keyMounted {
+		return CheckMasterKeyFile(c.MasterKeyFile, c.DataDir)
+	}
+	if fi, err := os.Stat(c.MasterKeyFile); err != nil {
+		return err
+	} else if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a file", c.MasterKeyFile)
+	}
+	if inside(c.MasterKeyFile, c.DataDir) {
+		return fmt.Errorf("%s lies inside the data of the console. Keep it elsewhere", c.MasterKeyFile)
+	}
+	return nil
 }
 
 // CheckMasterKeyFile checks where the master key lies and who can read it. It

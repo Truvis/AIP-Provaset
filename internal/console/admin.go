@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/console/auth"
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
+	"provaset/internal/vercmp"
 )
 
 // MasterKeyBytes is the length of a master key.
@@ -107,6 +109,16 @@ func configFor(dir string) ([]byte, error) {
 // would need an escape.
 func quote(path string) string { return `"` + path + `"` }
 
+// ConfigForData is a configuration for the two commands that need the data of a
+// console and nothing else: Backup and ResetPassword. compose.yaml runs them in
+// a container that has no configuration and never sees the master key.
+func ConfigForData(dir string) (*Config, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("%q is not an absolute path", dir)
+	}
+	return &Config{DataDir: filepath.Clean(dir)}, nil
+}
+
 // Backup writes a consistent copy of the database to a new file. The console
 // may be running. The copy does not contain the master key.
 //
@@ -128,12 +140,23 @@ func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string, 
 	if err := hasDatabase(cfg); err != nil {
 		return "", err
 	}
-	c, err := open(ctx, cfg, opts, false)
-	if err != nil {
-		return "", err
+	var users core.Users
+	if cfg.MasterKeyFile == "" { // ConfigForData
+		s, err := store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.OfUpdates})
+		if err != nil {
+			return "", err
+		}
+		defer s.Close()
+		users = auth.NewUsers(auth.Options{Store: s, Now: opts.Now})
+	} else {
+		c, err := open(ctx, cfg, opts, false)
+		if err != nil {
+			return "", err
+		}
+		defer c.Close()
+		users = c.parts.services.Users
 	}
-	defer c.Close()
-	users, by := c.parts.services.Users, core.System("command line")
+	by := core.System("command line")
 	if off, err := disabled(ctx, users, by, user); err != nil {
 		return "", err
 	} else if off { // a password for it would be a promise that the sign-in does not keep

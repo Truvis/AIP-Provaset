@@ -86,6 +86,22 @@ func openSource(raw string, client *http.Client) (source, error) {
 	}
 }
 
+// SourceDir returns the directory of a source that is one. ok is false for a
+// source with an https address and for one with a mistake.
+func SourceDir(raw string) (dir string, ok bool) {
+	s := strings.TrimSpace(raw)
+	switch {
+	case s == "":
+		return "", false
+	case strings.HasPrefix(strings.ToLower(s), "file:"):
+		p, err := fileURLPath(s)
+		return p, err == nil
+	case schemePattern.MatchString(s):
+		return "", false
+	}
+	return s, true
+}
+
 // CheckSource checks the form of a content source without fetching anything
 // or looking at a directory. A caller that pulls later can refuse a source
 // that can never work at the start. Error text never repeats a URL that

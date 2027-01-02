@@ -229,6 +229,21 @@ The scanner sends questions that come from signed content ([REAL_TESTS.md](REAL_
 
 **The proof of a test is a file beside it, and whoever writes the test writes the file.** GitHub checks that it fits to the test and is complete, and does not repeat it. `lab/realtests/prove.py` makes it again in some minutes.
 
+### 2.12 A console from compose.yaml
+
+`docs/COMPOSE.md` has the containers and volumes. The same parts are on one machine that the scripts start one by one, and here they run side by side all the time:
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| T | A list of a maker that somebody has changed takes over the program that reads it | The container `fetch` has the way to the internet and nothing else: no key, no database, and it can only read the signed content. `sign` has the key and no network. It copies what `fetch` has made, refuses everything in it that is no plain file, and every line goes through the checks of a release. A list that changed much more than usual waits for a person | Whoever controls `fetch` chooses what is offered for the signature. Nobody approves version data on this way, as with the scripts, and every report says so |
+| E | The console is taken over and signs content that hides flaws | It sees public keys and signed content, and can write to neither | |
+| I | The backup is stolen | It has no master key, so no stored login opens. The container that makes it never sees the key, only its digest | It has the names and findings of all machines, the hashes of the passwords, and the key that signs for this one machine |
+| I | The master key is read from a variable | It is for programs that cannot give a file. The console copies it to its volume at the first start and the line can go. The program that reads package databases starts without it. A file or a secret of Docker is never copied | While the variable is set, everybody who may use Docker reads it with `docker inspect`, and the program that deploys keeps it |
+| S | Somebody else uses the setup token | It stands in the log, as before, and works once. Without it nobody can claim the console | The port is open for the network from the start, and everybody who reads the log of the container is first |
+| S | Somebody who is no proxy says that he is one | With `PROVASET_REVERSE_PROXY=docker` only addresses in the networks of this container count, and those are read at the start | Every container in such a network can name any address as the one of the client. The address is for the log and for the limit of wrong passwords |
+| D | A new version damages the database | `backup` makes a copy before the new console starts, and without one the old console goes on | A program that updates single containers can go past this order |
+| E | A container gets more than it needs | User 65532, no rights, no new ones, a read-only file system, limits for memory and processes, no folder of the machine, no socket of Docker. `check_packaging.py` holds each container to its list of volumes | |
+
 ## 3. The scanner's verification order
 
 The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `provaset content pull` then exits with code 3, and `provaset run` keeps the set it already has and tries again at the next interval.

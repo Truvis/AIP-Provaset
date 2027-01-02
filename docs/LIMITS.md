@@ -215,6 +215,8 @@ Further rules for whoever approves `may_lower`:
 
 **Secrets with ordinary names.** Before a value of a setting is stored or shown, the scanner takes out what is known to be a secret: by the name of the setting, by the form of the value and by its place in an address. A secret that stands in a setting with an ordinary name, in a path or in free text is not recognised. It can then be in the report when a detection asks for that setting. The file for support (`scripts/collect-results.sh`) has no values of settings at all.
 
+**A console from compose.yaml** (`docs/COMPOSE.md`) was tried with Docker Compose, and in none of the programs that use it: not in Dockhand, Portainer, Dockge or Komodo. What they can do was read in their documentation. It has no way yet to change the master key, to take the daily checks, to use a certificate of your own without a proxy, or to set how long reports are kept: for that there are the scripts. The images are for x86-64 only, so it does not run on a Raspberry Pi. The port is open for the network from the first start, because there is no other way in without a shell.
+
 ## 7. Known gaps of this version
 
 Found while the parts were put together. Each one can lead to a wrong or missing answer, or to work somebody has to do by hand.

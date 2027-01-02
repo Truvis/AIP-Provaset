@@ -13,6 +13,8 @@ Sample machines, as in all pictures. Click one to see it large. This is a protot
 
 ## Deploy it
 
+With a shell on the machine, in eight steps. With Dockhand, Portainer or Docker Compose: [paste one file](#deploy-it-with-docker-compose-dockhand-or-portainer).
+
 **You need one machine,** virtual or not: Debian 12, Debian 13 or Ubuntu 24.04, x86-64, 2 processors, 4 GB of memory, 25 GB of free disk. That is enough to scan about 100 machines (calculated). Log in as a normal user who may use `sudo`.
 
 **1. Get Provaset.** Less than a minute.
@@ -97,6 +99,286 @@ The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1. Its
 | Remove Provaset | [The commands](docs/VM_TESTING.md#7-taking-everything-away) |
 
 Never open the console to the internet: it holds the keys to your machines. Everything after this is in the [guide](docs/CONSOLE_GUIDE.md).
+
+## Deploy it with Docker Compose, Dockhand or Portainer
+
+One file and a few variables. No script, no file and no shell on the machine, only its Docker. The machine is the same as above.
+
+**1. Paste the compose file** into your program. In Dockhand: Stacks, **Create stack**, the name `provaset`.
+
+<details>
+<summary><b>compose.yaml</b>, to copy</summary>
+
+```yaml
+# Provaset with its web console, for Docker Compose, Dockhand, Portainer, Dockge
+# and Komodo. This file and a few variables are all it needs: no script, no file
+# of the machine, no shell.
+#
+#   1. Fill in PROVASET_NETWORKS and PROVASET_ADDRESS. .env.example explains every
+#      variable. Beside this file it is called .env
+#   2. docker compose up -d, or the button of your program
+#   3. The log of the container "console" ends with the setup token. Open the
+#      address and type it
+#
+# The README has the steps for each program, updates and backups. An update is
+# "fetch the images again and deploy". The volumes keep everything.
+
+name: provaset
+
+# What holds for every container: no rights, never root, and nothing to write to
+# but its volumes.
+x-careful: &careful
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-helper: &helper
+  <<: *careful
+  image: ${PROVASET_IMAGE:-ghcr.io/truvis/provaset}:tools-${PROVASET_TAG:-latest}
+  init: true
+
+services:
+  # The scanner and its web pages. It is the only one with an open port. It has the
+  # master key, and it cannot sign content.
+  console:
+    <<: *careful
+    image: ${PROVASET_IMAGE:-ghcr.io/truvis/provaset}:${PROVASET_TAG:-latest}
+    command: ["console", "--from-env"]
+    # A new version starts after the backup, and there is content to scan with.
+    depends_on:
+      backup: {condition: service_healthy}
+      sign: {condition: service_healthy}
+    environment:
+      PROVASET_NETWORKS: "${PROVASET_NETWORKS:?fill it in. It names the networks that may be scanned, for example 192.168.1.0/24}"
+      PROVASET_ADDRESS: "${PROVASET_ADDRESS:?fill it in. It is the address as you type it into the browser, for example https://192.168.1.20:8443}"
+      PROVASET_PORT: ${PROVASET_PORT:-8443}
+      PROVASET_NETWORKS_EXCEPT: ${PROVASET_NETWORKS_EXCEPT:-}
+      PROVASET_FIND_IN: ${PROVASET_FIND_IN:-}
+      PROVASET_MAIL_NETWORKS: ${PROVASET_MAIL_NETWORKS:-}
+      PROVASET_REQUIRE_CODES: ${PROVASET_REQUIRE_CODES:-no}
+      PROVASET_REVERSE_PROXY: ${PROVASET_REVERSE_PROXY:-}
+      PROVASET_MASTER_KEY: ${PROVASET_MASTER_KEY:-}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${PROVASET_LISTEN:-0.0.0.0}:${PROVASET_PORT:-8443}:8443"
+    volumes:
+      - console:/console
+      - master-key:/key
+      - published:/published:ro
+    tmpfs:
+      - /tmp
+      - /data:ro,size=64k # the image has a volume there that the console does not use
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--from-env"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+    stop_grace_period: 40s
+    labels:
+      dockhand.url: "[Provaset](${PROVASET_ADDRESS})"
+
+  # Reads the public lists of flaws, at the first start and then once a day. It is
+  # the only one that needs the internet, and it has no key.
+  fetch:
+    <<: *helper
+    command: ["helper", "fetch"]
+    depends_on:
+      sign: {condition: service_healthy}
+    environment:
+      PROVASET_VERSION_DATA: ${PROVASET_VERSION_DATA:-linux programs windows network}
+      PROVASET_UPDATE_AT: "${PROVASET_UPDATE_AT:-03:10}"
+      PROVASET_HTTPS_PROXY: ${PROVASET_HTTPS_PROXY:-}
+      PROVASET_PROXY_CA: ${PROVASET_PROXY_CA:-}
+      TZ: ${TZ:-UTC}
+    networks: [internet]
+    volumes:
+      - version-data:/fetch
+      - published:/published:ro
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "helper", "healthy", "fetch"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+
+  # Makes the key that signs content on this machine and signs with it. No network.
+  sign:
+    <<: *helper
+    command: ["helper", "sign"]
+    network_mode: none
+    volumes:
+      - signing:/sign
+      - published:/published
+      - version-data:/fetch:ro
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "helper", "healthy", "sign"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+
+  # Makes a backup every day, and one before a new version touches the data. In a
+  # terminal of it: backup, restore, reset-password. No network, no master key.
+  backup:
+    <<: *helper
+    command: ["helper", "backups"]
+    network_mode: none
+    environment:
+      PROVASET_BACKUPS: ${PROVASET_BACKUPS:-7}
+      PROVASET_UPDATE_AT: "${PROVASET_UPDATE_AT:-03:10}"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - console:/console
+      - signing:/sign
+      - published:/published
+      - backups:/backups
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "helper", "healthy", "backup"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+
+networks:
+  default:
+  internet:
+
+volumes:
+  console: # the database: users, machines, findings, reports
+  master-key: # opens the logins in the database. Keep a copy of it elsewhere
+  published: # signed content, which every scan reads
+  signing: # the key that signs on this machine
+  version-data: # the lists as they were downloaded, 1.5 GB. Can be made again
+  backups:
+```
+
+</details>
+
+**2. Fill in two variables** in the panel beside it. All others have a good value already.
+
+```sh
+PROVASET_NETWORKS=192.168.1.0/24
+PROVASET_ADDRESS=https://192.168.1.20:8443
+```
+
+The first names the networks that may be scanned, the second is the address as you type it into the browser.
+
+<details>
+<summary><b>.env</b>, every variable with its explanation</summary>
+
+```sh
+# The variables of compose.yaml. In a program such as Dockhand or Portainer they go
+# into its own page for variables. Beside compose.yaml this file is called .env.
+# A change counts after the next deploy. What you set in the pages of the console
+# is somewhere else and stays as it is.
+
+# ---- Fill in these two -------------------------------------------------------
+
+# The networks that may be scanned, with spaces between them. The console connects
+# to no other address, whatever somebody types into it. Name only your own.
+# For example: 192.168.1.0/24 10.0.0.5
+PROVASET_NETWORKS=
+
+# The address of the console as you type it into the browser. Every other name is
+# refused. For example: https://192.168.1.20:8443
+PROVASET_ADDRESS=
+
+# ---- Look at these once -------------------------------------------------------
+
+# The port on this machine. PROVASET_ADDRESS has to name the same one.
+PROVASET_PORT=8443
+
+# Which address of this machine the port is open on. 0.0.0.0 is every one, so
+# everybody in your network reaches the page for the sign-in. 127.0.0.1 is this
+# machine alone. Docker opens the port past a firewall such as ufw. Never open it to
+# the internet.
+PROVASET_LISTEN=0.0.0.0
+
+# Which version data is fetched: linux programs windows network, single
+# distributions such as debian ubuntu redhat, or off. All four are 4 GB the first
+# time, in one to two hours. Linux comes first, in 5 to 30 minutes.
+PROVASET_VERSION_DATA=linux programs windows network
+
+# When it is fetched each day and the backup is made, in the time zone below.
+PROVASET_UPDATE_AT=03:10
+TZ=UTC
+
+# Which version runs. latest is the newest, 0.7.0 stays at that version.
+PROVASET_TAG=latest
+
+# How many daily backups are kept. 0: none is made.
+PROVASET_BACKUPS=7
+
+# ---- Only when you need them ----------------------------------------------------
+
+# Your own master key. Empty: the console makes one, and you take a copy of it. To
+# have it before: openssl rand -base64 32. Take the line out again after the first
+# start. The key stays in its volume, and whoever may use Docker on this machine can
+# read a variable.
+PROVASET_MASTER_KEY=
+
+# Addresses inside the networks above that are never touched.
+PROVASET_NETWORKS_EXCEPT=
+
+# Networks that the console may search for machines.
+PROVASET_FIND_IN=
+
+# Networks of your mail server and of webhooks. Empty: the console sends nothing.
+PROVASET_MAIL_NETWORKS=
+
+# yes: everybody who may change something needs a one-time code to sign in.
+PROVASET_REQUIRE_CODES=no
+
+# A reverse proxy before the console, such as Traefik, Caddy or Nginx Proxy Manager:
+# docker, when it runs on this machine or in a network of this stack, or its
+# address. PROVASET_ADDRESS is the address of the proxy then, and the proxy speaks
+# http to port 8443 of the console. Nobody else gets an answer.
+PROVASET_REVERSE_PROXY=
+
+# A proxy on the way to the internet, for example http://192.168.1.3:3128, and its
+# certificate in one line when it looks into the traffic: base64 -w0 company.crt
+PROVASET_HTTPS_PROXY=
+PROVASET_PROXY_CA=
+
+# Where the images come from. Both, and always as a pair.
+PROVASET_IMAGE=ghcr.io/truvis/provaset
+```
+
+</details>
+
+**3. Deploy.** In Dockhand: **Create & start**. It takes about a minute after the images are there.
+
+**4. Read the log** of the container `console`. It ends with the fingerprint of the certificate and the **setup token**.
+
+**5. Open the address,** compare the fingerprint, and type the token. Then go on with step 6 above. The version data comes by itself: Linux in 5 to 30 minutes, the rest in one to two hours. Settings, Detection content says how far it is.
+
+| Another way | Do this |
+| --- | --- |
+| From Git, in Dockhand or Portainer | The repository `https://github.com/Truvis/AIP-Provaset`, the branch `main`, the path `compose.yaml`, and the two variables |
+| Docker Compose | Both files into one directory, the second as `.env`, then `docker compose up -d` and `docker compose logs console` |
+| Dockge, Komodo | Paste both files |
+
+| Afterwards | Do this |
+| --- | --- |
+| Keep the master key | The console has made it at the first start. Copy `master.key` from the volume that ends in `master-key` into your password manager. [Or bring your own](docs/COMPOSE.md#5-the-master-key) |
+| New version data | By itself, every day at 03:10 |
+| Update Provaset | Deploy again with "Pull images". A backup is made before. To stay on a version: `PROVASET_TAG=0.7.0` |
+| Backup | By itself, every day, into the volume `backups`. Take it away from the machine |
+| Bring a backup back | Stop `console`, type `restore NAME` in a terminal of `backup`, start `console` ([how](docs/COMPOSE.md#6-backup-and-restore)) |
+| A proxy such as Traefik, Caddy or Nginx Proxy Manager | `PROVASET_REVERSE_PROXY=docker` and [the lines for each](docs/COMPOSE.md#7-a-reverse-proxy-before-it) |
+| It does not work | [What to do](docs/COMPOSE.md#9-when-something-does-not-work) |
+
+The port is open for everybody in your network, because there is no other way in without a shell. Never open it to the internet.
 
 ## What you need
 
@@ -202,4 +484,4 @@ make readme-pictures                 # the pictures of this page
 
 Then: [developing and every directory](docs/DEVELOPING.md), [the scanner on the command line](docs/COMMAND_LINE.md), [writing a check](docs/AUTHORING.md), [security](docs/SECURITY.md), [sources and licences](docs/SOURCES.md), [changes](docs/CHANGELOG.md).
 
-**Only the image:** `ghcr.io/truvis/provaset:latest`, for x86-64. `gh attestation verify oci://ghcr.io/truvis/provaset:latest --repo Truvis/AIP-Provaset` proves that GitHub built it from `main`. Without the scripts you make the keys and sign the content yourself.
+**Only the image:** `ghcr.io/truvis/provaset:latest`, for x86-64. `gh attestation verify oci://ghcr.io/truvis/provaset:latest --repo Truvis/AIP-Provaset` proves that GitHub built it from `main`. `tools-latest` is its helper, and both have a tag with their number, such as `0.7.0` and `tools-0.7.0`.

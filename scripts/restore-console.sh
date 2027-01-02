@@ -54,28 +54,17 @@ new_temp
 
 # ---- look at the backup -----------------------------------------------------------
 
-step "Look at the backup"
-need_space "$DATA_DIR" "$(($(wc -c <"$file") * 6 / 1024 + 20480))" "unpacking the backup"
-tar -tzf "$file" >"$TEMP_DIR/names" 2>/dev/null || fail "This is not a backup of the console, or it is damaged: $file"
-if grep -qvE '^provaset-console(/|$)' "$TEMP_DIR/names" || grep -qE '(^|/)\.\.(/|$)' "$TEMP_DIR/names" || tar -tvzf "$file" | grep -qv '^[-d]'; then
-    fail "This file has something in it that no backup of the console has. It was not unpacked."
-fi
-mkdir "$TEMP_DIR/unpacked"
-tar -C "$TEMP_DIR/unpacked" --no-same-owner --no-same-permissions -xzf "$file"
-from=$TEMP_DIR/unpacked/provaset-console
-for part in about.txt SHA256SUMS console/console.db; do
-    [ -s "$from/$part" ] || fail "This backup is not complete: $file"
-done
-(cd "$from" && sha256sum --check --quiet --strict SHA256SUMS) >"$TEMP_DIR/sums.log" 2>&1 || fail "This backup is damaged: $(plain <"$TEMP_DIR/sums.log" | head -n 1)" "Take another one: scripts/restore-console.sh --list"
-grep -qx 'format 1' "$from/about.txt" || fail "This backup was made by a newer version of the project." "Get that version first."
-say "Made: $(sed -n 's/^made //p' "$from/about.txt" | plain), by version $(sed -n 's/^program //p' "$from/about.txt" | plain | sed 's/ unknown$//')"
+open_backup "$file"
+# shellcheck disable=SC2153 # open_backup has set it
+from=$FROM
+[ -s "$from/console/console.yaml" ] || fail "This backup is of a console from compose.yaml, and has no configuration file." "Bring it back there: docs/COMPOSE.md, section 6."
 
 # Say it before anything is touched: with another key nothing could be opened.
 if [ -z "$key" ]; then
     key=$CONSOLE_DIR/master.key
     [ -r "$key" ] || fail "The master key is needed and is not on this machine." "Name your copy of it: scripts/restore-console.sh --master-key FILE $file" "It is not in the backup on purpose. Without it nobody can open the stored SSH keys."
 fi
-[ "$(key_digest "$key")" = "$(sed -n 's/^master-key-sha256 //p' "$from/about.txt")" ] ||
+[ "$(key_digest "$key")" = "$(backup_key)" ] ||
     fail "This is not the master key of this backup: $key" "Nothing was changed. Name the right one with --master-key FILE. When you have replaced the key since then, it is the old one."
 say "The master key belongs to it."
 
@@ -100,10 +89,7 @@ give_to_scanner "$new"
 # The signed content goes with the console, when this machine signs with another
 # key. Otherwise what is here is the same or newer.
 own_content=yes
-for signing in "$from"/signing/dev-*.private.json; do
-    [ -e "$signing" ] || continue
-    cmp -s -- "$signing" "$DATA_DIR/signing/${signing##*/}" || own_content=no
-done
+if signs_otherwise; then own_content=no; fi
 
 aside=$DATA_DIR/before-restore-$now
 moved=

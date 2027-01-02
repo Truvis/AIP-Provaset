@@ -234,6 +234,7 @@ check-packaging:
 check-scripts:
 	$(PYTHON) scripts/tests/test_scripts.py
 	$(PYTHON) scripts/tests/test_console.py
+	$(PYTHON) scripts/tests/test_helper.py
 	$(PYTHON) scripts/tests/test_proxmox.py
 
 ## pytest: run the pipeline tests (no network, no API key)

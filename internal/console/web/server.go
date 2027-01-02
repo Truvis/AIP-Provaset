@@ -63,6 +63,9 @@ type Options struct {
 	// NotificationsOff is set when the configuration names no network for
 	// messages. Nothing is sent then, and the page about them says so.
 	NotificationsOff bool
+	// Deployed: the console runs from compose.yaml, so a page that tells how to
+	// change something names a variable and no script.
+	Deployed bool
 	// PageLimit is how long the service calls of a page may take. 0 means 10
 	// seconds.
 	PageLimit time.Duration

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/brand"
 	"provaset/internal/console/core"
 	"provaset/internal/model"
 )
@@ -138,7 +139,11 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	if _, url := core.SafeLink(source); !url && !page.Operator { // where things lie on the server is for who works on it
 		from = "A folder of this server"
 	}
-	page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: from})
+	if status.Helper == nil {
+		page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: from})
+	} else {
+		page.Rows = slices.Insert(page.Rows, 0, helperRows(now, status.Helper, page.Operator)...)
+	}
 	if status.LastError != "" {
 		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + momentIn(now, status.LastAttemptAt)}
 		if strings.HasPrefix(status.LastError, core.ContentRefused) {
@@ -188,6 +193,58 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	}
 	page.Asks = asksWords(status, asks)
 	return s.Render(w, r, http.StatusOK, "settings-content", "Detection content", page)
+}
+
+// helperRows say what the containers of compose.yaml are doing about the version data.
+func helperRows(now time.Time, h *core.HelperStatus, operator bool) []contentRow {
+	row := contentRow{Name: "Version data"}
+	next := ""
+	if !h.NextAt.IsZero() {
+		next = "Next " + momentIn(now, h.NextAt)
+	}
+	problem := h.Problem
+	if !operator {
+		problem = ""
+	}
+	switch h.State {
+	case core.HelperOff:
+		row.Value, row.Sub = "Off", "Set in PROVASET_VERSION_DATA"
+	case core.HelperWaiting:
+		row.Value, row.Sub = "Not fetched yet", next
+	case core.HelperFetching:
+		row.Value, row.Sub = "Being fetched", sentences(h.Part, "Since "+momentIn(now, h.Since))
+		if h.Now != "" && operator {
+			row.Sub = sentences(row.Sub, "Now "+h.Now)
+		}
+	case core.HelperCurrent:
+		row.Value, row.Sub = sentence(momentIn(now, h.DoneAt)), next
+	case core.HelperHeld:
+		row.Value, row.Sub, row.Bad = "Waits for a yes", sentences("Changed much more than usual", problem), true
+		if operator {
+			row.Sub = sentences(row.Sub, "To take it, type accept in a terminal of the container fetch")
+		}
+	case core.HelperFailed:
+		row.Value, row.Sub, row.Bad = "Not fetched", sentences(problem, next), true
+		if !h.DoneAt.IsZero() {
+			row.Value = "Last " + momentIn(now, h.DoneAt)
+		}
+	default:
+		row.Value, row.Sub, row.Bad = "Not known", "The containers sign and fetch say nothing", true
+	}
+	rows := []contentRow{row}
+	if h.OtherVersion {
+		rows = append(rows, contentRow{Name: "Helper", Sub: "This console is version " + brand.Version + ". Fetch both images again and deploy", Value: "Version " + h.Version, Bad: true})
+	}
+	return rows
+}
+
+// sentences puts the parts that are not empty one after the other, with a full stop between them.
+func sentences(parts ...string) string {
+	parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
+	for i := range parts[:max(len(parts)-1, 0)] {
+		parts[i] = strings.TrimSuffix(parts[i], ".")
+	}
+	return strings.Join(parts, ". ")
 }
 
 // contentRows are the lines of the card: what is in the content, and who has approved it.

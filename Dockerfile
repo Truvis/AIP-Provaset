@@ -45,14 +45,16 @@ COPY scripts/windows/embed.go scripts/windows/Prepare-ProvasetTarget.ps1 ./scrip
 RUN go build -trimpath -ldflags="-s -w" -o /out/provaset ./cmd/provaset \
     && /out/provaset version
 
-# File tree of the final image. Account 65532 owns /data and the two data
-# directories of the console, and nothing else. A new volume of Docker takes
-# owner and mode from the directory in the image. The console refuses a data
-# directory that everybody can open.
+# File tree of the final image. Account 65532 owns /data, /console and the two
+# places for volumes of compose.yaml, /key and /published, and nothing else. A new
+# volume of Docker takes owner and mode from the directory in the image, so
+# scripts/tools/Dockerfile makes /console and /published in the same way. The
+# console refuses a data directory that everybody can open.
 RUN mkdir -p /rootfs/usr/local/bin /rootfs/etc/ssl/certs \
         /rootfs/config /rootfs/trust /rootfs/tmp \
         /rootfs/data/state /rootfs/data/reports \
         /rootfs/console/data /rootfs/console/state \
+        /rootfs/key /rootfs/published/content /rootfs/published/trust /rootfs/published/status \
     && cp /out/provaset /rootfs/usr/local/bin/provaset \
     && cp /etc/ssl/certs/ca-certificates.crt /rootfs/etc/ssl/certs/ca-certificates.crt \
     && printf '%s\n' 'root:x:0:0:root:/:/sbin/nologin' 'provaset:x:65532:65532:provaset:/data:/sbin/nologin' > /rootfs/etc/passwd \
@@ -60,10 +62,11 @@ RUN mkdir -p /rootfs/usr/local/bin /rootfs/etc/ssl/certs \
     && chmod 0755 /rootfs/usr/local/bin/provaset \
     && chmod 0644 /rootfs/etc/passwd /rootfs/etc/group /rootfs/etc/ssl/certs/ca-certificates.crt \
     && chmod 1777 /rootfs/tmp \
-    && chown -R 65532:65532 /rootfs/data /rootfs/console/data /rootfs/console/state \
+    && chown -R 65532:65532 /rootfs/data /rootfs/console /rootfs/key /rootfs/published \
     && chmod 0775 /rootfs/data \
     && chmod 0770 /rootfs/data/state /rootfs/data/reports \
-    && chmod 0700 /rootfs/console/data /rootfs/console/state
+    && chmod 0700 /rootfs/console /rootfs/console/data /rootfs/console/state /rootfs/key \
+    && chmod 0755 /rootfs/published /rootfs/published/content /rootfs/published/trust /rootfs/published/status
 
 FROM scratch
 
@@ -84,7 +87,10 @@ COPY --from=build /rootfs/ /
 # /config  configuration file (mount read-only)
 # /trust   public keys the content signature is checked against (mount read-only)
 # /data    state (/data/state) and reports (/data/reports)
-# /console everything of the web console (examples/console/docker-compose.yml)
+# /console everything of the web console (compose.yaml, examples/console/docker-compose.yml)
+# /key     the master key of a console from compose.yaml
+# /published  signed content, trusted keys and the state of the version data, written by the
+#          helper of compose.yaml (mount read-only)
 VOLUME ["/data"]
 WORKDIR /data
 

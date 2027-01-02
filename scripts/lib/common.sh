@@ -23,6 +23,9 @@ DATA_DIR=${PROVASET_DATA:-${HOME:?the variable HOME is not set}/provaset-data}
 DATA_MARK=.provaset-data
 SERVICE_COMPOSE=$PROJECT_DIR/examples/host-rootfs/docker-compose.yml
 CONTENT_DAYS=14
+# How messages name the two commands for version data. inside.sh has others.
+GET_DATA=scripts/get-version-data.sh
+ACCEPT_DATA='scripts/get-version-data.sh --accept'
 
 # Answers for "ask". A script sets them from --yes and --dry-run.
 ASSUME_YES=no
@@ -251,6 +254,25 @@ version_data_too_old() {
         return 0
     done
 }
+# sign_version_data <directory> signs new version data and gives it to the scanner.
+sign_version_data() { "$SCRIPTS_DIR/update-content.sh" --version-data "$1"; }
+
+# make_signing_key makes the key that signs content on this machine, and trusts
+# it. Nothing happens when there is one.
+make_signing_key() {
+    if ls "$DATA_DIR"/signing/dev-*.private.json >/dev/null 2>&1; then
+        say "The key that signs content on this machine is there."
+        return 0
+    fi
+    [ ! -e "$DATA_DIR/signing/content/index.json" ] || fail "The signing key is gone, and content signed with it is still there." "$1"
+    key_name=dev-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+    contained --network none --user "$(scanner_uid):$(scanner_gid)" \
+        --mount "type=bind,source=$DATA_DIR/signing,target=/signing" \
+        "$TOOLS_IMAGE" python3 -m provaforge.cli keygen --out /signing --key-id "$key_name" >/dev/null
+    cp -- "$DATA_DIR/signing/$key_name.public.json" "$DATA_DIR/trust/$key_name.json"
+    chmod 0644 "$DATA_DIR/trust/$key_name.json"
+    say "Made a development key for content: $key_name. The scanner here trusts this key and no other."
+}
 need_content() {
     [ -e "$DATA_DIR/state/content.json" ] || [ -n "$(ls -A -- "$DATA_DIR/state" 2>/dev/null)" ] ||
         fail "There is no detection content yet." "Run scripts/update-content.sh first."
@@ -304,7 +326,10 @@ build_images() {
 # was changed here, there are no ready images, and it fails.
 ready_key() {
     command -v git >/dev/null 2>&1 || return 1
-    set -- Dockerfile .dockerignore go.mod go.sum cmd internal schema pipeline scripts/tools
+    # The last lines are what a console from compose.yaml signs and runs: the helper image has it.
+    set -- Dockerfile .dockerignore go.mod go.sum cmd internal schema pipeline scripts/tools sources/register.yaml \
+        scripts/lib scripts/get-version-data.sh scripts/update-content.sh content/detections content/claims content/fingerprints content/intel \
+        content/platforms.json content/retired.json content/taxonomy.yaml content/withdrawn.yaml
     changed=$(git -C "$PROJECT_DIR" status --porcelain -- "$@" 2>/dev/null) || return 1
     [ -z "$changed" ] || return 1
     files=$(git -C "$PROJECT_DIR" ls-tree HEAD -- "$@" 2>/dev/null) || return 1
@@ -398,3 +423,10 @@ end_report() {
 show_report() {
     contained -i --network none --user 65532:65532 "$TOOLS_IMAGE" python3 -I /opt/provaset/show_report.py
 }
+
+# In the helper image itself there is no Docker, and the scripts call the
+# programs directly.
+if [ -n "${PROVASET_INSIDE:-}" ]; then
+    # shellcheck source=inside.sh
+    . "$SCRIPTS_DIR/lib/inside.sh"
+fi

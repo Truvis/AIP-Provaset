@@ -4,6 +4,8 @@ The console shows in the browser which of your Linux machines have known flaws, 
 
 This guide is for the person who installs and uses it. You copy commands into a terminal. You do not need to be a developer. The commands start in the project directory. Every script explains itself with `--help`.
 
+**Did you deploy `compose.yaml`,** with Docker Compose, Dockhand or Portainer? Then no script runs on your machine. Sections 2 to 8 hold for you as they are. For everything else, such as updates, backups, the master key and a proxy, read [Provaset from compose.yaml](COMPOSE.md).
+
 - [1. Install](#1-install)
 - [2. The first sign-in](#2-the-first-sign-in)
 - [3. One-time codes](#3-one-time-codes)

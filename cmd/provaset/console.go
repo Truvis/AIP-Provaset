@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -21,6 +22,12 @@ const consoleUsage = `usage: provaset console --config <file>
        provaset console rotate-master-key --config <file> --new-key-file <file>
        provaset console backup --config <file> --output <file>
        provaset console health --config <file>
+
+Every command that takes --config <file> also takes --from-env: the configuration
+then comes from the variables of compose.yaml, which .env.example explains, and a
+console that has no master key makes one at its start. backup and reset-password
+also take --data-dir <dir> in its place. They need no configuration and no master
+key then.
 
 Without a subcommand it runs the ` + brand.Name + ` web console until it is stopped.
 SIGINT and SIGTERM end it cleanly with exit code 0: requests in progress are
@@ -66,10 +73,12 @@ func (a *app) console(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	cfg, err := readConsoleConfig(v["config"])
+	cfg, err := consoleConfig(v)
 	if err != nil {
 		return 0, err
 	}
+	// The program that reads package databases is started later and has no use for it.
+	os.Unsetenv(console.EnvMasterKey)
 	c, err := console.New(ctx, cfg, a.consoleOptions())
 	if err != nil {
 		return 0, err
@@ -87,12 +96,24 @@ func (a *app) consoleOptions() console.Options {
 	return console.Options{Log: slog.New(slog.NewTextHandler(a.stderr, nil)), Notice: a.stderr, Now: a.now}
 }
 
-// consoleFlags reads flags that all take a value and are all required.
+// The two flags that can stand in the place of --config.
+const (
+	flagFromEnv = "from-env"
+	flagDataDir = "data-dir"
+)
+
+// consoleFlags reads flags that all take a value and are all required. Where
+// --config is one of them, --from-env does as well, and so does --data-dir
+// when it is named as optional.
 func consoleFlags(name string, args []string, names ...string) (map[string]string, error) {
 	fs := newFlags(name)
 	values := map[string]*string{}
 	for _, n := range names {
 		values[n] = fs.String(n, "", "")
+	}
+	fromEnv := new(bool)
+	if slices.Contains(names, "config") {
+		fromEnv = fs.Bool(flagFromEnv, false, "")
 	}
 	rest, err := fs.parse(args)
 	if err != nil {
@@ -102,16 +123,40 @@ func consoleFlags(name string, args []string, names ...string) (map[string]strin
 		return nil, usagef("unexpected argument %q", rest[0])
 	}
 	out := map[string]string{}
+	dir := ""
+	if d := values[flagDataDir]; d != nil {
+		dir = *d
+	}
+	given := 0
+	for _, yes := range []bool{values["config"] != nil && *values["config"] != "", *fromEnv, dir != ""} {
+		if yes {
+			given++
+		}
+	}
+	if given > 1 {
+		return nil, usagef("--config, --%s and --%s do not go together", flagFromEnv, flagDataDir)
+	}
 	for _, n := range names {
-		if *values[n] == "" {
+		if *values[n] == "" && n != flagDataDir && (n != "config" || given == 0) {
 			return nil, usagef("--%s is required", n)
 		}
 		out[n] = *values[n]
 	}
+	if *fromEnv {
+		out[flagFromEnv] = "yes"
+	}
 	return out, nil
 }
 
-func readConsoleConfig(file string) (*console.Config, error) {
+// consoleConfig reads the configuration that the flags name.
+func consoleConfig(v map[string]string) (*console.Config, error) {
+	if v[flagFromEnv] != "" {
+		return console.ConfigFromEnv(os.Getenv)
+	}
+	if dir := v[flagDataDir]; dir != "" {
+		return console.ConfigForData(dir)
+	}
+	file := v["config"]
 	cfg, err := console.ReadConfig(file)
 	if err != nil {
 		return nil, fmt.Errorf("configuration %s: %w", file, err)
@@ -125,7 +170,13 @@ func (a *app) consoleCheck(args []string) (int, error) {
 		return 0, err
 	}
 	file := v["config"]
-	cfg, err := console.ReadConfig(file)
+	var cfg *console.Config
+	if v[flagFromEnv] != "" {
+		file = "the configuration from the variables"
+		cfg, err = console.ConfigFromEnv(os.Getenv)
+	} else {
+		cfg, err = console.ReadConfig(file)
+	}
 	if err == nil {
 		var warnings []string
 		warnings, err = cfg.CheckEnvironment()
@@ -180,11 +231,11 @@ func (a *app) consoleResetPassword(ctx context.Context, args []string) (int, err
 	n := len(args)
 	args = slices.DeleteFunc(args, func(s string) bool { return s == "--"+flag || s == "-"+flag })
 	codes := len(args) < n
-	v, err := consoleFlags("console reset-password", args, "config", "user")
+	v, err := consoleFlags("console reset-password", args, "config", "user", flagDataDir)
 	if err != nil {
 		return 0, err
 	}
-	cfg, err := readConsoleConfig(v["config"])
+	cfg, err := consoleConfig(v)
 	if err != nil {
 		return 0, err
 	}
@@ -205,7 +256,7 @@ func (a *app) consoleRotate(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	cfg, err := readConsoleConfig(v["config"])
+	cfg, err := consoleConfig(v)
 	if err != nil {
 		return 0, err
 	}
@@ -222,18 +273,22 @@ database can read the SSH keys in it: when that may have happened, replace those
 }
 
 func (a *app) consoleBackup(ctx context.Context, args []string) (int, error) {
-	v, err := consoleFlags("console backup", args, "config", "output")
+	v, err := consoleFlags("console backup", args, "config", "output", flagDataDir)
 	if err != nil {
 		return 0, err
 	}
-	cfg, err := readConsoleConfig(v["config"])
+	cfg, err := consoleConfig(v)
 	if err != nil {
 		return 0, err
 	}
 	if err := console.Backup(ctx, cfg, v["output"]); err != nil {
 		return 0, err
 	}
-	fmt.Fprintf(a.stdout, "%s is a copy of the database. It does not contain the master key: keep a copy of %s in another place.\n", v["output"], cfg.MasterKeyFile)
+	key := cfg.MasterKeyFile
+	if key == "" {
+		key = "it"
+	}
+	fmt.Fprintf(a.stdout, "%s is a copy of the database. It does not contain the master key: keep a copy of %s in another place.\n", v["output"], key)
 	return model.ExitOK, nil
 }
 
@@ -244,7 +299,7 @@ func (a *app) consoleHealth(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	cfg, err := readConsoleConfig(v["config"])
+	cfg, err := consoleConfig(v)
 	if err == nil {
 		err = console.Health(ctx, cfg)
 	}

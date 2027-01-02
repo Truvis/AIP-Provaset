@@ -49,6 +49,9 @@ type Config struct {
 	// ReviewDir is the directory of detection files for the review workspace.
 	// Empty switches the workspace off.
 	ReviewDir string
+	// deployed is set by ConfigFromEnv, for a console that compose.yaml has
+	// started. Nil for one with a configuration file.
+	deployed *deployed
 }
 
 // ServerConfig is how browsers reach the console.
@@ -83,6 +86,7 @@ type ContentConfig struct {
 	PullInterval  time.Duration
 	PullJitter    time.Duration
 	AddedSource   string        // where the part that may only add is, empty: added/ in Source
+	StatusFile    string        // what the helper beside the console says about the version data, empty: there is none
 	MaxContentAge time.Duration // 0: stale content is used and flagged
 }
 
@@ -237,6 +241,25 @@ func (d *duration) UnmarshalYAML(n *yaml.Node) error {
 // silently switch a setting off. The error is a Problems value with
 // everything that was found, or an error of the YAML parser.
 func ParseConfig(data []byte) (*Config, error) {
+	f, err := decodeConfig(data)
+	if err != nil {
+		return nil, err
+	}
+	return f.check()
+}
+
+// check makes the configuration of a file that was read.
+func (f *file) check() (*Config, error) {
+	c := checker{}
+	cfg := c.config(f)
+	if len(c.problems) > 0 {
+		return nil, c.problems
+	}
+	return cfg, nil
+}
+
+// decodeConfig reads the YAML and fills in the defaults.
+func decodeConfig(data []byte) (*file, error) {
 	var f file
 	// The defaults.
 	f.Scan.MachinesAtOnce = scan.DefaultConcurrency
@@ -262,12 +285,7 @@ func ParseConfig(data []byte) (*Config, error) {
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return nil, Problems{"the file holds more than one YAML document"}
 	}
-	c := checker{}
-	cfg := c.config(&f)
-	if len(c.problems) > 0 {
-		return nil, c.problems
-	}
-	return cfg, nil
+	return &f, nil
 }
 
 var unknownKey = regexp.MustCompile(`^(line \d+): field (\S+) not found in type .*$`)

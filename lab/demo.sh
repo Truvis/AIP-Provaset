@@ -148,7 +148,7 @@ says() { grep -qF -- "$1" "$WORK/out" || fail "the output does not say: $1"; }
 # is <value> <expected> <what>
 is() { [ "$1" = "$2" ] || fail "$3: expected $2, got $1"; ok "$3: $1"; }
 
-# The rest of the hardening is what docker-compose.yml sets.
+# The rest of the hardening is what examples/scanner/docker-compose.yml sets.
 HARDENED=(--read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp)
 
 echo "provaset is $BIN, provaforge is the command line of pipeline/. \$WORK is a temporary directory."

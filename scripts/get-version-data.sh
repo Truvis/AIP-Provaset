@@ -253,13 +253,13 @@ if [ -s "$TEMP_DIR/held" ]; then
     say ""
     say "A PART WAS HELD BACK. Look at the reasons above. A list that was damaged or cut off looks like"
     say "this, and so does a day on which very much really changed. When you believe it:"
-    say "  scripts/get-version-data.sh --accept"
+    say "  $ACCEPT_DATA"
 else
     rm -f -- "$held"
 fi
 if grep -qx NOT-READ "$TEMP_DIR/shown"; then code=1; fi
 
-"$SCRIPTS_DIR/update-content.sh" --version-data "$data/new/bundles"
+sign_version_data "$data/new/bundles"
 [ "$linux_first" != 1 ] || code=1
 case " $kinds " in *" programs "*) rm -f -- "$data/part-two" ;; esac
 note_run "new version data in use, exit code $code"
@@ -269,5 +269,5 @@ say ""
 say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"
 say "version\" means only that the installed version is on a list. Look before you act on it."
 # Not to the same place as the rest: a schedule throws that away, and this is what somebody has to see.
-[ "$code" -eq 0 ] || warn "A part of the version data is old. scripts/get-version-data.sh said why, and $log has every message."
+[ "$code" -eq 0 ] || warn "A part of the version data is old. $GET_DATA said why, and $log has every message."
 exit "$code"

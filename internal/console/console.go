@@ -110,7 +110,7 @@ func New(ctx context.Context, cfg *Config, opts Options) (_ *Console, err error)
 		BehindProxy: cfg.Server.BehindProxy, TrustedProxies: cfg.Server.TrustedProxies,
 		HSTS:   c.tls != nil && c.cert == nil,
 		Health: c.store.Ping, Log: c.log, Now: c.opts.Now,
-		IdleLimit: cfg.Auth.IdleLimit, SessionLimit: cfg.Auth.AbsoluteLimit, RequireTOTP: cfg.Auth.RequireTOTP, NotificationsOff: len(cfg.Network.Notification) == 0,
+		IdleLimit: cfg.Auth.IdleLimit, SessionLimit: cfg.Auth.AbsoluteLimit, RequireTOTP: cfg.Auth.RequireTOTP, NotificationsOff: len(cfg.Network.Notification) == 0, Deployed: cfg.Deployed(),
 		ReportDays: int(cfg.Retention.Reports / (24 * time.Hour)), AuditDays: int(cfg.Retention.Audit / (24 * time.Hour)), ScanReportDays: int(cfg.Retention.ScanReports / (24 * time.Hour)),
 	})
 	if err != nil {
@@ -145,6 +145,15 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 			c.Close()
 		}
 	}()
+	if alone { // a subcommand beside a running console makes no key
+		made, err := cfg.firstKey()
+		if err != nil {
+			return nil, err
+		}
+		if made {
+			fmt.Fprintln(opts.Notice, keyNotice(cfg.MasterKeyFile))
+		}
+	}
 	warnings, err := cfg.CheckEnvironment()
 	for _, w := range warnings {
 		c.log.Warn(w)
@@ -165,6 +174,14 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 	}
 	if from, to, ok := c.store.Brought(); ok {
 		c.log.Info("the database was brought to this version. An older one cannot open it any more, only a backup from before", "schema_before", from, "schema", to)
+	}
+	if alone {
+		if err := c.givenKey(ctx); err != nil {
+			return nil, err
+		}
+		if err := cfg.noteKey(); err != nil {
+			return nil, fmt.Errorf("data_dir: %w", err)
+		}
 	}
 	if c.parts, err = c.wire(ctx); err != nil {
 		return nil, err
