@@ -18,6 +18,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -121,6 +122,12 @@ def _run(argv: list[str], stdin: str | None = None, timeout: int = 120) -> subpr
         return subprocess.CompletedProcess(argv, 124, "", "timeout")
 
 
+@lru_cache(maxsize=1)
+def fixtures() -> dict[str, dict[str, Any]]:
+    """The machines of the lab of the scanner, by name. Read once: the file is long, and the last gate makes three labs for one check."""
+    return {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]}
+
+
 class Lab:
     """image_prefix is the one with which lab/e2e.py built the images of the fixtures."""
 
@@ -130,7 +137,7 @@ class Lab:
             raise LabError("no Docker daemon answers")
         self.scanner, self.image_prefix, self.name_prefix, self.jobs, self.max_load = scanner, image_prefix, name_prefix, jobs, max_load
         self.images = images or {}
-        self.fixtures = {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]} | own_images()
+        self.fixtures = fixtures() | own_images()
         self.count, self.lock = 0, threading.Lock()
         self.kept: Path | None = None  # a directory for finished machines, so that an interruption costs one of them
         self.inside: dict[str, tuple[str, str]] = {}  # image to its packages and the version of its program
