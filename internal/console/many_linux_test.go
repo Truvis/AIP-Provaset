@@ -173,7 +173,8 @@ func TestPagesOfManyMachines(t *testing.T) {
 	kernel, waits, ssh := key("debian", "12", "linux"), key("debian", "13", "linux"), key("debian", "12", "openssh")
 	time.Sleep(3 * time.Second) // the keeper computes the past weeks
 	for _, path := range []string{"/", "/vulnerabilities", "/vulnerabilities?page=5", "/vulnerabilities?sev=high&ans=yes", "/vulnerabilities?q=openssh", "/vulnerabilities?owner=Team+3", "/vulnerabilities?who=nobody&more=late", "/vulnerabilities?kind=waits", "/vulnerabilities?st=fixed",
-		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance"} {
+		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance",
+		"/reports", "/reports?type=work", "/reports?type=work&file=txt", "/reports?type=machine", "/reports?type=proof", "/reports?type=data", "/reports?type=data&file=pdf", "/reports?type=cve&for=CVE-2023-10003", "/reports/plans/new", "/settings/reports/brands/new"} {
 		var took []time.Duration
 		size, before := 0, processorTime()
 		for range 9 {
