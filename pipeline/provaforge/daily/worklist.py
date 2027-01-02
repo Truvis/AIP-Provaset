@@ -65,13 +65,11 @@ class Candidate:
 def handled(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> set[str]:
     """Flaws that are settled: a check is there, the ledger says so, or it was put off and its day has not come.
     more: lines of branches of earlier runs that are not in main yet."""
-    out = {p.stem for p in (content / "detections").glob("*.json")} | {p.stem for p in (content / "added" / "detections").glob("*.json")}
-    for name, entry in _book(content, more).items():
-        if entry["state"] != "put_off" or entry["again"] > day.isoformat() and not needs_met(entry):
-            out.add(name)
-        else:
-            out.discard(name)
-    return out
+    return _checks(content) | {name for name, entry in _book(content, more).items() if entry["state"] != "put_off" or entry["again"] > day.isoformat() and not needs_met(entry)}
+
+
+def _checks(content: Path) -> set[str]:
+    return {p.stem for p in (content / "detections").glob("*.json")} | {p.stem for p in (content / "added" / "detections").glob("*.json")}
 
 
 def _book(content: Path, more: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -149,8 +147,9 @@ def of_doors(done: set[str], have: set[str], *, program: bool) -> list[Candidate
 def of_due(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> tuple[list[Candidate], list[Candidate]]:
     """(to be offered, to be looked up by code) of what was put off and whose day or need has come."""
     offered, lookup = [], []
+    there = _checks(content)
     for name, entry in _book(content, more).items():
-        if entry["state"] != "put_off":
+        if entry["state"] != "put_off" or name in there:
             continue
         met = needs_met(entry)
         if not met and entry["again"] > day.isoformat():
@@ -248,6 +247,7 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
     groups: dict[str, list[Candidate]] = {name: [] for name in PLACES}
     asked = 0
     seen: set[str] = set()
+    waits: list[str] = []
     offered_as_test = {one.id for one in of_doors(done, have, program=True)}
 
     def sort(one: Candidate, group: str) -> None:
@@ -259,7 +259,10 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
         one.door = one.door or doors.known().get(one.id, {})
         if one.id in debian:
             one.packages = {"debian": sorted(debian[one.id])}
-        elif group != "attacked" and not one.packages and not one.door and asked < ASK:
+        elif group != "attacked" and not one.packages and not one.door:
+            if asked >= ASK:  # nobody knows yet whether Ubuntu has it, so no line says so
+                waits.append(one.id)
+                return
             asked += 1
             if found := of_ubuntu(one.id, ask):
                 one.packages = {"ubuntu": found}
@@ -309,10 +312,11 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
     spare = [one for one in groups["condition of the kernel"] if one.id not in taken][:SPARE] if any(one.source == "condition" for one in work) else []
     # A new attacked flaw for which there was no place has its line on the same day, and comes back in a week.
     for one in new:
-        if one.id in seen and one.id not in taken and one.id not in by_code and one.packages and not one.lab:
+        if one.id in seen and one.id not in taken and one.id not in by_code and one.packages:
             name = re.sub(r"[^a-z0-9]+", "-", next(iter(one.packages.values()))[0].lower()).strip("-")[:60]
-            by_code[one.id] = (one, {"needs": [f"{RECIPE}{name}"], "again": (day + timedelta(days=SOON)).isoformat(), "why": f"New in CISA's list and in the package {name}, for which the lab has no recipe. There was no place for it today. Nobody has looked yet whether its door can be tried."})
-    later = sum(one.id not in taken for some in groups.values() for one in some)
+            why = "every Debian of the lab came out with the repair" if one.lab and one.old else "the lab has a recipe" if one.lab else "the lab has no recipe"
+            by_code[one.id] = (one, {**({} if one.lab else {"needs": [f"{RECIPE}{name}"]}), "again": (day + timedelta(days=SOON)).isoformat(), "why": f"New in CISA's list, in the package {name}: {why}. There was no place for it today, and nobody has looked at it yet."})
+    later = len(waits) + sum(one.id not in taken for some in groups.values() for one in some)
     return {"day": day.isoformat(), "since": since.isoformat(), "work": [asdict(c) for c in work], "spare": [asdict(c) for c in spare], "by_code": [{"id": one.id, "from": one.source, **line} for one, line in by_code.values()], "later": later}
 
 

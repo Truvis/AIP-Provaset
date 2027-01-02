@@ -72,6 +72,22 @@ def test_new_attacked_flaws_come_first_and_each_one_has_a_place_or_a_line(conten
     assert {"CVE-2026-0002", "CVE-2026-0005", "CVE-2026-0006"} <= worklist.handled(content, DAY)
 
 
+def test_what_nobody_has_asked_about_is_not_called_absent(content, monkeypatch):
+    """Ubuntu is asked about so many flaws in one run. About the next one nobody knows anything, and a line would hide it for 90 days."""
+    monkeypatch.setattr(worklist, "ASK", 2)
+    ask = asking([(f"CVE-2026-{n}", "2026-12-31") for n in range(1000, 1005)], {})
+    got = worklist.make(content, DAY, ask)
+    assert len(got["by_code"]) == 2 and sum("UBUNTU-" in url for url in ask.asked) == 2 and got["later"] >= 3
+    worklist.put_off(got, "daily", content)
+    assert len(worklist.make(content, DAY, ask)["by_code"]) == 2
+
+
+def test_a_flaw_that_has_a_check_by_now_is_not_due(content):
+    ledger.add(line("CVE-2026-0003", again="2027-01-01"), content / "ledger.jsonl")
+    (content / "detections" / "CVE-2026-0003.json").write_text("{}")
+    assert "CVE-2026-0003" in worklist.handled(content, DAY) and "CVE-2026-0003" not in ids(worklist.make(content, DAY, asking([], {"nginx": ["CVE-2026-0003"]})))
+
+
 def month(content: Path, ask, days: int = 30, **more) -> list[dict]:
     """The lists of so many days, when every flaw is put off on the day on which it was offered."""
     out = []
