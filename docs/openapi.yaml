@@ -15063,6 +15063,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -15734,6 +15735,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17851,6 +17853,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17904,6 +17907,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -19589,6 +19593,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -22009,6 +22014,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build

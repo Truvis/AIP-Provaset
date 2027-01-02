@@ -2,14 +2,17 @@ package collect
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"provaset/internal/applies"
 	"provaset/internal/model"
 )
 
@@ -431,6 +434,72 @@ func TestProgramsHaveNoBraces(t *testing.T) {
 	for _, p := range []string{startersProgram, namesProgram, filesProgram, partsProgram, mapsProgram, groupProgram} {
 		if strings.Contains(p, "{}") || len(p) > maxArgLen || regexp.MustCompile(`[^\x20-\x7e]`).MatchString(p) {
 			t.Errorf("find or the line to the target cannot carry this: %.80s", p)
+		}
+	}
+}
+
+// Busybox is many programs in one file. Started as "busybox httpd" the process has the name of
+// busybox, and the word behind it says which one it is. Nothing else of the command line is kept.
+// A cron that runs like this starts jobs.
+func TestBusyboxStartedByItsName(t *testing.T) {
+	line := func(pid int, words ...string) string {
+		return "==> /proc/" + strconv.Itoa(pid) + "/cmdline <==\n" + strings.Join(words, "\x00") + "\x00\n"
+	}
+	look := func(lines string) *model.RunningFact {
+		return Running(context.Background(), newScript(
+			scriptedAnswer{pattern: `^find -H /usr/local/sbin .* -print$`, out: "/bin/busybox\n"},
+			scriptedAnswer{pattern: `-name exe -exec stat`, out: "/proc/1/exe '/proc/1/exe' -> '/bin/busybox'\n/proc/20/exe '/proc/20/exe' -> '/bin/busybox'\n/proc/21/exe '/proc/21/exe' -> '/bin/busybox'\n"},
+			scriptedAnswer{pattern: `-name stat -exec cat`, out: statLine(1, "init", 0, 0) + statLine(20, "busybox", 0, 1) + statLine(21, "busybox", 0, 1)},
+			scriptedAnswer{pattern: `^head .* /proc/stat$`, out: "==> /proc/stat <==\nbtime 1766700000\n"},
+			scriptedAnswer{pattern: `^head -v -c 64 -- /proc/20/cmdline /proc/21/cmdline$`, out: lines},
+			scriptedAnswer{pattern: `-name maps -exec awk`, out: "> /proc/1/maps\n> /proc/20/maps\n> /proc/21/maps\n"},
+			scriptedAnswer{pattern: `^find -L /etc/crontab `},
+			scriptedAnswer{pattern: `-perm -2001 `},
+			scriptedAnswer{pattern: `^getcap -r `},
+			scriptedAnswer{pattern: `^ss -H`},
+			scriptedAnswer{pattern: `^apk info -W`, out: "/bin/busybox is owned by busybox-1.36.1-r15\n"},
+		), &model.Facts{OS: &model.OSFact{ID: "alpine"}, Pkg: map[string]model.PkgFact{"busybox": {Version: "1.36.1-r15", Manager: model.ManagerAPK}}}, nil)
+	}
+	for what, c := range map[string]struct {
+		lines string
+		httpd string // what the condition about its web server gets
+		names []string
+	}{
+		"its name":                       {line(20, "busybox", "httpd", "-p", "8088") + line(21, "/bin/busybox", "telnetd"), applies.Runs, []string{"httpd", "telnetd"}},
+		"a word that is no program":      {line(20, "busybox", "S3cret!", "x") + line(21, "busybox", "crond"), "?", []string{"busybox", "crond"}},
+		"a word that was cut off":        {line(20, "busybox", "crond") + "==> /proc/21/cmdline <==\nbusybox\x00htt\n", "?", []string{"busybox", "crond"}},
+		"nobody tells the command lines": {"", "?", []string{"busybox"}},
+	} {
+		r := look(c.lines)
+		var names []string
+		for _, p := range r.Programs {
+			if p.Package != "busybox" {
+				t.Errorf("%s: %+v", what, p)
+			}
+			if p.Name != "init" && !slices.Contains(names, p.Name) {
+				names = append(names, p.Name)
+			}
+		}
+		slices.Sort(names)
+		if !slices.Equal(names, c.names) {
+			t.Errorf("%s: %v, want %v", what, names, c.names)
+		}
+		got := (&reader{running: r}).applets([]string{"httpd"})
+		if v := got.Values; c.httpd == "?" && got.Unread == "" || c.httpd != "?" && !slices.Equal(v, []string{c.httpd}) {
+			t.Errorf("%s: its web server: %+v, want %s", what, got, c.httpd)
+		}
+		raw, _ := json.Marshal(r)
+		if strings.Contains(string(raw), "8088") || strings.Contains(string(raw), "S3cret") {
+			t.Errorf("%s: a part of a command line is in the facts: %s", what, raw)
+		}
+	}
+	look20 := func(name string, part string) string {
+		r := &runLook{byPID: map[int]*runs{20: {procEntry: &procEntry{pid: 20, comm: name, exe: "/bin/busybox"}, part: part}}}
+		return r.runsOne(cronRE)
+	}
+	for _, c := range [][3]string{{"busybox", "crond", "crond"}, {"busybox", "httpd", ""}, {"busybox", "", "busybox"}, {"sleep", "", ""}, {"crond", "", "crond"}} {
+		if got := look20(c[0], c[1]); got != c[2] {
+			t.Errorf("a process %q with the part %q: the cron that runs is %q, want %q", c[0], c[1], got, c[2])
 		}
 	}
 }

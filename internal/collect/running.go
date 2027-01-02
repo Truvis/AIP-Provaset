@@ -24,7 +24,8 @@ import (
 // (starters.go), at the files of some packages (pkgfiles.go) and at the owners of files, some
 // thirty commands whatever the number of processes.
 //
-// No command line is read. Paths stay here: what leaves are the names of programs and
+// No command line is read, but for the first word of a process with the name busybox, which is
+// the name of one of its programs (busyboxParts). Paths stay here: what leaves are the names of programs and
 // packages, and the place of a program that no package brought, where the directory of a
 // person is written as "~".
 
@@ -177,6 +178,8 @@ type runs struct {
 	// the program itself is among them. gone says that nothing is in its place.
 	old          map[string]bool
 	ownOld, gone bool
+	// part is the program of busybox that runs, for a process that was started as "busybox httpd".
+	part string
 	// alike are files of packages that have the name of a process whose file nobody may see.
 	alike []string
 }
@@ -330,6 +333,7 @@ func (r *runLook) processes(about map[string][]byte) {
 	}
 	pids = slices.Sorted(maps.Keys(r.byPID))
 	r.containers(remote, names("cgroup", pids))
+	r.busyboxParts(pids)
 
 	var open []int
 	for _, pid := range pids {
@@ -353,6 +357,27 @@ func (r *runLook) processes(about map[string][]byte) {
 	}
 	r.replaced(open)
 	r.byNames()
+}
+
+// partRE is the name of a program of busybox.
+var partRE = regexp.MustCompile(`^[a-z0-9\[][a-z0-9_.+\[-]{0,19}$`)
+
+// busyboxParts finds out which of its programs busybox runs, for a process that has the name of
+// busybox itself. The name of the process says it for one that was started through a link. The
+// word behind "busybox" is the one thing that is kept of the command line.
+func (r *runLook) busyboxParts(pids []int) {
+	var files []string
+	for _, pid := range pids {
+		if p := r.byPID[pid]; p != nil && !p.inside && p.comm == "busybox" && (p.exe == "" || path.Base(p.exe) == "busybox") {
+			files = append(files, "/proc/"+strconv.Itoa(pid)+"/cmdline")
+		}
+	}
+	for file, data := range r.c.readProcs(r.ctx, files, 64) {
+		words := strings.SplitN(string(data), "\x00", 3)
+		if len(words) == 3 && path.Base(words[0]) == "busybox" && partRE.MatchString(words[1]) {
+			r.byPID[pidOf(file)].part = words[1]
+		}
+	}
 }
 
 // replaced finds out whether a new file is in the place of those that programs run from and that
@@ -1149,6 +1174,9 @@ func (r *runLook) fact() *model.RunningFact {
 				file, name, byName = f, printable(path.Base(f), 64), true
 			}
 		}
+		if p.part != "" {
+			name = p.part
+		}
 		if name == "" {
 			continue
 		}
@@ -1157,7 +1185,7 @@ func (r *runLook) fact() *model.RunningFact {
 			languages[p.speaks] = true
 		}
 		with := ""
-		if own := printable(p.comm, 64); p.exe != "" && own != "" && !strings.HasPrefix(own, "(") && !strings.HasPrefix(name, own) {
+		if own := printable(p.comm, 64); p.exe != "" && p.part == "" && own != "" && !strings.HasPrefix(own, "(") && !strings.HasPrefix(name, own) {
 			// It was started under another name: as a link to the file, or as a script.
 			if p.script {
 				with = name
@@ -1179,7 +1207,7 @@ func (r *runLook) fact() *model.RunningFact {
 		switch {
 		case p.exe != "" && r.owner[p.exe] == "" && !r.ownersHidden:
 			others(name)
-		case path.Base(p.exe) == "busybox" && len(r.bins[p.comm]) > 0: // one of its own programs
+		case p.part != "", path.Base(p.exe) == "busybox" && len(r.bins[p.comm]) > 0: // one of its own programs
 		case p.embeds, p.script && script == "" && (p.speaks != "" || p.comm != path.Base(p.exe) && !anyShellRE.MatchString(p.comm)):
 			others(name)
 		}

@@ -29,7 +29,13 @@ type Judge struct {
 	words map[string]*Condition
 	// open has the doors that a real test went through, by the name of the condition.
 	open map[string][]Opened
+	// blind is true when the scan does not look at what runs on such a target.
+	blind bool
 }
+
+// NotLooked says that the scan never looks at what runs on a target of this kind. Another
+// account would see no more, and the reason must not send anybody to look for one.
+func (j *Judge) NotLooked() { j.blind = true }
 
 // Opened is a door of this machine that a real test went through (docs/REAL_TESTS.md section
 // 6). Nobody has to doubt that the program with the flaw has answered.
@@ -587,7 +593,9 @@ var account = &Condition{ID: "account-here", Shape: ShapeAccounts, Fact: &Ask{Fa
 // and for what is not there at the moment without a proof that it stays away.
 func (j *Judge) ofUse(u *model.Use, rest bool) []item {
 	if u == nil {
-		u = &model.Use{State: model.UseNotKnown, How: model.HowNotTold}
+		if u = (&model.Use{State: model.UseNotKnown, How: model.HowNotTold}); j.blind {
+			u.How = model.HowNotLooked
+		}
 	}
 	c := &model.ConditionRead{Shape: model.ShapeInUse, State: model.ConditionThere, Asks: "It is used here", Read: u.Words()}
 	word, reason := WordOnlyIf, ""

@@ -372,9 +372,9 @@ func TestParseRefuses(t *testing.T) {
 	}
 }
 
-// The file that comes with the pipeline is one that the scanner takes, and every reading that
-// it can ask for is one of the list.
-func TestShippedFiles(t *testing.T) {
+// shipped is the file about Debian 13 that comes with the pipeline.
+func shipped(t *testing.T) *File {
+	t.Helper()
 	raw, err := os.ReadFile("../../pipeline/provaforge/data/applies/debian-13.jsonl")
 	if err != nil {
 		t.Skip(err)
@@ -388,12 +388,57 @@ func TestShippedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return f
+}
+
+// The file that comes with the pipeline is one that the scanner takes, and every reading that
+// it can ask for is one of the list.
+func TestShippedFiles(t *testing.T) {
+	f := shipped(t)
 	if f.Len() < 1000 {
 		t.Errorf("%d flaws", f.Len())
 	}
 	for id, c := range f.Conditions {
 		if c.ApprovedBy != nil {
 			t.Errorf("%s: no person has approved a condition yet", id)
+		}
+	}
+}
+
+// Three flaws of OpenSSH need a tunnel and one more thing, which their own sentence names. With
+// the tunnel alone they were "Yes", and one command on the machine said the opposite.
+func TestBothThingsThatAFlawNeeds(t *testing.T) {
+	f := shipped(t)
+	const version = "1:10.0p1-7+deb13u4"
+	for _, c := range []struct {
+		cve, tunnel, forwarding string
+		want                    model.Answer
+		why                     string
+	}{
+		{"CVE-2026-59999", "yes", "no", model.AnswerOnlyIf, "sshd has the setting DisableForwarding yes (read: DisableForwarding no)"},
+		{"CVE-2026-59999", "yes", "yes", model.AnswerYes, ""},
+		{"CVE-2026-59999", "yes", "?", model.AnswerNotChecked, ""},
+		{"CVE-2026-59999", "no", "yes", model.AnswerProtected, ""},
+		{"CVE-2026-73283", "yes", "no", model.AnswerOnlyIf, "somebody has a key that the word restrict limits"},
+		{"CVE-2026-106586", "yes", "yes", model.AnswerOnlyIf, "somebody has a key that the word restrict limits"},
+		{"CVE-2026-106586", "?", "no", model.AnswerNotChecked, ""},
+		{"CVE-2026-106586", "no", "no", model.AnswerProtected, ""},
+	} {
+		facts := &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "13"}, Readings: map[string]model.Reading{},
+			Pkg: map[string]model.PkgFact{"openssh-server": {Version: version, Source: "openssh", SourceVersion: version, Arch: "amd64"}, "dpkg": {Version: "1", Arch: "amd64"}}}
+		for key, value := range map[string]string{"permittunnel": c.tunnel, "disableforwarding": c.forwarding} {
+			r := model.ReadValue(value, "")
+			if value == "?" {
+				r = model.NotRead("permission denied")
+			}
+			facts.Readings[Ask{Fact: FactInstances, Name: "sshd", Key: key}.Reading()] = r
+		}
+		x := finding(c.cve, &model.Use{State: model.UseNow, How: model.HowRuns, Part: "sshd"})
+		x.Package, x.InstalledVersion = "openssh-server", version
+		x.Affected = []model.AffectedPackage{{Package: "openssh-server", Source: "openssh", InstalledVersion: version}}
+		got := New(f, facts, nil).Of(&x)
+		if got.Answer != c.want || c.why != "" && got.Why != c.why {
+			t.Errorf("%s with PermitTunnel %s and DisableForwarding %s: %s, %s. Want %s, %s", c.cve, c.tunnel, c.forwarding, got.Answer, got.Why, c.want, c.why)
 		}
 	}
 }
@@ -479,5 +524,16 @@ func TestStepsForAPartOfTheKernel(t *testing.T) {
 		if findings[0].Applies.Answer != model.AnswerYes || !slices.ContainsFunc(read, func(x model.ConditionRead) bool { return x.ID == "h-module-sctp" && strings.Contains(x.Read, c.read) }) {
 			t.Errorf("%s: %+v, %+v", what, findings[0].Applies, read)
 		}
+	}
+}
+
+// Nobody looks at what runs on a machine with Windows or behind a web address. The reason must
+// not say that another account would see more.
+func TestNobodyLooksAtWhatRuns(t *testing.T) {
+	j := New(nil, &model.Facts{}, nil)
+	j.NotLooked()
+	f := finding("CVE-2099-0001", nil)
+	if a := j.Of(&f); a.Answer != model.AnswerNotChecked || a.Why != "Not known, the scan does not read what runs there" {
+		t.Errorf("%+v", a)
 	}
 }

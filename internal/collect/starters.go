@@ -240,10 +240,16 @@ var (
 // program this account may not see has its name all the same.
 func (r *runLook) runsOne(re *regexp.Regexp) string {
 	for _, p := range r.byPID {
-		for _, name := range []string{p.comm, path.Base(p.exe)} {
-			if !p.inside && name != "busybox" && re.MatchString(name) {
+		if p.inside {
+			continue
+		}
+		for _, name := range []string{p.comm, p.part, path.Base(p.exe)} {
+			if name != "busybox" && re.MatchString(name) {
 				return printable(name, 64)
 			}
+		}
+		if p.comm == "busybox" && p.part == "" && re.MatchString(p.comm) { // it can be this one
+			return p.comm
 		}
 	}
 	for _, s := range r.service {

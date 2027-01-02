@@ -532,7 +532,7 @@ func TestHostileMachine(t *testing.T) {
 // it, and what shuts it. What nobody could read is not called shut.
 func TestWhatIsOpenHere(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.One}, "j.hale")
-	a := v.get(machineHref(machineOf("log-01"))+"/services").has(t, 200, "What is open here 2", "Accounts may make a network of their own", "kernel.unprivileged_userns_clone 1", "kernel.unprivileged_userns_clone=0 shuts it", "25 CVEs", "3 accounts", "Not open, or not read 1", "kernel.unprivileged_bpf_disabled 2")
+	a := v.get(machineHref(machineOf("log-01"))+"/services").has(t, 200, "What is open here 2", "Need it", "Accounts may make a network of their own", "kernel.unprivileged_userns_clone 1", "kernel.unprivileged_userns_clone=0 shuts it", "25 CVEs", "3 accounts", "Not open, or not read 1", "kernel.unprivileged_bpf_disabled 2")
 	v.checkPage(a)
 	a.hasNot(t, "Nobody has read this flaw yet", "Somebody opens a strange file", "Runs now")
 	open, rest := openHere([]model.ConditionRead{

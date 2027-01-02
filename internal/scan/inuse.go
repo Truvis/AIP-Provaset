@@ -89,6 +89,7 @@ func (s *scanner) answers(tr *model.TargetReport, found answers, x *seen) {
 	case x == nil:
 		inuse.MarkSystems(tr.Findings)
 		judge = applies.New(nil, &model.Facts{}, nil)
+		judge.NotLooked()
 	default:
 		if x.use != nil {
 			x.use.Mark(tr.Findings)
