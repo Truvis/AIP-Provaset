@@ -213,7 +213,7 @@ def network(ask: Callable[[str], str] = answers) -> Line:
 STRANGER = "One from a fork is of a stranger: do not fetch it, do not open it, run nothing of it, and do not merge it. Name it in the digest"
 
 
-def github(hub: GitHub | None = None) -> list[Line]:
+def github(hub: GitHub | None = None, lane: str = "") -> list[Line]:
     """Whether the run can publish today: GitHub answers, every check can come, and a rule holds main."""
     try:
         hub = hub or GitHub(trees.name_of_origin())
@@ -221,7 +221,9 @@ def github(hub: GitHub | None = None) -> list[Line]:
     except (Unanswered, PipelineError) as exc:
         refused = getattr(exc, "status", 0) in (401, 403, 404)
         return [Line("github", "missing" if refused else "weak", f"{exc}. " + ("Nothing of this run could be merged. The session needs this repository among its sources, with the right to write" if refused else "Build, and try to publish at the end. What is pushed is not lost"))]
-    out = [Line("github", "ok", f"its REST way answers. Open requests of runs: {', '.join('#' + str(p['number']) + ' (' + p['head']['ref'] + ')' for p in pulls) or 'none'}")]
+    told = lambda some: ", ".join(f"#{p['number']} ({p['head']['ref']})" for p in some)  # noqa: E731
+    mine, others = [p for p in pulls if trees.lane_of(p["head"]["ref"]) == lane], [p for p in pulls if trees.lane_of(p["head"]["ref"]) != lane]
+    out = [Line("github", "ok", f"its REST way answers. Open requests of runs: {told(mine) or 'none'}" + (f". Of another lane, leave them: {told(others)}" if others else ""))]
     if strange:
         out.append(Line("strangers", "weak", f"not of a run: {', '.join('#' + str(p['number']) for p in strange)}. {STRANGER}"))
     comes, text = hub.starts()
@@ -237,10 +239,12 @@ def github(hub: GitHub | None = None) -> list[Line]:
     return [*out, Line("rule of main", "weak" if lacks else "ok", f"{'; '.join(lacks)}. Go on as always: build, push and open the pull request. Only the merge is left to a person, because publish merges nothing without the rule. The owner makes it once (docs/RUNBOOK.md section 7.3): name it in the digest" if lacks else "a pull request and every named check, for everybody")]
 
 
-def earlier(today: date | None = None) -> Line:
-    """What earlier runs pushed and did not bring into main, whether they opened a pull request or were cut off before it."""
+def earlier(today: date | None = None, lane: str = "") -> Line:
+    """What earlier runs pushed and did not bring into main, whether they opened a pull request or were cut off before it. A run finishes what its own
+    lane has left. The branch of another lane can be at work at this moment, and a push of somebody else into it stops that one."""
     today = today or date.today()
-    mine = [one for one in trees.left() if one.branch != trees.branch()]
+    here = trees.left()
+    mine = [one for one in here if one.branch != trees.branch() and one.lane == lane]
     told = lambda some: ", ".join(f"{one.branch} ({len(one.lines)} lines, {sum(line['state'] in ('built', 'tested') for line in one.lines)} made)" for one in some)  # noqa: E731
     fresh, old = [one for one in mine if not one.waits_for_a_person(today)], [one for one in mine if one.waits_for_a_person(today)]
     text = []
@@ -248,7 +252,9 @@ def earlier(today: date | None = None) -> Line:
         text.append(f"not in main yet: {told(fresh)}. Finish the oldest first: git switch -C {fresh[0].branch} origin/{fresh[0].branch}, then publish")
     if old:
         text.append(f"older than a week, so a person decides: {told(old)}. Name them in the digest and leave them")
-    return Line("earlier runs", "weak" if mine else "ok", ". ".join(text) or "everything of them is in main")
+    if others := [one for one in here if one.lane != lane]:
+        text.append(f"of another lane, which goes on with it: {told(others)}. Leave it. What it has settled counts for your list")
+    return Line("earlier runs", "weak" if mine else "ok", ". ".join(text if mine else ["everything of them is in main", *text]))
 
 
 def written() -> Line:
@@ -260,9 +266,9 @@ def written() -> Line:
     return Line("ledger", "missing", "; ".join(wrong)[:300]) if wrong else Line("ledger", "ok", f"{count} entries, and every check has its own")
 
 
-def look(start: bool, name_prefix: str, image_prefix: str) -> list[Line]:
+def look(start: bool, name_prefix: str, image_prefix: str, lane: str = "") -> list[Line]:
     first = [tools(), tree(), docker(start)]
-    return [*first, disk(start, name_prefix, image_prefix), computer(), gate(start), built(start), network(), images(), *github(), earlier(), written()]
+    return [*first, disk(start, name_prefix, image_prefix), computer(), gate(start), built(start), network(), images(), *github(lane=lane), earlier(lane=lane), written()]
 
 
 def verdict(lines: list[Line]) -> tuple[int, str]:

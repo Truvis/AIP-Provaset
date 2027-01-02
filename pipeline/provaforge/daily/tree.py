@@ -10,11 +10,15 @@ Three things are kept apart:
   changes nothing.
 - **Branches daily/ and weekly/ on GitHub.** A run that was cut off left one. Its lines
   of the ledger count for the next run, and the next run brings them into main.
+- **Branches backlog/** are those of a lane beside the daily agent (docs/BACKLOG.md). Their lines
+  count too, and only a run of this lane goes on with them: taken by the daily agent, the
+  next push of a lane at work was refused.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -25,13 +29,15 @@ from pathlib import Path
 from typing import Any
 
 from .. import ledger
-from ..onlyadds import BRANCHES, CHECK, LEDGER, OLDEST, PROOF, TEST
+from ..onlyadds import BRANCHES, CHECK, LANES, LEDGER, OLDEST, PROOF, TEST
 from ..util import PipelineError
 
 CODE = Path(__file__).resolve().parents[3]  # the tree from which this program runs
 CLONE = Path(os.environ.get("PROVASET_CLONE") or CODE)  # the tree in which the run works
 MAIN = "origin/main"
 PLACES = ("content/added/detections", "content/added/proofs", "content/tests", LEDGER)
+OF_RUNS = (*BRANCHES, *LANES)  # branches whose work goes into main by itself
+CLAIMS = "claims"  # the branch with the list of claims.py
 
 
 def git(*argv: str, at: Path | None = None, check: bool = True, timeout: int = 300, text: bytes | None = None) -> bytes:
@@ -86,8 +92,8 @@ def _blob(ref: str, path: str = LEDGER, at: Path | None = None) -> bytes:
 
 
 def fetch(at: Path | None = None) -> None:
-    """main and the branches of runs. Nothing else of origin is looked at."""
-    git("fetch", "-q", "--prune", "origin", "+refs/heads/main:refs/remotes/origin/main", *(f"+refs/heads/{name}*:refs/remotes/origin/{name}*" for name in BRANCHES), at=at)
+    """main, the branches of runs and the list of what they work on. Nothing else of origin is looked at."""
+    git("fetch", "-q", "--prune", "origin", "+refs/heads/main:refs/remotes/origin/main", *(f"+refs/heads/{name}*:refs/remotes/origin/{name}*" for name in (*OF_RUNS, CLAIMS)), at=at)
 
 
 def join(at: Path | None = None) -> bool:
@@ -114,8 +120,8 @@ def join(at: Path | None = None) -> bool:
 def save(today: date, at: Path | None = None) -> str:
     """Commits what a run may write and pushes the branch, so that a session that ends now loses only what it is working on."""
     here, name = at or CLONE, branch(at)
-    if not name.startswith(BRANCHES):
-        raise PipelineError(f"this is the branch {name or 'of no name'}, and a run works on daily/ or weekly/ with something behind it: git switch -c daily/{today} {MAIN}")
+    if not name.startswith(OF_RUNS):
+        raise PipelineError(f"this is the branch {name or 'of no name'}, and a run works on daily/ or weekly/ with something behind it, and the lane for older flaws on backlog/: git switch -c daily/{today} {MAIN}")
     only_content(here)
     there = [path for path in PLACES if (here / path).exists() or git("ls-files", "--", path, at=here).strip()]
     git("add", "-A", "--", *there, at=here)
@@ -174,12 +180,22 @@ class Left:
         """After a week only-adds refuses its lines, and a run that goes red on the same branch every day does nothing else."""
         return date.fromisoformat(min(line["day"] for line in self.lines)) < today - timedelta(days=OLDEST)
 
+    @property
+    def lane(self) -> str:
+        """"" for the daily agent and the weekly look, else the name of the lane whose runs alone go on with this branch."""
+        return lane_of(self.branch)
+
+
+def lane_of(branch: str) -> str:
+    return next((name.rstrip("/") for name in LANES if branch.startswith(name)), "")
+
 
 def left(at: Path | None = None) -> list[Left]:
-    """Branches of runs whose lines are not in main. A branch stays on GitHub after its merge, so the lines tell, and not the branch."""
+    """Branches of runs whose lines are not in main, those of every lane: what one has settled is settled for all.
+    A branch stays on GitHub after its merge, so the lines tell, and not the branch."""
     there = set(_blob(MAIN, at=at).splitlines())
     out = []
-    for name in _said("for-each-ref", "--format=%(refname:strip=3)", *(f"refs/remotes/origin/{prefix}" for prefix in BRANCHES), at=at).splitlines():
+    for name in _said("for-each-ref", "--format=%(refname:strip=3)", *(f"refs/remotes/origin/{prefix}" for prefix in OF_RUNS), at=at).splitlines():
         raw = b"".join(line + b"\n" for line in _blob(f"origin/{name}", at=at).splitlines() if line not in there)
         try:
             lines = ledger.parse(raw)
@@ -188,6 +204,14 @@ def left(at: Path | None = None) -> list[Left]:
         if lines:
             out.append(Left(name, lines))
     return sorted(out, key=lambda one: one.newest())
+
+
+def known(at: Path | None = None) -> list[dict[str, Any]]:
+    """Every line of a ledger that this clone can see: of main, of the branches of runs, and of its own file, which has what is not pushed yet."""
+    path = (at or CLONE) / LEDGER
+    main = ledger.parse(_blob(MAIN, at=at))
+    out = {json.dumps(line, sort_keys=True): line for line in [*main, *(line for one in left(at) for line in one.lines), *ledger.parse(path.read_bytes() if path.is_file() else b"")]}
+    return sorted(out.values(), key=lambda line: line["day"])
 
 
 def clean(build: bool = True, renew: bool = False) -> Path:
