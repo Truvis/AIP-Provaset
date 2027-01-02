@@ -221,12 +221,40 @@ func (w *World) triedOn(m *machine) (out []model.Tried) {
 	return out
 }
 
+// seesLittle reports whether the account on a machine may not look into the programs of others.
+// On a real machine no account but root may. In the sample two machines show what that looks like.
+func seesLittle(m *machine) bool { return strings.HasPrefix(m.Name, "media-") }
+
+// hideFromAccount leaves what an ordinary account is told: the names of the programs, the ports,
+// and not which program has which port.
+func hideFromAccount(inv *model.Inventory) {
+	start := inv.Programs[0].Since
+	inv.Programs = append(inv.Programs, model.RunningProgram{Name: "cron", Account: "root", Processes: 1, Since: start, Unit: "cron.service"}, model.RunningProgram{Name: "systemd", Account: "root", Processes: 1, Since: start},
+		model.RunningProgram{Name: "media-indexer", Account: "media", Processes: 1, Since: start, Unit: "media-indexer.service"})
+	for i := range inv.Programs {
+		p := &inv.Programs[i]
+		inv.Ports, p.Ports = append(inv.Ports, p.Ports...), nil
+		p.PortsHidden, p.ByName = true, p.Package != "" && p.Name != "sshd"
+	}
+	for i := range inv.Packages { // which libraries a program uses, its owner and root see
+		if strings.HasPrefix(inv.Packages[i].Name, "lib") {
+			inv.Packages[i].InUse = ""
+		}
+	}
+	inv.Ports = append(inv.Ports, model.OpenPort{Proto: "tcp", Address: "0.0.0.0", Port: 8096})
+	n := itoa(len(inv.Programs))
+	inv.Complete, inv.NotKnown = false, []string{"this account may not look into " + n + " of " + n + " programs that run, so it is not known what they use"}
+}
+
 // contentsOf is what a machine of the sample has. A web address has nothing.
 func (w *World) contentsOf(m *machine) core.MachineContents {
 	if m.LastGoodScanAt.IsZero() || len(m.packages) == 0 {
 		return core.MachineContents{}
 	}
 	inv := &model.Inventory{Complete: true, Programs: []model.RunningProgram{}, Packages: []model.InventoryPackage{}}
+	old := func(name string) bool {
+		return slices.ContainsFunc(m.OldPrograms, func(p core.OldProgram) bool { return p.Name == name && !p.Removed })
+	}
 	start := m.LastGoodScanAt.Add(-9*24*time.Hour - 13*time.Minute).Truncate(time.Minute)
 	maker := ""
 	if strings.HasPrefix(m.platform, "rhel") {
@@ -240,7 +268,8 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 		}
 		if run, ok := samplePrograms[name]; ok {
 			x.InUse = model.HowRuns
-			inv.Programs = append(inv.Programs, model.RunningProgram{Name: run.name, Package: name, Version: p[0], Account: run.account, Processes: 1 + numberOf(name)%4, Since: start, Unit: run.unit, Ports: run.ports})
+			inv.Programs = append(inv.Programs, model.RunningProgram{Name: run.name, Package: name, Version: p[0], Account: run.account, Processes: 1 + numberOf(name)%4, Since: start, Unit: run.unit, Ports: run.ports, Old: old(run.name), OldFile: old(run.name)})
+			x.Old = old(run.name)
 			c.Users = append(c.Users, core.PackageUsers{Package: p[1], How: model.HowRuns, Part: run.name, Programs: []string{run.name}, Reach: model.ReachOf(run.ports), Restart: model.StartPrograms})
 		} else if strings.HasPrefix(name, "lib") {
 			x.InUse = model.HowRuns
@@ -258,9 +287,36 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 		}
 		inv.Packages = append(inv.Packages, x)
 	}
+	if seesLittle(m) {
+		hideFromAccount(inv)
+	}
 	slices.SortFunc(inv.Packages, func(a, b model.InventoryPackage) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(inv.Programs, func(a, b model.RunningProgram) int { return cmp.Compare(a.Name, b.Name) })
 	return c
+}
+
+// hiddenPorts is how many open ports of a machine have a program that its account may not see.
+func (w *World) hiddenPorts(m *machine) int {
+	c := w.contentsOf(m)
+	if c.Inventory == nil {
+		return 0
+	}
+	return len(c.Inventory.Ports)
+}
+
+// ContentsOfMachine is the same for the services that read the store.
+func (t *deskTx) ContentsOfMachine(ctx context.Context, id string) (*core.MachineContents, error) {
+	w, done := t.open(ctx)
+	defer done()
+	m := w.machineAt[id]
+	if m == nil {
+		return nil, gone("machine")
+	}
+	c := w.contentsOf(m)
+	if !c.Measured {
+		return nil, nil
+	}
+	return &c, nil
 }
 
 type inUse struct {
@@ -369,7 +425,7 @@ func (s inUse) Contents(ctx context.Context, p core.Principal, id string) (core.
 	if err != nil {
 		return core.MachineContents{}, err
 	}
-	return w.contentsOf(m), nil
+	return w.contentsOf(m).For(p), nil
 }
 
 func (s inUse) Changes(ctx context.Context, p core.Principal, id string, pg core.Page) (core.List[core.ContentsChanges], error) {
@@ -403,7 +459,7 @@ func (s inUse) ExportContents(ctx context.Context, p core.Principal, id string, 
 	if err != nil {
 		return 0, err
 	}
-	n, err := core.WriteContents(out, w.contentsOf(m).Inventory, list)
+	n, err := core.WriteContents(out, w.contentsOf(m).For(p).Inventory, list)
 	if err == nil {
 		w.record(p, core.ActionContentsExport, "machine", m.ID, m.Name, map[string]string{"list": string(list)})
 	}

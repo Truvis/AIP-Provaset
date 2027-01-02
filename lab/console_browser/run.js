@@ -5,6 +5,7 @@
 //   node lab/console_browser/run.js [options] [step ...]
 //     --image NAME     the image of the console, provaset:dev without it
 //     --bundles DIR    version data of real lists, from "make content-bundle"
+//     --content DIR    a release that is signed already, in the place of one that is made here
 //     --shots DIR      keep the pictures of the main pages, two pixels for one
 //     --binary FILE    a program built here in the place of the one in the image,
 //                      to try a change without a new image
@@ -28,11 +29,11 @@ if (process.env.PROVASET_LAB_TRY) Object.assign(all, require(process.env.PROVASE
 const steps = Object.fromEntries([...order, ...Object.keys(all).filter((name) => !order.includes(name))].map((name) => [name, all[name]]));
 
 function options(args) {
-  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", shots: "", later: "CVE-2022-41741", steps: [] };
+  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", content: "", shots: "", later: "CVE-2022-41741", steps: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
-    else if (/^--(image|bundles|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (/^--(image|bundles|content|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
     else if (a === "--help") { console.log(fs.readFileSync(__filename, "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); process.exit(0); }
     else if (steps[a] || apart[a]) o.steps.push(a);
     else { console.error(`unknown: ${a}\nsteps: ${Object.keys({ ...steps, ...apart }).join(" ")}`); process.exit(2); }

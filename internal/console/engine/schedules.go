@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -241,18 +242,28 @@ func (s *Schedules) start(ctx context.Context, tx core.Tx, id string, now time.T
 		}
 	}
 	scan, err := core.QueueScan(ctx, tx, scheduler, now, in)
+	if errors.Is(err, core.ErrStopped) {
+		return skip(core.SkippedByStop)
+	}
 	if e := (*core.Error)(nil); errors.As(err, &e) && (e.Code == core.CodeConflict || e.Code == core.CodeNotFound || e.Code == core.CodeInvalid) {
-		return skip(e.Message) // no machine is left in it
+		s.log.Info("a schedule has no machine", "schedule", x.Name, "error", e.Message)
+		return skip("There was no machine to scan. Paused ones are left out.")
 	}
 	if err != nil {
 		return err
 	}
 	s.log.Info("a schedule started a scan", "schedule", x.Name, "scan", scan.ID, "machines", scan.Machines)
+	if x.Cadence.Kind == core.CadenceOnce { // it is over, and says so
+		x.Enabled, x.NextRunAt = false, time.Time{}
+		if err := tx.UpdateSchedule(ctx, x); err != nil {
+			return err
+		}
+	}
 	return tx.SetScheduleRun(ctx, x.ID, now, next, scan.ID)
 }
 
 func scanOf(x core.Schedule) core.NewScan {
-	in := core.NewScan{All: x.All, Tags: x.Tags, Strict: x.Strict, ScheduleID: x.ID}
+	in := core.NewScan{All: x.All, Tags: x.Tags, Strict: x.Strict, Care: x.Care, ScheduleID: x.ID}
 	for _, m := range x.Machines {
 		in.MachineIDs = append(in.MachineIDs, m.ID)
 	}
@@ -311,7 +322,8 @@ func fill(x *core.Schedule, in core.ScheduleInput) error {
 	if in.LatestStart != nil && !in.LatestStart.Valid() {
 		p.Addf("latest_start", "The latest start must be from 00:00 to 23:59.")
 	}
-	x.Cadence, x.LatestStart, x.Strict, x.Enabled = in.Cadence, in.LatestStart, in.Strict, in.Enabled
+	p.Add(core.CheckPlanCare(in.Care, in.Cadence.Kind))
+	x.Cadence, x.LatestStart, x.Strict, x.Care, x.Enabled = in.Cadence, in.LatestStart, in.Strict, in.Care, in.Enabled
 	return p.Err()
 }
 
@@ -327,11 +339,57 @@ func (s *Schedules) Create(ctx context.Context, p core.Principal, in core.Schedu
 	}
 	if x.Enabled {
 		var err error
-		if x.NextRunAt, err = x.Cadence.Next(now); err != nil {
+		if x.NextRunAt, err = nextRun(x.Cadence, now); err != nil {
 			return core.Schedule{}, err
 		}
 	}
-	return s.save(ctx, p, core.ActionScheduleCreate, x, now, func(tx core.Tx) error { return tx.InsertSchedule(ctx, x) })
+	var before *core.Schedule
+	out, err := s.save(ctx, p, core.ActionScheduleCreate, x, now, func(tx core.Tx) (err error) {
+		if in.Once {
+			if before, err = sentTwice(ctx, tx, p, x, now); err != nil || before != nil {
+				return cmp.Or(err, errSentTwice)
+			}
+		}
+		return tx.InsertSchedule(ctx, x)
+	})
+	if before != nil {
+		return *before, nil
+	}
+	return out, err
+}
+
+var errSentTwice = errors.New("the same form was sent twice")
+
+// sentTwice finds the schedule that the same form has made a moment ago, nil without one.
+func sentTwice(ctx context.Context, r core.Reader, p core.Principal, x core.Schedule, now time.Time) (*core.Schedule, error) {
+	for page := (core.Page{Limit: core.MaxPageSize}); ; {
+		list, err := r.Schedules(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		for i, y := range list.Items {
+			if y.CreatedBy.ID == p.Actor().ID && !y.CreatedAt.Before(now.Add(-core.TwiceWithin)) && sameRun(x, y) {
+				return &list.Items[i], nil
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			return nil, nil
+		}
+	}
+}
+
+// sameRun reports whether two schedules scan the same machines at the same times.
+func sameRun(a, b core.Schedule) bool {
+	parts := func(x core.Schedule) any {
+		ids, tags := []string{}, slices.Sorted(slices.Values(x.Tags))
+		for _, m := range x.Machines {
+			ids = append(ids, m.ID)
+		}
+		slices.Sort(ids)
+		x.Cadence.Weekdays = slices.Sorted(slices.Values(x.Cadence.Weekdays))
+		return []any{x.All, ids, len(tags), strings.Join(tags, "\n"), x.Cadence, x.LatestStart, x.Strict, x.Care, x.Enabled}
+	}
+	return reflect.DeepEqual(parts(a), parts(b))
 }
 
 // save stores a schedule with its entry in the audit log and reads it back.
@@ -380,12 +438,22 @@ func (s *Schedules) Update(ctx context.Context, p core.Principal, id string, in 
 		case old.Enabled && !old.NextRunAt.IsZero() && reflect.DeepEqual(old.Cadence, x.Cadence):
 			x.NextRunAt = old.NextRunAt // a new name moves nothing
 		default:
-			if x.NextRunAt, err = x.Cadence.Next(now); err != nil {
+			if x.NextRunAt, err = nextRun(x.Cadence, now); err != nil {
 				return err
 			}
 		}
 		return tx.UpdateSchedule(ctx, x)
 	})
+}
+
+// nextRun is the next time of a schedule that somebody saves. One time that has passed would
+// never come.
+func nextRun(c core.Cadence, now time.Time) (time.Time, error) {
+	at, err := c.Next(now)
+	if err == nil && at.IsZero() {
+		err = core.Invalidf("on", "This time has passed. Choose a later one.")
+	}
+	return at, err
 }
 
 // Delete implements core.Schedules. Its scans and all findings stay.

@@ -15,31 +15,43 @@ import (
 // dropped are the forms of before design A whose page is gone, and what does the same now.
 // Nobody has a link to a form, so none of them leads anywhere. The API keeps all of them.
 var dropped = map[string]string{
-	"POST /tasks":                "POST /vulnerabilities/{key}",
-	"POST /tasks/{id}":           "POST /vulnerabilities/{key}",
-	"POST /tasks/{id}/machines":  "POST /vulnerabilities/{key}",
-	"POST /tasks/{id}/check":     "POST /vulnerabilities/{key}/check",
-	"POST /findings/{id}":        "POST /vulnerabilities/{key}",
-	"POST /findings/{id}/check":  "POST /vulnerabilities/{key}/check",
-	"POST /findings/check":       "POST /vulnerabilities/{key}/check",
-	"POST /findings/change":      "POST /vulnerabilities/{key}",
-	"POST /findings/selection":   "POST /vulnerabilities/{key}",
-	"POST /exceptions":           "POST /vulnerabilities/{key}",
-	"POST /exceptions/extend":    "POST /vulnerabilities/{key}",
-	"POST /exceptions/revoke":    "POST /vulnerabilities/{key}",
-	"POST /comments":             "POST /vulnerabilities/{key}/comments",
-	"POST /comments/{id}":        "POST /vulnerabilities/{key}/comments",
-	"POST /comments/{id}/remove": "POST /vulnerabilities/{key}/comments/{id}/remove",
-	"POST /requests":             "POST /vulnerabilities/{key}/ask",
-	"POST /requests/{id}":        "POST /vulnerabilities/{key}/requests/{id}",
-	"POST /watches":              "POST /cve/{id}/watch",
-	"POST /for-me/read":          "GET /vulnerabilities",
-	"POST /filters":              "GET /vulnerabilities",
-	"POST /filters/{id}/delete":  "GET /vulnerabilities",
-	"POST /filters/pins":         "GET /vulnerabilities",
-	"POST /activity/save-view":   "GET /settings/audit",
-	"POST /scans/{id}/cancel":    "POST /scans/{id}/{what}",
-	"GET /scans/{id}/report":     "GET /scans/{id}/{what}",
+	"POST /tasks":                 "POST /vulnerabilities/{key}",
+	"POST /tasks/{id}":            "POST /vulnerabilities/{key}",
+	"POST /tasks/{id}/machines":   "POST /vulnerabilities/{key}",
+	"POST /tasks/{id}/check":      "POST /vulnerabilities/{key}/check",
+	"POST /findings/{id}":         "POST /vulnerabilities/{key}",
+	"POST /findings/{id}/check":   "POST /vulnerabilities/{key}/check",
+	"POST /findings/check":        "POST /vulnerabilities/{key}/check",
+	"POST /findings/change":       "POST /vulnerabilities/{key}",
+	"POST /findings/selection":    "POST /vulnerabilities/{key}",
+	"POST /exceptions":            "POST /vulnerabilities/{key}",
+	"POST /exceptions/extend":     "POST /vulnerabilities/{key}",
+	"POST /exceptions/revoke":     "POST /vulnerabilities/{key}",
+	"POST /comments":              "POST /vulnerabilities/{key}/comments",
+	"POST /comments/{id}":         "POST /vulnerabilities/{key}/comments",
+	"POST /comments/{id}/remove":  "POST /vulnerabilities/{key}/comments/{id}/remove",
+	"POST /requests":              "POST /vulnerabilities/{key}/ask",
+	"POST /requests/{id}":         "POST /vulnerabilities/{key}/requests/{id}",
+	"POST /watches":               "POST /cve/{id}/watch",
+	"POST /for-me/read":           "GET /vulnerabilities",
+	"POST /filters":               "GET /vulnerabilities",
+	"POST /filters/{id}/delete":   "GET /vulnerabilities",
+	"POST /filters/pins":          "GET /vulnerabilities",
+	"POST /activity/save-view":    "GET /settings/audit",
+	"POST /scans/{id}/cancel":     "POST /scans/{id}/{what}",
+	"GET /scans/{id}/report":      "GET /scans/{id}/{what}",
+	"POST /schedules":             "POST /scans",
+	"POST /schedules/{id}":        "POST /scans/plans/{id}",
+	"POST /schedules/{id}/delete": "POST /scans/plans/{id}",
+	"POST /schedules/{id}/run":    "POST /scans",
+
+	"POST /reports/basket":              "GET /reports",
+	"POST /reports/builder":             "POST /reports",
+	"POST /reports/selection":           "POST /reports/{id}",
+	"POST /reports/templates/{id}/copy": "POST /reports/templates",
+	"POST /reports/brands":              "POST /settings/reports/brands",
+	"POST /reports/brands/{id}":         "POST /settings/reports/brands/{id}",
+	"POST /reports/brands/{id}/delete":  "POST /settings/reports/brands/{id}/delete",
 
 	"POST /settings/users":                 "POST /settings/users/new",
 	"POST /settings/teams":                 "POST /settings/teams/new",
@@ -131,14 +143,14 @@ func TestMovedAddresses(t *testing.T) {
 	if err != nil || len(tasks.Items) == 0 || finding == nil || covered == nil {
 		t.Fatal(err, len(tasks.Items), finding, covered)
 	}
-	ids := map[string]string{"/findings/": finding.ID, "/exceptions/": covered.ExceptionID, "/tasks/": tasks.Items[0].ID, "/machines/": finding.Machine.ID, "/fixes/": finding.Fix.Key()}
+	ids := map[string]string{"/findings/": finding.ID, "/exceptions/": covered.ExceptionID, "/tasks/": tasks.Items[0].ID, "/machines/": finding.Machine.ID, "/fixes/": finding.Fix.Key(), "/scans/": demo.ID("scan", "nightly 25"), "/schedules/": demo.ID("schedule", "Nightly scan")}
 	every := slices.Concat(v.s.dashboardMoved(), v.s.vulnerabilitiesMoved(), v.s.machinesMoved(), v.s.scansMoved(), v.s.settingsMoved(), v.s.reportsMoved())
 	if len(every) < 50 {
 		t.Errorf("%d addresses", len(every))
 	}
 	inBraces := regexp.MustCompile(`\{[a-z]+\}`)
 	for _, m := range every {
-		path := m.From
+		path := strings.ReplaceAll(m.From, "{n}", "0")
 		if inBraces.MatchString(path) {
 			id := ""
 			for start, x := range ids {
@@ -182,6 +194,7 @@ func TestMovedAddresses(t *testing.T) {
 		"/tasks?who=mine":                                            "/vulnerabilities?who=me",
 		"/machines/export?format=csv&owner=Web":                      "/reports/data/machines?format=csv&owner=Web",
 		"/for-me":                                                    "/vulnerabilities?who=me",
+		"/schedules/new?tag=web":                                     "/scans/new?s=rep&tag=web",
 		"/cve?q=CVE-2024-6387":                                       "/search?q=CVE-2024-6387",
 		"/logs?machine=" + finding.Machine.ID:                        "/settings/logs?machine=" + finding.Machine.ID,
 		"/machines/" + finding.Machine.ID + "/why?cve=CVE-2024-6387": "/cve/CVE-2024-6387",

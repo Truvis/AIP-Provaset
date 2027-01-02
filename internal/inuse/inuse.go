@@ -436,15 +436,15 @@ func Inventory(facts *model.Facts) *model.Inventory {
 		return nil
 	}
 	out := &model.Inventory{Programs: []model.RunningProgram{}, Packages: []model.InventoryPackage{}, Kernel: facts.KernelParts}
-	used := map[string]model.UseHow{}
+	used, old := map[string]model.UseHow{}, map[string]bool{}
 	if r := facts.Running; r != nil {
 		out.Programs, out.Ports, out.Complete, out.NotKnown = r.Programs, r.Ports, r.Complete, r.NotKnown
 		for _, p := range r.Packages {
-			used[p.Package] = p.How
+			used[p.Package], old[p.Package] = p.How, p.Old
 		}
 	}
 	for name, p := range facts.Pkg {
-		x := model.InventoryPackage{Name: name, Version: p.Version, Arch: p.Arch, InUse: used[name]}
+		x := model.InventoryPackage{Name: name, Version: p.Version, Arch: p.Arch, InUse: used[name], Old: old[name]}
 		if p.Source != name {
 			x.Source = p.Source
 		}

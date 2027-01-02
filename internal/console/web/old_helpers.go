@@ -312,14 +312,6 @@ func ticketOf(link string) Pair {
 	return Pair{Name: "Ticket", Text: core.Visible(text, 60), Href: href, Away: true}
 }
 
-func tagFilter(form *FilterForm, tags []core.TagCount, set []string) Field {
-	var options []Option
-	for _, t := range tags {
-		options = append(options, Option{Value: t.Tag, Text: core.Visible(t.Tag, 60)})
-	}
-	return choose(form, "tag", "tag", "Tag", "Any", options, set)
-}
-
 // sortForWork orders the rows of a group: known exploited, then by verdict,
 // then by the target date, then by name.
 func sortForWork(list []core.Finding) {
@@ -345,22 +337,6 @@ func sortForWork(list []core.Finding) {
 	slices.SortStableFunc(list, func(a, b core.Finding) int {
 		return cmp.Or(known(a)-known(b), slices.Index(order, a.Shown())-slices.Index(order, b.Shown()), excepted(a)-excepted(b), cmp.Compare(due(a), due(b)), cmp.Compare(a.Machine.Name, b.Machine.Name), cmp.Compare(a.DetectionID, b.DetectionID))
 	})
-}
-
-func ownerFilter(form *FilterForm, owners []string, f core.FindingFilter) Field {
-	var options []Option
-	for _, o := range owners {
-		options = append(options, Option{Value: "=" + o, Text: core.Visible(o, 60)})
-	}
-	options = append(options, Option{Value: "none", Text: "No owner"})
-	var set []string
-	for _, o := range f.Owners {
-		set = append(set, "="+o)
-	}
-	if f.NoOwner {
-		set = append(set, "none")
-	}
-	return choose(form, "owner", "is.owner", "Owner", "Anyone", options, set)
 }
 
 // orderOf reads the direction of a list. A mistyped one is an error, as every

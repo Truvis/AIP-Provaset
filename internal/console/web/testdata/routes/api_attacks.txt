@@ -10,4 +10,3 @@ GET    /api/v1/scans/{id}/times                      viewer
 POST   /api/v1/requests/access                       operator
 GET    /api/v1/about                                 operator
 GET    /cve/{id}/export                              viewer
-POST   /cve/{id}/brief                               operator

@@ -457,7 +457,7 @@ func TestScans(t *testing.T) {
 	update(t, s, func(tx core.Tx) error {
 		return errors.Join(tx.UpdateScan(ctx, first), tx.SaveScanReport(ctx, first.ID, []byte("draft")), tx.SaveScanReport(ctx, first.ID, report))
 	})
-	first.HasReport = true
+	first.HasReport, first.Things = true, &core.ScanCount{} // it is counted, and it has changed nothing
 	same(t, "scan", get(t, s, func(r core.Reader) (core.Scan, error) { return r.Scan(ctx, first.ID) }), first)
 	if got := get(t, s, func(r core.Reader) ([]byte, error) { return r.ScanReport(ctx, first.ID) }); !bytes.Equal(got, report) {
 		t.Error("the report came back changed")

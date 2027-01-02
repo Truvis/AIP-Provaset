@@ -63,7 +63,7 @@ func (s *RequestService) AskAboutAccess(ctx context.Context, p Principal) (Acces
 		if n := len(machines) - maxAsked; n > 0 {
 			text += fmt.Sprintf(" and %d more", n)
 		}
-		text += ". The page of the access has the way to repair each one."
+		text += ". Settings, Logins and keys has the way to repair each one."
 		if r := []rune(text); len(r) > MaxRequestText {
 			text = string(r[:MaxRequestText-4]) + " ..."
 		}

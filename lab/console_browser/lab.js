@@ -64,7 +64,7 @@ class Lab {
       if (run("docker", ["image", "inspect", image]).code !== 0) throw new Error(`the image ${image} is not there. README.md says how to build it`);
     docker("network", "create", "--subnet", `${NET}.0/24`, "--gateway", `${NET}.1`, NAME);
     this.certificates();
-    this.content(1);
+    if (this.options.content) this.signed(path.resolve(this.options.content)); else this.content(1);
     this.files();
   }
 
@@ -102,6 +102,17 @@ class Lab {
     for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "index.json", "index.json.sig"])
       if (fs.existsSync(path.join(made, f))) fs.cpSync(path.join(made, f), path.join(to, f), { recursive: true });
     must("chmod", ["-R", "a+rX", to]);
+  }
+
+  /* A release that is signed already, with its public key in keys/. The steps that need a
+     second release cannot run with it. */
+  signed(from) {
+    const keys = fs.readdirSync(path.join(from, "keys")).filter((f) => f.endsWith(".json"));
+    if (keys.length !== 1) throw new Error(`${from}/keys has to have exactly one public key`);
+    fs.mkdirSync(this.file("signing"), { recursive: true });
+    fs.copyFileSync(path.join(from, "keys", keys[0]), this.file("signing", "dev-browser.public.json"));
+    fs.cpSync(from, this.file("content"), { recursive: true });
+    must("chmod", ["-R", "a+rX", this.file("content")]);
   }
 
   binary() {

@@ -150,7 +150,7 @@ func init() {
 	enum(core.Reaches())
 	enum(core.ScanStates())
 	enum(core.TargetStates())
-	enum(core.CadenceKinds())
+	enum(append(core.CadenceKinds(), core.CadenceOnce))
 	enum(core.AllReportTypes())
 	enum(core.ReportDetails())
 	enum(core.BasketKinds())

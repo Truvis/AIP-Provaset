@@ -47,7 +47,7 @@ func partsSample() map[string]any {
 	mid := newScale(counts, "")
 	mid.Waiting, mid.WaitingWord = 50, "Waiting"
 	return map[string]any{
-		"Levels": append(model.Levels(), model.LevelUnknown), "Answers": core.Answers(), "Who": []Who{{Name: "T. Nakamura"}, {Name: "Back office", Part: "2 of 48 machines"}, {}},
+		"Levels": model.Levels(), "Answers": core.Answers(), "Who": []Who{{Name: "T. Nakamura"}, {Name: "Back office", Part: "2 of 48 machines"}, {}},
 		"Scales": []Scale{newScale(counts, ""), newScale(core.SeverityCounts{}, "")}, "Mid": mid, "Fives": []Scale{newScale(counts, "/vulnerabilities?sev="), waiting},
 		"Results": []Result{{Icon: "scans", Lead: "Scanning log-01", Text: "Reads software", Bar: true, Percent: 38}, {Icon: "alert", Lead: "Still 6.12.90: the update is not installed yet", Text: "Scanned today, 14:06"},
 			{Icon: "check", Tone: "ok", Lead: "Fixed today, 14:06", Text: "log-01 runs 6.12.122"}, {Icon: "alert", Lead: "log-01 was not scanned: the login was refused", Href: "#", Link: "Repair the login"}},

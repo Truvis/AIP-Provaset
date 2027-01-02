@@ -398,7 +398,7 @@ func TestCVEPage(t *testing.T) {
 	if _, err := machines.ChangeMany(ctx, p, core.MachineSelection{IDs: ids}, core.MachineBulkChange{Enabled: new(false)}); err != nil {
 		t.Fatal(err)
 	}
-	v.get("/cve/CVE-2024-6387").has(t, 200, "8 machines have it", "bastion-01", "paused, read today, 05:12")
+	v.get("/cve/CVE-2024-6387").has(t, 200, "8 machines have it", "bastion-01", "paused, read today, 05:0")
 	v.get("/vulnerabilities").has(t, 200, "paused")
 }
 

@@ -419,7 +419,7 @@ func TestWhyAVersionIsUnknown(t *testing.T) {
 	if !asksFor(`any_instance( "sshd", i, i.running)`, model.FactRequest{Fact: model.FactInstances, Name: "sshd"}) || asksFor(`any_instance("nginx", i, true)`, model.FactRequest{Fact: model.FactInstances, Name: "sshd"}) {
 		t.Error("which server an expression asks for")
 	}
-	if row := newSourceRow(core.AccessSource{Fact: "instances.sshd", Read: true, N: 2}, model.EcosystemDeb); row.Name != "Places that start a server, sshd" || row.Result.Text != "2 places" || row.From == "" {
+	if row := newSourceRow(core.AccessSource{Fact: "instances.sshd", Read: true, N: 2}, model.EcosystemDeb); row.Name != "How sshd is started" || row.Result.Text != "2 places" || row.From == "" {
 		t.Errorf("%+v", row)
 	}
 }

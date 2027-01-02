@@ -1,0 +1,4 @@
+{{define "content"}}{{with .Data}}<a class="back" href="{{.Back}}">{{template "i-prev"}}Reports</a>
+<form class="drawer page-form card" method="post" action="{{.Action}}"><div class="dh"><h1>{{.Head}}</h1></div><div class="db">{{with .Stop}}<div class="result bad" role="alert">{{template "i-alert"}}<div><b>Nothing was deleted.</b><span>{{visible . 400}}</span></div></div>{{end}}{{template "refused" .Form}}{{template "seen" .Form}}{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{template "fld" .Name}}{{template "facts" .Facts}}</div>
+<div class="df"><button class="btn main" type="submit">Save</button><a class="btn" href="{{.Back}}">{{if .New}}Cancel{{else}}See it and choose the contents{{end}}</a></div></form>
+{{- if not .New}}<div class="page-wide end-acts">{{template "rep-delete" (print .Action "/delete")}}</div>{{end}}{{end}}{{end}}

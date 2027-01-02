@@ -27,8 +27,8 @@ var migrationFiles embed.FS
 
 // givenOut are the numbers that may be missing: 2 to 6 belong to the logs, the reports,
 // the attacks and the services of the console, and 7 to 9 are left between them and the
-// devices. A file with one of them needs no change here.
-var givenOut = map[int]bool{2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true}
+// devices. 12 belongs to the answers about a flaw. A file with one of them needs no change here.
+var givenOut = map[int]bool{2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true, 12: true}
 
 // applicationID marks the file as a database of this program (SQLite header
 // field "application_id"). It says "PVST".

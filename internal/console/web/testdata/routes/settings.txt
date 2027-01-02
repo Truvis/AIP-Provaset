@@ -22,7 +22,6 @@ POST   /settings/api/screens/new                     admin proof
 POST   /settings/api/screens/{id}/revoke             admin
 GET    /settings/due-dates                           admin
 POST   /settings/due-dates                           admin
-GET    /settings/reports                             admin
 POST   /settings/reports                             admin
 GET    /settings/notifications                       admin
 POST   /settings/notifications                       admin

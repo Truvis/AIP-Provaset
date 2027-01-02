@@ -50,6 +50,12 @@ func FactTitle(name string) string {
 	case "instances":
 		return "Places that start a server"
 	}
+	if program, ok := strings.CutPrefix(name, "instances."); ok {
+		if of, other := strings.CutSuffix(program, ".complete"); other {
+			return "Whether another " + Visible(of, 60) + " runs"
+		}
+		return "How " + Visible(program, 60) + " is started"
+	}
 	file, ok := FactFile(name)
 	if !ok {
 		if head, _, found := strings.Cut(name, "."); found && head != name {
@@ -629,7 +635,7 @@ func CureOf(e *model.TraceEvent, m Machine) *LogCure {
 			c.How = "Look whether an ssh server listens at this port."
 		}
 	case model.TraceLogin:
-		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. The page of the access has the commands that put the key back.", page("/access")
+		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. Settings, Logins and keys has the commands that put the key back.", page("/access")
 	case model.TraceDial:
 		switch e.Why {
 		case model.WhyDenied:

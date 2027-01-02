@@ -1,15 +1,16 @@
-// Reports: all nine types from the form with its preview to every file, the
-// HTML in the browser, the PDF as pictures, an own one from the builder as PDF
-// and Word, a threat brief, and a planned one that is sent.
+// Reports: the five kinds from the page with its preview to every file, the HTML in the
+// browser, the PDF as pictures, a template, a report about one CVE, and one that is sent
+// regularly.
 "use strict";
 const fs = require("fs"), path = require("path");
 const { signedIn } = require("./steps_begin.js").help;
 const { last } = require("./steps_machine.js").help;
-const { number, records, shown, total } = require("./steps_work.js").help;
+const { number, records } = require("./steps_work.js").help;
 const { kept } = require("./web.js");
 const { until, run, must } = require("./lab.js");
 
-const TYPES = ["executive", "technical", "remediation", "changes", "closed", "targets", "accepted", "coverage", "evidence"];
+/* The five kinds of the page, with the files that it offers. */
+const TYPES = ["management", "work", "machine", "proof", "data"], FILES = ["pdf", "docx", "xlsx", "csv", "txt"];
 
 /* The words of a PDF, and its pages as pictures when a program for it is there. */
 const pdf = {
@@ -43,10 +44,22 @@ const office = (file) => JSON.parse(must(process.env.PYTHON || "python3", ["-I",
 const WRONG = [/<no value>/, /ZgotmplZ/, /\bNaN\b/, /\bundefined\b/, /%!/, /\u2014/, /\uFFFD/];
 const wrong = (text, where, seen) => { for (const word of WRONG) { const m = word.exec(text); if (m) seen.problem(`WORDS ${word} ${text.slice(Math.max(0, m.index - 40), m.index + 40)}`, where); } };
 
-/* Waits on the page of a report, which moves on its own, and opens it again. */
-async function made(p, id) {
-  await until("the files of the report", 300, async () => !await p.tab.locator("main [data-poll]").count());
-  await p.go("/reports/" + id);
+/* Waits on the page of a report, which moves on its own. */
+async function made(p) { await until("the files of the report", 300, async () => (await p.tab.locator("main .head .acts a[download]").count()) > 0); }
+/* The words on the pages of the preview. */
+const pages = (p) => p.tab.evaluate(() => [...document.querySelectorAll(".leaf text, .xl td, pre.sheet")].map((t) => t.textContent).join(" ").replace(/\s+/g, " "));
+const settled = (p) => p.tab.waitForFunction(() => !document.querySelector("[data-desk][aria-busy]"), null, { timeout: 60000 });
+/* Loads every file of the report on the page into a directory and gives their paths by their end. */
+async function load(p, dir, ok, what) {
+  await p.tab.locator("main details.more summary").click().catch(() => {});
+  const out = {};
+  for (const href of await p.tab.locator("main a[download]").evaluateAll((l) => [...new Set(l.map((a) => a.getAttribute("href")))])) {
+    const answer = await p.file(href);
+    ok(answer.status === 200 && answer.name && answer.data.length > 100, `${what}: ${href}`, [answer.status, answer.name, answer.data.length]);
+    const file = path.join(dir, answer.name || "nameless"); fs.writeFileSync(file, answer.data);
+    out[href.split("/").pop()] = file;
+  }
+  return out;
 }
 
 const steps = {
@@ -54,141 +67,77 @@ const steps = {
     const p = await signedIn(person, state, "j.hale");
     state.reports = {};
     // What the console says now, to compare with the reports.
-    const machines = async (query) => { await p.go("/machines" + query, { look: false }); return shown(p); };
-    state.numbers = { exposed: await total(p, "verdict=exposed&state=open"), byVersion: await total(p, "verdict=exposed_by_version&state=open"), machines: await machines(""), notChecked: await machines("?checked=false") };
-    ok(Object.values(state.numbers).every((n) => n !== null), "the lists have their numbers", state.numbers);
+    await p.go("/vulnerabilities", { look: false });
+    const toFix = number(await p.text("main .head .sub"));
+    ok(toFix > 0, "the list has its number", toFix);
     for (const type of TYPES) {
-      await p.go("/reports/new", { look: false });
-      await p.tab.check(`main input[name=type][value=${type}]`);
-      await p.tab.waitForFunction((t) => document.querySelector("#shown").value === t, type, { timeout: 60000 });
-      await p.look();
-      await p.view("report-new-" + type);
-      if (type === "executive") await p.shot("report-form", { full: true });
-      const preview = await p.text("#preview");
-      ok(preview.length > 60 && !/come back when/.test(preview), `the preview of ${type}`, preview.slice(0, 300));
-      for (const box of await p.tab.locator("#formats input[type=checkbox]").all()) if (!await box.isDisabled()) await box.check();
-      await p.click("main .go button.main");
-      const id = last(p.tab.url());
-      state.reports[type] = id;
-      await made(p, id);
+      await p.go("/reports", { look: false });
+      await p.tab.check(`main .types input[value=${type}]`); await p.tab.waitForTimeout(200); await settled(p);
+      await p.look(); await p.view("report-new-" + type);
+      if (type === "management") await p.shot("report-form", { full: true });
+      const preview = await pages(p);
+      ok(preview.length > 60, `the preview of ${type}`, preview.slice(0, 300));
+      if (type === "management" || type === "work") ok(preview.includes(String(toFix)), `${type} says ${toFix}, as the list does`, preview.slice(0, 300));
+      for (const file of FILES) { await p.tab.check("#f-" + file); await p.tab.waitForTimeout(200); await settled(p); ok((await pages(p)).length > 30, `${type} shows ${file}`); }
+      await p.tab.check("#f-pdf"); await p.tab.waitForTimeout(200); await settled(p);
+      await p.click("main .deskbar button.main");
+      await made(p);
+      state.reports[type] = last(p.tab.url());
       await p.view("report-" + type);
-      ok(/ready|exposed|finding|machine/i.test(await p.text()) && !/was not made/.test(await p.text()), `${type} is made`, (await p.text()).slice(0, 400));
-      const links = await p.tab.locator("main a[download]").evaluateAll((l) => [...new Set(l.map((a) => a.getAttribute("href")))]);
-      const dir = lab.fresh("reports", type);
-      for (const href of links) {
-        const answer = await p.file(href), file = path.join(dir, answer.name || "");
-        ok(answer.status === 200 && answer.name && answer.data.length > 200, `${type}: ${href}`, [answer.status, answer.name, answer.data.length]);
-        fs.writeFileSync(file, answer.data);
-      }
-      const files = fs.readdirSync(dir), has = (end) => files.find((f) => f.endsWith(end));
-      ok(type === "evidence" ? has(".zip") : has(".html") && has(".pdf") && has(".json"), `${type} has its files`, files);
-      for (const f of files.filter((x) => /\.(?:docx|pptx)$/.test(x))) { const x = office(path.join(dir, f)); ok(x.wrong.length === 0 && x.words.length > 200, `${f} is whole`, x.wrong); wrong(x.words, f, seen); }
-      for (const f of files.filter((x) => x.endsWith(".csv"))) ok(records(fs.readFileSync(path.join(dir, f), "utf8")) >= 1, `${f} has a head`);
-      if (has(".zip")) ok(run("unzip", ["-tq", path.join(dir, has(".zip"))]).code === 0, "the ZIP is whole");
-      if (has(".pdf")) {
-        const text = pdf.text(path.join(dir, has(".pdf")));
-        wrong(text, `the PDF of ${type}`, seen);
-        pdf.pages(path.join(dir, has(".pdf")), lab.file("views", "pdf", type));
-      }
-      if (has(".html")) await this.page(p, path.join(dir, has(".html")), type, seen);
+      const dir = lab.fresh("reports", type), has = await load(p, dir, ok, type);
+      ok(FILES.every((f) => has[f]) && has.html && has.json, `${type} has its files`, Object.keys(has));
+      for (const f of ["docx", "pptx"]) { const x = office(has[f]); ok(x.wrong.length === 0 && x.words.length > 100, `${type} as ${f} is whole`, x.wrong); wrong(x.words, `${type} as ${f}`, seen); }
+      if (has.csv.endsWith(".zip")) ok(run("unzip", ["-tq", has.csv]).code === 0, `the lists of ${type} are an archive`);
+      else ok(records(fs.readFileSync(has.csv, "utf8")) >= 1, `the list of ${type} has a head`);
+      const text = pdf.text(has.pdf); wrong(text, `the PDF of ${type}`, seen); wrong(fs.readFileSync(has.txt, "utf8"), `the text of ${type}`, seen);
+      pdf.pages(has.pdf, lab.file("views", "pdf", type));
+      await this.page(p, has.html, type, seen);
+      if (type === "management") { const w = JSON.parse(fs.readFileSync(has.json)).work.numbers; ok(w.to_fix === toFix, "the report and the list count the same", [w, toFix]); }
     }
-    // The numbers of the report for the management are those of the overview.
-    const json = JSON.parse(fs.readFileSync(lab.file("reports", "executive", fs.readdirSync(lab.file("reports", "executive")).find((f) => f.endsWith(".json")))));
-    ok(json.findings.exposed === state.numbers.exposed && json.findings.exposed_by_version === state.numbers.byVersion, "the report and the lists count the same", [json.findings, state.numbers]);
+    state.reports.executive = state.reports.management; // the name that other steps know
     await p.go("/reports"); await p.shot("reports", { full: true });
   },
 
-  /* A report of one's own: sections in another order, a text of one's own, what
-     is in it chosen from the basket, as PDF and Word. */
-  async builder({ lab, person, state, ok, seen }) {
+  /* What somebody chose, kept under a name, and a report about one CVE for somebody who has read about it in the news. */
+  async template({ lab, person, state, ok, seen }) {
     const p = await signedIn(person, state, "j.hale");
-    await p.go("/findings?group=none&verdict=exposed&state=open");
-    for (const i of [0, 1]) await p.tab.locator("main tbody input[data-item]").nth(i).check();
-    await p.tab.locator("main .bulk details.menu summary").click();
-    await p.click("main .bulk button[value='add finding']");
-    await p.go("/reports/basket"); await p.view("basket");
-    ok(/Two entries/.test(await p.text()), "the basket holds what was chosen", (await p.text()).slice(0, 400));
-    await p.go("/reports/builder?starter=executive");
-    const parts = () => p.tab.locator("main [name=part]").evaluateAll((l) => l.map((x) => x.value));
-    const before = await parts();
-    await p.click("main button[value^='down ']:not([disabled])", { look: false });
-    ok(JSON.stringify(await parts()) !== JSON.stringify(before), "a section moves", [before, await parts()]);
-    const offered = await p.tab.locator("#add option").evaluateAll((l) => l.map((o) => o.value));
-    const more = offered.find((v) => /technical|findings/.test(v));
-    await p.tab.selectOption("#add", more);
-    await p.click("main button[value=add]", { look: false });
-    ok((await parts()).includes(more), "a section is added", await parts());
-    await p.click("main button[value='add text']", { look: false });
-    const own = "The shop stays closed on Sunday. <b>Not bold</b> & \"quoted\", 5 < 6.";
-    await p.tab.locator("main .rpart textarea").last().fill(own);
-    await p.fill({ title: "For the meeting on Monday" });
-    for (const box of await p.tab.locator("#formats input[type=checkbox]").all()) if (/^(?:pdf|docx|pptx|md|json)$/.test(await box.getAttribute("value")) && !await box.isDisabled()) await box.check();
-    await p.click("main button[value=preview]");
-    await p.shot("builder", { full: true });
-    const size = await p.text("#preview");
-    ok(/page/.test(size) && /\d/.test(size), "the preview counts pages and rows", size);
-    ok(await p.tab.inputValue("main [name=title]") === "For the meeting on Monday" && (await p.tab.locator("main .rpart textarea").last().inputValue()) === own, "what was typed stays");
-    await p.click("main button[value=create]");
-    state.own = last(p.tab.url());
-    await made(p, state.own);
-    await p.shot("own-report", { full: true });
-    const dir = lab.fresh("reports", "own");
-    for (const href of await p.tab.locator("main a[download]").evaluateAll((l) => [...new Set(l.map((a) => a.getAttribute("href")))])) { const f = await p.file(href); if (f.status === 200 && f.name) fs.writeFileSync(path.join(dir, f.name), f.data); }
-    const files = fs.readdirSync(dir), of = (end) => { const f = files.find((x) => x.endsWith(end)); return f && path.join(dir, f); };
-    ok(of(".pdf") && of(".docx"), "it is there as PDF and as Word", files);
-    const flat = (t) => t.replace(/\s+/g, " ");
-    const paper = flat(pdf.text(of(".pdf"))), doc = office(of(".docx")), word = flat(doc.words);
-    for (const [name, text] of [["PDF", paper], ["Word", word]]) {
-      ok(text.includes("For the meeting on Monday") && text.includes(own), `the ${name} has the title and the own text as it was typed`, text.slice(0, 600));
-      ok(/not checked/i.test(text), `the ${name} says what was not checked`, text.slice(0, 600));
-      wrong(text, "own report, " + name, seen);
-    }
-    ok(doc.wrong.length === 0, "the Word file is whole", doc.wrong);
-    pdf.pages(of(".pdf"), lab.file("views", "pdf", "own"));
-    if (of(".pptx")) { const slides = office(of(".pptx")); ok(slides.wrong.length === 0, "the slides are whole", slides.wrong); wrong(slides.words, "own slides", seen); }
-    // The numbers of the first page are those of the console.
-    const said = JSON.parse(fs.readFileSync(of(".json"))).findings;
-    ok(said.exposed === state.numbers.exposed, "the own report counts like the lists", [said, state.numbers]);
-    // One flaw on one page, for somebody who has read about it in the news.
+    await p.go("/reports?type=proof");
+    await p.tab.selectOption("#time", "quarter"); await p.tab.waitForTimeout(200); await settled(p);
+    await p.press("Keep as template"); await p.fill({ name: "For the auditor" }); await p.press("Save");
+    ok((await p.tab.locator("main .own label").allInnerTexts()).some((x) => x.trim() === "For the auditor") && await p.tab.inputValue("#time") === "quarter", "a template opens with what was chosen");
     await p.go("/cve/CVE-2023-4911");
-    await p.press("Make a threat brief");
-    state.brief = last(p.tab.url());
-    await made(p, state.brief); await p.view("brief");
-    const brief = await p.tab.locator("main a[download]").evaluateAll((l) => l.map((a) => a.getAttribute("href")).find((h) => /pdf/.test(h)));
-    const got = await p.file(brief); fs.writeFileSync(path.join(dir, "brief.pdf"), got.data);
-    const text = flat(pdf.text(path.join(dir, "brief.pdf")));
-    ok(/CVE-2023-4911/.test(text) && /CISA/.test(text) && /not known|nobody can say/i.test(text), "the brief names the flaw, its source and what is not known", text.slice(0, 900));
+    await p.press("Make a report"); await p.click("main .deskbar button.main"); await made(p);
+    state.brief = last(p.tab.url()); await p.view("brief");
+    const has = await load(p, lab.fresh("reports", "cve"), ok, "one CVE"), text = pdf.text(has.pdf).replace(/\s+/g, " ");
+    ok(/CVE-2023-4911/.test(text) && /not known/i.test(text), "the report names the flaw and what is not known", text.slice(0, 900));
     ok(!/Kinsing/.test(text), "and no attacker that no person has confirmed");
-    wrong(text, "threat brief", seen);
-    pdf.pages(path.join(dir, "brief.pdf"), lab.file("views", "pdf", "brief"));
+    wrong(text, "one CVE", seen);
+    pdf.pages(has.pdf, lab.file("views", "pdf", "cve"));
   },
 
   async "planned report"({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
-    // PDFs go only to addresses in named domains.
-    await p.go("/settings/reports");
-    await p.fill({ dom: "example.com" });
-    await p.press("Save"); await p.view("report-settings");
-    await p.go("/reports/new?type=executive&when=plan");
-    await p.tab.check("main input[name=when][value=plan]");
-    await p.fill({ pname: "Management, every Monday" });
-    await p.tab.selectOption("#every", "week");
-    await p.tab.selectOption("#dest", { label: "Mail to operations" }).catch(async () => p.tab.selectOption("#dest", (await p.tab.locator("#dest option").evaluateAll((l) => l.map((o) => [o.value, o.textContent]))).find(([, text]) => text.includes("Mail to operations"))[0]));
-    await p.view("report-plan-form");
-    await p.click("main .go button.main");
-    ok((await p.text()).includes("The report Management, every Monday is planned."), "it is planned", (await p.text()).slice(0, 300));
+    // Files go only to addresses in named domains.
+    await p.go("/settings/reports/brands");
+    await Promise.all([p.tab.waitForNavigation(), (async () => { await p.fill({ dom: "example.com" }); await p.tab.keyboard.press("Tab"); })()]);
+    ok((await p.text()).includes("Saved"), "the domain is stored"); await p.view("report-settings");
+    await p.go("/reports/plans/new?type=management");
+    await p.tab.selectOption("#when", "weekly:1");
+    await p.tab.locator("main .to label", { hasText: "Mail to operations" }).locator("input").check();
+    await p.tab.locator("main details.more summary").click(); await p.fill({ name: "Management, every Monday" });
+    await p.view("report-plan-form"); await p.press("Save");
+    ok((await p.text()).includes("The next one is sent on"), "it is planned", (await p.text()).slice(0, 300));
     state.plan = new URL(p.tab.url()).pathname;
     const mails = lab.mails.length, hooks = lab.hooks.length;
-    await p.press("Run it now");
+    await p.press("Send now");
     await until("the mail with the report", 180, () => lab.mails.length > mails);
     await until("the message to the chat", 60, () => lab.hooks.slice(hooks).some((h) => h.body.includes("report.ready")));
     const mail = lab.mails.at(-1).text.replace(/=\?utf-8\?q\?(.*?)\?=\s*/gi, (_, q) => decodeURIComponent(q.replace(/_/g, " ").replace(/%/g, "%25").replace(/=(..)/g, "%$1")));
     fs.writeFileSync(lab.file("report-mail.txt"), mail);
-    ok(/^Subject: .*(?:Management|Vulnerability summary)/m.test(mail), "the mail names the report", mail.slice(0, 400));
+    ok(/^Subject: .*Management/m.test(mail), "the mail names the report", mail.slice(0, 400));
     await p.go(state.plan); await p.shot("planned-report", { full: true });
-    await p.click("main tbody th.n a");
-    ok(/Mail to operations[\s\S]*Delivered/.test(await p.text("#sent")), "the page of the report says that it was delivered", await p.text("#sent"));
-    await p.go("/reports/plans"); await p.view("report-plans");
+    ok(/Delivered/.test(await p.text("main .t-sent")), "the page of the plan says that it was delivered", await p.text("main .t-sent"));
+    await p.go("/reports"); await p.view("report-plans");
   },
 };
 
@@ -206,7 +155,7 @@ steps.reports = Object.assign(steps.reports.bind({
     for (const word of [/<no value>/, /ZgotmplZ/, /\bNaN\b/, /\bundefined\b/, /%!/, /\u2014/, /(?:^|\s)\(\)/, /\b1 (?:machines|findings|updates|days)\b/]) { const m = word.exec(text); if (m) seen.problem(`HOLE ${JSON.stringify(text.slice(Math.max(0, m.index - 50), m.index + 50))}`, `the HTML of ${type}`); }
     const out = p.web.lab.file("views", "html-" + type + ".png");
     await tab.screenshot({ path: out, scale: "css", fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(6000, await tab.evaluate(() => document.documentElement.scrollHeight)) } });
-    if (type === "executive" && p.web.lab.options.shots) await tab.screenshot({ path: kept(p.web.lab.options.shots, "report-html"), scale: "device" });
+    if (type === "management" && p.web.lab.options.shots) await tab.screenshot({ path: kept(p.web.lab.options.shots, "report-html"), scale: "device" });
     await context.close();
   },
 }), {});

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -23,17 +22,19 @@ type machineEditPage struct {
 	// Names are the machines of a change of several, More how many stand behind them.
 	Names []string
 	More  int
-	// Filter selects them, IDs name them one by one.
-	Filter string
-	IDs    []string
+	// Hidden selects them: one by one, by a filter, or as all of a list.
+	Hidden []Hidden
 	N      int
 
 	Fields []Field // one below the other
 	Pairs  []machinePair
 	Facts  []Pair
-	Scan   *Choice
-	Save   string
-	Remove bool
+	// NoOwner takes the owner away from several machines.
+	NoOwner *Choice
+	Save    string
+	Remove  bool
+	// ScanNow is true for several machines: the same choice can be scanned.
+	ScanNow bool
 }
 
 // machinePair are two short fields beside each other.
@@ -45,6 +46,7 @@ func (machineEditPage) Place() string { return "/machines" }
 
 var (
 	importanceOptions = []Option{{Value: "low", Text: "Low"}, {Value: "normal", Text: "Normal"}, {Value: "high", Text: "High"}}
+	scanOptions       = []Option{{Value: "yes", Text: "On"}, {Value: "no", Text: "Paused"}}
 	internetOptions   = []Option{{Value: "unknown", Text: "Not known"}, {Value: "yes", Text: "Yes"}, {Value: "no", Text: "No"}}
 )
 
@@ -71,13 +73,22 @@ func (s *Server) machineEditForm(w http.ResponseWriter, r *Request, status int, 
 	ctx, name := r.Context(), core.Visible(m.Name, core.MaxMachineName)
 	page := machineEditPage{Form: form, ID: m.ID, Name: name, Title: "Edit " + name, Back: machineHref(m.ID), BackText: name, Action: machineHref(m.ID), Save: "Save", Remove: true}
 	names := map[string][2]string{"mname": {"name", "the name"}, "mowner": {"owner", "the owner"}, "mtags": {"tags", "the tags"}, "mnote": {"notes", "the note"}, "mkey": {"credential", "the login"}, "muser": {"user", "the user"}, "mport": {"port", "the port"},
-		"importance": {"importance", "the importance"}, "internet": {"internet", "whether the internet reaches it"}, "enabled": {"enabled", "whether it is scanned"}}
+		"importance": {"importance", "the importance"}, "internet": {"internet", "whether the internet reaches it"}, "enabled": {"enabled", "the scans"}, "maddr": {"address", "the address"}}
+	if m.Kind == core.AccessWeb {
+		names["maddr"] = [2]string{"url", "the web address"}
+	}
 	for _, x := range machineShared {
 		form.Name(x.Key, names[x.Key][0], names[x.Key][1])
 	}
 	page.Fields = append(page.Fields, form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Required: true}))
-	host, _ := hostAndPort(m)
-	page.Facts = []Pair{{Name: "Address", Text: core.Visible(cmp.Or(host, m.Address()), 200), Mono: true}}
+	switch m.Kind {
+	case core.AccessRootfs:
+		page.Facts = []Pair{{Name: "Disk", Text: core.Visible(m.Address(), 200), Mono: true}}
+	case core.AccessWeb:
+		page.Fields = append(page.Fields, form.Field(Field{ID: "maddr", Label: "Web address", Plain: true, Autocomplete: "off", MaxLength: 300, Required: true}))
+	default:
+		page.Fields = append(page.Fields, form.Field(Field{ID: "maddr", Label: "Address", Plain: true, Autocomplete: "off", MaxLength: 253, Required: true}))
+	}
 	owner, err := s.ownerInput(ctx, r, form, "mowner", "")
 	if err != nil {
 		return err
@@ -99,9 +110,12 @@ func (s *Server) machineEditForm(w http.ResponseWriter, r *Request, status int, 
 		}
 		page.Pairs = append(page.Pairs, machinePair{Fields: append(login, form.Field(Field{ID: "mport", Label: "Port", InputMode: "numeric", MaxLength: 5}))})
 	}
+	if form.Values.Get("enabled") == "" { // a form that does not name it
+		form.Values.Set("enabled", "no")
+	}
 	page.Pairs = append(page.Pairs, machinePair{Fields: []Field{form.Field(Field{ID: "importance", Label: "Importance", Type: "select", Options: clone(importanceOptions)}), form.Field(Field{ID: "internet", Label: "Reachable from the internet", Type: "select", Options: clone(internetOptions)})}})
-	page.Pairs = append(page.Pairs, machinePair{Fields: []Field{form.Field(Field{ID: "mnote", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes})}})
-	page.Scan = &Choice{Name: "enabled", Value: "yes", Many: true, On: form.Is("enabled", "yes"), Head: "Scan this machine"}
+	page.Pairs = append(page.Pairs, machinePair{Fields: []Field{form.Field(Field{ID: "enabled", Label: "Scans", Type: "select", Options: clone(scanOptions)})}},
+		machinePair{Fields: []Field{form.Field(Field{ID: "mnote", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes})}})
 	title := page.Title
 	if status != http.StatusOK {
 		title = "Error: " + title
@@ -113,12 +127,10 @@ func clone(list []Option) []Option { return append([]Option(nil), list...) }
 
 // machineValues are the settings of a machine as the form has them.
 func machineValues(m core.Machine) url.Values {
-	v := url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}}
-	if m.Enabled {
-		v.Set("enabled", "yes")
-	}
+	v := url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}, "enabled": {map[bool]string{true: "yes", false: "no"}[m.Enabled]}, "maddr": {m.Address()}}
 	if m.Kind == core.AccessSSH {
-		_, port := hostAndPort(m)
+		host, port := hostAndPort(m)
+		v.Set("maddr", host)
 		v.Set("muser", m.Account())
 		v.Set("mport", port)
 	}
@@ -126,7 +138,7 @@ func machineValues(m core.Machine) url.Values {
 }
 
 var machineShared = []Shared{{Key: "mname", Words: "the name"}, {Key: "mowner", Words: "the owner"}, {Key: "mtags", Words: "the tags"}, {Key: "mkey", Words: "the login"}, {Key: "muser", Words: "the user"}, {Key: "mport", Words: "the port"},
-	{Key: "importance", Words: "the importance"}, {Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
+	{Key: "importance", Words: "the importance"}, {Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "enabled", Words: "the scans"}, {Key: "maddr", Words: "the address"}}
 
 // hostAndPort are the address of a machine with SSH and its port.
 func hostAndPort(m core.Machine) (host, port string) {
@@ -155,7 +167,7 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	form.Lead = "Nothing was saved."
-	if !form.Rebase(machineValues(m), machineShared, map[string]string{"importance": importanceLabel(m.Importance), "internet": internetLabel(m.Internet), "mkey": m.CredentialName, "enabled": yesNo(m.Enabled)}) {
+	if !form.Rebase(machineValues(m), machineShared, map[string]string{"importance": importanceLabel(m.Importance), "internet": internetLabel(m.Internet), "mkey": m.CredentialName, "enabled": map[bool]string{true: "On", false: "Paused"}[m.Enabled]}) {
 		form.Refused = true
 		return s.machineEditForm(w, r, http.StatusConflict, m, form)
 	}
@@ -167,13 +179,16 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 	if v := core.Reach(form.Get("internet")); v != "" {
 		in.Internet = &v
 	}
+	was := machineValues(m)
+	sent := func(name string) (string, bool) {
+		_, there := form.Values[name]
+		v := form.Get(name)
+		return v, there && v != was.Get(name)
+	}
+	if v, changed := sent("maddr"); changed && m.Kind != core.AccessRootfs {
+		in.Address = &v
+	}
 	if m.Kind == core.AccessSSH {
-		was := machineValues(m)
-		sent := func(name string) (string, bool) {
-			_, there := form.Values[name]
-			v := form.Get(name)
-			return v, there && v != was.Get(name)
-		}
 		if v, changed := sent("mkey"); changed {
 			in.CredentialID = &v
 		}
@@ -196,7 +211,11 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	f := Flash{Lead: "Saved"}
-	if in.CredentialID != nil || in.User != nil || in.Port != nil { // nobody knows yet whether the new login works
+	switch {
+	case in.Address != nil && !m.LetIn(): // it is still being added, and goes on with the new address
+		SeeOther(w, r, wizardHref(id, ""))
+		return nil
+	case in.Address != nil || in.CredentialID != nil || in.User != nil || in.Port != nil: // nobody knows yet whether the new login works
 		f = Flash{Lead: "Saved. Check the login now", Href: wizardHref(id, stepAccess), Link: "Check the login"}
 	}
 	return s.Done(w, r, machineHref(id), f)
@@ -236,11 +255,48 @@ func machinesOf(values url.Values) (core.MachineSelection, error) {
 // machineNamed is how many names stand above the form.
 const machineNamed = 12
 
-// machineMany is the form for several machines: /machines/change?machine=ID&machine=ID, or
-// all machines of a filter: /machines/change?tag=web.
+// selection reads which machines a form or an address names, also "all of a list": list has the
+// filter of the list and all says that it counts.
+func (s *Server) selection(r *Request, values url.Values) (core.MachineSelection, error) {
+	if values.Get("all") != "yes" {
+		return machinesOf(values)
+	}
+	q, err := url.ParseQuery(values.Get("list"))
+	if err != nil {
+		return core.MachineSelection{}, core.Invalidf("list", "The filter cannot be read.")
+	}
+	query, _, err := readMachineRows(q)
+	if err != nil {
+		return core.MachineSelection{}, err
+	}
+	list, err := s.opts.Services.Vulnerabilities.Machines(r.Context(), r.Principal, query, 1)
+	if err != nil {
+		return core.MachineSelection{}, err
+	}
+	if len(list.IDs) > core.MaxSelection {
+		return core.MachineSelection{}, core.Conflictf("These are more than %s machines. Choose fewer.", num(core.MaxSelection))
+	}
+	return core.MachineSelection{IDs: list.IDs}, nil
+}
+
+// listOf is the list that a change of several machines comes back to, with its filter.
+func listOf(values url.Values) string {
+	q, err := url.ParseQuery(values.Get("list"))
+	if err != nil {
+		return "/machines"
+	}
+	if _, q, err = readMachineRows(q); err != nil {
+		return "/machines"
+	}
+	return address("/machines", q)
+}
+
+// machineMany is the form for several machines: /machines/change?machine=ID&machine=ID, all
+// machines of a filter: /machines/change?tag=web, or all of the list: ?list=sys%3DDebian&all=yes.
 func (s *Server) machineMany(w http.ResponseWriter, r *Request) error {
 	q := r.URL.Query()
-	if len(q["machine"])+len(q["query"]) == 0 {
+	if len(q["machine"])+len(q["query"])+len(q["all"]) == 0 {
+		q.Del("list")
 		f, err := core.ParseMachineFilter(q, core.PageParameters()...)
 		if err != nil {
 			return err
@@ -285,38 +341,45 @@ func (s *Server) selectionMoved(r *Request) (string, error) {
 }
 
 func (s *Server) machineManyForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
-	ctx := r.Context()
-	sel, err := machinesOf(form.Values)
+	ctx, back := r.Context(), listOf(form.Values)
+	sel, err := s.selection(r, form.Values)
 	if err != nil {
 		return err
 	}
 	if sel.Filter == nil && len(sel.IDs) == 0 {
-		return s.Done(w, r, "/machines", Flash{Stop: true, Lead: "Nothing is selected", Text: "Tick the machines first."})
+		return s.Done(w, r, back, Flash{Stop: true, Lead: "Nothing is selected", Text: "Tick the machines first."})
 	}
 	list, n, err := s.selectedMachines(ctx, r, sel, machineNamed)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
-		return s.Done(w, r, "/machines", Flash{Stop: true, Lead: "These machines are gone"})
+		return s.Done(w, r, back, Flash{Stop: true, Lead: "These machines are gone"})
 	}
 	what := count(n, "machine", "machines")
-	page := machineEditPage{Form: form, Title: "Edit " + what, Back: "/machines", BackText: "Machines", Action: "/machines/change", IDs: sel.IDs, Filter: form.Get("query"), N: n, More: n - len(list), Save: "Save"}
+	page := machineEditPage{Form: form, Title: "Edit " + what, Back: back, BackText: "Machines", Action: "/machines/change", N: n, More: n - len(list), Save: "Save", ScanNow: true}
+	// The number goes along: between this page and "Save" somebody can add machines that fit too.
+	for _, name := range []string{"list", "all", "query", "machine"} {
+		for _, v := range form.Values[name] {
+			if name != "machine" || form.Get("all") != "yes" {
+				page.Hidden = append(page.Hidden, Hidden{name, v})
+			}
+		}
+	}
+	page.Hidden = append(page.Hidden, Hidden{"expect", itoa(n)})
 	for _, m := range list {
 		page.Names = append(page.Names, core.Visible(m.Name, 60))
 	}
 	form.Name("mowner", "owner", "the owner")
 	form.Name("mkey", "credential", "the login")
 	form.Name("mtags", "tags", "the tags")
-	owners, err := s.ownerNames(ctx, r)
+	owner, err := s.ownerInput(ctx, r, form, "mowner", "")
 	if err != nil {
 		return err
 	}
-	owned := []Option{{Value: "", Text: "Nobody"}}
-	for _, o := range owners {
-		owned = append(owned, Option{Value: same + o, Text: core.Visible(o, 60)})
-	}
-	for _, name := range []string{"mowner", "mkey", "importance", "internet", "scans"} {
+	owner.Placeholder = "Do not change"
+	page.NoOwner = &Choice{Name: "noowner", Value: "yes", Many: true, On: form.Is("noowner", "yes"), Head: "Take the owner away"}
+	for _, name := range []string{"mkey", "importance", "internet", "scans"} {
 		form.Set(name, same)
 	}
 	keys, err := s.credentialList(ctx, r)
@@ -326,8 +389,8 @@ func (s *Server) machineManyForm(w http.ResponseWriter, r *Request, status int, 
 	field := func(id, label string, options []Option) Field {
 		return form.Field(Field{ID: id, Label: label, Type: "select", Options: keep(options)})
 	}
-	page.Pairs = []machinePair{{Fields: []Field{field("mowner", "Owner", owned), field("mkey", "Login", keyOptions(keys))}},
-		{Fields: []Field{form.Field(Field{ID: "mtags", Label: "Add tags", Placeholder: "shop, internet"}), field("scans", "Scans", []Option{{Value: "on", Text: "Scan"}, {Value: "off", Text: "Pause"}})}},
+	page.Pairs = []machinePair{{Fields: []Field{owner, field("mkey", "Login", keyOptions(keys))}},
+		{Fields: []Field{form.Field(Field{ID: "mtags", Label: "Add tags", Placeholder: "shop, internet"}), field("scans", "Scans", []Option{{Value: "on", Text: "On"}, {Value: "off", Text: "Paused"}})}},
 		{Fields: []Field{field("importance", "Importance", importanceOptions), field("internet", "Reachable from the internet", internetOptions)}}}
 	title := page.Title
 	if status != http.StatusOK {
@@ -371,13 +434,24 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	sel, err := machinesOf(form.Values)
+	ctx, p, services, back := r.Context(), r.Principal, s.opts.Services, listOf(form.Values)
+	sel, err := s.selection(r, form.Values)
 	if err != nil {
 		return err
 	}
 	if err := sel.Check(); err != nil {
 		return err
+	}
+	if seen := number(form.Get("expect"), 0, core.MaxImportMachines); seen > 0 {
+		_, n, err := s.selectedMachines(ctx, r, sel, 1)
+		if err != nil {
+			return err
+		}
+		if n != seen && n > 0 {
+			form.Lead = "Nothing was done."
+			form.Refuse(core.Invalidf("", "%s now, and this page has named %s. Look at them again.", plural(n, "It is 1 machine", "These are %s machines"), num(seen)))
+			return s.machineManyForm(w, r, http.StatusConflict, form)
+		}
 	}
 	if form.Get("do") == "scan" {
 		return s.scanSelection(w, r, sel)
@@ -387,8 +461,11 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 		v, sent := form.Get(name), len(form.Values[name]) > 0
 		return v, sent && v != same
 	}
-	if v, changed := chosen("mowner"); changed {
-		v = strings.TrimPrefix(v, same)
+	if v := form.Get("mowner"); v != "" || form.Is("noowner", "yes") {
+		if form.Lead = "Nothing was saved."; v != "" && form.Is("noowner", "yes") {
+			form.Refuse(core.Invalidf("owner", "Name an owner or take it away, not both."))
+			return s.machineManyForm(w, r, http.StatusBadRequest, form)
+		}
 		change.Owner = &v
 	}
 	if v, changed := chosen("mkey"); changed {
@@ -411,7 +488,7 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 	}
 	change.AddTags = splitTags(form.Get("mtags"))
 	if change.Empty() {
-		return s.Done(w, r, "/machines", Flash{Lead: "Nothing was changed"})
+		return s.Done(w, r, back, Flash{Lead: "Nothing was changed"})
 	}
 	n, err := services.Machines.ChangeMany(ctx, p, sel, change)
 	form.Lead = "Nothing was saved."
@@ -427,18 +504,21 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 	}
 	if change.CredentialID != nil && n > 0 { // the new login has to be on them
 		scan, err := services.Machines.CheckAccessMany(ctx, p, sel)
+		if e := core.AsError(err); errors.Is(err, core.ErrConflict) { // everything is stopped. The login is stored all the same
+			return s.Done(w, r, back, Flash{Lead: f.Lead + ". The new login was not tried", Text: core.Visible(e.Message, 300)})
+		}
 		if err != nil {
 			return err
 		}
 		return s.Done(w, r, "/scans/"+scan.ID, Flash{Lead: f.Lead + ". The new login is tried now"})
 	}
-	return s.Done(w, r, "/machines", f)
+	return s.Done(w, r, back, f)
 }
 
 // scanSelection starts a scan of chosen machines.
 func (s *Server) scanSelection(w http.ResponseWriter, r *Request, sel core.MachineSelection) error {
 	ctx := r.Context()
-	in := core.NewScan{MachineIDs: sel.IDs}
+	in := core.NewScan{MachineIDs: sel.IDs, Once: true}
 	if sel.Filter != nil {
 		if len(core.EncodeMachineFilter(*sel.Filter)) == 0 {
 			in.All = true
@@ -495,12 +575,19 @@ func (s *Server) machineCheck(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, "/scans/"+scan.ID)
 		return nil
 	}
-	scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}})
+	running, _, err := s.runningOf(r, id, core.KindScan)
 	if err != nil {
 		return err
 	}
+	if running == nil { // who presses twice gets the scan that runs, and not a second one
+		scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}, Once: true})
+		if err != nil {
+			return err
+		}
+		running = &scan
+	}
 	if form.Get("then") == "scan" {
-		SeeOther(w, r, "/scans/"+scan.ID)
+		SeeOther(w, r, "/scans/"+running.ID)
 		return nil
 	}
 	SeeOther(w, r, machineHref(id))
@@ -540,12 +627,9 @@ func (s *Server) machineRemoveForm(w http.ResponseWriter, r *Request, status int
 	}
 	form.Name("why", "reason", "the reason")
 	page := machineRemovePage{Form: form, ID: id, Name: core.Visible(m.Name, core.MaxMachineName), Reason: form.Field(Field{ID: "why", Label: "Reason", MaxLength: core.MaxReason, Required: true, Placeholder: "Replaced by web-03"})}
-	page.Lead = "Its history goes too" + s.historyGoes()
+	page.Lead = "Its history is gone at once, and this cannot be taken back. Reports that exist stay."
 	if n := on[id].Severities.Total() + on[id].Waiting; n > 0 {
-		page.Lead = plural(n, "Its open vulnerability and its history go", "Its %s open vulnerabilities and its history go") + " too" + s.historyGoes()
-	}
-	if page.Lead += " Reports that exist stay."; on[id].Severities.Total()+on[id].Waiting > 0 {
-		page.Lead += " Nothing of it counts as fixed."
+		page.Lead = plural(n, "Its open vulnerability and its history are", "Its %s open vulnerabilities and its history are") + " gone at once, and this cannot be taken back. Reports that exist stay. Nothing of it counts as fixed."
 	}
 	if m.CredentialID != "" && p.Roles.Has(core.RoleOperator) {
 		c, err := services.Credentials.Get(ctx, p, m.CredentialID)
@@ -571,14 +655,6 @@ func (s *Server) machineRemoveForm(w http.ResponseWriter, r *Request, status int
 		title = "Error: " + title
 	}
 	return s.Render(w, r, status, "machine-take-away", title, page)
-}
-
-// historyGoes says when the history of a machine that was removed is deleted.
-func (s *Server) historyGoes() string {
-	if s.opts.ScanReportDays > 0 {
-		return ", after " + count(s.opts.ScanReportDays, "day", "days") + "."
-	}
-	return "."
 }
 
 func (s *Server) machineDelete(w http.ResponseWriter, r *Request) error {

@@ -101,7 +101,13 @@ PV.ready(() => {
       const doc = new DOMParser().parseFromString(text, 'text/html'), now = $('[data-live-scans]', doc); PV.icons(doc);
       if (side) { if (now) side.replaceChildren(...now.childNodes); else side.hidden = true; }
       const was = $('[data-follow]'), next = $('[data-follow]', doc);
-      if (was) { if (!next) return location.reload(); was.replaceWith(document.importNode(next, true)); }
+      if (was) {
+        if (!next) return location.reload();
+        // The focus and what somebody has opened stay where they are.
+        const on = was.contains(document.activeElement) && document.activeElement.id, open = $$('[id] > details', was).map(d => [d.parentElement.id, d.open]);
+        was.replaceWith(document.importNode(next, true)); if (on) document.getElementById(on)?.focus({ preventScroll: true });
+        open.forEach(([id, yes]) => { const d = document.getElementById(id)?.querySelector(':scope > details'); if (d) d.open = yes; });
+      }
       if (now || next) setTimeout(again, 3000);
     };
     setTimeout(again, 3000);

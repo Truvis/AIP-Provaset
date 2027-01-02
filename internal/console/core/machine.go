@@ -148,6 +148,12 @@ func (m Machine) NextStep() SetupStep {
 	return StepScan
 }
 
+// LetIn reports whether a login to the machine has ever worked. Until then nobody knows whether
+// the commands that let Provaset in have run there.
+func (m Machine) LetIn() bool {
+	return !m.LastGoodScanAt.IsZero() || m.Access.Level == AccessFull || m.Access.Level == AccessReduced || len(m.Access.Facts) > 0
+}
+
 // NewMachine is the input for a new machine. For SSH: Address, Port and User.
 // For a web address: URL. For an offline mount: Mount, the name of a rootfs
 // entry of the configuration.
@@ -172,10 +178,10 @@ type NewMachine struct {
 // DefaultSSHUser is the account name that "Add a machine" suggests.
 const DefaultSSHUser = "provaset"
 
-// MachineChange is an edit. A nil field stays as it is. The address of a
-// machine does not change: another address is another machine with another
-// host key. The account and the port can. When another server answers at the port, its
-// host key is another one too, and nothing is sent before a person has compared it.
+// MachineChange is an edit. A nil field stays as it is. A machine can move to another address and
+// keeps its history: its host key says that it is the same one. When another server answers
+// there, its host key is another one too, and nothing is sent before a person has compared it.
+// Address is a name or an IP address for a machine with SSH, and the whole address for the web.
 type MachineChange struct {
 	Name         *string     `json:"name,omitempty"`
 	CredentialID *string     `json:"credential_id,omitempty"`
@@ -185,6 +191,7 @@ type MachineChange struct {
 	Importance   *Importance `json:"importance,omitempty"`
 	Internet     *Reach      `json:"internet,omitempty"`
 	Owner        *string     `json:"owner,omitempty"`
+	Address      *string     `json:"address,omitempty"`
 	User         *string     `json:"user,omitempty"`
 	Port         *int        `json:"port,omitempty"`
 }

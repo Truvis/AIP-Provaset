@@ -55,8 +55,11 @@ func TestWhatIsInUse(t *testing.T) {
 	if u := g.InUse; !u.Now || u.Severity != model.LevelHigh || u.Flaws.InUse != 1 || u.Machines != 1 || u.Since.IsZero() || len(u.Programs) != 1 || u.Reach != model.ReachAll || u.Restart != model.StartPrograms {
 		t.Errorf("a flaw in something that runs: %+v", *u)
 	}
-	if u := g.InUse; u.How != model.HowRuns || u.Part != "sshd" || len(u.Places) != 2 {
-		t.Errorf("how it is used, and where it lies: %+v", *u)
+	if u := g.InUse; u.How != model.HowRuns || u.Part != "sshd" || len(u.Places) != 0 { // where it lies is not for a viewer
+		t.Errorf("how it is used: %+v", *u)
+	}
+	if list, err := svc.ToFix(bg, operator, core.FindingFilter{Machines: []string{m.ID}}, core.Page{}); err != nil || len(list.Items[0].InUse.Places) != 2 {
+		t.Errorf("where it lies: %+v, %v", list.Items, err)
 	}
 	since := g.InUse.Since
 	f := b.findings(m)["CVE-1"]
@@ -104,5 +107,35 @@ func TestWhatIsInUse(t *testing.T) {
 	n, err := svc.CountToFix(bg, viewer, core.FindingFilter{})
 	if want := (core.ToFixCounts{Things: 1, Now: 1, Findings: model.UseCounts{NotKnown: 1}, Applies: model.AnswerCounts{NotChecked: 1}}); err != nil || n != want {
 		t.Errorf("the numbers: %+v, %v", n, err)
+	}
+}
+
+// TestAnswerThatCannotBeStored: a machine can write a start in the year 12000. Its scan fails
+// with words about the machine, at once, and the next one of it is good again. The programs of
+// the whole list count as old, and not only those that a detection asks for.
+func TestAnswerThatCannotBeStored(t *testing.T) {
+	b := newBench(t)
+	b.start()
+	m := b.machine("evil-01")
+	dbus := model.RunningProgram{Name: "dbus-daemon", Unit: "dbus.service", Processes: 1, Since: time.Date(12000, 1, 1, 0, 0, 0, 0, time.UTC), Old: true, OldFile: true}
+	scanned := func() core.ScanTarget {
+		t.Helper()
+		b.host(m, func(ctx context.Context, set *content.Set, o scan.Options) answer {
+			a := finds()(ctx, set, o)
+			a.inventory = &model.Inventory{Complete: true, Programs: []model.RunningProgram{dbus}, Packages: []model.InventoryPackage{{Name: "dbus", Version: "1"}}}
+			return a
+		})
+		defer b.wait(time.Hour)
+		return b.targets(b.scan(m).ID)[0]
+	}
+	if x := scanned(); x.State != core.TargetFailed || x.Error != "The machine gave an answer that cannot be read." {
+		t.Errorf("the scan: %s, %q", x.State, x.Error)
+	}
+	dbus.Since = b.time().Add(-time.Hour)
+	if x := scanned(); x.State != core.TargetCompleted {
+		t.Errorf("the next scan: %s, %q", x.State, x.Error)
+	}
+	if got := ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) }); len(got.OldPrograms) != 1 || got.OldPrograms[0].Name != "dbus-daemon" {
+		t.Errorf("what waits for a restart: %+v", got.OldPrograms)
 	}
 }

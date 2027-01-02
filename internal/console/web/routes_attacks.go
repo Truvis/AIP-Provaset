@@ -55,7 +55,6 @@ func (s *Server) attackRoutes() []Route {
 		// A file of a page, and the one button that makes a report. No page is
 		// needed for them.
 		{Method: get, Pattern: "/cve/{id}/export", Access: viewer, Handler: s.cveMachinesExport},
-		{Method: post, Pattern: "/cve/{id}/brief", Access: operator, Handler: s.cveBrief},
 	}
 }
 
@@ -180,26 +179,4 @@ func (s *Server) apiSetAttackSettings(r *Request) (any, error) {
 		return nil, err
 	}
 	return s.opts.Services.Attacks.SaveSettings(r.Context(), r.Principal, in)
-}
-
-// cveBrief makes a threat brief of all machines, or of those of a tag or an
-// owner, and goes to the report. The label decides which links it can name.
-func (s *Server) cveBrief(w http.ResponseWriter, r *Request) error {
-	form, err := FormOf(r)
-	if err != nil {
-		return err
-	}
-	id := strings.ToUpper(r.PathValue("id"))
-	def := core.ReportDefinition{Type: core.ReportBrief, CVE: id, Title: "Threat brief " + core.Visible(id, 40), Formats: []core.ReportFormat{core.FormatPDF, core.FormatHTML}, Handling: form.Get("handling"), BrandID: form.Get("brand")}
-	if tag := form.Get("tag"); tag != "" {
-		def.Scope.Tags = []string{tag}
-	}
-	if owner := form.Get("owner"); owner != "" {
-		def.Scope.Owners = []string{owner}
-	}
-	made, err := s.opts.Services.Reports.Create(r.Context(), r.Principal, def)
-	if err != nil {
-		return err
-	}
-	return s.Done(w, r, "/reports/"+made[0].ID, Flash{Lead: def.Title + " is being made.", Text: "It stands under Reports, and on the page of the CVE."})
 }

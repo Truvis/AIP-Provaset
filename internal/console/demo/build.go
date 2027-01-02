@@ -159,7 +159,9 @@ func (w *World) addMachine(s sampleMachine) *machine {
 	m.Access = core.AccessState{Level: core.AccessFull, Facts: []string{"os", "pkg", "unit", "proc", "sshd", "kv", "listeners"}, Since: begin}
 	m.AccessCheckedAt = m.CreatedAt.Add(10 * time.Minute)
 	if s.Last != nil {
-		m.LastScanAt, m.LastGoodScanAt = lastNight, *s.Last
+		if m.LastScanAt, m.LastGoodScanAt = lastNight, *s.Last; m.Kind != core.AccessWeb {
+			m.VersionState = core.VersionFull
+		}
 	}
 	for _, u := range s.Unknown {
 		m.Access.Level = core.AccessReduced
@@ -226,6 +228,9 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 		LastScanID: ID("scan", "nightly 25"), Owner: m.Owner, Work: core.Work{State: core.WorkNone}}
 	if m.Kind != core.AccessWeb {
 		r.InUse = sampleUse(r)
+	}
+	if d != nil && origin == core.OriginDetection {
+		r.Reason = model.ReasonOf(&r, d)
 	}
 	r.Applies = m.answer(r)
 	f.InUse, f.Applies = r.InUse, r.Applies
@@ -348,9 +353,10 @@ func (w *World) buildSmall(s *sample) {
 		}
 		g := w.addSample(m, f)
 		g.FirstSeenAt, g.OpenedAt = firstScan, firstScan
-		g.events[0].At, g.events[0].Reason = firstScan, core.ReasonFirstScan
+		g.events[0].At, g.events[0].Reason, g.events[0].ScanID = firstScan, core.ReasonFirstScan, ID("scan", "first")
 	}
 	w.scans = append(w.scans, w.pastScan("first", firstScan.Add(-time.Minute), time.Minute, core.TriggerManual, w.person("j.hale"), []*machine{m}, nil))
+	w.countThings(w.scans...)
 }
 
 func (w *World) buildLarge(s *sample) {

@@ -208,6 +208,24 @@ func ContentsOf(tr *model.TargetReport, scanID string, at time.Time) *MachineCon
 	return c
 }
 
+// For leaves out what a person may not see. The place of a file can name a project or a customer:
+// it is for operators and admins, as in the logs.
+func (c MachineContents) For(p Principal) MachineContents {
+	if p.Roles.Has(RoleOperator) || c.Inventory == nil {
+		return c
+	}
+	inv := *c.Inventory
+	inv.Programs = slices.Clone(inv.Programs)
+	for i := range inv.Programs {
+		inv.Programs[i].Place = ""
+	}
+	c.Inventory, c.Users = &inv, slices.Clone(c.Users)
+	for i := range c.Users {
+		c.Users[i].Places = nil
+	}
+	return c
+}
+
 // ContentsKind is a kind of thing that a machine can have.
 type ContentsKind string
 
@@ -234,11 +252,15 @@ const (
 	ContentsCame    ContentsStep = "added"
 	ContentsWent    ContentsStep = "removed"
 	ContentsVersion ContentsStep = "changed"
+	// ContentsWaits is a program that runs since before an update: To is installed, and From
+	// runs. ContentsAgain is one that did, and that has been started again since.
+	ContentsWaits ContentsStep = "waits_for_restart"
+	ContentsAgain ContentsStep = "restarted"
 )
 
 // ContentsSteps returns every step.
 func ContentsSteps() []ContentsStep {
-	return []ContentsStep{ContentsCame, ContentsWent, ContentsVersion}
+	return []ContentsStep{ContentsCame, ContentsWent, ContentsVersion, ContentsWaits, ContentsAgain}
 }
 
 // ContentsChange is one thing that a scan saw otherwise than the one before.
@@ -311,32 +333,49 @@ func CompareContents(before, now *MachineContents) *ContentsChanges {
 	}
 
 	// A program that waits to be started is not one that runs. Where systemd starts the
-	// services, what has no service is a person at work, or something that ends in a moment.
-	// Elsewhere the session of a login is left out, which every scan over SSH has.
+	// services, what has no service is a person at work, or something that ends in a moment: it
+	// is left out, unless no package has brought it. Elsewhere the session of a login is left
+	// out, which every scan over SSH has.
 	type program struct{ name, account string }
 	units := slices.ContainsFunc(slices.Concat(a.Programs, b.Programs), func(p model.RunningProgram) bool { return p.Unit != "" })
-	runs := func(i *model.Inventory) map[program]string {
-		m := map[program]string{}
+	runs := func(i *model.Inventory) map[program]model.RunningProgram {
+		m := map[program]model.RunningProgram{}
 		for _, p := range i.Programs {
-			if p.Processes > 0 && (p.Unit != "" || !units && p.Name != "sshd-session") {
-				m[program{p.Name, p.Account}] = p.Version
+			if p.Processes > 0 && (p.Unit != "" || p.NoPackage || !units && p.Name != "sshd-session") {
+				if was, twice := m[program{p.Name, p.Account}]; twice { // one of two that are called the same
+					p.Old, p.OldFile = p.Old || was.Old, p.OldFile || was.OldFile
+				}
+				m[program{p.Name, p.Account}] = p
 			}
 		}
 		return m
 	}
 	old, new := runs(a), runs(b)
 	alike := a.Complete && b.Complete || !a.Complete && !b.Complete && len(a.Programs) > 0 && len(b.Programs) > 0
-	for p, version := range new {
-		switch was, known := old[p]; {
-		case !known && alike:
-			add(ContentsChange{Kind: ContentsProgram, Step: ContentsCame, Name: p.name, To: version, Account: p.account})
-		case known && was != version && was != "" && version != "":
-			add(ContentsChange{Kind: ContentsProgram, Step: ContentsVersion, Name: p.name, From: was, To: version, Account: p.account})
+	for p, now := range new {
+		change := ContentsChange{Kind: ContentsProgram, Name: p.name, To: now.Version, Account: p.account}
+		was, known := old[p]
+		switch {
+		case !known:
+			if change.Step = ContentsCame; !alike {
+				continue
+			}
+		case now.Old && !now.Gone && (!was.Old || now.OldFile && !was.OldFile): // what is installed is not what runs
+			if change.Step = ContentsWaits; now.OldFile {
+				change.From = was.Version
+			}
+		case was.Old && !now.Old:
+			change.Step = ContentsAgain
+		case !now.OldFile && was.Version != now.Version && was.Version != "" && now.Version != "":
+			change.Step, change.From = ContentsVersion, was.Version
+		default:
+			continue
 		}
+		add(change)
 	}
-	for p, version := range old {
+	for p, was := range old {
 		if _, known := new[p]; !known && alike {
-			add(ContentsChange{Kind: ContentsProgram, Step: ContentsWent, Name: p.name, From: version, Account: p.account})
+			add(ContentsChange{Kind: ContentsProgram, Step: ContentsWent, Name: p.name, From: was.Version, Account: p.account})
 		}
 	}
 
@@ -580,6 +619,7 @@ func (s *InUseService) ToFix(ctx context.Context, p Principal, f FindingFilter, 
 		if err != nil || c == nil {
 			return list, err
 		}
+		*c = c.For(p)
 		for i := range list.Items {
 			if g := &list.Items[i]; g.InUse != nil {
 				for _, u := range c.Users {
@@ -612,7 +652,7 @@ func (s *InUseService) Contents(ctx context.Context, p Principal, machineID stri
 		if err != nil || c == nil {
 			return MachineContents{}, err
 		}
-		return *c, nil
+		return c.For(p), nil
 	})
 }
 
@@ -687,13 +727,13 @@ func contentsTable(inv *model.Inventory, list ContentsKind) (columns []string, r
 			rows = append(rows, []any{p.Name, p.Version, cmp.Or(p.Source, p.Name), p.Arch, p.Maker, string(p.InUse)})
 		}
 	case ContentsProgram:
-		columns = []string{"program", "with", "package", "version", "place", "account", "processes", "since", "service", "starts", "ports", "older_than_update"}
+		columns = []string{"program", "with", "package", "version", "place", "account", "processes", "since", "service", "starts", "ports", "older_than_update", "file_is_gone"}
 		for _, p := range inv.Programs {
 			ports := make([]string, len(p.Ports))
 			for i, o := range p.Ports {
 				ports[i] = o.String()
 			}
-			rows = append(rows, []any{p.Name, p.With, p.Package, p.Version, p.Place, p.Account, p.Processes, p.Since, p.Unit, string(p.Starts), strings.Join(ports, ", "), p.Old})
+			rows = append(rows, []any{p.Name, p.With, p.Package, p.Version, p.Place, p.Account, p.Processes, p.Since, p.Unit, string(p.Starts), strings.Join(ports, ", "), p.Old && !p.Gone, p.Gone})
 		}
 	case ContentsPort:
 		columns = []string{"protocol", "address", "port", "program", "package", "account"}

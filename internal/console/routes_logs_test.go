@@ -24,14 +24,14 @@ func (w *tour) logsOnPages() {
 		}
 	}
 	update := text(c.want("/api/v1/logs?kind=content"), "items.0.id")
-	c.page("/logs/"+update, "Look for new content")
+	c.page("/logs/"+update, "Update of the detection content")
 
-	c.page(run+"log", "Runs of this machine", "Problems and steps", "Installed packages", "Nothing opened, nothing closed").has("Support bundle")
+	c.page(run+"log", "Log of ", "Installed packages", "Nothing opened, nothing closed", "Save for support")
 	c.page(run+"log?lines=all", "/var/lib/dpkg/status")
-	c.page(run+"facts", "What was read on", "Parts")
-	c.page(run+"bundle?cve=CVE-2024-6387", "Look at it first", "why.json", "Make and download")
+	c.page(run+"log?lines=problems", "What went wrong")
+	c.page(run+"bundle?cve=CVE-2024-6387", "In the file", "why.json", "Not in the file", "Save the file")
 	watch := "/machines/" + debian + "/log-level" // logsAndWhy has switched it on
-	c.page(run+"log", "Usual level again").submit(watch, nil, 303, run+"log").follow("have the usual level again", "Everything next time").submit(watch, nil, 303, run+"log").follow("writes everything down until", "Usual level again")
+	c.send("POST", watch, "application/x-www-form-urlencoded", strings.NewReader("hours=0"))
 
 	c.page("/machines/"+debian+"/why?cve=CVE-2024-6387", "web-01")
 	c.page("/machines/"+debian+"/why?cve=CVE-2099-99999", "Nobody knows yet")

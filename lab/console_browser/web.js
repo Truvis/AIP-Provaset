@@ -11,7 +11,7 @@ const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height:
    stays in views/ of the lab. */
 const PICTURES = ["one-time-code", "add-a-machine-commands", "host-key-compared", "access-check", "finding-exposed", "task", "for-me", "board", "fix", "task-done", "finding-resolved", "finding-machine-off", "access-machine-off", "host-key-changed",
   "import-preview", "host-keys-compared", "scan-running", "scan-result", "start-management", "start-programme", "start-security", "start-work", "start-audit", "findings-exposed", "drawer", "fixes", "machines", "cve", "why", "log", "activity", "search-cve",
-  "report-form", "builder", "own-report", "report-html", "coverage", "content", "start-management-dark", "start-security-dark", "phone-start-management", "phone-start-security", "phone-finding"];
+  "report-form", "report-html", "coverage", "content", "start-management-dark", "start-security-dark", "phone-start-management", "phone-start-security", "phone-finding"];
 const kept = (dir, name) => path.join(dir, `${String(PICTURES.indexOf(name) + 1).padStart(2, "0")}-${name}.png`);
 
 /* What a page must never have, beside the rules of lab/console_ui/checks.js:

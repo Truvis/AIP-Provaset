@@ -229,7 +229,7 @@ func (s *VulnService) withCare(ctx context.Context, r Reader, base FindingFilter
 		switch {
 		case len(t.Care.Tasks) == 0 || t.Care.Assignee.Nobody():
 			t.Care.Assignee = x.Assignee
-		case !x.Assignee.Nobody() && x.Assignee.Label() != t.Care.Assignee.Label():
+		case !x.Assignee.Nobody() && x.Assignee.Key() != t.Care.Assignee.Key():
 			t.Care.Others++
 		}
 		t.Care.Tasks, t.Care.InTask = append(t.Care.Tasks, x.Ref()), len(cared[t.fix])
@@ -428,12 +428,14 @@ func (s *VulnService) List(ctx context.Context, p Principal, f VulnFilter, page 
 		out.Numbers = numbersOf(all, now)
 		seen := map[string]bool{}
 		for _, t := range all {
-			if a := t.Care.Assignee; !a.Nobody() && !seen[a.Label()] {
-				seen[a.Label()] = true
+			if a := t.Care.Assignee; !a.Nobody() && !seen[a.Key()] {
+				seen[a.Key()] = true
 				out.People = append(out.People, a)
 			}
 		}
-		slices.SortFunc(out.People, func(a, b Assignee) int { return strings.Compare(a.Label(), b.Label()) })
+		slices.SortFunc(out.People, func(a, b Assignee) int {
+			return cmp.Or(strings.Compare(a.Label(), b.Label()), strings.Compare(a.Key(), b.Key()))
+		})
 		texts := map[Fix]bool{}
 		if f.Query != "" {
 			fixes, err := r.VulnTexts(ctx, strings.TrimSpace(f.Query))
@@ -534,6 +536,13 @@ func (s *VulnService) OnMachines(ctx context.Context, p Principal, ids []string)
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (map[string]MachineVulns, error) {
 		return vulnsOnMachines(ctx, r, ids)
 	})
+}
+
+// ThingsOn is what one machine has to fix now, counted as everywhere. The engine keeps it
+// with the scan that has just read the machine.
+func ThingsOn(ctx context.Context, r Reader, machineID string) (MachineVulns, error) {
+	on, err := vulnsOnMachines(ctx, r, []string{machineID})
+	return on[machineID], err
 }
 
 func vulnsOnMachines(ctx context.Context, r Reader, ids []string) (map[string]MachineVulns, error) {
@@ -660,7 +669,11 @@ func (s *VulnService) homeScan(ctx context.Context, r Reader, things map[Fix]*th
 	}
 	x := list.Items[0]
 	began := cmp.Or(x.StartedAt, x.CreatedAt)
-	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: x.Machines - x.MachinesFailed - x.MachinesSkipped}
+	states, err := r.CountScanTargets(ctx, x.ID)
+	if err != nil {
+		return err
+	}
+	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: states[TargetCompleted], Compared: x.MachinesCompared}
 	if x.Machines == 1 {
 		targets, err := r.ScanTargets(ctx, x.ID, nil, Page{Limit: 1})
 		if err != nil {
@@ -669,6 +682,10 @@ func (s *VulnService) homeScan(ctx context.Context, r Reader, things map[Fix]*th
 		if len(targets.Items) == 1 {
 			h.On = targets.Items[0].Machine.Name
 		}
+	}
+	if x.Things != nil {
+		h.New, h.Fixed, out.LastScan = x.Things.New, x.Things.Fixed, h
+		return nil
 	}
 	for _, t := range things {
 		if !t.decided() && t.Kind != VulnWaits && !t.FirstSeenAt.Before(began) {
@@ -810,6 +827,18 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			d.HostsPage = min(max(flaws.Hosts, 1), max(1, (t.Machines+MaxVulnMachines-1)/MaxVulnMachines))
 			if d.Hosts, err = r.VulnHosts(ctx, f, t.fix, MaxVulnMachines, (d.HostsPage-1)*MaxVulnMachines); err != nil {
 				return d, err
+			}
+			if flaws.Machine != "" && d.HostsPage == 1 {
+				one := f
+				one.Machines = []string{flaws.Machine}
+				asked, err := r.VulnHosts(ctx, one, t.fix, 1, 0)
+				if err != nil {
+					return d, err
+				}
+				if d.AskedFor = len(asked) == 1; d.AskedFor {
+					rest := slices.DeleteFunc(d.Hosts, func(h VulnMachine) bool { return h.Machine.ID == flaws.Machine })
+					d.Hosts = append(asked, rest[:min(len(rest), MaxVulnMachines-1)]...)
+				}
 			}
 			for i := range d.Hosts {
 				if err := s.conditions(ctx, r, &d.Hosts[i], &d); err != nil {

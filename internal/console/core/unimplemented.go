@@ -485,6 +485,8 @@ func (UnimplementedEngine) Wake() {}
 
 func (UnimplementedEngine) CancelScan(string) {}
 
+func (UnimplementedEngine) CancelTarget(string, int, string) {}
+
 func (UnimplementedEngine) Phases(context.Context, string) (_ map[int]ScanPhase, err error) {
 	err = NotImplemented("Engine.Phases")
 	return
@@ -1260,6 +1262,16 @@ func (UnimplementedReports) Draft(context.Context, Principal, ReportDefinition, 
 	return
 }
 
+func (UnimplementedReports) Show(context.Context, Principal, ReportDefinition, ReportFormat) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.Show")
+	return
+}
+
+func (UnimplementedReports) ShowMade(context.Context, Principal, string) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.ShowMade")
+	return
+}
+
 func (UnimplementedReports) Sent(context.Context, Principal, SentFilter) (_ []ReportDelivery, err error) {
 	err = NotImplemented("Reports.Sent")
 	return
@@ -1347,6 +1359,16 @@ func (UnimplementedReports) Brand(context.Context, Principal, string) (_ Brand, 
 
 func (UnimplementedReports) BrandLogo(context.Context, Principal, string) (_ []byte, _ string, err error) {
 	err = NotImplemented("Reports.BrandLogo")
+	return
+}
+
+func (UnimplementedReports) AllData(context.Context, Principal, ReportFormat, io.Writer) (_ ReportFile, err error) {
+	err = NotImplemented("Reports.AllData")
+	return
+}
+
+func (UnimplementedReports) ShowBrand(context.Context, Principal, BrandInput) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.ShowBrand")
 	return
 }
 
@@ -1524,6 +1546,16 @@ func (UnimplementedScans) Start(context.Context, Principal, NewScan) (_ Scan, er
 
 func (UnimplementedScans) Cancel(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Scans.Cancel")
+	return
+}
+
+func (UnimplementedScans) CancelMachine(context.Context, Principal, string, int) (err error) {
+	err = NotImplemented("Scans.CancelMachine")
+	return
+}
+
+func (UnimplementedScans) Left(context.Context, Principal, string) (_ int, err error) {
+	err = NotImplemented("Scans.Left")
 	return
 }
 
@@ -1847,6 +1879,11 @@ func (UnimplementedVulnerabilities) HistoryOf(context.Context, Principal, string
 
 func (UnimplementedVulnerabilities) Home(context.Context, Principal) (_ Home, err error) {
 	err = NotImplemented("Vulnerabilities.Home")
+	return
+}
+
+func (UnimplementedVulnerabilities) OfScan(context.Context, Principal, string) (_ ScanNews, err error) {
+	err = NotImplemented("Vulnerabilities.OfScan")
 	return
 }
 

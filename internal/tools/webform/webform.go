@@ -31,8 +31,8 @@ type Form struct {
 	Buttons []Button
 }
 
-// Button sends a form.
-type Button struct{ Name, Value, Action, Text string }
+// Button sends a form. Method is set for one that has its own.
+type Button struct{ Name, Value, Action, Text, Method string }
 
 var (
 	formRow  = regexp.MustCompile(`(?s)<form\b([^>]*)>(.*?)</form>`)
@@ -73,7 +73,7 @@ func Parse(page string) []Form {
 				}
 			default:
 				if b := attributes(c[6]); b["type"] != "button" {
-					f.Buttons = append(f.Buttons, Button{b["name"], b["value"], b["formaction"], Text(c[7])})
+					f.Buttons = append(f.Buttons, Button{b["name"], b["value"], b["formaction"], Text(c[7]), strings.ToUpper(b["formmethod"])})
 				}
 			}
 		}
@@ -207,5 +207,6 @@ func Text(page string) string {
 // Sends says whether the form changes something at an address, itself or with
 // one of its buttons.
 func (f Form) Sends(action string) bool {
-	return f.Method == "POST" && (f.Action == action || slices.ContainsFunc(f.Buttons, func(b Button) bool { return b.Action == action }))
+	return f.Method == "POST" && (f.Action == action || slices.ContainsFunc(f.Buttons, func(b Button) bool { return b.Action == action && b.Method != "GET" })) ||
+		slices.ContainsFunc(f.Buttons, func(b Button) bool { return b.Action == action && b.Method == "POST" })
 }

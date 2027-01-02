@@ -20,15 +20,23 @@ async function typeAll(p, lab, m, again = false) {
   return out;
 }
 
-/* The third step: print the key on the machine and paste it. When it is the same, the check of
-   the login begins at once. */
+/* The third step: print the key on the machine and paste what it printed, all of it, with the
+   keyboard. A field of one line makes spaces of the line breaks. When the key is the same, the
+   check of the login begins at once. */
 async function compareKey(p, lab, m, ok) {
+  const at = () => p.text("main .wiz li.now h2").then((t) => /^Check and scan$/m.test(t));
   const print = await p.copied(p.tab.locator("main .wb > .cmd").first());
-  const line = await lab.type(m, print);
-  await p.fill({ line });
+  const all = await lab.type(m, print), shown = (await p.text("main .wb .fp")).replace(/\s/g, "");
+  await p.tab.evaluate((t) => navigator.clipboard.writeText(t), all);
+  await p.tab.focus("main #line"); await p.tab.keyboard.press("Control+V");
   await p.press("Compare");
-  ok(/^Check and scan$/m.test(await p.text("main .wiz li.now h2")), `the host key of ${m.name} is the same`, [print, line, (await p.text()).slice(0, 400)]);
-  return { print, line };
+  if (!ok(await at(), `all that ${m.name} prints can be pasted`, [print, all, (await p.text()).slice(0, 700)])) { // somebody who knows what it means goes on
+    if (await p.tab.locator("main a:has-text('Compare again')").count()) await p.follow("Compare again");
+    await p.fill({ line: all.split("\n").find((l) => l.includes(shown)) || all });
+    await p.press("Compare");
+  }
+  ok(await at(), `the host key of ${m.name} is the same`, [shown, (await p.text()).slice(0, 400)]);
+  return { print, line: all.split("\n").find((l) => l.includes(shown)) };
 }
 
 /* Waits on a page that moves on its own until it shows a link. */
@@ -93,10 +101,13 @@ const steps = {
     const begin = Date.now();
     await p.press("Start the first scan");
     await p.view("scan-running");
-    await p.tab.evaluate(() => { window.stays = true; });
+    const at = p.tab.url(); let loads = 0;
+    const count = () => { loads++; };
+    p.tab.on("load", count);
     const said = await moves(p, "main .mh:has-text('Scanned today')");
+    p.tab.off("load", count);
     state.firstScan = { seconds: Math.round((Date.now() - begin) / 1000), said };
-    ok(await p.tab.evaluate(() => window.stays === true), "the page moved on its own");
+    ok(p.tab.url() === at && loads <= 1, "the page moved on its own, and came again once at the end", [at, p.tab.url(), loads]);
     ok(said.length > 1, "and showed what happens meanwhile", said);
     await p.shot("machine-added");
     for (const tab of ["Software", "Services", "History"]) { await p.click(`main .tabs a:has-text('${tab}')`); await p.view("machine-" + tab.toLowerCase()); }

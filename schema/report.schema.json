@@ -540,7 +540,8 @@
               "source": {"type": "string", "maxLength": 256},
               "arch": {"type": "string", "maxLength": 64},
               "maker": {"description": "Who built it, as the package itself says.", "type": "string", "maxLength": 256},
-              "in_use": {"enum": ["runs", "on_demand", "starts", "scheduled", "at_login", "any_account"]}
+              "in_use": {"enum": ["runs", "on_demand", "starts", "scheduled", "at_login", "any_account"]},
+              "old": {"description": "Something still runs with a file of it from before an update.", "type": "boolean"}
             }
           }
         },

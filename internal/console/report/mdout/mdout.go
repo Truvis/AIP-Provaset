@@ -34,7 +34,11 @@ func (w writer) line(parts ...string) {
 func Write(out io.Writer, p *page.Page) error {
 	w := writer{bufio.NewWriter(out)}
 	w.line("# ", Escape(p.Title), "\n")
-	w.line(Escape(strings.TrimSuffix(p.Subtitle, ".")), ".\n")
+	if p.Plain {
+		w.line(Escape(p.State), "\n")
+	} else {
+		w.line(Escape(strings.TrimSuffix(p.Subtitle, ".")), ".\n")
+	}
 	if p.Brand.Name != "" {
 		from := []string{Escape(p.Brand.Name)}
 		for _, s := range p.Brand.By {
@@ -58,6 +62,10 @@ func Write(out io.Writer, p *page.Page) error {
 		}
 	}
 	w.line("---\n")
+	if p.Plain {
+		w.line(first(Escape(p.Foot())))
+		return w.Flush()
+	}
 	end := Escape(p.Handling)
 	if p.Footer != "" {
 		end += ". " + Escape(p.Footer)

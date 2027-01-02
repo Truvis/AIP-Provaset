@@ -38,6 +38,10 @@ func sourcesOf(dets []*model.Detection, facts *model.Facts, strict bool) []core.
 			asked[name] = append(asked[name], r.UnknownPaths()...)
 		}
 	}
+	// Which ports are open is asked of every machine, also when no detection does.
+	if name := model.FactListeners; lines[name] == nil && facts.Listeners != nil {
+		lines[name], asked[name] = &core.AccessSource{Fact: name, Read: true}, []string{model.UnknownListeners}
+	}
 	out := make([]core.AccessSource, 0, len(lines))
 	for name, x := range lines {
 		for _, u := range facts.Unknown {
@@ -48,7 +52,13 @@ func sourcesOf(dets []*model.Detection, facts *model.Facts, strict bool) []core.
 			}
 		}
 		if x.Read {
-			x.N, x.Value = whatOf(facts, name)
+			if x.N, x.Value = whatOf(facts, name); name == model.FactListeners {
+				for _, l := range facts.Listeners {
+					if l.Process == "" {
+						x.Hidden++
+					}
+				}
+			}
 		}
 		out = append(out, *x)
 	}

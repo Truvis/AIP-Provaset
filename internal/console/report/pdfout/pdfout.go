@@ -50,6 +50,9 @@ type writer struct {
 	ctx   context.Context
 	set   *typesetter
 	paper paper
+	looks
+	// plain is set for the look of design A.
+	plain bool
 }
 
 var accentForm = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -98,12 +101,16 @@ func set(ctx context.Context, p *page.Page, opts Options) (*composer, *writer, d
 	if opts.Letter {
 		size = document.PageSizeLetter
 	}
-	w := &writer{ctx: ctx, set: set, paper: paper{width: size.Width, height: size.Height, left: 16 * mm, right: 16 * mm, top: 13 * mm, bottom: 17 * mm}}
+	w := &writer{ctx: ctx, set: set, looks: classic, paper: paper{width: size.Width, height: size.Height, left: 16 * mm, right: 16 * mm, top: 13 * mm, bottom: 17 * mm, running: runningHead}}
 	accent := page.ColourInk
 	if accentForm.MatchString(p.Brand.Accent) {
 		accent = strings.ToLower(p.Brand.Accent)
 	}
 
+	if p.Plain {
+		c, err := w.plainPages(ctx, p, accent)
+		return c, w, size, err
+	}
 	c := &composer{ctx: ctx, paper: w.paper, accent: accent}
 	c.newSheet()
 	front := p.Front()
@@ -221,7 +228,7 @@ func (w *writer) asks(s page.Section, a page.Asks, name, note look, accent strin
 	for i, x := range a.Items {
 		n := w.set.para(plainText(fmt.Sprint(i+1)), number, 1.4*rem)
 		list = append(list, placed{side, h, n.draw})
-		put(side+1.8*rem, w.set.para(askText(x), body, inner-1.8*rem), .35*rem)
+		put(side+1.8*rem, w.set.para(askText(x), w.body, inner-1.8*rem), .35*rem)
 	}
 	h += .15 * rem
 	put(side, w.set.para(plainText(a.Foot), look{size: .84, leading: 1.4, colour: page.ColourInk2}, inner), top)
@@ -500,6 +507,10 @@ func (e *sheetElement) PlanLayout(area layout.LayoutArea) layout.LayoutPlan {
 }
 
 func (e *sheetElement) draw(ctx layout.DrawContext, x, y float64) {
+	if e.page.Plain {
+		e.plain(ctx, x, y)
+		return
+	}
 	w, p := e.w, e.page
 	width := w.paper.content()
 	left := x + w.paper.left

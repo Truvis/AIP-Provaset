@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -358,6 +359,7 @@ func (s *Service) runPlan(ctx context.Context, tx core.Tx, p core.Principal, pla
 		def = t.Definition
 		def.TemplateID = t.ID
 	}
+	def = def.Modern() // a plan of before makes the report of today
 	out, err := s.queue(ctx, tx, p, def, trigger, plan.ID, now)
 	if err != nil {
 		return nil, err
@@ -432,7 +434,7 @@ func (s *Service) SaveSettings(ctx context.Context, p core.Principal, in core.Re
 			return err
 		}
 		e := p.Entry(now, actionSettings, core.Object{Kind: "setting", ID: core.SettingReports, Name: "Report settings"})
-		e.Details = map[string]string{"attachment_domains": strings.Join(list, ", ")}
+		e.Details = map[string]string{"attachment_domains": strings.Join(list, ", "), "mark": in.MarkText(), "keep_days": fmt.Sprint(in.KeepDays), "page_size": string(in.PageSize)}
 		return tx.AddAudit(ctx, e)
 	})
 }

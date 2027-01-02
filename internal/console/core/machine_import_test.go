@@ -62,7 +62,7 @@ func TestImport(t *testing.T) {
 		{8, "ssh://provaset@cdn.example.com:22", "fleet", "imported", "203.0.113.9"},
 		{9, "ssh://provaset@169.254.169.254:22", "fleet", "imported", "metadata"},
 		{10, "ssh://other@10.20.1.15:22", "fleet", "imported", "address: Line 2 has the same address."},
-		{11, "", "fleet", "", "port: The port is a number from 1 to 65535. user: An account name has"},
+		{11, "", "fleet", "imported|x|y", "port: The port is a number from 1 to 65535. user: An account name has"},
 		{12, "ssh://scan@10.0.0.10:2222", "database", "imported", ""},
 		{13, "ssh://provaset@10.0.0.11:22", "fleet", "imported", ""},
 		{14, "ssh://provaset@10.0.0.12:22", "fleet", "imported", "10 columns"},
@@ -129,9 +129,7 @@ func TestImportRefuses(t *testing.T) {
 	}{
 		"nothing":               {"", core.CodeInvalid, "empty"},
 		"white space":           {" \n\n", core.CodeInvalid, "empty"},
-		"semicolons":            {"Hostname;IP;Owner\na;b;c", core.CodeInvalid, "Its first line is Hostname;IP;Owner."},
-		"no address":            {"name,port\na,22", core.CodeInvalid, "a column address has to be there"},
-		"no names of columns":   {"web-05,10.20.1.15\n", core.CodeInvalid, "has to name the columns"},
+		"no address":            {"name,port\na,22", core.CodeInvalid, "The first line is name,port. Call the column with the addresses address."},
 		"a column twice":        {"address,name,Address\na,b,c", core.CodeInvalid, "twice"},
 		"only the first line":   {"name,address\n", core.CodeInvalid, "no machine"},
 		"an open quote":         {"name,address\n\"a,10.0.0.1\nb,10.0.0.2\n", core.CodeInvalid, "Line 2 cannot be read"},
@@ -140,7 +138,7 @@ func TestImportRefuses(t *testing.T) {
 		"a program":             {"\x7fELF\x00\x00", core.CodeInvalid, "UTF-8"},
 		"too many machines":     {big, core.CodeInvalid, "more than 10000"},
 		"too large":             {"address\n" + strings.Repeat("x", 6<<20), core.CodeTooLarge, "5 MB"},
-		"a hidden sign in head": {"Host\u202ename;IP\nx", core.CodeInvalid, "[U+202E]"},
+		"a hidden sign in head": {"Ho\u202est;name\nx;y", core.CodeInvalid, "[U+202E]"},
 	} {
 		_, err := v.machines.PreviewImport(bg, operator, strings.NewReader(tc.file), core.ImportOptions{})
 		if e := core.AsError(err); e == nil || e.Code != tc.code || e.Field != "csv" || !strings.Contains(e.Message, tc.says) {
@@ -164,6 +162,46 @@ func TestImportRefuses(t *testing.T) {
 	no(t, err)
 	if strings.TrimSpace(string(head)) != strings.Join(core.ImportColumns(), ",") {
 		t.Errorf("the template has %s", head)
+	}
+}
+
+// TestImportOfOrdinaryLists: what comes out of a spreadsheet, a list of addresses, and lines as
+// the page shows them are read without a first line that names the columns. Every number is that
+// of the line as somebody has it.
+func TestImportOfOrdinaryLists(t *testing.T) {
+	v := newInventory(t)
+	for name, tc := range map[string]struct{ list, want string }{
+		"a name without a dot":    {"shop-05,shop05,Web,shop", "1 shop-05 shop05 Web shop"},
+		"only addresses":          {"10.20.99.111\n10.20.99.112\n", "1 10.20.99.111 10.20.99.111  |2 10.20.99.112 10.20.99.112  "},
+		"only names":              {"shop05\nshop06", "1 shop05 shop05  |2 shop06 shop06  "},
+		"semicolons":              {"shop-10;10.20.99.110;Web;shop", "1 shop-10 10.20.99.110 Web shop"},
+		"tabs":                    {"Name\tIP\tTeam\nshop-10\t10.20.99.110\tWeb\n", "2 shop-10 10.20.99.110 Web "},
+		"two tags with a comma":   {"shop-02,10.20.86.12,Web,\"shop, internet\"", "1 shop-02 10.20.86.12 Web internet|shop"},
+		"two tags behind":         {"shop-02,10.20.86.12,Web,shop,internet", "1 shop-02 10.20.86.12 Web internet|shop"},
+		"two tags, semicolon":     {"shop-02,10.20.86.12,Web,shop;internet", "1 shop-02 10.20.86.12 Web internet|shop"},
+		"other names":             {"Host,IP,Team\nweb-05,10.20.1.15,Web\n", "2 web-05 10.20.1.15 Web "},
+		"a host alone":            {"hostname;owner\nweb05;Web", "2 web05 web05 Web "},
+		"the address in front":    {"10.20.1.15,web-05,Web", "1 web-05 10.20.1.15 Web "},
+		"an empty line, and more": {"\n\nweb-05,10.20.1.15\n\nweb-06,10.20.1.16,Web", "3 web-05 10.20.1.15  |5 web-06 10.20.1.16 Web "},
+	} {
+		p := v.preview(tc.list, core.ImportOptions{})
+		var got []string
+		for _, l := range p.Lines {
+			got = append(got, fmt.Sprintf("%d %s %s %s %s", l.Line, l.Input.Name, l.Input.Address, l.Input.Owner, strings.Join(l.Input.Tags, "|")))
+			for _, x := range l.Problems {
+				t.Errorf("%s: line %d: %s", name, l.Line, x.Message)
+			}
+		}
+		if s := strings.Join(got, "|"); s != tc.want && strings.ReplaceAll(s, "internet|shop", "shop|internet") != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, s, tc.want)
+		}
+	}
+	// A line that is left out takes the address from nobody, and the messages have the numbers of
+	// the lines that somebody pasted.
+	long := strings.Repeat("t", core.MaxTagLength+1)
+	p := v.preview("shop-10,10.20.99.110,Web,"+long+"\nshop-11,10.20.99.110,Web,shop\nshop-12,10.20.99.110,Web,shop", core.ImportOptions{})
+	if p.Good != 1 || len(p.Lines[1].Problems) != 0 || len(p.Lines[2].Problems) != 1 || p.Lines[2].Problems[0].Message != "Line 2 has the same address." {
+		t.Errorf("%+v", p.Lines)
 	}
 }
 
