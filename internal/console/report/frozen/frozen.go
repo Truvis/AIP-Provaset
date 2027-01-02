@@ -443,6 +443,7 @@ type Update struct {
 	Pair
 	ByVersion int             `json:"exposed_by_version"`
 	KEV       bool            `json:"kev"`
+	Unread    bool            `json:"unread,omitempty"` // only detections that no person has read name it
 	Priority  model.Level     `json:"priority"`
 	DueAt     time.Time       `json:"due_at,omitzero"`
 	Owners    []string        `json:"owners"` // "" for none, the one with most findings first
@@ -454,7 +455,9 @@ type Setting struct {
 	Detection string `json:"detection_id"`
 	Title     string `json:"title"`
 	Text      string `json:"text"` // the words of the detection
-	Machines  int    `json:"machines"`
+	// Automatic is true when no person has read it. Text then says so, and not what it names.
+	Automatic bool `json:"automatic,omitempty"`
+	Machines  int  `json:"machines"`
 	// Update is true when there is a fixed version as well.
 	Update bool `json:"update_exists"`
 }

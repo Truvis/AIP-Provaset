@@ -162,6 +162,7 @@ func TestDeniedPath(t *testing.T) {
 		"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-",
 		"/etc/ssh/ssh_host_rsa_key", "/etc/ssh/ssh_host_ed25519_key", "/etc/ssh/keys/ssh_host_ecdsa_key",
 		"/etc/ssl/private/server.key", "/etc/letsencrypt/live/x/privkey.pem", "/opt/app/TLS.KEY", "/run/secrets/app.Pem",
+		"/etc/shadow-old", "/etc/gshadow.bak", "/etc/security/opasswd", "/etc/wireguard/wg0.conf", "/etc/ipsec.d/private/host", "/etc/NetworkManager/system-connections/home",
 	}
 	for _, p := range denied {
 		if !model.DeniedPath(p) {
@@ -170,11 +171,25 @@ func TestDeniedPath(t *testing.T) {
 	}
 	allowed := []string{
 		"/etc/ssh/sshd_config", "/etc/ssh/ssh_host_rsa_key.pub", "/etc/shadow.conf", "/etc/passwd",
-		"/etc/keys", "/etc/pem", "/etc/nginx/nginx.conf", "/etc/ssh/ssh_config",
+		"/etc/keys", "/etc/pem", "/etc/nginx/nginx.conf", "/etc/ssh/ssh_config", "/var/lib/jenkins/plugins/credentials/META-INF/MANIFEST.MF", "/opt/app/lib/plain-credentials-1.8.jar",
 	}
 	for _, p := range allowed {
 		if model.DeniedPath(p) {
 			t.Errorf("DeniedPath(%q) = true", p)
+		}
+	}
+}
+
+// No detection can ask for a file that is there to hold a secret.
+func TestFilesWithSecretsCannotBeRequested(t *testing.T) {
+	for _, p := range []string{"/etc/ipsec.secrets", "/etc/ppp/chap-secrets", "/etc/samba/credentials", "/etc/cifs-Credentials.txt", "/etc/postfix/sasl_passwd", "/etc/nginx/.htpasswd", "/etc/passwd-", "/etc/krb5.keytab", "/opt/app/.pgpass", "/etc/wireguard/wg0.conf", "/opt/app/secret.ini"} {
+		if model.ValidatePath(p) == nil {
+			t.Errorf("%s can be requested", p)
+		}
+	}
+	for _, p := range []string{"/etc/passwd", "/etc/pam.d/passwd", "/etc/pam.d/common-password", "/etc/pam.d/password-auth", "/etc/ppp/options", "/etc/samba/smb.conf", "/etc/ipsec.conf", "/etc/cups/cups-browsed.conf", "/etc/openvpn/server.conf"} {
+		if err := model.ValidatePath(p); err != nil {
+			t.Error(err)
 		}
 	}
 }

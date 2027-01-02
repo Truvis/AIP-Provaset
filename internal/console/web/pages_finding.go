@@ -57,7 +57,9 @@ type findingPage struct {
 	Query               string // of the list it was opened from
 	Links               []model.Reference
 	Summary             string
-	Operator            bool
+	// Unread is what a detection says that no person has read, nil without one.
+	Unread   *unreadCheck
+	Operator bool
 }
 
 // Place is the entry of the navigation: a closed finding belongs to the closed
@@ -197,12 +199,54 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		return nil, err
 	}
 	page.History = historyOf(now, page, events.Items, r.URL.Query().Get("cursor") == "")
-	if d.Detection != nil {
-		page.Summary, page.Links = d.Detection.Summary, d.Detection.References
-	} else if d.Result != nil {
-		page.Summary, page.Links = f.Title, d.Result.References
-	}
+	page.aboutTheFlaw()
 	return page, nil
+}
+
+// unreadCheck is what a page shows of a detection that a program has made and that no person
+// has read. The mark stands directly above it, and its links are only text.
+type unreadCheck struct {
+	// Says is what it has found on this machine, "" on the page of the detection.
+	Says, Summary string
+	Links         []model.Reference
+	// Href leads to the page of the detection.
+	Href string
+}
+
+func (unreadCheck) Mark() string { return core.AutomaticDetection }
+
+// SaysExploited is true when only a detection that no person has read says that the flaw is
+// used in attacks.
+func (p *findingPage) SaysExploited() bool {
+	return p.Result != nil && p.Result.Automatic != nil && p.Result.Automatic.SaysExploited
+}
+
+// aboutTheFlaw fills what stands at the end of the page. Words and links of a detection that
+// no person has read never stand in the place of those that somebody has.
+func (p *findingPage) aboutTheFlaw() {
+	d := p.FindingDetail
+	said := (*model.Automatic)(nil)
+	if d.Result != nil {
+		said = d.Result.Automatic
+	}
+	if d.Detection != nil && !d.Automatic {
+		p.Summary, p.Links = d.Detection.Summary, d.Detection.References
+	} else if d.Finding.Origin == core.OriginFeed || said == nil && !d.Automatic {
+		p.Summary = d.Finding.Title
+		if d.Result != nil {
+			p.Links = d.Result.References
+		}
+	}
+	if said == nil && !d.Automatic {
+		return
+	}
+	p.Unread = &unreadCheck{}
+	if said != nil {
+		p.Unread.Says, p.Unread.Links = sentence(strings.TrimSuffix(said.Text, "."))+".", said.References
+	}
+	if d.Automatic {
+		p.Unread.Summary, p.Unread.Links, p.Unread.Href = d.Detection.Summary, d.Detection.References, "/detections/"+d.Detection.ID
+	}
 }
 
 // addressOf is the address of a machine without the account.
@@ -314,6 +358,9 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		page.FixText = []FixSentence{{Before: "Then Provaset reads the installed package and gives a firm answer."}}
 		return nil
 	}
+	if f.Fix.Kind == core.FixSetting && d.Automatic { // from a scan with a detection that somebody had read
+		f.Fix.Kind = core.FixNone
+	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
 		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: core.WordsOfPaid(f.Fix).Where,
 			core.FixRelease: core.WordsOfEnded(f.DetectionID).Lead}[f.Fix.Kind]
@@ -345,6 +392,9 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	if c != "" {
 		x := newCommand(c)
 		page.Command = &x
+	}
+	if f.Origin == core.OriginDetection && d.Result.Automatic != nil {
+		page.FixText = append(page.FixText, FixSentence{Before: core.AutomaticDetection + ": the check that names this version."})
 	}
 	if note != "" {
 		page.FixText = append(page.FixText, FixSentence{Before: note})
@@ -569,6 +619,9 @@ func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error
 		source.Sub = "read " + longDay(at) + ", " + at.UTC().Format("15:04") + " UTC"
 	}
 	page.Source = []Pair{source, review, {Name: "Lab test", Text: "No"}, {Name: "Content", Text: page.Content}}
+	if d.Result != nil && d.Result.Automatic != nil {
+		page.Source = append(page.Source, Pair{Name: "Also a check", Text: core.AutomaticDetection, Href: "/detections/" + f.DetectionID})
+	}
 	return nil
 }
 

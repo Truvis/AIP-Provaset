@@ -55,7 +55,7 @@ if [ "$off" = no ]; then
     fi
     case $address in https://*) ;; *) fail "The address has to begin with https://." "Look at --source." ;; esac
     case $address in *[!A-Za-z0-9._/:-]*) fail "The address has a character that does not belong there." "Look at --source." ;; esac
-    ls "$keys"/add-*.json >/dev/null 2>&1 || fail "There is no key in content/keys/only-add yet." "scripts/make-signing-keys.sh makes one. Then \"git pull\" brings it here."
+    ls "$keys"/add-*.json >/dev/null 2>&1 || fail "There is no key in content/keys/only-add yet." "scripts/make-signing-keys.sh makes one. Then \"git pull\" brings it here. To take a key off the console that it still trusts: --off"
 fi
 
 # write_address <file> <address or nothing> puts the line below "  source:" of the part "content:", or takes it out.

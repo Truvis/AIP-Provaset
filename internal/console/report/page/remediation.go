@@ -175,6 +175,9 @@ func (b *builder) updateList() Section {
 		if u.KEV {
 			name = append(name, plain("  "), Span{Text: "Known exploited", Mark: MarkFlag})
 		}
+		if u.Unread {
+			name = append(name, plain("  "), attend(unreadUpdate))
+		}
 		t.Rows = append(t.Rows, Row{Kind: Group, Cells: []Cell{cell(name...)}})
 		n := min(k, sizes[i])
 		b.left, b.rows = b.left-n, b.rows+n
@@ -205,6 +208,9 @@ func (b *builder) updateList() Section {
 	return s
 }
 
+// unreadUpdate stands beside an update that version data does not name.
+const unreadUpdate = "Named by a check that no person has reviewed"
+
 func (b *builder) settings() Section {
 	s := Section{Note: "They end the exposure. They do not remove the flaw, so the finding stays open as not exposed."}
 	if len(b.doc.Settings) == 0 {
@@ -217,6 +223,9 @@ func (b *builder) settings() Section {
 			break
 		}
 		what := words(vis(x.Text, 400))
+		if x.Automatic {
+			what = cell(attend(vis(x.Text, 400)))
+		}
 		if x.Update {
 			what = what.and(quiet("There is an update as well. It is the better way."))
 		}

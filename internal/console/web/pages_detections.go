@@ -576,6 +576,11 @@ func (s *Server) detectionShow(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "detection", core.Visible(d.Row.ID, 60)+", detection", page)
 }
 
+// Unread is what the page shows of a detection that no person has read.
+func (p *detectionPage) Unread() *unreadCheck {
+	return &unreadCheck{Summary: p.Summary, Links: p.References}
+}
+
 // detectionBar is the place among the detections that were studied one by one,
 // or among those of the same package.
 func (s *Server) detectionBar(ctx context.Context, r *Request, page *detectionPage) error {
@@ -789,7 +794,11 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 		Says: "The first fixed version for " + count(n, "release", "releases") + ", as the distributions name it.", Href: "#fixed", Link: "All " + num(n)}
 	out := []detectionLink{first}
 	condition := func(name, node string, c *model.Condition) detectionLink {
-		l := detectionLink{Name: name, Asks: firstSentence(c.Description), Node: node, Reads: factsOf(x.Requires, c.Expr), Expr: c.Expr, Quote: said(c)}
+		quote := said(c)
+		if quote != nil {
+			quote.Plain = d.Row.Automatic
+		}
+		l := detectionLink{Name: name, Asks: firstSentence(c.Description), Node: node, Reads: factsOf(x.Requires, c.Expr), Expr: c.Expr, Quote: quote}
 		if len(l.Reads) == 0 {
 			l.Nothing = "Nothing else is read."
 		}

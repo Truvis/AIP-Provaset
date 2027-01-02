@@ -321,6 +321,8 @@ type FixGroup struct {
 	ByVersion  int         `json:"by_version"`
 	KEV        bool        `json:"kev"`
 	Priority   model.Level `json:"priority"`
+	// Unread is true when only detections that no person has read name this update.
+	Unread bool `json:"unread,omitempty"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
 	// Owners are the owners of its machines, the one with the most first.
@@ -498,6 +500,10 @@ type SettingFix struct {
 	SideEffect string `json:"side_effect,omitempty"`
 	// Exposed is the number of findings that it would take the exposure from.
 	Exposed int `json:"exposed"`
+	// Automatic is true when a program has made the detection and no person has read it.
+	// The other texts are empty then: what it wants to have changed stands on its page, below
+	// the words that nobody has read it.
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 // SettingOf describes a mitigation of a detection. The number of findings is
@@ -506,9 +512,15 @@ func SettingOf(det *model.Detection, m model.Mitigation) SettingFix {
 	return SettingFix{DetectionID: det.ID, Title: det.Title, Description: m.Description, Setting: m.Setting, File: m.File, SideEffect: m.SideEffect}
 }
 
+// UnreadSetting stands for the settings of a detection that no person has read.
+func UnreadSetting(id string) SettingFix { return SettingFix{DetectionID: id, Automatic: true} }
+
 // Words is a setting in one text: what to write and where, and what it costs.
 // Without the short texts it is the description.
 func (s SettingFix) Words() string {
+	if s.Automatic {
+		return AutomaticDetection + ". The check names a setting. Read its page, and the pages of the maker, before anybody changes something."
+	}
 	if s.Setting == "" {
 		return s.Description
 	}

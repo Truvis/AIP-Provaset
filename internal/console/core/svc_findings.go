@@ -26,6 +26,9 @@ type ActiveContent interface {
 	// ActiveDetection returns nil for a detection that is not in the active
 	// content. The caller must not change what it gets.
 	ActiveDetection(id string) *model.Detection
+	// Automatic reports whether an active detection is one that a program has made and that
+	// no person has read.
+	Automatic(id string) bool
 	// Asking lists the detections of the active content that ask a machine for
 	// a fact, a name as in Facts.Unknown, in the order of their ids.
 	Asking(fact string) []string
@@ -192,6 +195,7 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 	})
 	if err == nil && s.content != nil {
 		d.Detection = s.content.ActiveDetection(d.Finding.DetectionID)
+		d.Automatic = d.Detection != nil && s.content.Automatic(d.Finding.DetectionID)
 	}
 	if err == nil {
 		d.Chain = ChainOf(d.Result, d.Detection, system)

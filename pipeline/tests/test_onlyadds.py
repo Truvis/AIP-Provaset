@@ -31,7 +31,7 @@ def lines(*entries):
 
 
 OLD = lines(entry(id="CVE-2026-0001", state="put_off", check=None, again="2027-02-01"))
-OLD = lines({k: v for k, v in entry(id="CVE-2026-0001", state="put_off", again="2027-02-01").items() if k != "check"})
+OLD = lines(*({k: v for k, v in entry(id=name, state="put_off", again="2027-02-01").items() if k != "check"} for name in ("CVE-2026-0001", "CVE-2026-0002")))
 GOOD = [(PATH, "added", None, RAW), (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry()))]
 
 
@@ -145,6 +145,7 @@ def test_nothing_else_may_be_touched(path, status):
     ([(PATH, "added", None, changed(authored_by="human")), GOOD[1]], "does not say that a program made it"),
     ([(PATH, "added", None, RAW.replace(b'"tier": "T', b'"tier": "T1", "x": "', 1)), GOOD[1]], "tier T1"),
     ([(PATH, "added", None, RAW.replace(ID.encode(), b"CVE-2026-9257", 1)), GOOD[1]], "about another flaw"),
+    ([(PATH, "added", None, json.dumps({**json.loads(RAW), "references": [{"url": "http://example.org/fix.sh", "kind": "patch"}]}).encode()), GOOD[1]], "a page without https"),
     ([(PATH, "added", None, b'{"id": "x", "id": "y"}'), GOOD[1]], "stands twice"),
     ([(PATH, "added", None, b"../../keys/release.json"), GOOD[1]], "is not JSON"),
     ([(PATH, "renamed", RAW, RAW), GOOD[1]], "it was renamed"),
@@ -154,7 +155,7 @@ def test_nothing_else_may_be_touched(path, status):
     ([(PATH, "added", None, RAW + b"\n"), GOOD[1]], "the ledger names another check"),
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, lines(entry()))], "changed or taken out"),
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD.replace(b"2027-02-01", b"2027-03-01") + lines(entry()))], "changed or taken out"),
-    ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(state="done")))], "line 2: state does not have its form"),
+    ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(state="done")))], "line 3: state does not have its form"),
     ([(PATH, "removed", RAW, None), GOOD[1]], "was taken out, and the ledger says that it was built"),
     ([(PATH, "modified", None, RAW), GOOD[1]], "what was there before cannot be read"),
     ([GOOD[0], (onlyadds.LEDGER, "removed", OLD, None)], "it was removed"),
@@ -308,10 +309,12 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert done.returncode == 1 and "1 files were changed and are in no commit: Makefile" in done.stderr, "an agent that repairs the gate in the clone is seen before the push"
     (tmp_path / "content/added/detections/link").symlink_to("/etc/passwd")
+    (tmp_path / "content/tests").mkdir(exist_ok=True)
+    (tmp_path / "content/tests/ssh-link.json").symlink_to('{"id":"ssh-link","class":"asks"}')
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "--quiet", "-m", "more")
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
-    assert done.returncode == 1 and "Makefile: a run without a person may not touch" in done.stderr and "detections/link" in done.stderr
+    assert done.returncode == 1 and "Makefile: a run without a person may not touch" in done.stderr and "detections/link" in done.stderr and "content/tests/ssh-link.json: it cannot be read" in done.stderr
 
 
 # --- the ledger -------------------------------------------------------------------------------------
@@ -370,7 +373,7 @@ def test_two_branches_that_wrote_at_the_same_time_are_joined_with_main_first():
 
 
 def test_a_broken_line_names_the_file_and_who_may_repair_it():
-    with pytest.raises(ledger.LedgerError, match=r"content/ledger.jsonl, line 2 is not JSON.*repaired by a person"):
+    with pytest.raises(ledger.LedgerError, match=rf"content/ledger.jsonl, line {len(OLD.splitlines()) + 1} is not JSON.*repaired by a person"):
         ledger.parse(OLD + b"{broken\n")
 
 

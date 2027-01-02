@@ -109,7 +109,7 @@ func (a *app) contentPull(ctx context.Context, args []string) (int, error) {
 func pullOptions(source, added, trust, state string, maxAge time.Duration, now func() time.Time) content.PullOptions {
 	return content.PullOptions{
 		Source: source, AddedSource: added, TrustDir: trust, StateDir: state,
-		Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(),
+		Validate: scan.Validate, ValidateWithin: scan.ValidateWithin, SelfTest: eval.RunTests, Checks: scan.Checks(),
 		MaxContentAge: maxAge, Now: now,
 	}
 }
@@ -159,6 +159,9 @@ func describeAdded(w io.Writer, a *model.AddedInfo) {
 		return
 	}
 	fmt.Fprintf(w, "  automatic   %d detections that no person has read, made %s, signed by %s, %d skipped\n", a.DetectionsLoaded, a.GeneratedAt.UTC().Format(time.RFC3339), a.KeyID, len(a.DetectionsSkipped))
+	if a.Stale {
+		fmt.Fprintf(w, "    WARNING: it was good until %s, and nothing newer came\n", a.ExpiresAt.UTC().Format(time.RFC3339))
+	}
 	if a.Status == model.BundleLastGood {
 		fmt.Fprintf(w, "    an older copy stays in use: %s\n", oneLine(a.Reason))
 	}

@@ -67,9 +67,11 @@ type fixesPage struct {
 	List, From         string
 	Unfixed            []unfixedTable
 	Settings           []settingRow
-	Empty              *Empty
-	Nothing            bool
-	Operator           bool
+	// Unread are those that only detections name which no person has read.
+	Unread   []core.SettingFix
+	Empty    *Empty
+	Nothing  bool
+	Operator bool
 }
 
 func (fixesPage) Place() string { return "/fixes" }
@@ -324,6 +326,10 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 		}
 	}
 	for _, x := range rest.Settings {
+		if x.Automatic {
+			page.Unread = append(page.Unread, x)
+			continue
+		}
 		page.Settings = append(page.Settings, settingRow{SettingFix: x, Href: address("/findings", with(base, "detection", x.DetectionID, "verdict", string(model.VerdictExposed), "group", byNothing))})
 	}
 	return nil
