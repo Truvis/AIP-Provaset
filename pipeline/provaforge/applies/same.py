@@ -123,6 +123,7 @@ class Compared:
         self.mentioned: dict[str, set[tuple[str, str]]] = defaultdict(set)
         self.moved: dict[str, set[str] | None] = {}  # file to the names of its pieces that changed. None: it cannot be taken apart
         self.asks: dict[str, list[str]] = {}  # a file to its new ways to ask for a part of the kernel
+        self._asked: tuple[dict[str, list[str]], dict[str, list[str]]] = (defaultdict(list), defaultdict(list))  # in each build: what is asked for to the files
         self.takes: dict[str, set[str]] = defaultdict(set)  # a file with code to the files that take it in now and did not before
         self.defined: dict[str, set[str]] = defaultdict(set)  # the name of a function to the files that have it since this build
         self.builds: dict[str, set[str]] = defaultdict(set)  # an object or a directory to the changed files with a build rule about it
@@ -142,6 +143,11 @@ class Compared:
                 lines = [set((s.text(path) or "").splitlines()) for s in (old, new)]
                 for word in set(re.findall(r"[A-Za-z_]\w*", "\n".join(lines[0] ^ lines[1]))):
                     self.mentioned[word].add((path, "a line"))
+        before, now = self._asked
+        for what, where in now.items():  # a request that went to another file with its code is no new one
+            if len(where) > len(before.get(what, ())):
+                for path in where if what not in before else [p for p in where if where.count(p) > before[what].count(p)]:
+                    self.asks.setdefault(path, []).append(what)
 
     def code(self, source: Source, path: str) -> Code | None:
         """None for a file that is not there or cannot be taken apart."""
@@ -161,9 +167,9 @@ class Compared:
         before, after = (_TAKES_IN.findall(t or "") for t in texts)
         for name in set(after) - set(before) if here else ():
             self.takes[name.rpartition("/")[2]].add(path)
-        asked = [[" ".join(a.split()) for a in _ASKS.findall(t or "")] for t in texts]
-        if here and (more := [a for a in asked[1] if asked[1].count(a) > asked[0].count(a)]):
-            self.asks[path] = more
+        for text, asked in zip(texts, self._asked, strict=True) if here else ():
+            for found in _ASKS.findall(text or ""):
+                asked[_wanted(found)].append(path)
         codes = [_apart(t) for t in texts]  # not kept: there are some 700 files, and few of them are asked for again
         if any(c is None and t is not None for c, t in zip(codes, texts, strict=True)):
             self.moved[path] = None
@@ -489,6 +495,14 @@ class Compared:
             assert place is not None
             out.add(self.ways(place))
         return out
+
+
+def _wanted(call: str) -> str:
+    """What a request for a part of the kernel asks for. The names stand in its text: request_module("team-mode-%s", kind) brings in parts
+    with these names alone, whatever the variable is called. A request without such a text counts as it is."""
+    flat = " ".join(call.split())
+    said = re.findall(r'"((?:\\.|[^"\\])*)"', flat)
+    return f"{flat.partition('(')[0].strip()}({', '.join(said)})" if any(len(re.findall(r"[A-Za-z]", re.sub(r"%[-+ #0-9.*]*(?:hh?|ll?|z|j|t)?[a-zA-Z]", "", one))) >= 3 for one in said) else flat
 
 
 def _object(rules: str, name: str) -> str:

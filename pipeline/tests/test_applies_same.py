@@ -587,6 +587,24 @@ def test_what_is_no_rule_about_a_file(line, holds):
     assert (shown(["the-part"], {"Makefile": TREE["Makefile"] + line + "\n"}) == []) is holds
 
 
+def test_a_request_for_a_part_that_only_moves():
+    """team.c was called team_core.c one build later, and 139 of 325 answers waited for it."""
+    asks = 'int team(char *kind)\n{\n\treturn request_module("team-mode-%s", kind);\n}\n'
+    tree = {**TREE, "drivers/team.c": asks}
+    for what, change, holds in (
+        ("the file has another name", {"drivers/team.c": None, "drivers/team_core.c": asks}, True),
+        ("the variable has another name", {"drivers/team.c": asks.replace("kind", "mode")}, True),
+        ("another text", {"drivers/team.c": asks.replace("team-mode", "team")}, False),
+        ("one more", {"drivers/team_core.c": asks}, False),
+        ("one more in the same file", {"drivers/team.c": asks + asks.replace("int team(", "int more(")}, False),
+        ("a request without a text", {"drivers/team.c": asks.replace('"team-mode-%s", kind', '"%s", kind')}, False),
+        ("another way to ask", {"drivers/team.c": asks.replace("request_module", "request_module_nowait")}, False),
+    ):
+        assert (shown(["the-part"], change, tree=tree) == []) is holds, what
+    plain = {**TREE, "drivers/team.c": asks.replace('"team-mode-%s", kind', '"%s", kind')}
+    assert shown(["the-part"], {"drivers/team.c": plain["drivers/team.c"].replace("kind", "mode")}, tree=plain), "nobody knows what is in this variable"
+
+
 def test_a_rule_behind_another_question():
     """The line is the same, and the question around it is another one."""
     rules = "ifdef CONFIG_A\nobj-y += other.o\nelse\nobj-y += more.o\nendif\n"
