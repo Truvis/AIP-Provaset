@@ -245,6 +245,25 @@ def test_a_page_that_gives_orders_is_no_source_any_more(work):
     assert doubtful.filled(claims, rows, made_at=form["made_at"])["shape"]["id"] == "package-only"
 
 
+def test_a_condition_with_a_setting_that_no_manual_names_is_one_that_is_not_read(work):
+    """Nobody knows whether a reader invented it or the manual is short. A check that leaves it out without a word would say yes too often."""
+    from provaforge.forge.front import doubtful
+
+    chain.run(work, CVE, handed(work))
+    folder = chain.forge_dir(work, CVE)
+    claims, form = read_json(folder.claims), read_json(folder.form)
+    rows = read_json(chain.WorkDir(work).cve(CVE).rows)["rows"]
+    main = next(c for c in claims["claims"] if c["setting"] == "resolver" and c["kind"] == "precondition")
+    claims["claims"].append(main | {"id": "c90", "setting": "made_up", "sources": [{"page": main["sources"][0]["page"] % 8 + 1, "quote": "when made_up is used"}]})
+    claims["unknown_settings"] = [{"setting": "made_up", "manual": "https://nginx.org/"}]
+    now = doubtful.filled(claims, rows, made_at=form["made_at"])
+    assert now["shape"]["id"] == "server-setting" and [entry["claims"] for entry in now["not_read"]] == [["c90"]] and "made_up" in now["not_read"][0]["why"]
+    # The same on a page that gives orders stops nothing. It is only said.
+    claims["instructions_found"] = [{"page": claims["claims"][-1]["sources"][0]["page"], "reader": "a", "what": "It tells automated readers what to write."}]
+    now = doubtful.filled(claims, rows, made_at=form["made_at"])
+    assert now["not_read"] == [] and now["known_limits"][0] == doubtful.LEFT_OUT
+
+
 def test_a_condition_that_one_page_names_is_marked(work):
     from provaforge.forge.front import doubtful
 

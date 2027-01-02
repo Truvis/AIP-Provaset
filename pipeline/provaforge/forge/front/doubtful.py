@@ -7,7 +7,9 @@ at. In the daily run there is none, so code draws the consequence:
   look for that) is no source any more. A claim that stands on such a page alone counts for
   nothing, and one that other pages have too rests on those. So whoever can write on a
   page cannot put a condition into a check, and cannot stop a check that other pages carry.
-- A setting that the manual of its program does not name counts for nothing.
+- A setting that the manual of its program does not name counts for nothing. Nobody knows then
+  whether a reader invented it or the manual is short. So when both readers call it a condition,
+  the form says that the check does not read it, and that keeps the check back.
 
 The claims themselves stay as they are in claims.json. The form is filled from what is left, and so is
 everything that is put beside it later: what is true on a machine of the lab and of the attack, the
@@ -75,6 +77,11 @@ def filled(claims: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
     if told or left is not claims:
         form["claims_sha256"] = contracts.digest(claims)
         form["needs_person"] = [compare._line(line) for line in dict.fromkeys([*told, *form["needs_person"]])][:32]
-    if any(claim["id"] in void(claims) and claim["kind"] == "precondition" and claim["state"] in COUNTS for claim in claims["claims"]):
+    nothing = void(claims)
+    conditions = [before for before, now in zip(claims["claims"], left["claims"]) if before["state"] != now["state"] and before["kind"] == "precondition"]
+    if any(claim["id"] in nothing for claim in conditions):
         form["known_limits"] = [LEFT_OUT, *form["known_limits"]][:16]  # it gets into the proof and into the line of the ledger
+    unread = [{"what": "condition", "claims": [claim["id"]], "why": compare._line(f"Both readers call {claim['setting']} a condition ({claim['id']}), and the manual of the program does not name it. The check does not look at it, {fill.FALSE_ALARM}.")}
+              for claim in conditions if claim["id"] not in nothing]  # fmt: skip
+    form["not_read"] = [*unread, *form["not_read"]][:32]
     return form

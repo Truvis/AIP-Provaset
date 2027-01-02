@@ -164,7 +164,7 @@ def ask_kernel(work: Path, cve: str, scanner: Scanner, *, name: str, what: str, 
     machines = vm.Machines(lab, vm.plan_of(slots_of(flaw.form)), path)
     kernel = vm.FIXED if fixed else vm.KERNEL
     if not machines.there() or not lab.there(kernel):
-        raise PipelineError("there is no image with the kernels of this flaw: python -m provaforge.forge images --build --for and the number")
+        raise PipelineError(f"there is no image with the kernels of this flaw: python -m provaforge.forge images --work {work} --for {cve} --build")
     got = machines.start(kernel, kernel, [vm.Step("attack", make)])
     if isinstance(got, str):
         raise PipelineError(got)
