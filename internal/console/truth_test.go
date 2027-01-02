@@ -293,8 +293,15 @@ func TestNobodyHoldsASignInUp(t *testing.T) {
 		t.Errorf("the right password after 21 failures of others: %d", status)
 	}
 	// With the name of the admin too. His browser knows him.
-	for range 4 {
-		login(map[string]string{}, "anna", "wrongwrongwrong")
+	// The first wait is a second, and to look at a password can take a slow computer as long.
+	// So three of them count, and then it is four seconds.
+	for wrong, end := 0, time.Now().Add(time.Minute); wrong < 3; time.Sleep(100 * time.Millisecond) {
+		if _, status := login(map[string]string{}, "anna", "wrongwrongwrong"); status == 401 {
+			wrong++
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d wrong passwords in a minute", wrong)
+		}
 	}
 	if _, status := login(map[string]string{}, "anna", firstPassword); status != 429 {
 		t.Errorf("a stranger with the name waits no more: %d", status)
