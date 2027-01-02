@@ -223,7 +223,7 @@ func TestExceptionsThatEndSoon(t *testing.T) {
 	b.wait(24 * time.Hour)
 	sweep(1)
 	n := b.notices.list[0]
-	if n.Kind != core.NoticeExceptionEnds || n.Subject != "1 exception ends within 14 days" || n.Path != "/exceptions/"+long.ID || len(n.Lines) != 1 || !strings.Contains(n.Lines[0], "CVE-1 on web-01") || strings.Contains(n.Lines[0], "secret") {
+	if n.Kind != core.NoticeExceptionEnds || n.Subject != "1 exception ends within 14 days" || n.Path != "/vulnerabilities/"+core.VulnKey(ask(b, func(r core.Reader) (core.Finding, error) { return r.Finding(bg, long.FindingID) }).Fix) || len(n.Lines) != 1 || !strings.Contains(n.Lines[0], "CVE-1 on web-01") || strings.Contains(n.Lines[0], "secret") {
 		t.Errorf("the notice is %+v", n)
 	}
 	sweep(0)

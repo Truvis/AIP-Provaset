@@ -241,7 +241,7 @@ func TestATaskFromStartToProof(t *testing.T) {
 	if got, want := o.events(task.ID), "created assigned moved:in_progress moved:waiting proved not_fixed joined back joined proved proved proved ended:done"; got != want {
 		t.Errorf("the history:\n%s\nwant\n%s", got, want)
 	}
-	if len(o.notices.list) != 1 || o.notices.list[0].Kind != core.NoticeTaskDone {
+	if len(o.notices.list) != 1 || o.notices.list[0].Kind != core.NoticeTaskDone || !strings.HasPrefix(o.notices.list[0].Path, "/vulnerabilities/") {
 		t.Errorf("the messages at the end: %+v", o.notices.list)
 	}
 	if got := o.news(o.hand); !strings.HasPrefix(got, "done") {

@@ -392,12 +392,42 @@ func (p *vulnPage) waits(now time.Time) {
 	if p.VulnDetail.Fix.Loose() {
 		return
 	}
+	if !p.FixedAt.IsZero() && len(p.Done) > 0 { // somebody has installed what there was
+		names := make([]string, 0, len(p.Done))
+		for _, d := range p.Done {
+			names = append(names, core.Visible(d.Machine.Name, 60))
+		}
+		p.Result = &Result{Tone: "ok", Icon: "check", Lead: p.hasUpdate(names, p.DoneTotal), Text: "Fixed " + atTime(now, p.FixedAt) + ": " + p.closedHere(p.Done)}
+		if p.VulnDetail.Fix.Kind == core.FixNone {
+			p.New = "No newer update from " + core.MakerOf(p.VulnDetail.Fix) + " yet"
+		}
+	}
 	if at := p.readAt(); !at.IsZero() {
 		text = "Looked " + atTime(now, at)
 	}
 	if text != "" {
 		p.Notes = append(p.Notes, Point{Icon: "clock", Text: text})
 	}
+}
+
+// hasUpdate says on which machines the update is installed, n in all.
+func (p *vulnPage) hasUpdate(names []string, n int) string {
+	if n > 3 || n > len(names) {
+		return count(n, "machine has", "machines have") + " the update"
+	}
+	return enumerate(names) + plural(n, " has", " have") + " the update"
+}
+
+// closedHere says how many CVEs the update has closed, and how many wait for the next one.
+func (p *vulnPage) closedHere(done []core.VulnDone) string {
+	n, waiting := 0, p.Waiting
+	for _, d := range done {
+		n = max(n, d.CVEs)
+	}
+	if p.Kind == core.VulnWaits {
+		waiting = p.CVEs.Total()
+	}
+	return count(n, "CVE is closed", "CVEs are closed") + ", " + count(waiting, "waits", "wait") + " for the next update from " + core.MakerOf(p.VulnDetail.Fix)
 }
 
 // readAt is when the last of its machines was read.
@@ -430,7 +460,12 @@ func (p *vulnPage) closes() {
 	default:
 		c.Lead = "Closes " + count(ends, "CVE", "CVEs")
 		if p.Applied() > 0 {
-			c.Rest = ", " + num(min(applied, p.Applied())) + " of the " + num(p.Applied()) + " that apply"
+			switch ends := min(applied, p.Applied()); {
+			case ends == p.Applied():
+				c.Rest = ", " + plural(ends, "including the one that applies", "including all "+num(ends)+" that apply")
+			default:
+				c.Rest = ", " + num(ends) + " of the " + num(p.Applied()) + " that apply"
+			}
 		} else {
 			c.Rest = " of " + num(total)
 		}
@@ -633,6 +668,9 @@ func (p *vulnPage) scanned(now time.Time) {
 		res.Href, res.Link = "/settings/logins/refused/"+n.Machine.ID, "Repair the login"
 	case len(gone) > 0 && len(still) > 0:
 		res.Lead = names(gone) + plural(len(gone), " is fixed. ", " are fixed. ") + "Still " + old + " on " + names(still)
+	case len(gone) > 0 && (p.Kind == core.VulnWaits || p.Waiting > 0): // the rest is the work of the maker
+		res.Icon, res.Tone, res.Lead = "check", "ok", p.hasUpdate(gone, len(gone))
+		res.Text += ". " + sentence(p.closedHere(x.Gone))
 	case len(gone) > 0:
 		res.Icon, res.Tone, res.Lead = "check", "ok", names(gone)+plural(len(gone), " is fixed", " are fixed")
 	case len(still) > 0 && p.VulnDetail.Fix.Kind == core.FixRestart:

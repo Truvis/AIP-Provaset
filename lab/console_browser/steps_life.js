@@ -22,15 +22,19 @@ async function add(p, lab, ok, m, like, fields) {
   return id;
 }
 
-/* "Check again" on a page, and the page when the scan is over. */
-async function checkAgain(p, at) {
+/* "Scan now" on the page of a machine, and the page when the scan is over. */
+async function checkAgain(p, id) {
+  const at = "/machines/" + id;
   await p.go(at);
   // After the approval of a key the scan has begun already.
-  for (const name of ["Check again", "Scan now"]) if (await p.tab.locator(`main button:has-text('${name}')`).count()) { await p.press(name); break; }
-  await until("the end of the check", 240, async () => { await p.tab.reload(); return !(await p.tab.locator("main [data-poll], main [data-follow], main [data-while]:visible").count()); });
+  if (await p.tab.locator("main .mh button:has-text('Scan now')").count() && !await p.tab.locator("main [data-follow]").count()) await p.press("Scan now");
+  await until("the end of the scan", 240, async () => { await p.tab.reload(); return !await p.tab.locator("main [data-follow]").count(); });
   await p.go(at);
   return p.text();
 }
+
+/* What the API answers, for a number that a page rounds or leaves out. */
+const api = async (p, at) => JSON.parse((await p.file(at)).data.toString());
 
 /* The host keys of a machine as after a new installation. */
 async function newKeys(lab, m) {
@@ -44,31 +48,42 @@ const steps = {
     const m = await lab.machine(LONG, 12);
     state.long = await add(p, lab, ok, m, state.web, {});
     await p.view("machine-added-operator");
-    await p.go(`/findings?machine=${state.long}&detection=${CVE}&group=none`);
-    await p.click("main tbody th.n a");
-    state.longFinding = last(p.tab.url());
-    const before = lab.hooks.length;
+    await p.go(`/vulnerabilities?machine=${state.long}&ans=yes`);
+    await p.click("main .t-v a.row");
+    const at = new URL(p.tab.url()).pathname, hooks = lab.hooks.length;
+    ok(at === state.ssh, "the same thing on another machine has the same page", [at, state.ssh]);
+    const open = (await p.text(), (await api(p, `/api/v1/findings/counts?state=open&machine=${state.long}`)).total);
 
     docker("stop", "-t", "5", m.container);
-    const text = await checkAgain(p, `/findings/${state.longFinding}`);
-    ok(/^Exposed$/m.test(text) && /not checked since/i.test(text), "the finding is open, and the page says that it is old", text.slice(0, 900));
-    await p.shot("finding-machine-off");
-    await p.go("/access"); await p.shot("access-machine-off", { full: true });
-    ok((await p.text()).includes(LONG) && /No connection: 1 machine/.test(await p.text()), "the page Access names the machine and why", (await p.text()).slice(0, 700));
-    await p.go(`/machines/${state.long}`); await p.view("machine-off");
-    await p.go(`/machines/${state.long}/access`); await p.view("machine-off-access");
+    await p.press("Scan again to check");
+    await until("the end of the check", 240, async () => !/Scanning/.test(await p.text("main .fix > .result")));
+    ok(/was not scanned/.test(await p.text("main .fix > .result")), "the page says that nobody has looked", await p.text("main .fix > .result"));
+    await p.shot("vulnerability-machine-off", { full: true });
+    await p.go(at);
+    ok(/^Yes$/m.test(await p.text("main #applies")) && /Read (?:today|\d+ \w+), \d\d:\d\d/.test(await p.text("main #applies")), "it stays open, with the time at which it was read", await p.text("main #applies"));
+    await p.go(`/machines/${state.long}`); await p.shot("machine-off");
+    ok(/no connection|no answer|nobody answers/i.test(await p.text()) && await p.tab.locator("main .t-v tbody tr").count() > 10 && !/Nothing to fix/.test(await p.text()), "the page of the machine says it, and keeps what was found", (await p.text()).slice(0, 700));
+    await p.go("/machines"); await p.view("machines-one-off");
+    ok(/Not scanned|No answer|No connection/.test(await p.text(`main .ml tbody tr:has(a[href='/machines/${state.long}'])`)), "the list marks it", await p.text("main .ml"));
+    await p.go("/settings/logins"); await p.shot("logins-machine-off", { full: true });
+    ok((await p.text("main #refused")).includes(LONG), "and so do the logins, where the way out is", (await p.text()).slice(0, 700));
+    await p.click("main #refused a >> nth=0"); await p.view("login-machine-off");
+    ok(/nobody answers|no answer|no connection/i.test(await p.text()), "with what to look at", (await p.text()).slice(0, 700));
     await p.go("/scans"); await p.view("scans-with-failure");
-    await p.click("main tbody th.n a >> nth=0"); await p.view("scan-failed");
-    ok(/every finding stayed as it was/i.test(await p.text()), "the scan closed nothing", (await p.text()).slice(0, 500));
-    await p.go("/?view=security"); await p.view("start-machine-off");
-    ok(/1 of 2 machines was not checked/.test(await p.text()), "the start names it", (await p.text()).slice(0, 1500));
-    await p.go("/?view=management"); await p.view("start-machine-off-management");
-    ok(/One of 2 machines was not checked, so the numbers may be higher/.test(await p.text()), "and does not call it checked", (await p.text()).slice(0, 700));
-    await until("the message about it", 60, () => lab.hooks.slice(before).some((h) => /"kind":"(?:machine\.unreachable|scan\.failed)"/.test(h.body)));
+    ok(/0 of 1/.test(await p.text("main .t-s tbody tr")), "the scan has read nothing", await p.text("main .t-s tbody tr"));
+    await p.click("main .t-s tbody a.row"); await p.view("scan-failed");
+    ok(new RegExp(LONG).test(await p.text()) && !/Fixed\s*[1-9]/.test(await p.text()), "its page names the machine and no repair", (await p.text()).slice(0, 500));
+    ok((await api(p, `/api/v1/findings/counts?state=open&machine=${state.long}`)).total === open, "the scan closed nothing", open);
+    await p.go("/"); await p.view("dashboard-machine-off");
+    ok((await p.text()).includes(LONG) && /1 of 2 machines/.test(await p.text()), "the dashboard names it and does not call it checked", (await p.text()).slice(0, 1500));
+    await p.go("/vulnerabilities");
+    ok(/1 machine was not scanned/.test(await p.text("main .head")), "and the list beside its numbers", await p.text("main .head"));
+    await until("the message about it", 60, () => lab.hooks.slice(hooks).some((h) => /"kind":"(?:machine\.unreachable|scan\.failed)"/.test(h.body)));
 
     docker("start", m.container);
     await lab.up(m);
-    ok(!/not checked since/i.test(await checkAgain(p, `/findings/${state.longFinding}`)), "after a good scan the note is gone");
+    const text = await checkAgain(p, state.long);
+    ok(/Scanned today/.test(text) && !/no connection|no answer/i.test(text), "after a good scan the note is gone", text.slice(0, 400));
   },
 
   async hostkey({ lab, person, state, ok }) {
@@ -76,7 +91,7 @@ const steps = {
     const m = await lab.machine(LONG, 12);
     await newKeys(lab, m);
     const before = Number(await lab.type(m, "sudo journalctl -u ssh --no-pager | grep -c 'Accepted publickey'", true));
-    await checkAgain(operator, `/machines/${state.long}`);
+    await checkAgain(operator, state.long);
     ok(Number(await lab.type(m, "sudo journalctl -u ssh --no-pager | grep -c 'Accepted publickey'", true)) === before, "nobody logged in to the machine with another key");
     await operator.view("machine-other-key");
     await operator.go("/settings/logins/host-keys"); await operator.view("host-keys-changed");
@@ -94,12 +109,15 @@ const steps = {
     await password(admin, state);
     ok(/The new host key counts now/.test(await admin.text()), "the new key counts", (await admin.text()).slice(0, 400));
     await admin.view("host-key-kept");
-    let text = await checkAgain(admin, `/findings/${state.longFinding}`);
-    ok(/^Exposed$/m.test(text) && !/not checked since/i.test(text), "its finding is the same one, checked again", text.slice(0, 500));
+    const was = (await api(admin, `/api/v1/findings?state=open&detection=${CVE}&machine=${state.long}`)).items;
+    let text = await checkAgain(admin, state.long);
+    const now = (await api(admin, `/api/v1/findings?state=open&detection=${CVE}&machine=${state.long}`)).items;
+    ok(/Scanned today/.test(text) && /OpenSSH is out of date/.test(text) && was.length === 1 && now.length === 1 && now[0].id === was[0].id && now[0].first_seen_at === was[0].first_seen_at, "what was found before goes on with its history", [text.slice(0, 500), was, now]);
 
     // Another machine takes the address: the history of the old one ends.
+    const old = state.long;
     await newKeys(lab, m);
-    await checkAgain(admin, `/machines/${state.long}`);
+    await checkAgain(admin, state.long);
     await admin.go(`/settings/logins/host-keys/${state.long}`);
     await admin.press("It is the right one");
     await password(admin, state); // on a slow machine the last one is older than ten minutes
@@ -110,16 +128,19 @@ const steps = {
     await admin.press("It is the right one");
     await password(admin, state);
     await admin.view("host-key-started-new");
-    await admin.go("/findings/closed?why=machine_removed");
-    text = await admin.text();
-    ok(new RegExp(`${LONG}\\s+${CVE} and \\d+ more\\s+The machine was taken off the list`).test(text), "the findings of the old machine ended, and not as fixed", text.slice(-700));
-    await admin.view("closed-machine-replaced");
+    const ended = (await api(admin, `/api/v1/findings?state=resolved&detection=${CVE}&machine=${old}`)).items;
+    ok(ended.length === 1 && ended[0].resolution === "machine_removed", "the findings of the old machine ended, and not as fixed", ended);
+    await admin.go("/vulnerabilities?st=fixed"); await admin.view("fixed-machine-replaced");
+    ok(!new RegExp(LONG).test(await admin.text()), "and no page calls them fixed", (await admin.text()).slice(0, 700));
     await admin.go(`/machines?q=${LONG}`);
-    ok(await admin.tab.locator("tbody th.n a").count() === 1, "one machine has the name now", await admin.tab.locator("tbody th.n a").count());
-    state.long = last(await admin.tab.locator("tbody th.n a").first().getAttribute("href"));
-    await checkAgain(admin, `/machines/${state.long}`);
+    const named = admin.tab.locator("main .ml a.row");
+    ok(await named.count() === 1, "one machine has the name now", await named.count());
+    state.long = last(await named.first().getAttribute("href"));
+    await checkAgain(admin, state.long);
     await admin.view("machine-started-new");
-    ok(/openssh is open to attack/.test(await admin.text()), "the new machine was scanned", (await admin.text()).slice(0, 400));
+    ok(/Scanned today/.test(await admin.text()) && /OpenSSH is out of date/.test(await admin.text()), "the new machine was scanned", (await admin.text()).slice(0, 400));
+    await admin.go(`/machines/${state.long}/history`); await admin.view("machine-started-new-history");
+    ok(/First scan/.test(await admin.text()), "and its history begins here", (await admin.text()).slice(0, 500));
   },
 };
 
@@ -133,5 +154,5 @@ async function password(p, state) {
 }
 
 module.exports = steps;
-Object.defineProperty(module.exports, "help", { enumerable: false, value: { add, checkAgain, password, LONG } });
+Object.defineProperty(module.exports, "help", { enumerable: false, value: { add, api, checkAgain, password, LONG } });
 void NAME;

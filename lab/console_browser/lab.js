@@ -100,12 +100,13 @@ class Lab {
     const env = { ...process.env, PYTHONPATH: path.join(ROOT, "pipeline"), PROVASET_BIN: this.binary() };
     const bundles = release === 1 && this.options.bundles ? ["--bundles", path.resolve(this.options.bundles)] : [];
     must(this.options.python, ["-m", "provaforge.cli", "release", "--content", made, "--key-file", key, "--require-provaset", "--allow-unreviewed", "--expires-days", "14", ...bundles], { env, cwd: ROOT });
-    must(this.options.python, ["-m", "provaforge.cli", "catalogue", "--content", made, "--index", made, "--key-file", key, "--out", made], { env, cwd: ROOT });
+    must(this.options.python, ["-m", "provaforge.cli", "catalogue", "--content", made, "--index", made, "--key-file", key, "--out", this.fresh(dir + "-catalogue")], { env, cwd: ROOT });
     // The console reads the new files first and the list that names them last.
     const to = this.file("content");
     fs.mkdirSync(to, { recursive: true });
-    for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "kernel.jsonl.gz", "catalogue.json", "catalogue.json.sig", "index.json", "index.json.sig"])
+    for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "kernel.jsonl.gz", "index.json", "index.json.sig"])
       if (fs.existsSync(path.join(made, f))) fs.cpSync(path.join(made, f), path.join(to, f), { recursive: true });
+    fs.cpSync(this.file(dir + "-catalogue"), to, { recursive: true });
     must("chmod", ["-R", "a+rX", to]);
   }
 

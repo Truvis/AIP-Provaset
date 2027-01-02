@@ -394,8 +394,8 @@ func (c *Content) tellAttacks(ctx context.Context, tx core.Tx, changes []core.At
 		one, many string
 		path      string
 	}{
-		{used, core.NoticeNewKEV, "Attackers use a flaw that you have", "Attackers use %d flaws that you have", "/findings?state=open&attacks=exploited"},
-		{ransom, core.NoticeRansomware, "Ransomware uses a flaw that you have", "Ransomware uses %d flaws that you have", "/findings?state=open&ransomware=true"},
+		{used, core.NoticeNewKEV, "Attackers use a flaw that you have", "Attackers use %d flaws that you have", "/vulnerabilities?more=attacked"},
+		{ransom, core.NoticeRansomware, "Ransomware uses a flaw that you have", "Ransomware uses %d flaws that you have", "/vulnerabilities?more=attacked"},
 	} {
 		if len(x.ids) == 0 {
 			continue

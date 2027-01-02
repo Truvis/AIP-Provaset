@@ -187,7 +187,11 @@ func tellMentioned(ctx context.Context, tx Tx, n Notifier, p Principal, c Commen
 		for _, m := range t.Members {
 			tell(m.ID)
 		}
-		if err := tellTeam(ctx, tx, n, t, Notice{Kind: NoticeMention, At: c.At, Subject: "A comment names the team " + t.Name, Lines: []string{Visible(c.By.Public(), 100) + " wrote about " + Visible(c.Name, 200)}, Path: c.On.Path()}); err != nil {
+		page, err := pageOf(ctx, tx, c.On)
+		if err != nil {
+			return nil, err
+		}
+		if err := tellTeam(ctx, tx, n, t, Notice{Kind: NoticeMention, At: c.At, Subject: "A comment names the team " + t.Name, Lines: []string{Visible(c.By.Public(), 100) + " wrote about " + Visible(c.Name, 200)}, Path: page}); err != nil {
 			return nil, err
 		}
 	}

@@ -482,7 +482,7 @@ func tellAssigned(ctx context.Context, tx Tx, n Notifier, p Principal, t Task, n
 		for _, m := range team.Members {
 			ids = append(ids, m.ID)
 		}
-		notice := Notice{Kind: NoticeTask, At: now, Subject: "New task for " + team.Name + ": " + t.Title, Path: "/tasks/" + t.ID}
+		notice := Notice{Kind: NoticeTask, At: now, Subject: "New task for " + team.Name + ": " + t.Title, Path: t.Page()}
 		if !t.DueAt.IsZero() {
 			notice.Lines = append(notice.Lines, "Due on "+t.DueAt.UTC().Format("2 January 2006"))
 		}

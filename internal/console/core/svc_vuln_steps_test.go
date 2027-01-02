@@ -169,3 +169,60 @@ func TestALongDecisionGoesInSteps(t *testing.T) {
 	}
 	cancel()
 }
+
+// Somebody installs the update, and some flaws of the package still wait for their maker. Every
+// page calls that fixed: the one that follows the scan, the list, the history of the machine,
+// and it says who did it.
+func TestWhatWaitsDoesNotHideARepair(t *testing.T) {
+	b := newBench(t)
+	tasks := core.NewTaskService(b.store, b.engine, b.notices, "Provaset", "https://console.example/", b.now)
+	s := core.NewVulnService(b.store, b.engine, noAttackLists{b.content}, tasks, nil, b.notices, b.now)
+	m, other := b.machine("web-01"), b.machine("web-02")
+	waits := benchFinding("CVE-2026-2000", model.VerdictExposed, model.LevelHigh)
+	waits.FixedVersion, waits.MatchedRow = "", &model.Row{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh", Status: model.StatusUnfixed}
+	update := []*model.Finding{benchFinding("CVE-2026-1000", model.VerdictExposed, model.LevelHigh), benchFinding("CVE-2026-1001", model.VerdictExposed, model.LevelMedium)}
+	var key string
+	for _, f := range b.scanned(m, "digest-1", append(update, waits)...) {
+		key = core.VulnKey(f.Fix)
+	}
+	b.scanned(other, "digest-1", waits)
+	b.wait(time.Hour)
+	no(t, s.Save(bg, operator, key, core.VulnChange{Assignee: &core.AssigneeInput{UserID: operator.UserID}}))
+	b.wait(time.Hour)
+	b.scanned(m, "digest-1", waits)
+
+	scans := ask(b, func(r core.Reader) (core.List[core.Scan], error) {
+		return r.Scans(bg, core.ScanFilter{}, core.Page{Limit: 1})
+	})
+	d, err := s.Get(bg, operator, key, core.FlawFilter{}, scans.Items[0].ID)
+	no(t, err)
+	if d.Kind != core.VulnWaits || d.FixedAt.IsZero() || d.DoneTotal != 1 || d.Done[0].CVEs != 2 {
+		t.Errorf("the page: %s, fixed %s, %+v", d.Kind, d.FixedAt, d.Done)
+	}
+	if d.Scan == nil || len(d.Scan.Gone) != 1 || d.Scan.Gone[0].Machine.ID != m.ID || len(d.Scan.Still) != 0 {
+		t.Errorf("the scan that the page follows: %+v", d.Scan)
+	}
+	var kinds []core.VulnEventKind
+	for _, e := range d.Events {
+		kinds = append(kinds, e.Kind)
+	}
+	if len(kinds) < 3 || kinds[0] != core.VulnClosedNow || kinds[1] != core.VulnTask {
+		t.Errorf("its activity has %v, and forgets who did it", kinds)
+	}
+	list, err := s.List(bg, operator, core.VulnFilter{Statuses: []core.VulnStatus{core.VulnFixed}}, 1)
+	no(t, err)
+	if len(list.Items) != 1 || list.Items[0].Care.Assignee.User == nil || list.Items[0].Care.Assignee.User.ID != operator.UserID {
+		t.Errorf("the list of what is fixed: %+v", list.Items)
+	}
+	// The same for one machine, and none of it for one that the work was not about.
+	for id, want := range map[string]int{m.ID: 1, other.ID: 0} {
+		if list, err = s.List(bg, operator, core.VulnFilter{Machine: id, Statuses: []core.VulnStatus{core.VulnFixed}}, 1); err != nil || len(list.Items) != want || want == 1 && list.Items[0].Care.Assignee.Nobody() {
+			t.Errorf("%d things are fixed on this machine (%v), want %d: %+v", len(list.Items), err, want, list.Items)
+		}
+	}
+	history, err := s.HistoryOf(bg, operator, m.ID)
+	no(t, err)
+	if len(history) != 2 || history[0].Step != core.ThingFixed || history[0].CVEs != 2 || history[0].Left != 1 || history[1].Step != core.ThingNew {
+		t.Errorf("the history of the machine: %+v", history)
+	}
+}

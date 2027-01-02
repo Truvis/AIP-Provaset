@@ -352,8 +352,20 @@ func TestAfterTheUpdate(t *testing.T) {
 			}
 		}
 	}
+	// The update is in, and other flaws wait for the maker. That is no "No update yet", which would
+	// say to somebody who has just installed it that it did not work.
+	p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Kind: core.VulnWaits, Name: "OpenSSH", Do: "No update from Debian yet", Fix: core.Fix{Kind: core.FixNone, Distro: "debian", Ecosystem: "deb", Package: "openssh"}, CVEs: core.AnswerCounts{NotChecked: 70}, Machines: 1, FixedAt: day},
+		Hosts: []core.VulnMachine{{Machine: ref("app-01")[0], Part: core.FixNone, ReadAt: day}}, Done: []core.VulnDone{{Machine: ref("app-01")[0], At: day, Version: "1:9.2p1-3", CVEs: 11}}, DoneTotal: 1}}
+	for _, scan := range []*core.VulnScan{nil, {State: core.ScanCompleted, At: day, On: ref("app-01"), Gone: p.Done}} {
+		q := p
+		q.VulnDetail.Scan = scan
+		q.fix(demo.Now)
+		if r := q.Result; r == nil || r.Tone != "ok" || r.Lead != "app-01 has the update" || !strings.Contains(r.Text, "11 CVEs are closed, 70 wait for the next update from Debian") || q.New != "No newer update from Debian yet" {
+			t.Errorf("the update is in: %+v, %q", r, q.New)
+		}
+	}
 	// Installed, and the old one runs: the first step has its mark, the second is next.
-	p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Kind: core.VulnUpdate, Fix: core.Fix{Kind: core.FixRestart, Distro: "debian", Ecosystem: "deb", Package: "linux"}, CVEs: core.AnswerCounts{NotChecked: 3}, Machines: 1},
+	p = vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Kind: core.VulnUpdate, Fix: core.Fix{Kind: core.FixRestart, Distro: "debian", Ecosystem: "deb", Package: "linux"}, CVEs: core.AnswerCounts{NotChecked: 3}, Machines: 1},
 		Parts: []core.VulnPart{{Kind: core.FixRestart, CVEs: 3, Machines: 1}}, Hosts: []core.VulnMachine{{Machine: ref("log-01")[0], Part: core.FixRestart, ReadAt: day}}, MayWork: true, Restart: &core.Restart{Kind: core.RestartMachine}}}
 	p.fix(demo.Now)
 	if len(p.Steps) != 3 || !p.Steps[0].Done || !p.Steps[1].Now || p.Steps[1].Command == nil || p.Steps[1].Command.Parts[0].Text != "sudo reboot" || !p.Steps[2].Again || p.Result == nil {

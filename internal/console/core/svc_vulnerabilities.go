@@ -63,6 +63,7 @@ type thing struct {
 	counting, any int
 	accepted, off int // findings under an exception, those of them that are false alarms
 	kinds         map[FixKind]bool
+	past          []TaskRef // the work that ended with a proof
 }
 
 // decided reports whether everything is under an exception.
@@ -240,6 +241,46 @@ func (s *VulnService) withCare(ctx context.Context, r Reader, base FindingFilter
 	return nil
 }
 
+// withPast says who took care of things that a scan has found repaired. Their tasks have ended,
+// so withCare does not know them, and a page would say that nobody had it. Where base chooses
+// one machine the task has to have it, and for the machines of an owner or a tag nobody is
+// named.
+func (s *VulnService) withPast(ctx context.Context, r Reader, base FindingFilter, things []*thing) error {
+	if len(things) == 0 || len(base.Owners)+len(base.Tags) > 0 || len(base.Machines) > 1 {
+		return nil
+	}
+	ended, err := r.EndedTasks(ctx, s.now().AddDate(0, 0, -VulnFixedDays), MaxOpenTasks)
+	if err != nil {
+		return err
+	}
+	byFix := map[Fix]*thing{}
+	for _, t := range things {
+		byFix[t.fix] = t
+	}
+	var done []Task
+	for _, x := range ended { // the last one first
+		if byFix[x.Fix.Thing()] != nil && x.State == TaskDone {
+			done = append(done, x)
+		}
+	}
+	for _, x := range done {
+		if len(base.Machines) == 1 {
+			places, err := r.TaskMachines(ctx, x.ID)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(places, func(m TaskMachine) bool { return m.Machine.ID == base.Machines[0] }) {
+				continue
+			}
+		}
+		t := byFix[x.Fix.Thing()]
+		if t.past = append(t.past, x.Ref()); t.Status == VulnFixed && t.Care.Assignee.Nobody() {
+			t.Care.Assignee = x.Assignee
+		}
+	}
+	return nil
+}
+
 // before is the order of the list (DECISIONS 2 of design A): where nothing can get at any
 // flaw comes last, then late, severity, used in attacks, answer, reachable from the
 // internet, and the date. Among those that are late, how late comes before the answer: a
@@ -290,7 +331,7 @@ func (s *VulnService) fixed(ctx context.Context, r Reader, base FindingFilter, t
 		t.CVEs.NotChecked += c.CVEs
 	}
 	slices.SortStableFunc(out, func(a, b *thing) int { return b.FixedAt.Compare(a.FixedAt) })
-	return out, nil
+	return out, s.withPast(ctx, r, base, out)
 }
 
 // detail fills in what only the rows of a page show.
@@ -786,7 +827,7 @@ func (s *VulnService) one(ctx context.Context, r Reader, key string) (*thing, er
 	}
 	switch {
 	case t != nil && len(closed) > 0 && closed[0].Kind != VulnWaits:
-		t.FixedAt = closed[0].FixedAt // what could be done is done, and the rest waits
+		t.FixedAt, t.past = closed[0].FixedAt, closed[0].past // what could be done is done, and the rest waits
 		return t, nil
 	case t != nil:
 		return t, nil
@@ -1188,7 +1229,7 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 		return err
 	}
 	d.Events = append(d.Events, decisions...)
-	for _, ref := range t.Care.Tasks {
+	for _, ref := range slices.Concat(t.Care.Tasks, t.past[:min(len(t.past), 5)]) {
 		list, err := r.TaskEvents(ctx, ref.ID, Page{Limit: most})
 		if err != nil {
 			return err
@@ -1274,6 +1315,10 @@ func (s *VulnService) follow(ctx context.Context, p Principal, d VulnDetail, sca
 		case t.State == TargetQueued || t.State == TargetRunning:
 		case t.State != TargetCompleted:
 			out.NotRead = append(out.NotRead, VulnNotRead{t.Machine, t.ErrorKind})
+		case closed && !x.At.Before(scan.CreatedAt):
+			out.Gone = append(out.Gone, x) // what is left there waits for the maker, and this scan has closed the rest
+		case still && h.Part.Waits() && d.Kind != VulnWaits:
+			// Nothing can be done there, so the machine says nothing about the update.
 		case still:
 			out.Still = append(out.Still, h)
 		default:
@@ -1750,7 +1795,7 @@ func (s *VulnService) AskToAccept(ctx context.Context, p Principal, key, reason 
 		if err := tellInbox(ctx, tx, ids, p.UserID, InboxItem{At: now, Kind: InboxAsked, By: p.Actor(), RequestID: q.ID}); err != nil {
 			return err
 		}
-		if err := Tell(ctx, s.notifier, tx, Notice{Kind: NoticeAsked, At: now, Subject: "Can this risk be accepted?", Lines: []string{Visible(p.Actor().Public(), 100) + " asks about " + Visible(t.Name, 100)}, Path: "/vulnerabilities/" + t.Key}); err != nil {
+		if err := Tell(ctx, s.notifier, tx, Notice{Kind: NoticeAsked, At: now, Subject: "Can this risk be accepted?", Lines: []string{Visible(p.Actor().Public(), 100) + " asks about " + Visible(t.Name, 100)}, Path: vulnPage(t.fix)}); err != nil {
 			return err
 		}
 		e := p.Entry(now, ActionRequestAsk, Object{Kind: "request", ID: q.ID, Name: t.Name})

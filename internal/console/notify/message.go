@@ -67,7 +67,7 @@ func (s *Service) link(path string) string {
 		return ""
 	}
 	u := *s.public
-	u.Path = path
+	u.Path, u.RawQuery, _ = strings.Cut(path, "?") // a list with its filter
 	return u.String()
 }
 

@@ -8,7 +8,7 @@ async function inPage() {
   const over = D.scrollWidth - D.clientWidth;
   if (over > 0) out.push(`OVERFLOW the page is ${over}px too wide`);
   const cut = [...document.querySelectorAll("td,th,.btn,.chip,h1,h2,p,dd,dt,.v,.lv,.att,label,.rail a,.seg a,.tabs a")]
-    .filter((e) => e.offsetWidth && !e.closest(".sr,.lo,.seg,.tabs,details:not([open]) > :not(summary)") && !e.querySelector(".sr,.menu,.seg") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2)
+    .filter((e) => e.offsetWidth && !e.closest(".sr,.lo,.seg,.tabs,details:not([open]) > :not(summary)") && !e.querySelector(".sr,.menu,.seg,.info") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2)
     .slice(0, 3).map((e) => `${e.tagName}.${e.className}: ${e.textContent.trim().slice(0, 40)}`);
   if (cut.length) out.push("CUT " + cut.join(" | "));
   document.querySelectorAll("details").forEach((d) => { if (!d.classList.contains("menu")) d.open = true; });
@@ -40,12 +40,15 @@ async function inPage() {
   }
   if (bad.length) out.push("CONTRAST " + bad.slice(0, 3).join(" | "));
 
-  const small = [...document.querySelectorAll("button,input:not([type=hidden]),select,a.btn,.pick,summary,.seg a,.tabs a,.pn a,.rail a,.subs a,.facets a")].filter((e) => {
-    const r = e.getBoundingClientRect();
-    if (!r.width || e.closest(".sr")) return false;
-    const q = e.closest("label")?.getBoundingClientRect() || r;
-    return Math.max(q.width, r.width) < 23.5 || Math.max(q.height, r.height) < 23.5;
-  }).slice(0, 3).map((e) => `${e.tagName}.${e.className} ${e.textContent.trim().slice(0, 30)}`);
+  // Targets of less than 24 pixels need room around them (WCAG 2.2, 2.5.8): a circle of 24
+  // pixels at the middle of one touches no other target and no other circle.
+  const targets = [...document.querySelectorAll("button,input:not([type=hidden]),select,a.btn,.pick,summary,.seg a,.tabs a,.pn a,.rail a,.subs a,.facets a")].filter((e) => e.getBoundingClientRect().width && !e.closest(".sr")).map((e) => {
+    const r = e.getBoundingClientRect(), q = e.closest("label")?.getBoundingClientRect() || r, box = { l: Math.min(r.left, q.left), t: Math.min(r.top, q.top), r: Math.max(r.right, q.right), b: Math.max(r.bottom, q.bottom) };
+    return { e, box, x: (box.l + box.r) / 2, y: (box.t + box.b) / 2, small: box.r - box.l < 23.5 || box.b - box.t < 23.5 };
+  });
+  const near = (a, b) => b.small ? Math.hypot(a.x - b.x, a.y - b.y) < 23.5 : Math.hypot(Math.max(b.box.l - a.x, 0, a.x - b.box.r), Math.max(b.box.t - a.y, 0, a.y - b.box.b)) < 11.5;
+  const small = targets.filter((a) => a.small && targets.some((b) => b !== a && !b.e.contains(a.e) && !a.e.contains(b.e) && near(a, b)))
+    .slice(0, 3).map(({ e }) => `${e.tagName}.${e.className} ${e.textContent.trim().slice(0, 30)}`);
   if (small.length) out.push("SMALL " + small.join(" | "));
 
   const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
