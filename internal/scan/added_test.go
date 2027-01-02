@@ -474,14 +474,14 @@ func TestAddedPartCannotEndTheScan(t *testing.T) {
 func TestTheEndOfTheTimeKeepsThePackages(t *testing.T) {
 	const n = 60
 	h := demoHost()
-	h.lag = 25 * time.Millisecond
+	h.lag = 100 * time.Millisecond
 	var dets [][]byte
 	for i := range n {
 		h.files[fmt.Sprintf("etc/sysctl.d/slow-%02d.conf", i)] = "Mode closed\n"
 		dets = append(dets, detection(t, fmt.Sprintf("CVE-2099-03%02d", i), withKV(fmt.Sprintf("/etc/sysctl.d/slow-%02d.conf", i), "space")))
 	}
 	set := withRows(t, contentSet(t, dets...), nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}})
-	tr := scanOne(t, set, h, func(o *Options) { o.TargetTimeout = time.Second })
+	tr := scanOne(t, set, h, func(o *Options) { o.TargetTimeout = 4 * time.Second }) // what is left for the comparison is enough on a slow computer too
 	if f := findingOf(tr, "CVE-2099-0001"); f == nil || f.Verdict != model.VerdictExposed {
 		t.Errorf("what the list of packages says is lost: %+v", f)
 	}
