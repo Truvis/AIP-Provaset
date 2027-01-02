@@ -208,3 +208,21 @@ def test_the_witness_is_told_what_holds_where_nothing_is_set():
     assert truth == {"1": "open"} and "open" not in machines and "exposed" not in machines and "pgrep" not in machines
     assert "# what is set\n$ mongod --outputConfig\n(it printed nothing)" in machines and f"# what the program takes where nothing is set\n$ {unset[:100]}" in machines
     assert witness.against({"machines": [{"machine": 1, "is": "cannot_tell", "why": ""}]}, truth) and not witness.against({"machines": [{"machine": 1, "is": "open", "why": ""}]}, truth)
+
+
+def test_a_condition_that_both_readers_name_and_no_page_has():
+    """Two readers wrote "and UsePAM has to be on", and the name stands on no page. Code threw both away, and the check looked as if nothing was missing."""
+    first = claim("precondition", ON, setting="GSSAPIKeyExchange", test="is_on", values=["yes"], program="sshd")
+    second = first | {"setting": "UsePAM", "statement": "UsePAM has to be on as well."}
+    given = [page("https://example.org/a", f"CVE-2026-3497: a flaw.\n\n{ON}")]
+
+    def form(a, b):
+        document = compare.compare("CVE-2026-3497", given, both("CVE-2026-3497", given, reading(*a), reading(*b)), made_at=NOW)
+        contracts.require("claims", document)
+        return fill.fill(document, ROWS, made_at=NOW)
+
+    (entry,) = form([first, second], [first, second])["not_read"]
+    assert entry["what"] == "condition" and "UsePAM has to be on as well" in entry["why"] and "thrown away" in entry["why"]
+    assert form([first, second], [first])["not_read"] == [], "what one reader alone invents is not waited for"
+    bad_quote = first | {"quote": "GSSAPIKeyExchange is enabled and the moon is full."}
+    assert form([first, bad_quote], [first, bad_quote])["not_read"] == [], "the check reads this setting already"

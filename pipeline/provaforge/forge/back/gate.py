@@ -154,7 +154,7 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
         _line("form_from_readings", "not_run" if claims is None or front_checked is None else front_checked == "",
               "No claims stand behind this form." if claims is None else "Nobody made the form again." if front_checked is None else front_checked or "Claims and form were made again from the stored readings and are the same."),
         _line("every_condition_read", "not_run" if claims is None else not _form_problem(form), "No claims stand behind this form." if claims is None else _form_problem(form) or "Every condition of the pages stands in the check."),
-        *_of_the_condition(proof, form, condition=condition),
+        *_of_the_condition(proof, form, states, condition=condition),
     ]
     decision, tier, why = verdict(form, lines, wrong_safe, unproven, condition=condition)
     may = may_say_not_exposed(form) and condition
@@ -189,13 +189,20 @@ def _states_line(proof: dict[str, Any], in_reach: list[dict[str, str]], impossib
     return out + (f" {len(lost)} were lost by the lab." if lost else "")
 
 
-def _of_the_condition(proof: dict[str, Any], form: dict[str, Any], *, condition: bool) -> list[dict[str, str]]:
+def _unsure(proof: dict[str, Any], states: dict[str, Any]) -> list[str]:
+    """Open machines on which only a yes is right, and where root got another answer. The answers decide, and not the word in the proof."""
+    only_yes = {DEFAULT} | {state["id"] for state in states["states"] if state["answers"].get("live_root") == ["exposed"]}
+    return [r["state"] for r in proof["results"] if r["proven"] == "yes" and (r["outcome"] == "too_weak" or r.get("truth") == "exposed" and r["state"] in only_yes and r["outcome"] != "known_limit"
+            and any(run["view"] == "live_root" and run["answer"] != "exposed" for run in r["runs"]))]
+
+
+def _of_the_condition(proof: dict[str, Any], form: dict[str, Any], states: dict[str, Any], *, condition: bool) -> list[dict[str, str]]:
     """The lines that only a check with a condition can fail."""
     if not condition:
         return [_line(name, "yes", "There is no condition.") for name in ("default_as_shown", "open_called_open", "shut_machine_asked")]
     given = proof.get("defaults")
     other = [d for d in given or [] if {d["program"], d["form"]} == {"open", "safe"}]
-    weak = [r["state"] for r in proof["results"] if r["outcome"] == "too_weak" and r["proven"] == "yes"]
+    weak = _unsure(proof, states)
     built, shut = any(r["proven"] == "yes" for r in proof["results"]), _seen_shut(proof, form)
     return [
         _line("default_as_shown", "not_run" if given is None else not other, "No program was asked." if given is None

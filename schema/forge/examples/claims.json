@@ -496,7 +496,8 @@
     {
       "reader": "b",
       "statement": "The setting error_directory has to be set.",
-      "why": "the setting 'error_directory' stands in no document"
+      "why": "the setting 'error_directory' stands in no document",
+      "condition": "error_directory"
     }
   ],
   "rows_check": [

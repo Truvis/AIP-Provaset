@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "cve": "CVE-2025-62168",
   "made_at": "2026-12-25T21:00:00Z",
-  "states_sha256": "b9b99cc4637b61c3137684a07dd6d477a16a1c384f5e51c43a0e444fbeb83614",
+  "states_sha256": "266a413707993327f74af6e5f33a4e7e54efff1091357ef48643133f0e93f929",
   "detection_sha256": "b3b3caaff34267d3499e454571151b5ac205d043d86ff39e8d7606e599b0cd68",
   "engine": "provaset 0.3.0",
   "results": [
