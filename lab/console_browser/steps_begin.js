@@ -103,7 +103,7 @@ const steps = {
     ok((await p.text()).includes("10 of 10 recovery codes are left"), "the code is on", (await p.text()).slice(0, 900));
 
     // Signs out and in again, with the phone, and then without it.
-    const out = async () => { await p.tab.locator("details.me summary").click(); await p.click("details.me button:has-text('Sign out')"); };
+    const out = async () => { await p.go("/account"); await p.press("Sign out"); }; // behind the name
     await out();
     await p.view("signed-out");
     await signIn(p, state);

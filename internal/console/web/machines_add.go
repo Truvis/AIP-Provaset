@@ -641,7 +641,7 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 	if k == nil {
 		return x, nil
 	}
-	x.ID, x.Print = k.ID, k.Fingerprint
+	x.ID, x.Print, x.Command = k.ID, k.Fingerprint, printCommand(k.Type) // the kind that it has shown, so that one line comes out
 	blocks := func(print string) []string {
 		f := fingerprintBlocks(print)
 		if f.Prefix != "" {

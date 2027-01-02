@@ -490,18 +490,10 @@ func (s *HostKeyService) Compare(ctx context.Context, p Principal, keyID, text s
 			return nil, err
 		}
 	}
-	lines, err := readFingerprints(text)
-	if err != nil {
-		return nil, err
-	}
 	now := s.now()
 	var out []HostKey
-	err = s.store.Update(ctx, func(tx Tx) error {
+	err := s.store.Update(ctx, func(tx Tx) error {
 		machines, err := tx.SelectedMachines(ctx, MachineSelection{Filter: &MachineFilter{Kind: AccessSSH}})
-		if err != nil {
-			return err
-		}
-		list, err := newKeyList(lines, machines)
 		if err != nil {
 			return err
 		}
@@ -515,19 +507,16 @@ func (s *HostKeyService) Compare(ctx context.Context, p Principal, keyID, text s
 		} else if keys, err = allWaiting(ctx, tx); err != nil {
 			return err
 		}
-		shown := map[string]int{} // how many keys that wait have a fingerprint
-		for _, k := range keys {
-			shown[k.Fingerprint]++
+		compared, err := CompareKeys(keys, keyID != "", machines, text)
+		if err != nil {
+			return err
 		}
-		for _, k := range keys {
-			var found *KeyComparison
-			if keyID != "" {
-				if found, err = list.single(k); err != nil {
-					return err
-				}
-			} else {
-				found = list.among(k, shown[k.Fingerprint] > 1)
-			}
+		of := map[string]Machine{}
+		for _, m := range machines {
+			of[m.ID] = m
+		}
+		for i, k := range keys {
+			found := compared[i]
 			if found == nil {
 				continue
 			}
@@ -537,7 +526,7 @@ func (s *HostKeyService) Compare(ctx context.Context, p Principal, keyID, text s
 			}
 			k.Compared = found
 			out = append(out, k)
-			if err := s.compared(ctx, tx, p, list.machines[k.Machine.ID], *found, k, now); err != nil {
+			if err := s.compared(ctx, tx, p, of[k.Machine.ID], *found, k, now); err != nil {
 				return err
 			}
 		}

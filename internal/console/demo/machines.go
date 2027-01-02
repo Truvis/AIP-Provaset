@@ -1040,37 +1040,33 @@ func (s hostKeys) Compare(ctx context.Context, p core.Principal, keyID, text str
 			return nil, err
 		}
 	}
-	// One line for each machine: the fingerprint and, somewhere, its name.
-	type printed struct{ fingerprint, line string }
-	var list []printed
-	for line := range strings.Lines(text) {
-		for _, word := range strings.Fields(line) {
-			if strings.HasPrefix(word, "SHA256:") && len(word) == 50 {
-				list = append(list, printed{word, line})
-			}
+	var at []int
+	var keys []core.HostKey
+	for i, k := range w.hostKeys {
+		if k.State == core.HostKeyPending && (keyID == "" || k.ID == keyID) {
+			at, keys = append(at, i), append(keys, k)
 		}
 	}
-	if len(list) == 0 {
-		return nil, core.Invalidf("text", "There is no fingerprint in this text. One begins with SHA256: and is 50 characters long.")
+	var all []core.Machine
+	for _, m := range w.machines {
+		if m.Kind == core.AccessSSH {
+			all = append(all, m.Machine)
+		}
+	}
+	// The rules are those of the service, so that a page shows here what it shows there.
+	compared, err := core.CompareKeys(keys, keyID != "", all, text)
+	if err != nil {
+		return nil, err
 	}
 	out := []core.HostKey{}
-	for i := range w.hostKeys {
-		k := &w.hostKeys[i]
-		if k.State != core.HostKeyPending || keyID != "" && k.ID != keyID {
+	for i, c := range compared {
+		if c == nil {
 			continue
 		}
-		short, _, _ := strings.Cut(k.Machine.Name, ".")
-		at := slices.IndexFunc(list, func(x printed) bool { return x.fingerprint == k.Fingerprint })
-		if at < 0 {
-			at = slices.IndexFunc(list, func(x printed) bool { return strings.Contains(x.line, short) || strings.Contains(x.line, k.Address) })
-		}
-		if at < 0 && keyID != "" {
-			at = 0
-		}
-		if at >= 0 {
-			k.Compared = &core.KeyComparison{Match: list[at].fingerprint == k.Fingerprint, Fingerprint: list[at].fingerprint, By: p.Actor(), At: w.now()}
-			out = append(out, *k)
-		}
+		c.By, c.At = p.Actor(), w.now()
+		k := &w.hostKeys[at[i]]
+		k.Compared = c
+		out = append(out, *k)
 	}
 	w.record(p, "host_key.compare", "host_key", keyID, "", map[string]string{"compared": itoa(len(out))})
 	return out, nil

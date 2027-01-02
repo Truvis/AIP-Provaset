@@ -58,8 +58,11 @@ func TestAddMachine(t *testing.T) {
 		t.Errorf("a key that nobody saw was confirmed: %d", a.Status)
 	}
 	v.get("/machines/new?machine="+id+"&step=identity&again=1").has(t, 200, "ssh-keygen -l", "Compare")
-	// The same key: the check of the login begins at once.
-	a := v.post(to, with("line", "256 "+shown+" root@web-05 (ED25519)")).has(t, 200, "Check and scan", "Login", "Software", "What runs", "Settings", "Checking")
+	// The command prints the key of the kind that was shown. Who prints all three pastes them into
+	// one field, which makes spaces of the line breaks: the right one is among them.
+	seen.has(t, 200, "ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub")
+	other := "SHA256:" + strings.Repeat("A", 43)
+	a := v.post(to, with("line", "256 "+other+" root@web-05 (ECDSA) 256 "+shown+" root@web-05 (ED25519) 3072 "+other+" root@web-05 (RSA)")).has(t, 200, "Check and scan", "Login", "Software", "What runs", "Settings", "Checking")
 	v.checkPage(a)
 	if a.hasNot(t, "ssh-keygen", "sudo useradd"); !strings.Contains(a.Body, "data-follow") {
 		t.Error("the page does not follow the check")
