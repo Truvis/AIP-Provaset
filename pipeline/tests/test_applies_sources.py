@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import hashlib
+import gzip
 import io
+import json
 import lzma
 import struct
 import tarfile
+from datetime import datetime, timezone
 
 import httpx
 import pytest
 
-from provaforge.applies import built, by_code, cases, choice, pages, repairs, sources
+from provaforge import config
+from provaforge.applies import built, by_code, cases, choice, make, packets, pages, repairs, sources
 from provaforge.bundles.download import Downloads
 from provaforge.bundles.model import FeedError
 
@@ -58,7 +62,7 @@ def tar(files: dict[str, str], mode: str) -> bytes:
 class Archive:
     """The part of an archive that holds one source package."""
 
-    def __init__(self, version: str, files: dict[str, str], patches: dict[str, str] | None = None, *, packages: str = "relpd deb net optional arch=any") -> None:
+    def __init__(self, version: str, files: dict[str, str], patches: dict[str, str] | None = None, *, packages: str = "relpd deb net optional arch=any", system: str = "debian-12") -> None:
         debian = {"debian/control": "Source: relpd\n", "debian/rules": "#!/usr/bin/make -f\n%:\n\tdh $@\n"}
         if patches:
             debian |= {"debian/patches/series": "".join(f"{name}\n" for name in patches), **{f"debian/patches/{name}": text for name, text in patches.items()}}
@@ -66,8 +70,8 @@ class Archive:
         self.files = {f"https://deb.debian.org/debian/pool/main/r/relpd/{name}": raw for name, raw in parts.items()}
         sums = "".join(f" {hashlib.sha256(raw).hexdigest()} {len(raw)} {name}\n" for name, raw in parts.items())
         entry = f"Package: relpd\nBinary: relpd, relpd-doc\nVersion: {version}\nPackage-List:\n {packages}\n relpd-doc deb doc optional arch=all\nChecksums-Sha256:\n{sums}Directory: pool/main/r/relpd\n"
-        for where in sources.system("debian-12").lists():
-            self.files[where[1]] = lzma.compress((entry if where[1].endswith("bookworm/main/source/Sources.xz") else "").encode())
+        for number, where in enumerate(sources.system(system).lists()):
+            self.files[where[1]] = lzma.compress((entry if number == 0 else "").encode())
 
     def downloads(self, path) -> Downloads:
         answer = lambda request: httpx.Response(200, stream=httpx.ByteStream(self.files[str(request.url)])) if str(request.url) in self.files else httpx.Response(404)  # noqa: E731
@@ -347,3 +351,43 @@ def test_an_archive_with_a_source_of_another_form(tmp_path):
     site.files[name] = lzma.compress(lzma.decompress(site.files[name]).replace(b"Directory: pool/", b"Directory: ../pool/"))
     with pytest.raises(FeedError, match="another form"):
         site.tree(tmp_path)
+
+
+# --- from "what is open" to the folders ------------------------------------------------------------------
+
+
+PAGE = """<table><tr><td><b>Description</b></td><td>relpd reads too far when it takes a message.</td></tr></table><h2>Vulnerable and fixed packages</h2><p>x</p><table><tr><th>Source Package</th></tr>
+<tr><td><a href="x">relpd</a> (<a href="y">PTS</a>)</td><td>bookworm</td><td>1-1</td><td>vulnerable</td></tr><tr><td></td><td>trixie</td><td>1-2</td><td>fixed</td></tr></table>"""
+
+
+def test_one_flaw_from_the_version_data_to_the_folders_of_two_readers(tmp_path, monkeypatch):
+    main = "int relp_take(const char *);\nint main(void)\n{\n\treturn relp_take(\"\");\n}\n"
+    old, new = Archive("1-1", {"relp.c": LONG_CODE, "main.c": main}), Archive("1-2", {"relp.c": LONG_CODE, "main.c": main}, {"CVE-2099-0007.patch": LONG_REPAIR}, system="debian-13")
+    old.files = new.files | old.files
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:xz"):
+        pass
+    old.files |= {"https://security-tracker.debian.org/tracker/CVE-2099-0007": PAGE.encode(), "https://security-tracker.debian.org/tracker/CVE-2099-0008": PAGE.replace("relpd reads too far when it takes a message.", "").encode(), config.UBUNTU_OSV_ARCHIVE_URL: packed.getvalue()}
+    for system in ("debian-12", "debian-13"):
+        old.files |= {url: lzma.compress(b"") for _, url in built._lists(sources.system(system))}
+    for system, version, row in (("debian-12", "1-1", {"unfixed": ["2099-0007", "2099-0008"]}), ("debian-13", "1-2", {"fixed": {"1-2": ["2099-0007"]}})):
+        (tmp_path / "rows").mkdir(exist_ok=True)
+        (tmp_path / "servers").mkdir(exist_ok=True)
+        (tmp_path / "rows" / f"{system}.jsonl.gz").write_bytes(gzip.compress(b"{}\n" + json.dumps({"package": "relpd", "published": [version], **row}).encode() + b"\n"))
+        (tmp_path / "servers" / f"{system}.txt").write_text("relpd relpd\n")
+    monkeypatch.setattr(make, "Downloads", lambda path, **_: old.downloads(path))
+    what = make.plan(tmp_path / "rows", tmp_path / "servers", tmp_path / "work", ["relpd"], 10, ("debian-12", "debian-13"))
+    said: list[str] = []
+    make.run(what, datetime(2099, 1, 2, tzinfo=timezone.utc), say=said.append)
+    assert said == ["relpd: 2 flaws, 0 not open today, 0 findings by code, 1 for readers, 0 whose code nobody finds"]
+    (one,) = make.pack(what)
+    assert one["name"] == "many-1" and one["guarded"] is False, "without known answers it is made, and goes into no lot"
+    first, second = (tmp_path / "work" / "packets" / "many-1" / who for who in packets.READERS)
+    assert sorted(p.name for p in first.iterdir()) == ["README.md", "part-1.md"] == sorted(p.name for p in second.iterdir())
+    part = (first / "part-1.md").read_text()
+    for text in ("### CVE-2099-0007 (relpd), in A", "relpd reads too far when it takes a message.", "Its repair, CVE-2099-0007.patch of relpd 1-2", "+\tif (strlen(text) < 10)", "`relp_parse_it` in `relp.c`", "What leads there: relp_take; before that: main.", "if (!relp_on)"):
+        assert text in part, text
+    assert "strlen" not in part.partition("## The code")[2], "the code is that of the version with the flaw"
+    counted = make.count(what)
+    assert (counted["flaws"], counted["flaws_left"], counted["nothing_to_read"], counted["readings"], counted["dollars_for_two"]) == (2, 1, 1, 2, 0.24)
+    assert make.code_packet(what, datetime(2099, 1, 2, tzinfo=timezone.utc)) is None
