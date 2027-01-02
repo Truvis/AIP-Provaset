@@ -123,3 +123,42 @@ def test_a_check_that_exists_gets_the_rows_and_keeps_its_text():
     raw = json.dumps(old, indent=2).replace('"binaries": null', '"binaries":   null') + "\n"
     text = other_builds.inserted(raw, old, new)
     assert json.loads(text) == new and set(raw.splitlines()) - {"      }", "    }"} <= set(text.splitlines()) | {"      }", "    }"}
+
+
+# CentOS Stream 9 took 2.4.62 of Apache and named none of the flaws that had ended with 2.4.60. Shortened from its change log of January 2027.
+REBASED = """%changelog
+* Tue Sep 10 2024 A Name <a@example.org> - 2.4.62-4
+- Resolves: RHEL-52724 - Regression introduced by CVE-2024-38474 fix
+
+* Wed Aug 07 2024 A Name <a@example.org> - 2.4.62-1
+- new version 2.4.62
+
+* Wed May 22 2024 A Name <a@example.org> - 2.4.59-1
+- new version 2.4.59
+
+* Thu Mar 07 2024 A Name <a@example.org> - 2.4.57-8
+- mod_ssl: another thing
+"""
+
+
+def test_a_build_with_the_version_of_the_project_has_its_fix_when_no_entry_names_the_flaw():
+    """Without this nobody could say anything about these builds, and no check of such a flaw passed the gate."""
+    builds, row = stream.parse(REBASED), "0:2.4.57-11.el9_4"
+    assert stream.gap(builds, "CVE-2024-38475", row, "9") == stream.Gap()
+    found = stream.gap(builds, "CVE-2024-38475", row, "9", "2.4.60")
+    assert (found.lacking, found.first, found.named, found.project) == (("0:2.4.59-1.el9",), "0:2.4.62-1.el9", True, "2.4.60")
+    assert stream.gap(builds, "CVE-2024-38475", row, "9", "2.4.63") == stream.Gap(), "no build has this version"
+    # The entry that names the flaw again is about what its repair broke. 2.4.62-1 had the repair before.
+    again = stream.gap(builds, "CVE-2024-38474", row, "9", "2.4.60")
+    assert (again.lacking, again.first) == (("0:2.4.59-1.el9",), "0:2.4.62-1.el9")
+    assert stream.gap(builds, "CVE-2024-38474", row, "9").first == "0:2.4.62-4.el9"
+
+
+def test_only_one_version_of_the_project_that_two_readings_name_counts():
+    def claim(version, state="agreed", platform=None, kind="fixed_version"):
+        return {"kind": kind, "state": state, "versions": {"from": version}, "about": {"platform": platform}}
+
+    from provaforge.forge import upstream
+
+    assert upstream.the_fixed_one([claim("2.4.60"), claim("2.4.60"), claim("2.4.61-1~deb12u1", platform="Debian 12"), claim("2.4.1", kind="affected_range")]) == "2.4.60"
+    assert upstream.the_fixed_one([claim("7.0.25"), claim("6.0.20")]) is None and upstream.the_fixed_one([claim("2.4.60", state="one_reader")]) is None

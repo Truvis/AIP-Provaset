@@ -15,7 +15,7 @@ from typing import Any
 
 from ...util import PipelineError, canonical_json, normalize_ws, read_json, rfc3339, sha256_hex, utc_now, write_json
 from ...workdir import WorkDir
-from .. import contracts, packets
+from .. import contracts, packets, upstream
 from ..contracts import ForgeDir
 from ..packets import Answer, Packet, Reader
 from . import compare, doubtful, fill, manuals, names, orders, other_builds, pages, readers, vendor_rows
@@ -113,7 +113,7 @@ def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner:
     claims = keep(folder.claims, compare.settle(claims, given, answers, decisions(folder, claims)))
     maker, said = of_the_maker(evidence, cve)
     form = keep(folder.form, form_of(claims, rows, maker, made_at=stamp))
-    found = _rows(folder, evidence, rows, form, published, scanner, maker, said)
+    found = _rows(folder, evidence, rows, form, published, scanner, maker, said, project_of(claims))
     keep(folder.inputs, _inputs(cve, given, claims, form, rows, found, stamp))
     keep(folder.orders, orders.orders([form], made_at=stamp, exploited={cve} if evidence.summary.get("kev") else set()))
     from . import review
@@ -164,14 +164,14 @@ def _without_default(claims: dict[str, Any]) -> tuple[str | None, str | None]:
 
 
 def _rows(folder: ForgeDir, evidence: Any, rows: dict[str, Any], form: dict[str, Any], published: Any, scanner: Any,
-          maker: list[dict[str, Any]] = (), said: list[str] = ()) -> dict[str, Any]:  # type: ignore[assignment]
+          maker: list[dict[str, Any]] = (), said: list[str] = (), project: str | None = None) -> dict[str, Any]:  # type: ignore[assignment]
     """forge/rows.json: the rows of the flaw with second ranges and those for the packages of the maker, and where they came from."""
     document = {**rows, "second_ranges": {"made": False, "notes": ["Nobody asked for the lists of published versions, so builds of other releases were not looked at."], "sources": [], "still_clean": []}}
     if published is not None:
         slots = contracts.slot_values(form)
         of_maker = {r["package"] for r in maker}
         packages = [c["package"] for c in slots["carriers"] if c["manager"] == "dpkg" and c["package"] not in of_maker]
-        found = other_builds.second_ranges(rows["rows"], published, packages=packages or None, line=development_line(evidence), scanner=scanner, cve=evidence.cve)
+        found = other_builds.second_ranges(rows["rows"], published, packages=packages or None, line=development_line(evidence), scanner=scanner, cve=evidence.cve, project=project)
         document["rows"] = other_builds.add(rows["rows"], found)
         notes = list(found.notes)
         if scanner is None:
@@ -182,6 +182,11 @@ def _rows(folder: ForgeDir, evidence: Any, rows: dict[str, Any], form: dict[str,
         document["second_ranges"]["notes"] = [*document["second_ranges"]["notes"], *said]
     write_json(folder.rows, document)
     return document
+
+
+def project_of(claims: dict[str, Any]) -> str | None:
+    """The version with which the project ended the flaw, by the claims that count."""
+    return upstream.the_fixed_one(doubtful.counted(claims)["claims"])
 
 
 def development_line(evidence: Any) -> dict[str, str]:

@@ -110,7 +110,7 @@ class _Distro:
 
 
 def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: list[str] | None = None, source_of: dict[str, str] | None = None,
-                  sources: dict[str, list[str]] | None = None, line: dict[str, str] | None = None, scanner: Any = None, cve: str | None = None) -> Found:
+                  sources: dict[str, list[str]] | None = None, line: dict[str, str] | None = None, scanner: Any = None, cve: str | None = None, project: str | None = None) -> Found:
     """Rows to add for one flaw.
 
     packages    the binary packages that carry the flaw. Without them those of the rows
@@ -119,6 +119,7 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
     line        by distribution, or by "distribution/source package", the fixed version of the line it develops on
     scanner     has ask(path of a detection, facts documents) -> verdicts
     cve         the flaw, to find its fix in the change logs of CentOS Stream
+    project     the version with which the project ended the flaw, for a change log that does not name it (upstream.the_fixed_one)
     """
     out = Found()
     source_of, line = source_of or {}, line or {}
@@ -152,7 +153,7 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
                 _for_distro(_Distro(distro, own, builds, known[0] if known else None, more=[r for r in mine if r not in own]), plain,
                             upstream.of_source(packages, group[0]) if packages and len(groups) > 1 else packages, source_of, scanner, out)
     if cve and hasattr(published, "stream"):
-        _between_minor_releases(plain, published, cve, out)
+        _between_minor_releases(plain, published, cve, out, project)
     return out
 
 
@@ -211,7 +212,7 @@ STREAM = "centos-stream"
 MAX_BUILDS = 150  # rows for single builds of one package on one release. For more of them a person has to choose
 
 
-def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str, out: Found) -> None:
+def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str, out: Found, project: str | None = None) -> None:
     """Rows for the builds of CentOS Stream that sort above the repaired build of a release of Red Hat and lack the fix.
 
     Each build gets a row of its own, from itself to right behind it, and never
@@ -225,7 +226,7 @@ def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str
         if not builds:
             out.notes.append(f"rhel {major}: CentOS Stream has no change log of {package}, so builds between two minor releases were not looked at.")
             continue
-        found = stream.gap(builds, cve, row["fixed"], major)
+        found = stream.gap(builds, cve, row["fixed"], major, project)
         if not found.named:
             epoch = row["fixed"].partition(":")[0] + ":" if ":" in row["fixed"] else ""
             above = [b.version for b in builds if versions.usable(versions.RPM, f"{epoch}{b.version}.el{major}") and versions.compare(versions.RPM, f"{epoch}{b.version}.el{major}", row["fixed"]) > 0]
@@ -245,7 +246,7 @@ def _between_minor_releases(rows: list[dict[str, Any]], published: Any, cve: str
             out.rows.append(row | {"id": free, "introduced": start, "fixed": end,
                                    "source": {"name": STREAM, "url": stream.address(package, major), "licence": "unstated"}})
         out.notes.append(f"rhel {major}: {len(found.lacking)} builds of {package} sort above {row['fixed']} and lack the fix, from {found.lacking[0]} to {found.lacking[-1]}. "
-                         f"CentOS Stream has it from {found.first} on.")
+                         f"CentOS Stream has it from {found.first} on" + (f", the first build of version {found.project} of the project or a later one." if found.project else "."))
 
 
 MARK = re.compile(r"-other-build(-[0-9]+)?$")

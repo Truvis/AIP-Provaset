@@ -33,6 +33,14 @@ def of_package(version: str) -> str:
     return re.split(r"[+~](?:dfsg|ds|git|us)", out.replace("_p", "p"), maxsplit=1)[0]
 
 
+def the_fixed_one(claims: list[dict[str, Any]]) -> str | None:
+    """The version with which the project ended a flaw, when two readings name exactly one. A project with several branches has several, and
+    a build of one says nothing about another."""
+    found = {c["versions"]["from"].lstrip("vV") for c in claims
+             if c["kind"] == "fixed_version" and c["state"] in ("agreed", "settled") and c["versions"] and not c["about"]["platform"] and is_project_version(c["versions"]["from"])}
+    return found.pop() if len(found) == 1 else None
+
+
 def came_with_the_project(ecosystem: str, fixed: str) -> bool:
     """Whether a fixed build is the first package of a version of the project. The project itself then has the fix, and
     there is no build of this version without it: 1.28.3-1 yes, 1.22.1-9+deb12u4 no."""

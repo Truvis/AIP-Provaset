@@ -373,18 +373,20 @@ def _spans(text: str) -> list[tuple[int, int]]:
     return out
 
 
-def find(text: str, quote: str) -> tuple[int, int] | None:
-    """Where a quote stands. Blanks count as in extract.quote_problem: any run of them is one."""
+def places(text: str, quote: str) -> list[tuple[int, int]]:
+    """Everywhere that a quote stands. Blanks count as in extract.quote_problem: any run of them is one."""
     words = quote.split()
-    if not words:
-        return None
-    found = re.search(r"\s+".join(re.escape(word) for word in words), text)
-    return found.span() if found else None
+    return [found.span() for found in re.finditer(r"\s+".join(re.escape(word) for word in words), text)][:200] if words else []
 
 
-def passage(text: str, quote: str) -> str:
-    """The paragraphs that a quote touches."""
-    at = find(text, quote)
+def find(text: str, quote: str) -> tuple[int, int] | None:
+    """Where a quote stands first."""
+    return next(iter(places(text, quote)), None)
+
+
+def passage(text: str, quote: str, at: tuple[int, int] | None = None) -> str:
+    """The paragraphs that a quote touches, where it stands first or at one place."""
+    at = at or find(text, quote)
     if at is None:
         return ""
     return "\n\n".join(text[start:end] for start, end in _spans(text) if start < at[1] and end > at[0])
@@ -423,9 +425,24 @@ def foreign(text: str) -> bool:
 
 
 def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -> str | None:
-    """Why the place of a quote speaks against it. The quote itself was found before (contracts.claim_problem)."""
+    """Why the place of a quote speaks against it. The quote itself was found before (contracts.claim_problem).
+
+    "Update 2.4.60 released" stands under every flaw of the list of Apache. Such a
+    sentence counts when it stands under ours too, and nothing speaks against that place.
+    """
     text = given[claim["document"] - 1]["text"]
-    around = passage(text, claim["quote"])
+    why = None
+    for at in places(text, claim["quote"]) or [None]:  # type: ignore[list-item]
+        bad = _place_is_bad(claim, given, cve, text, at)
+        if bad is None:
+            return None
+        why = why or bad
+    return why
+
+
+def _place_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str, text: str, at: tuple[int, int] | None) -> str | None:
+    """The same for one place of the quote."""
+    around = passage(text, claim["quote"], at)
     flat = normalize_ws(around)
     for pattern, why in ORDERS:
         if pattern.search(flat):
@@ -441,7 +458,7 @@ def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -
     if named and cve not in named:
         return f"the passage is about {', '.join(sorted(named)[:3])} and does not name this flaw"
     if not named:
-        other = _heading(text, find(text, claim["quote"]), cve)
+        other = _heading(text, at, cve)
         if other:
             return f"the passage stands under {other} on a page that has a part of its own for this flaw"
     return None

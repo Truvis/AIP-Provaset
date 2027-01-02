@@ -249,7 +249,7 @@ def streams(own: list[dict[str, Any]], know: Knowledge, lists: Published) -> lis
     for row in own:
         if stream.has_one(row):
             builds = lists.stream(row["package"], row["release"])
-            out.append((row, stream.gap(builds, know.cve or "", row["fixed"], row["release"]) if builds else None))
+            out.append((row, stream.gap(builds, know.cve or "", row["fixed"], row["release"], know.fixed[0] if len(know.fixed) == 1 else None) if builds else None))
     return out
 
 
@@ -260,12 +260,13 @@ def _between_minor_releases(own: list[dict[str, Any]], know: Knowledge, lists: P
             continue
         kernel = library.is_kernel("rpm", row["package"])
         name = f"{row['package']}-core" if kernel else know.holds(row)[0]
+        shown = f"names the fix first in {found.first}" if not found.project else f"has version {found.project} of the project or a later one from {found.first} on"
         for version in found.lacking:
             yield Probe("build-between-minor-releases", "build of the next minor release before its fix", "rhel", _os(row, own), {name: package(version, "rpm", row["package"])}, "exposed",
-                        f"The change log of CentOS Stream {row['release']} names the fix first in {found.first}, and this build is older.")
+                        f"The change log of CentOS Stream {row['release']} {shown}, and this build is older.")
         if (_cmp("rpm", found.first or "", row["fixed"]) or 0) >= 0:
             yield Probe("build-between-minor-releases", "first build of the next minor release with the fix", "rhel", _os(row, own), {name: package(found.first or "", "rpm", row["package"])}, "not_affected",
-                        f"The change log of CentOS Stream {row['release']} names the fix in this build.")
+                        f"The change log of CentOS Stream {row['release']} {'names the fix in this build' if not found.project else shown}.")
 
 
 def after_the_update(feed: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:

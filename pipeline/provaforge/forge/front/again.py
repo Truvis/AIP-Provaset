@@ -106,12 +106,13 @@ def _second(work: Path, cve: str, base: list[dict[str, Any]], filled: dict[str, 
     of_maker = {r["package"] for r in maker}
     packages = [c["package"] for c in contracts.slot_values(filled)["carriers"] if c["manager"] == "dpkg" and c["package"] not in of_maker]
     asked = scanner if not any("No scanner was asked" in note for note in there["second_ranges"]["notes"]) else None
+    project = chain.project_of(read_json(chain.forge_dir(Path(work), cve).claims))
     problems = []
     for source in (published.Online(WorkDir(Path(work)).http_cache, offline=True), published.Files(lists) if lists else None):
         if source is None:
             continue
         try:
-            found = other_builds.second_ranges(base, source, packages=packages or None, line=chain.development_line(evidence), scanner=asked, cve=cve)
+            found = other_builds.second_ranges(base, source, packages=packages or None, line=chain.development_line(evidence), scanner=asked, cve=cve, project=project)
         except published.PublishedError as exc:
             problems.append(str(exc))
             continue

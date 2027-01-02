@@ -10,7 +10,10 @@ and lack the fix until it is made there too:
 
 Red Hat publishes no list of its builds. The change log of Stream is public,
 and it names the flaw where the fix was made. A build from before that entry
-lacks the fix. When no entry names the flaw, nothing is said about any build.
+lacks the fix. When a build has the version with which the project ended the
+flaw, or a later one, it has the fix too, whatever its entry says: Stream took
+2.4.62 of Apache and named none of the flaws that had ended with 2.4.60. When
+neither is there, nothing is said about any build.
 """
 
 from __future__ import annotations
@@ -72,20 +75,37 @@ class Gap:
 
     lacking: tuple[str, ...] = ()  # whole versions with epoch and tag that sort above the bound and lack the fix, the lowest first
     first: str | None = None  # the first build of Stream with the fix
-    named: bool = False  # whether any entry names the flaw
+    named: bool = False  # whether an entry names the flaw, or a build has the version of the project with the fix
+    project: str | None = None  # this version, when it says so and no entry does
 
 
-def gap(builds: list[Build], cve: str, fixed: str, major: str) -> Gap:
-    """The builds of Stream between the fixed build of a row and the fix in Stream. fixed is the bound of the row, such as 0:2.4.53-7.el9_1.5."""
+def _of_the_project(builds: list[Build], project: str | None) -> int | None:
+    """The oldest of the newest builds that all have at least this version of the project."""
+    oldest = None
+    for number, build in enumerate(builds):
+        try:
+            if project is None or compare(RPM, build.version.rpartition("-")[0], project) < 0:
+                break
+        except VersionError:
+            break
+        oldest = number
+    return oldest
+
+
+def gap(builds: list[Build], cve: str, fixed: str, major: str, project: str | None = None) -> Gap:
+    """The builds of Stream between the fixed build of a row and the fix in Stream. fixed is the bound of the row, such as 0:2.4.53-7.el9_1.5.
+    project: the one version with which the project ended the flaw, by two readings. Never one of several branches."""
     names = [number for number, build in enumerate(builds) if cve in build.cves]
-    if not names:
+    by_version = _of_the_project(builds, project)
+    if not names and by_version is None:
         return Gap()
     epoch = f"{fixed.split(':', 1)[0]}:" if ":" in fixed else ""
 
     def whole(version: str) -> str:
         return f"{epoch}{version}.el{major}"
 
-    oldest = names[-1]
+    # A later entry can name the flaw again, for something that its repair broke. The older of the two places counts.
+    oldest = max(number for number in (names[-1] if names else None, by_version) if number is not None)
     lacking: list[str] = []
     for build in builds[oldest + 1:]:
         try:
@@ -95,7 +115,7 @@ def gap(builds: list[Build], cve: str, fixed: str, major: str) -> Gap:
             continue
         if above and not later and whole(build.version) not in lacking:
             lacking.append(whole(build.version))
-    return Gap(tuple(reversed(lacking)), whole(builds[oldest].version), True)
+    return Gap(tuple(reversed(lacking)), whole(builds[oldest].version), True, None if names and oldest == names[-1] else project)
 
 
 def behind(version: str) -> str:
