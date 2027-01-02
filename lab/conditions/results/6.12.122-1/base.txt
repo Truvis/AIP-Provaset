@@ -1,0 +1,225 @@
+BEGIN|6.12.122+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=base 
+F|for f in kernel/unprivileged_bpf_disabled kernel/unprivileged_userns_clone kernel/apparmor_restrict_unprivileged_userns user/max_user_namespaces kernel/perf_event_paranoid kernel/io_uring_disabled kernel/modules_disabled net/core/bpf_jit_harden vm/nr_hugepages vm/nr_overcommit_hugepages kernel/kptr_restrict kernel/yama/ptrace_scope net/mptcp/enabled dev/tty/ldisc_autoload; do echo $f=$(cat /proc/sys/$f 2>/dev/null || echo none); done|kernel/unprivileged_bpf_disabled=2~kernel/unprivileged_userns_clone=1~kernel/apparmor_restrict_unprivileged_userns=none~user/max_user_namespaces=5801~kernel/perf_event_paranoid=3~kernel/io_uring_disabled=0~kernel/modules_disabled=0~net/core/bpf_jit_harden=0~vm/nr_hugepages=0~vm/nr_overcommit_hugepages=0~kernel/kptr_restrict=0~kernel/yama/ptrace_scope=0~net/mptcp/enabled=1~dev/tty/ldisc_autoload=1~
+F|cut -d' ' -f1 /proc/modules | sort|aesni_intel~ata_generic~ata_piix~autofs4~binfmt_misc~bochs~button~ccp~configfs~crc16~crc32_pclmul~crc32c_generic~crc32c_intel~crct10dif_pclmul~cryptd~crypto_simd~drm~drm_kms_helper~drm_ttm_helper~drm_vram_helper~efi_pstore~evdev~ext4~failover~floppy~gf128mul~ghash_clmulni_intel~i2c_piix4~i2c_smbus~intel_rapl_common~intel_rapl_msr~ip_tables~irqbypass~jbd2~joydev~kvm~kvm_amd~libata~mbcache~net_failover~nfnetlink~pcspkr~psmouse~qemu_fw_cfg~scsi_common~scsi_mod~serio_raw~sha1_ssse3~sha256_ssse3~sha512_ssse3~sunrpc~ttm~vga16fb~vgastate~virtio_blk~virtio_net~vmw_vmci~vmw_vsock_virtio_transport_common~vmw_vsock_vmci_transport~vsock~vsock_loopback~x_tables~
+F|id plain; id lab|uid=1001(plain) gid=1001(plain) groups=1001(plain)~uid=1000(lab) gid=1000(lab) groups=1000(lab),24(cdrom),25(floppy),29(audio),30(dip),44(video),46(plugdev),100(users)~
+@@|bpf-for-accounts|default|shut|nothing changed
+F|cat /proc/sys/kernel/unprivileged_bpf_disabled|2~
+A|plain|bpfprog|no|EPERM
+A|plain|bpfprog cgroup_skb|no|EPERM
+A|plain|bpfmap array|no|EPERM
+A|plain|bpfmap hash|no|EPERM
+A|plain|bpfmap sockmap|no|EPERM
+A|plain|bpfids prog|no|EPERM
+A|plain|cbpf|in|classic filter set
+A|plain|seccomp|in|classic filter set
+A|plain|--ns bpfprog|no|EPERM
+A|plain|--ns bpfmap array|no|EPERM
+A|plain|--ns bpfmap sockmap|no|EPERM
+A|plain|--ns bpftoken|no|EPERM
+A|box|bpfprog|no|EPERM
+A|box|bpfmap array|no|EPERM
+A|box|bpfmap sockmap|no|EPERM
+A|boxall|bpfprog|in|program loaded
+A|boxall|bpfmap sockmap|in|map made
+@@|perf-for-accounts|default|shut|nothing changed
+F|cat /proc/sys/kernel/perf_event_paranoid|3~
+A|plain|perf own|no|EACCES
+A|plain|perf own-kernel|no|EACCES
+A|plain|perf hardware|no|EACCES
+A|plain|perf breakpoint|no|EACCES
+A|plain|perf tracepoint|no|EACCES
+A|plain|perf cpu|no|EACCES
+A|plain|perf uprobe|no|EACCES
+A|plain|hwbp|in|breakpoint set and taken back
+A|plain|--ns perf own|no|EACCES
+A|plain|--ns perf breakpoint|no|EACCES
+A|box|perf own|no|EACCES
+A|box|perf breakpoint|no|EACCES
+A|box|hwbp|in|breakpoint set and taken back
+A|boxall|perf own|in|counter opened
+@@|tracing-files|default|shut|nothing changed
+F|stat -c '%a %U %G %n' /sys/kernel/tracing /sys/kernel/debug; grep -E ' (tracefs|debugfs) ' /proc/mounts|700 root root /sys/kernel/tracing~700 root root /sys/kernel/debug~debugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0~tracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0~
+A|plain|ls /sys/kernel/tracing|no|EACCES
+A|plain|ls /sys/kernel/debug/tracing|no|EACCES
+A|plain|open /sys/kernel/tracing/trace_marker w|no|EACCES
+A|plain|open /sys/kernel/tracing/uprobe_events w|no|EACCES
+A|plain|--ns mount tracefs|no|EPERM
+A|plain|--ns mount debugfs|no|EPERM
+A|plain|--ns ls /sys/kernel/tracing|no|EACCES
+A|lab|ls /sys/kernel/tracing|no|EACCES
+@@|selinux-on|default|shut|nothing changed
+F|cat /sys/kernel/security/lsm; echo; ls -d /sys/fs/selinux; cat /proc/self/attr/current|lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm~ls: cannot access '/sys/fs/selinux': No such file or directory~unconfined~
+A|plain|sock 16 3 7|in|socket
+A|plain|there /sys/fs/selinux/policy|no|not there
+A|plain|read /proc/self/attr/current|in|unconfined
+@@|kernel-has-the-part|default|shut|nothing changed: calls into parts that the config leaves out
+F|grep -cE '^CONFIG_' /boot/config-$(uname -r) 2>/dev/null; zcat /proc/config.gz 2>/dev/null | wc -l|0~
+A|plain|policy 7|no|EINVAL
+A|plain|coresched|no|EINVAL
+A|plain|corecreate|no|EINVAL
+A|plain|sock 9 5|no|EAFNOSUPPORT
+A|plain|sock 45 2|no|EAFNOSUPPORT
+A|plain|--ns newlink amt|no|ENOTSUP
+A|root|run modprobe amt|no|ends with 1: modprobe: FATAL: Module amt not found in directory /lib/modules/6.12.122+deb13-amd64
+A|root|run modprobe x25|no|ends with 1: modprobe: FATAL: Module x25 not found in directory /lib/modules/6.12.122+deb13-amd64
+A|root|run modprobe netdevsim|no|ends with 1: modprobe: FATAL: Module netdevsim not found in directory /lib/modules/6.12.122+deb13-amd64
+A|root|run modprobe virt_wifi|no|ends with 1: modprobe: FATAL: Module virt_wifi not found in directory /lib/modules/6.12.122+deb13-amd64
+A|root|policy 7|no|EINVAL
+A|root|coresched|no|EINVAL
+A|root|corecreate|no|EINVAL
+A|root|newlink amt ap1|no|ENOTSUP
+A|root|there /sys/kernel/sched_ext|no|not there
+@@|kvm-host|default|shut|a guest without nested virtualisation
+F|ls -l /dev/kvm; grep -E '^kvm' /proc/modules; grep -owE 'vmx|svm' /proc/cpuinfo | sort -u; systemd-detect-virt|crw-rw---- 1 root kvm 10, 232 Jan  2 09:01 /dev/kvm~kvm_amd 221184 0 - Live 0xffffffffc0930000~kvm 1409024 1 kvm_amd, Live 0xffffffffc07d7000~svm~kvm~
+A|plain|kvm|no|EACCES
+A|root|run modprobe kvm|in|done
+A|root|there /dev/kvm|in|/dev/kvm
+A|root|run modprobe kvm_amd|in|done
+A|root|run modprobe kvm_intel|no|ends with 1: modprobe: ERROR: could not insert 'kvm_intel': Operation not supported
+A|root|there /dev/kvm|in|/dev/kvm
+@@|gpio-chip|default|shut|nothing changed
+F|ls -l /dev/gpiochip*; ls /sys/class/gpio /sys/bus/gpio/devices|ls: cannot access '/dev/gpiochip*': No such file or directory~/sys/bus/gpio/devices:~~/sys/class/gpio:~export~unexport~
+A|plain|there /dev/gpiochip*|no|not there
+@@|hugepages|default|shut|nothing changed
+F|grep -E '^(HugePages_Total|HugePages_Surp|Hugetlb)' /proc/meminfo; cat /proc/sys/vm/nr_overcommit_hugepages|HugePages_Total:       0~HugePages_Surp:        0~Hugetlb:               0 kB~0~
+A|plain|fork_huge|no|ENOMEM
+@@|dax-disk|default|shut|nothing changed
+F|ls -l /dev/pmem* /dev/dax*; grep -wE 'dax(=[a-z]+)?' /proc/mounts|ls: cannot access '/dev/pmem*': No such file or directory~ls: cannot access '/dev/dax*': No such file or directory~
+A|plain|there /dev/pmem*|no|not there
+A|plain|there /dev/dax*|no|not there
+@@|graphics-card|default|shut|the standard screen of a virtual machine
+F|ls -l /dev/dri; grep -wE '^(amdgpu|i915|xe|nouveau|vmwgfx|radeon|gpu_sched)' /proc/modules; for c in /sys/class/drm/card?; do basename $(readlink $c/device/driver); done|total 0~drwxr-xr-x 2 root root      60 Jan  2 09:01 by-path~crw-rw---- 1 root video 226, 0 Jan  2 09:01 card0~bochs-drm~
+A|plain|drm /dev/dri/card0|no|EACCES
+A|plain|there /dev/dri/renderD*|no|not there
+A|lab|drm /dev/dri/card0|in|driver bochs-drm
+A|plain|ifname amdgpu|no|ENODEV
+A|plain|ifname i915|no|ENODEV
+A|plain|ifname vmwgfx|no|ENODEV
+A|plain|module vmwgfx|no|not loaded
+A|plain|module amdgpu|no|not loaded
+@@|wifi-card|default|shut|nothing changed
+F|ls /sys/class/ieee80211; grep -E '^(cfg80211|mac80211) ' /proc/modules|ls: cannot access '/sys/class/ieee80211': No such file or directory~
+A|plain|there /sys/class/ieee80211/*|no|not there
+@@|bluetooth-adapter|default|shut|nothing changed
+F|ls /sys/class/bluetooth; grep -E '^bluetooth ' /proc/modules; ls -l /dev/vhci /dev/rfkill|ls: cannot access '/sys/class/bluetooth': No such file or directory~crw------- 1 root root 10, 242 Jan  2 09:01 /dev/rfkill~crw------- 1 root root 10, 137 Jan  2 09:01 /dev/vhci~
+A|plain|there /sys/class/bluetooth/*|no|not there
+A|plain|open /dev/vhci|no|EACCES
+A|lab|open /dev/vhci|no|EACCES
+@@|sound-card|default|shut|no sound card
+F|cat /proc/asound/cards; ls -l /dev/snd; getent group audio | cut -d: -f1,3; grep -E '^snd' /proc/modules | cut -d' ' -f1|cat: /proc/asound/cards: No such file or directory~total 0~crw-rw---- 1 root audio 116,  1 Jan  2 09:01 seq~crw-rw---- 1 root audio 116, 33 Jan  2 09:01 timer~audio:29~
+A|plain|open /dev/snd/seq|no|EACCES
+A|plain|open /dev/snd/timer|no|EACCES
+A|plain|there /dev/snd/pcm*|no|not there
+A|plain|there /dev/snd/controlC*|no|not there
+A|plain|open /dev/dsp|no|ENOENT
+@@|usb-gadget|default|shut|nothing changed
+F|ls /sys/class/udc; grep -E '^(libcomposite|udc_core|usb_f_)' /proc/modules|ls: cannot access '/sys/class/udc': No such file or directory~
+A|plain|there /sys/class/udc/*|no|not there
+@@|wpan-card|default|shut|nothing changed
+F|ls /sys/class/ieee802154 /sys/class/net/wpan*; grep -E '^(mac802154|ieee802154)' /proc/modules|ls: cannot access '/sys/class/ieee802154': No such file or directory~ls: cannot access '/sys/class/net/wpan*': No such file or directory~
+A|plain|sock 36 2|no|EAFNOSUPPORT
+A|plain|sock 36 3|no|EAFNOSUPPORT
+@@|network-disk|default|shut|nothing mounted
+F|awk '{print $3}' /proc/mounts | sort | uniq -c; ls /sys/class/nvme /sys/class/nvme-fabrics; ls -l /dev/nvme*|      1 autofs~      1 binfmt_misc~      1 bpf~      1 cgroup2~      1 configfs~      1 debugfs~      1 devpts~      1 devtmpfs~      1 ext4~      1 fusectl~      1 hugetlbfs~      1 mqueue~      1 proc~      1 pstore~      1 rpc_pipefs~      1 securityfs~      1 sysfs~      5 tmpfs~      1 tracefs~ls: cannot access '/sys/class/nvme': No such file or directory~ls: cannot access '/sys/class/nvme-fabrics': No such file or directory~ls: cannot access '/dev/nvme*': No such file or directory~
+@@|disk-type-mounted|default|shut|nothing mounted
+F|awk '{print $3}' /proc/mounts | sort -u|autofs~binfmt_misc~bpf~cgroup2~configfs~debugfs~devpts~devtmpfs~ext4~fusectl~hugetlbfs~mqueue~proc~pstore~rpc_pipefs~securityfs~sysfs~tmpfs~tracefs~
+A|plain|mount btrfs|no|EPERM
+A|plain|mount xfs|no|EPERM
+A|plain|open /dev/vda r|no|EACCES
+A|plain|open /dev/btrfs-control|no|EACCES
+A|plain|open /dev/loop-control|no|EACCES
+A|plain|open /dev/loop0|no|ENOENT
+@@|storage-server|default|shut|nothing set up
+F|grep -E '^(ksmbd|nfsd|target_core_mod|iscsi_target_mod|nvmet|rtrs_server|tipc|rds) ' /proc/modules; ls -l /dev/vhost-scsi /dev/nvme-fabrics; ls /sys/kernel/config; ss -Hltun | awk '{print $1,$5}'|ls: cannot access '/dev/vhost-scsi': No such file or directory~ls: cannot access '/dev/nvme-fabrics': No such file or directory~
+A|plain|sock 30 4|no|EAFNOSUPPORT
+A|plain|sock 21 5|no|EAFNOSUPPORT
+A|plain|sockdiag 30|no|ENOENT
+A|plain|genl TIPCv2|no|ENOENT
+A|plain|genl TIPC|no|ENOENT
+A|plain|genl nfsd|no|ENOENT
+A|plain|genl KSMBD_GENL|no|ENOENT
+A|plain|genl SMBD_GENL|no|ENOENT
+A|plain|subsys 1 16|no|ENOENT
+A|plain|module tipc|no|not loaded
+A|plain|module rds|no|not loaded
+A|plain|module ksmbd|no|not loaded
+A|plain|module target_core_mod|no|not loaded
+A|plain|module nvmet|no|not loaded
+@@|xen-or-hyperv|default|shut|KVM or plain emulation
+F|systemd-detect-virt; ls /sys/hypervisor /sys/bus/xen /sys/bus/vmbus; cat /sys/hypervisor/type|kvm~ls: cannot access '/sys/bus/vmbus': No such file or directory~/sys/bus/xen:~devices~drivers~drivers_autoprobe~drivers_probe~uevent~~/sys/hypervisor:~cat: /sys/hypervisor/type: No such file or directory~
+A|plain|there /sys/bus/vmbus/devices/*|no|not there
+A|plain|there /sys/bus/xen/devices/*|no|not there
+@@|md-raid|default|shut|nothing set up
+F|cat /proc/mdstat; grep -E '^(md_mod|raid|dm_raid)' /proc/modules; ls -l /dev/md*|cat: /proc/mdstat: No such file or directory~ls: cannot access '/dev/md*': No such file or directory~
+A|plain|there /dev/md*|no|not there
+A|plain|open /dev/mapper/control|no|EACCES
+A|lab|open /dev/mapper/control|no|EACCES
+@@|driver-of-a-device|default|shut|virtio network and disk only
+F|for n in /sys/class/net/*; do echo $(basename $n) $(basename $(readlink $n/device/driver) 2>/dev/null); done; ls /sys/class/nvme /sys/class/infiniband /sys/class/tee /sys/class/ipmi /sys/class/scsi_host /sys/class/video4linux /sys/class/iommu /sys/kernel/iommu_groups|eth0 virtio_net~lo~ls: cannot access '/sys/class/nvme': No such file or directory~ls: cannot access '/sys/class/infiniband': No such file or directory~ls: cannot access '/sys/class/tee': No such file or directory~ls: cannot access '/sys/class/ipmi': No such file or directory~ls: cannot access '/sys/class/video4linux': No such file or directory~/sys/class/iommu:~~/sys/class/scsi_host:~host0~host1~~/sys/kernel/iommu_groups:~
+A|plain|there /sys/class/nvme/*|no|not there
+A|plain|there /sys/class/infiniband/*|no|not there
+A|plain|there /dev/tee*|no|not there
+A|plain|there /dev/ipmi*|no|not there
+A|plain|there /dev/video*|no|not there
+A|plain|there /dev/mmcblk*|no|not there
+NOTE|from here on parts get loaded by the account
+A|plain|genl nl80211|in|family 35
+A|plain|module cfg80211|in|loaded
+A|plain|there /sys/class/ieee80211/*|no|not there
+A|plain|bt hci|in|adapters 0
+A|plain|bt l2cap|no|EHOSTUNREACH
+A|plain|bt sco|no|EHOSTUNREACH
+A|plain|bt rfcomm|no|EHOSTUNREACH
+A|plain|bt iso|no|EPROTONOSUPPORT
+A|plain|module bluetooth|in|loaded
+A|plain|there /sys/class/bluetooth/*|no|not there
+A|lab|bt hci|in|adapters 0
+A|plain|rdmaclient uverbs|no|EINVAL
+A|plain|module ib_uverbs|no|not loaded
+A|plain|module ib_core|in|loaded
+A|plain|there /dev/infiniband/*|no|not there
+A|plain|rdmanew rxe lo|no|EPERM
+A|plain|rdmanew siw lo|no|EPERM
+A|plain|ldisc 15|no|EPERM
+A|plain|module hci_uart|in|loaded
+A|plain|module btrtl|in|loaded
+A|plain|sockdiag 40|in|answered
+A|plain|module vsock|in|loaded
+A|lab|open /dev/snd/seq|in|open
+A|lab|sndseq|in|client 128
+A|lab|open /dev/snd/timer|in|open
+A|lab|module snd_seq|in|loaded
+A|lab|module snd_pcm|no|not loaded
+A|lab|there /dev/snd/pcm*|no|not there
+A|plain|open /dev/snd/seq|no|EACCES
+A|plain|--ns mount nfsd|no|EPERM
+A|plain|--ns mount cifs none /mnt username=x|no|EINVAL
+A|plain|--ns mount smb3|no|EINVAL
+A|plain|--ns mount nfs|no|EINVAL
+A|plain|--ns mount 9p|no|EPERM
+A|plain|--ns mount afs none /mnt source=x|no|EINVAL
+A|plain|--ns mount ceph|no|EINVAL
+A|plain|--ns mount functionfs|no|ENODEV
+A|plain|--ns mount btrfs /dev/vda|no|EPERM
+A|plain|--ns mount f2fs /dev/vda|no|EPERM
+A|plain|--ns mount xfs /dev/vda|no|EPERM
+A|plain|--ns mount ocfs2 /dev/vda|no|EPERM
+A|plain|--ns mount jfs /dev/vda|no|EPERM
+A|plain|--ns mount hfs /dev/vda|no|EPERM
+A|plain|--ns mount zonefs /dev/vda|no|EPERM
+A|plain|--ns mount ipathfs|no|EPERM
+A|plain|--ns mount udf /dev/vda|no|EPERM
+A|plain|--ns mount selinuxfs|no|ENODEV
+A|plain|--ns mount bpf|no|EPERM
+A|plain|--ns mount rpc_pipefs|no|EPERM
+A|plain|--ns mount ext4 /dev/vda|no|EPERM
+A|plain|genl nfsd|in|family 36
+A|plain|genlcmd nfsd 1 1 dump|in|command 1 taken
+A|plain|genlcmd nfsd 2|no|EPERM
+A|plain|genlcmd nfsd 3|in|command 3 taken
+A|plain|genlcmd nfsd 6|no|EPERM
+A|plain|--ns genlcmd nfsd 2|no|EPERM
+A|plain|--ns genlcmd nfsd 6|no|EPERM
+F|parts that an ordinary account had loaded in this block|9p 9pnet auth_rpcgss blake2b_generic bluetooth btbcm btintel btqca btrfs btrtl cdrom ceph cfg80211 cifs cifs_arc4 cifs_md4 crc32_generic crc_itu_t dca dns_resolver ecdh_generic f2fs fcrypt grace hci_uart hfs ib_core ib_qib ib_uverbs ip6_udp_tunnel jfs kafs libceph libcomposite libcrc32c lockd lz4_compress lz4hc_compress netfs nfs nfs_acl nfsd nls_ucs2_utils nls_utf8 ocfs2 ocfs2_nodemanager ocfs2_stackglue pcbc quota_tree raid6_pq rdmavt rfcomm rfkill rxrpc snd snd_seq snd_seq_device snd_timer soundcore udc_core udf udp_tunnel usb_common usb_f_fs vsock_diag xfs xor zonefs 
+END|7.09
+Powering off.

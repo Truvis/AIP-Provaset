@@ -1,0 +1,51 @@
+# Tries the conditions of the kernel (docs/AUTHORING.md section 9) on a virtual machine with one
+# build of Debian's kernel: every door once open and once shut. The answers are files to download.
+# Nothing is published here, and no job has a secret or a write permission.
+#
+# Push a branch lab-conditions/<build>, such as lab-conditions/6.12.124-1, or start it by hand.
+name: lab-conditions
+
+on:
+  push:
+    branches:
+      - lab-conditions/**
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "The build of the kernel, such as 6.12.124-1"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [base, open, doors, knock, devices, block, block-start, bpfroot, usb, ways]
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Let the lab use the virtualisation of this machine
+        run: sudo chmod 666 /dev/kvm && ls -l /dev/kvm && grep -m1 'model name' /proc/cpuinfo
+      - name: Try the doors
+        env:
+          BUILD: ${{ inputs.build || github.ref_name }}
+          PART: ${{ matrix.part }}
+        run: |
+          build=${BUILD##*/}
+          lab/conditions/build.sh "$build" /tmp/images
+          lab/conditions/run.sh /tmp/images "$PART" "/tmp/answers/$PART.txt"
+          cat "/tmp/answers/$PART.txt"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: answers-${{ matrix.part }}
+          path: /tmp/answers
+          retention-days: 14

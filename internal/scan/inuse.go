@@ -44,7 +44,8 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 			out, err = &seen{facts: facts}, nil
 		}
 	}()
-	parts := inuse.New(facts, t.Live(), s.data.KernelParts(), nil).Parts
+	rules := s.data.Applies(facts.OS).Rules
+	parts := inuse.New(facts, t.Live(), s.data.KernelParts(), nil, rules).Parts
 	flaws, packages, asks := kernelFlaws(tr.Findings), flawedPackages(facts, tr.Findings), applies.Wants(s.data.Applies(facts.OS), tr.Findings, parts)
 	got := &used{}
 	_, lost := s.guard(ctx, t, func() (*model.Facts, error) {
@@ -63,7 +64,7 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 	if got.depends != nil {
 		facts.Depends = got.depends
 	}
-	out.use, out.parts = inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel), parts
+	out.use, out.parts = inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel, rules), parts
 	tr.Inventory = inuse.Inventory(facts)
 	return out, nil
 }
@@ -164,13 +165,14 @@ func (s *scanner) lookAtKernel(ctx context.Context, t collect.Transport, facts *
 		}
 		return nil, nil
 	}
-	place, ok := inuse.New(facts, t.Live(), parts, nil).Place()
+	place, ok := inuse.New(facts, t.Live(), parts, nil, s.data.Applies(facts.OS).Rules).Place()
 	kernel, out := collect.KernelParts(ctx, t, facts, func(m *kernelparts.Machine) bool {
 		return ok && slices.ContainsFunc(flaws, func(id string) bool { return parts.Missing(id, place, m) })
 	})
 	if out != nil && ok {
-		out.Tree = place.Tree.Name
+		out.Tree, out.TreeVersion = place.Tree.Name, place.Tree.Version
 		out.Proven = place.Proven && kernel.SameBuild && kernel.Settings != nil
+		out.NotCompared = place.NotCompared
 	}
 	return kernel, out
 }

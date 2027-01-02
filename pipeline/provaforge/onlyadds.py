@@ -19,6 +19,13 @@ no others, whatever the branch is called:
 The same holds for the owner when the branch begins with daily/ or weekly/, or the
 title with "Checks of": that is the run, which may work with the account of the owner.
 
+A branch that begins with readings/ is of the run too, and no work of this kind: readers of
+the run say there whether an answer about the kernel holds for a new build (docs/AUTHORING.md
+section 9.1). Such an answer can put a flaw behind the others, so the check is red, as it is
+for every other file. That the account of the owner has opened it counts for nothing there,
+because the run may work with it. The owner approves it, or brings it in with a pull request
+from a branch with another name.
+
 Each check comes with its proof, which names these very bytes and says that every line of
 the gate passed. So a check that did not go through the last gate does not get in by mistake.
 
@@ -59,6 +66,7 @@ from . import ledger, versions
 
 BRANCHES = ("daily/", "weekly/")
 TITLE = "Checks of "
+READINGS = "readings/"  # the branch of a run that only the owner takes in
 MAX_FILES = 60
 MAX_BYTES = 512 * 1024
 TAKEN_OUT, MADE_AGAIN, DAYS = 2, 12, 14  # checks that runs may take out, and make again, in so many days. A run has six places
@@ -370,10 +378,11 @@ class GitHub:
             return login.casefold() == str(owner.get("login", "")).casefold()
         return (self.ask(f"collaborators/{urllib.parse.quote(login, safe='')}/permission") or {}).get("permission") == "admin"
 
-    def person(self, number: int, pull: dict[str, Any], by: str) -> str:
-        """Why a person stands behind what is in a pull request now, or "". by is whose act has started the check: the last push, mostly."""
+    def person(self, number: int, pull: dict[str, Any], by: str, *, opened: bool = True) -> str:
+        """Why a person stands behind what is in a pull request now, or "". by is whose act has started the check: the last push, mostly.
+        opened: whether it is enough that the owner has opened it. For what a run may have opened with his account it is not."""
         owner, author = pull["base"]["repo"].get("owner") or {}, (pull.get("user") or {}).get("login", "")
-        if self.owns(author, owner) and self.owns(by, owner):
+        if opened and self.owns(author, owner) and self.owns(by, owner):
             return f"{author} owns the repository and has opened it"
         last: dict[str, dict[str, Any]] = {}
         for review in self.pages(f"pulls/{number}/reviews"):
@@ -417,8 +426,8 @@ def main(argv: list[str] | None = None) -> int:
         hub = GitHub(args.repo)
         pull = hub.need(f"pulls/{args.pull}")
         branch = pull["head"]["ref"]
-        run = of_the_run(branch, pull["title"])
-        if not run and (why := hub.person(args.pull, pull, args.by)):
+        run, readings = of_the_run(branch, pull["title"]), branch.casefold().startswith(READINGS)
+        if not run and (why := hub.person(args.pull, pull, args.by, opened=not readings)):
             print(f"onlyadds: {why}. Nothing to check here")
             return 0
         if (pull["head"]["repo"] or {}).get("full_name") != pull["base"]["repo"]["full_name"]:
@@ -426,6 +435,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if not run:
             help_of_the_owner = "onlyadds: everything else needs a person who owns the repository. Approve it on its page, then start this check again"
+            if readings:
+                help_of_the_owner = ("onlyadds: that is right. Two readers of a run have said whether an answer about the kernel holds for a new build, and nobody else has looked. Somebody who owns the repository looks at it and "
+                                     "approves it on its page, then starts this check again. Or, when it was opened with that very account, brings it in from a branch with another name (docs/AUTHORING.md section 9.1)")  # fmt: skip
         changes, now = from_github(hub, args.pull, pull)
     wrong = judge(changes, now, branch=branch, today=_today())
     for text in wrong:

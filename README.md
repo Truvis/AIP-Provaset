@@ -74,7 +74,7 @@ Compare its host key: run the next line there too, and paste the answer. Provase
 </picture>
 </a>
 
-The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1, the one build whose flaws were read. With another kernel most of its flaws are "Not checked" ([why](#what-is-not-ready)).
+The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1. Its flaws were read, and so were those of 6.12.124-1. With most other kernels they are "Not checked" ([why](#what-is-not-ready)).
 
 **8. Make a report:** Reports, **Make PDF**, then the button with PDF at the top right. There are five kinds, once or regularly, also as Word, Excel, CSV or text.
 
@@ -88,7 +88,7 @@ The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1, the
 | Afterwards | Do this |
 | --- | --- |
 | New version data | `scripts/get-version-data.sh`, every night, at the latest every 14 days ([how](docs/CONSOLE_GUIDE.md#9-every-day-every-month)) |
-| Update Provaset | `git pull`, then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
+| Update Provaset | `git pull`, then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start. When it ends with `ONE MORE STEP`, run that command too |
 | Backup | `scripts/backup-console.sh` |
 | Checks for attacked flaws, built every day and read by nobody | `scripts/take-daily-checks.sh`, when the repository has them ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)). They can find more and hide nothing |
 | Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |
@@ -102,7 +102,7 @@ Never open the console to the internet: it holds the keys to your machines. Ever
 
 The machine for Provaset, and some to scan:
 
-- **One Debian 13.** It has the most answers to "Does it apply here?": 50 packages and one build of the kernel were read, in the versions of December 2026. Everything else is mostly "Not checked".
+- **One Debian 13.** It has the most answers to "Does it apply here?": 49 packages were read, in the versions of December 2026, and the kernels 6.12.122-1 and 6.12.124-1. Everything else is mostly "Not checked".
 - **One or two with Ubuntu, Debian 12, Red Hat, Rocky or Alma** that lack some updates. Update them, and see that the flaws close.
 - **A server whose programs you know,** to compare what runs there with what Provaset says.
 - **A virtual machine with Windows 11, Server 2022 or Server 2025,** with a snapshot.
@@ -179,7 +179,7 @@ Then remove the machine in the console: its page, the pencil, **Remove it**. Wit
 
 - **No person has approved a check or version data.** The 19 checks were written by a model, the version data by a program from public lists. Reports and Settings, Detection content say so.
 - **The daily run that builds new checks is not switched on** ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)).
-- **The kernel answers hold for one build of Debian 13:** 6.12.122-1. Debian has 6.12.124-1 by now, and there most flaws of the kernel are "Not checked" until the answers are carried over.
+- **The kernel answers are for the usual kernel of Debian 13,** and two builds of it were read: 6.12.122-1 and 6.12.124-1. The next build takes over by itself what code can show to be the same. The rest is "Not checked" until somebody has read it. So are flaws that became known after the reading, and the cloud kernel and the real-time kernel.
 - **The 12 harmless tests are not in a fresh installation.** They need a key of their own and a set-up on GitHub ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)).
 - **Windows** was tried from the command line on fresh machines with Server 2022, Server 2025 and Windows 11 for ARM, and on none that people use. Not tried: the console with a real Windows, Windows 11 on Intel or AMD, Windows 10, Server 2019. Exchange, Office and the other programs: written answers only. Domain controllers are refused.
 - **Devices and VMware:** no real appliance was asked. The ways in were tried with simulators, VyOS and written answers.

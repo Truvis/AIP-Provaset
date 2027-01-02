@@ -358,12 +358,27 @@ func TestKernelParts(t *testing.T) {
 	if fact.Release != rel || !slices.Equal(fact.Loaded, []string{"nf_tables", "snd_hda"}) || fact.OnDisk != 4 || fact.BuiltIn != 1 || fact.Blocked != 1 || len(fact.NotKnown) != 0 {
 		t.Errorf("for the report: %+v", fact)
 	}
-	if other, _ := KernelParts(context.Background(), newScript(answers...), facts("6.12.90-2", "6.12.90-3"), nil); other.SameBuild || other.Built != nil {
-		t.Errorf("another build of the same name lies on the disk: %+v", other)
+	if fact.Settings != SettingsDigest(config) {
+		t.Errorf("the number of the settings: %q", fact.Settings)
+	}
+	if other, fact := KernelParts(context.Background(), newScript(answers...), facts("6.12.90-2", "6.12.90-3"), nil); other.SameBuild || other.Built != nil || fact.Settings != "" {
+		t.Errorf("another build of the same name lies on the disk: %+v %+v", other, fact)
 	}
 	none, fact := KernelParts(context.Background(), newScript(), facts("6.12.90-2", "6.12.90-2"), nil)
 	if none.Loaded != nil || none.BuiltIn != nil || none.OnDisk != nil || none.Settings != nil || len(fact.NotKnown) != 5 {
 		t.Errorf("a machine that tells nothing: %+v %q", none, fact.NotKnown)
+	}
+}
+
+// The pipeline makes the same number from the package with the settings. The test
+// test_the_number_of_the_settings_is_the_one_of_the_scanner there has this text too.
+func TestSettingsDigest(t *testing.T) {
+	text := "#\n# Linux/x86 6.12.122 Kernel Configuration\n#\nCONFIG_CC_VERSION_TEXT=\"gcc (Debian 14.2.0-19) 14.2.0\"\nCONFIG_B=m\n# CONFIG_A is not set\nCONFIG_A1=12\nCONFIG_A=y\n\n# end of it\n"
+	if got := SettingsDigest(text); got != "bccea718fdde280450995c237eebb2237a99418ce80ac8c8870b2c2f98cbf7de" {
+		t.Errorf("%s", got)
+	}
+	if SettingsDigest(text) == SettingsDigest(strings.Replace(text, "CONFIG_B=m", "CONFIG_B=y", 1)) || SettingsDigest(text) != SettingsDigest(strings.TrimSpace(text)) {
+		t.Error("another setting makes another number, and nothing else does")
 	}
 }
 

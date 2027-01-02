@@ -77,6 +77,11 @@ var (
 	// runs.
 	debSymbols = regexp.MustCompile(`-dbg(sym)?$`)
 
+	// debNoTool and rpmNoTool are the packages of a kernel that bring no program: the kernel
+	// itself, its parts, headers, documents and the packages that only pull in others.
+	debNoTool = regexp.MustCompile(`^(linux-(image|modules|headers|libc-dev|source|doc|config|support|compiler|buildinfo|bpf-dev)|(proxmox|pve)-(default-)?(kernel|headers))`)
+	rpmNoTool = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*(-(core|modules|uki|headers|cross-headers|devel|doc|abi|srpm|debuginfo|selftests)([-.].*)?)?$`)
+
 	debModules = regexp.MustCompile(`^linux-modules-[0-9]`)
 	rpmModules = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*-modules(-core)?$`)
 )
@@ -105,6 +110,19 @@ func IsImage(eco model.Ecosystem, name string) bool {
 		return rpmImage.MatchString(name)
 	case model.EcosystemAPK:
 		return apkSource.MatchString(name)
+	}
+	return false
+}
+
+// IsTool reports whether a binary package built from a kernel source brings a program of its
+// own, such as perf or bpftool. A flaw in its files is a flaw of the kernel for the feeds. A
+// package that nobody here knows counts as one.
+func IsTool(eco model.Ecosystem, name string) bool {
+	switch eco {
+	case model.EcosystemDeb:
+		return !debNoTool.MatchString(name)
+	case model.EcosystemRPM:
+		return !rpmNoTool.MatchString(name) && !rpmImage.MatchString(name)
 	}
 	return false
 }

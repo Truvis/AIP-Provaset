@@ -19,8 +19,8 @@ from provaforge.bundles.build import build
 from provaforge.bundles.download import Downloads
 from provaforge.bundles.model import FeedError
 from provaforge.release import release
-from provaforge.signing import SigningKey
-from provaforge.util import read_json
+from provaforge.signing import SigningError, SigningKey, sign_index
+from provaforge.util import PipelineError, pretty_json, read_json
 
 ROOT = Path(__file__).resolve().parents[2]
 DEV = SigningKey("dev-applies", Ed25519PrivateKey.from_private_bytes(bytes(range(7, 39))))
@@ -39,9 +39,9 @@ def flaws(ids, takes, package="linux", versions=("6.12.122-1",), checked=("check
     return {"package": package, "versions": list(versions), "ids": ids, "all": takes, "read_by": ["reader"], "checked_by": list(checked)}
 
 
-def lines(conditions, body, time="2026-12-22T00:00:00Z"):
-    head = {"kind": "applies", "schema_version": "1.0", "distro": "debian", "release": "13", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": time, "url": write.URLS["debian"], "licence": write.LICENCE, "conditions": len(conditions)}
-    return [head, *conditions, *body]
+def lines(conditions, body, time="2026-12-22T00:00:00Z", builds=()):
+    head = {"kind": "applies", "schema_version": "1.0", "distro": "debian", "release": "13", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": time, "url": write.URLS["debian"], "licence": write.LICENCE, "conditions": len(conditions), **({"builds": builds} if builds else {})}
+    return rules.in_form([head, *conditions, *body])
 
 
 def put(path, content):
@@ -79,6 +79,19 @@ def test_rules_refuse(where, change, why):
     found = rules.errors(bad)
     assert found and any(why in text for text in found), found
     assert rules.errors(GOOD) == []
+
+
+def test_a_flaw_can_take_something_else_in_a_later_version():
+    """One line for each, each about its own versions, and the newest one last: the scanner names that one where nobody has read a version."""
+    def file(*more):
+        return rules.in_form([*GOOD, *(flaws(["2099-0001"], ["bbb"], versions=v) for v in more)])
+
+    assert rules.errors(file(["6.12.123-1", "6.12.124-1"])) == [] and rules.errors(file(["6.12.123-1"], ["6.12.124-1"])) == []
+    for versions in (["6.12.122-1"], ["6.12.122-1", "6.12.124-1"]):
+        assert any("stands twice" in e for e in rules.errors(file(versions)))
+    assert any("read for a newer version" in e for e in rules.errors(file(["6.12.99-1"])))
+    takes = write.read(b"".join(files.dump(line) + b"\n" for line in file(["6.12.123-1"])), "a file").takes
+    assert json.loads(takes["linux", "2099-0001"]) == [[["6.12.122-1"], ["aaa"], True], [["6.12.123-1"], ["bbb"], True]] and len(takes) == 3
 
 
 def test_a_person_has_no_fact_and_no_proof():
@@ -175,22 +188,132 @@ def test_into_a_signed_index(tmp_path, monkeypatch):
         assert "30 flaws, 2 conditions, 1 of them proven." in report and any("stays" not in v and "kept" in str(v) or v != "new" for v in kept["feeds"].values())
 
 
-def test_the_next_build(tmp_path):
-    old, new = tmp_path / "old", tmp_path / "new"
-    for top, text in ((old, "int a;\n"), (new, "int b;\n")):
-        (top / "net").mkdir(parents=True)
-        (top / "net" / "same.c").write_text("int x;\n")
-        (top / "net" / "moved.c").write_text(text)
-    names = {"CVE-2099-0001": ["net/same.c"], "CVE-2099-0002": ["net/same.c", "net/moved.c"]}
-    out, again = carry.carry(GOOD, "linux", "6.12.122-1", "6.12.123-1", lambda cve: carry.same_files(old, new, names.get(cve, ())))
-    assert again == ["CVE-2099-0002", "CVE-2099-0003"], "a flaw whose files nobody knows has to be read again"
-    assert rules.errors(out) == []
-    versions = {cve: line["versions"] for line in out[3:] for cve in line["ids"]}
-    assert versions == {"2099-0001": ["6.12.122-1", "6.12.123-1"], "2099-0002": ["6.12.122-1"], "2099-0003": ["6.12.122-1"]}
-    assert not carry.same_trees(old, new) and carry.same_trees(old, old) and not carry.same_files(old, new, ())
-    (new / "net" / "moved.c").unlink()
-    (new / "net" / "moved.c").symlink_to("/etc/passwd")
-    assert not carry.same_files(old, new, ["net/moved.c"]), "a link is no file with the same bytes"
+LATER = ("6.12.122-1", "6.12.123-1")
+
+
+@pytest.mark.parametrize(("body", "builds", "engine"), [
+    ([flaws(["2099-0001"], ["aaa", "bbb"])], [], "0.6.0"),
+    ([flaws(["2099-0001"], ["aaa", "bbb"], versions=LATER)], [], "0.6.0"),
+    ([flaws(["2099-0001"], ["aaa", "bbb"])], [{"package": "linux", "version": "6.12.122-1"}], "0.7.0"),
+    ([{**flaws(["2099-0001"], ["aaa", "bbb"], versions=LATER), "carried": ["6.12.123-1"]}], [], "0.7.0"),
+    ([{**flaws(["2099-0001"], ["aaa", "bbb"]), "not": ["6.12.123-1"]}], [], "0.7.0"),
+    ([flaws(["2099-0001"], ["aaa"]), flaws(["2099-0001"], ["bbb"], versions=["6.12.123-1"])], [], "0.7.0"),
+], ids=["plain", "two versions", "builds", "carried", "taken back", "two lines"])
+def test_which_engine_the_index_asks_for(tmp_path, monkeypatch, body, builds, engine):
+    """Engine 0.6.0 takes a file with what only 0.7.0 reads for a broken one. With the number it says that it needs an update, and
+    content that it can read goes on coming to it."""
+    monkeypatch.setenv("PROVASET_BIN", str(fake_provaset(tmp_path / "scanner")))
+    content, work, out, unsigned = (tmp_path / name for name in ("content", "work", "bundles", "unsigned.json"))
+    (content / "detections").mkdir(parents=True)
+    (content / "keys").mkdir()
+    (content / "keys" / f"{DEV.key_id}.json").write_bytes(pretty_json(DEV.public_document()))
+    write.write([put(tmp_path / "debian-13.jsonl", lines([condition("aaa"), condition("bbb")], body, builds=builds))], work)
+    downloads = Downloads(tmp_path / "feeds", offline=True)
+    try:
+        build(out, downloads=downloads, content=content, only=(), prepared=[work], now=NOW)
+    finally:
+        downloads.close()
+    approval.record(content, (out / "report.md").read_bytes(), "Jane Example", NOW.date(), [], approval.version_in_use(content))
+    release(content, key=None, bundles=out, index_out=unsigned, now=NOW)
+    index = read_json(unsigned)
+    assert (index["schema_version"], index["min_engine"]) == ("1.6", engine)
+    # The step that signs reads the file itself, and not what the index says about it.
+    below = {"0.7.0": "0.6.0", "0.6.0": "0.5.0"}[engine]
+    unsigned.write_bytes(pretty_json({**index, "min_engine": below}))
+    with pytest.raises(SigningError, match=f"min_engine {below} is too low. The index has parts that need {engine}"):
+        sign_index(unsigned, content, DEV, bundles=out, now=NOW)
+    unsigned.write_bytes(pretty_json(index))
+    assert sign_index(unsigned, content, DEV, bundles=out, now=NOW)["content_version"] == 1
+
+
+@pytest.mark.parametrize("more", [{"carried": ["6.12.123-1"], "versions": list(LATER)}, {"not": ["6.12.123-1"]}])
+def test_a_file_says_which_form_it_has(more):
+    """Somebody writes "not" into a line by hand. The file then has another form, and the message says which."""
+    plain = lines([condition("aaa")], [flaws(["2099-0001"], ["aaa"])])
+    assert plain[0]["schema_version"] == rules.FORMAT and rules.errors(plain) == []
+    changed = [*plain[:2], {**plain[2], **more}]
+    assert rules.errors(changed) == ["line 1: the file calls itself 1.0, and what it says is version 1.1: a build, a version that was carried or taken back, or a second line for a flaw"]
+    assert rules.errors(rules.in_form(changed)) == []
+    assert rules.errors([{**plain[0], "schema_version": rules.BUILDS}, *plain[1:]]) == ["line 1: the file calls itself 1.1, and what it says is version 1.0"]
+
+
+def source(top, files):
+    for name, text in files.items():
+        path = top / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return top
+
+
+# A tunnel needs a key. The flaw is in a.c, and the file gate.c asks for the key.
+SSH = {"a.c": "int a;\n", "b.c": "int b;\n", "gate.c": "return options.permit_tun;\n", "debian/changelog": "one\n", "debian/rules": "build: a\n"}
+PACKAGE = lines([condition("aaa", proven=PROOF), condition("bbb", proven=PROOF)], [flaws(["2099-0001", "2099-0002"], ["aaa"], "openssh", ["1.0-1"]), flaws(["2099-0003"], [["aaa", "bbb"]], "openssh", ["1.0-1"])])
+NAMES = {"CVE-2099-0001": ["a.c"], "CVE-2099-0002": ["a.c", "b.c"], "CVE-2099-0003": ["a.c"]}
+
+
+def carried(tmp_path, change, names=NAMES, gates={"aaa": ["gate.c"]}, file=PACKAGE):  # noqa: B006
+    old, new = source(tmp_path / "old", SSH), source(tmp_path / "new", {**SSH, **change})
+    result = carry.carry(file, "openssh", "1.0-1", "1.0-2", old, new, names, gates)
+    assert rules.errors(result.lines) == []
+    return result
+
+
+def test_another_package_with_the_same_source(tmp_path):
+    result = carried(tmp_path, {"debian/changelog": "two\n"}, None, None)
+    assert not result.again and [line["versions"] for line in result.lines[3:]] == [["1.0-1", "1.0-2"]] * 2 and all(line["checked_by"] for line in result.lines[3:])
+
+
+def test_another_package_with_one_other_file(tmp_path):
+    result = carried(tmp_path, {"b.c": "int c;\n", "c.c": "int d;\n"})
+    assert result.again == {"CVE-2099-0002": "b.c changed", "CVE-2099-0003": "nobody named the files that ask for bbb"}
+    mine = [(line["versions"], line["checked_by"]) for line in result.lines[3:] if "2099-0001" in line["ids"]]
+    assert mine == [(["1.0-1"], ["checker"]), (["1.0-2"], [])], "the second reader has not seen the new one, so it is never Protected there"
+    assert result.not_looked_at == ["c.c"], "another file can let somebody in, and somebody has to look"
+    assert all(line["versions"] == ["1.0-1"] for line in result.lines[3:] if "2099-0002" in line["ids"])
+
+
+@pytest.mark.parametrize(("what", "change", "names", "gates"), [
+    ("the file that asks for the condition lets everybody in", {"gate.c": "return 1;\n"}, NAMES, {"aaa": ["gate.c"]}),
+    ("nobody named the file that asks", {"gate.c": "return 1;\n"}, NAMES, None),
+    ("nobody named the file of the flaw", {"b.c": "int c;\n"}, None, None),
+    ("another way to build it", {"debian/rules": "build: all\n"}, None, None),
+    ("a file that one of them does not have", {"b.c": "int c;\n"}, {"CVE-2099-0001": ["a.c", "z.c"]}, {"aaa": ["gate.c"]}),
+])
+def test_another_package_where_nothing_is_shown(tmp_path, what, change, names, gates):
+    result = carried(tmp_path, change, names, gates)
+    assert "CVE-2099-0001" in result.again and all(line["versions"] == ["1.0-1"] for line in result.lines[3:] if "2099-0001" in line["ids"]), what
+
+
+def test_a_source_that_hides_its_repair(tmp_path):
+    with pytest.raises(PipelineError, match="not applied"):
+        carried(tmp_path, {"debian/patches/series": "CVE-2099-0001.patch\n", "debian/patches/CVE-2099-0001.patch": "-int a;\n"})
+    assert carry.changed_files(source(tmp_path / "a", SSH), source(tmp_path / "b", {**SSH, "debian/patches/series": "x\n", ".pc/applied-patches": "x\n"})) == {"debian/patches/series"}
+    (tmp_path / "b" / "a.c").unlink()
+    (tmp_path / "b" / "a.c").symlink_to("/etc/passwd")
+    assert "a.c" in carry.changed_files(tmp_path / "a", tmp_path / "b"), "a link is no file with the same bytes"
+    with pytest.raises(PipelineError, match="no file of a source"):
+        carried(tmp_path / "c", {"b.c": ""}, {"CVE-2099-0001": ["../a.c"]})
+
+
+def test_what_somebody_took_back_is_not_carried_by_hand(tmp_path):
+    file = [*PACKAGE[:3], {**PACKAGE[3], "not": ["1.0-2"]}, PACKAGE[4]]
+    assert set(carried(tmp_path, {"b.c": "int c;\n"}, file=file).again) >= {"CVE-2099-0001"}
+
+
+@pytest.mark.parametrize(("more", "why"), [
+    ({"versions": ["1", "2"], "carried": ["3"]}, "3 was carried, and is none of the versions"),
+    ({"versions": ["1", "2"], "carried": ["1", "2"]}, "somebody has to have read one"),
+    ({"versions": ["2", "1"]}, "do not stand in their order"),
+    ({"versions": ["1", "2"], "not": ["2"]}, "2 is one of the versions, and the line says that it does not hold there"),
+])
+def test_who_has_read_a_version(more, why):
+    line = {**flaws(["2099-0001"], ["aaa"]), **more}
+    assert any(why in text for text in rules.errors(lines([condition("aaa")], [line])))
+    build = {"package": "linux", "version": "1"}
+    assert any("stands twice" in text for text in rules.errors([{**GOOD[0], "builds": [build, build]}, *GOOD[1:]]))
+    assert rules.errors([{**GOOD[0], "schema_version": rules.BUILDS, "builds": [{**build, "settings": {"amd64": "0" * 64}, "shown": {"0": "1" * 64}, "source": "2" * 64, "rules_of": "0"}]}, *GOOD[1:]]) == []
+    assert rules.errors([{**GOOD[0], "schema_version": rules.BUILDS, "builds": [{**build, "settings": {"amd64": "short"}}]}, *GOOD[1:]])
+    assert any("with which settings 6.12.122-1 of linux was built" in text for text in rules.warnings(GOOD))
 
 
 def test_the_doors_of_real_tests_are_known_to_the_conditions():
@@ -208,6 +331,8 @@ def test_the_doors_of_real_tests_are_known_to_the_conditions():
     for test in tests.values():
         for flaw in test["flaws"]:
             for takes in flaws.get(flaw["id"], []):
+                if takes == {"kernel-source-has-the-code"}:  # a later build that has the repair: nothing there can answer
+                    continue
                 assert any(test["door"] in conditions[name] for name in takes), f"{test['id']} tries a door for {flaw['id']} that none of its conditions names"
     for name, doors in conditions.items():
         for door in doors - {name}:

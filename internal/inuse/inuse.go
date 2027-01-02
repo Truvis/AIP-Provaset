@@ -45,9 +45,13 @@ type Judge struct {
 	release string // of the kernel
 }
 
+// Rules says whether a build of the kernel has the build rules of a tree. asked is false when
+// the content does not know the builds of this kernel one by one.
+type Rules func(source, version, tree string) (shown, asked bool)
+
 // New prepares the answers for a machine. parts and kernel are nil when the content has no
-// parts of the kernel, or when the machine told nothing about them.
-func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine) *Judge {
+// parts of the kernel, or when the machine told nothing about them. rules can be nil.
+func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine, rules Rules) *Judge {
 	j := &Judge{facts: facts, uses: map[string]*model.PackageUse{}, bySource: map[string][]string{}, running: facts.Running, live: live, parts: parts, kernel: kernel}
 	for name, p := range facts.Pkg {
 		source, _ := kernels.Alias(p.EffectiveSource(name), "")
@@ -78,6 +82,11 @@ func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelpa
 	}
 	if b, ok := kernels.Running(facts); ok && facts.OS != nil {
 		j.place, j.placed = parts.TreeFor(facts.OS.ID, b.Source, b.Version)
+		if rules != nil {
+			if shown, asked := rules(b.Source, b.Version, j.place.Tree.Version); asked {
+				j.place = j.place.Compared(shown)
+			}
+		}
 		j.release = b.Version
 	}
 	return j
@@ -216,13 +225,36 @@ func (j *Judge) closed(p model.Part) model.Use {
 func (j *Judge) source(id, source, binary string) model.Use {
 	fact, installed := j.facts.Pkg[binary]
 	if installed && kernels.IsSource(ecosystem(fact.Manager), source) && kernels.IsImage(ecosystem(fact.Manager), binary) {
-		return j.ofKernel(id, binary)
+		u := j.ofKernel(id, binary)
+		// The files with the flaw are in no kernel. A program that was built from the same source
+		// can have them, such as perf, and then the question is what the machine does with that one.
+		if u.How == model.HowNoKernel {
+			if tools := j.tools(); len(tools) > 0 {
+				if t := j.packages(source, tools); t.State.Rank() > u.State.Rank() {
+					return t
+				}
+			}
+		}
+		return u
 	}
 	names := j.bySource[source]
 	if len(names) == 0 && installed {
 		names = []string{binary}
 	}
 	return j.packages(source, names)
+}
+
+// tools are the installed packages with a program from the source of a kernel.
+func (j *Judge) tools() (names []string) {
+	for source, all := range j.bySource {
+		for _, name := range all {
+			if eco := ecosystem(j.facts.Pkg[name].Manager); kernels.IsSource(eco, source) && kernels.IsTool(eco, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func ecosystem(manager string) model.Ecosystem {

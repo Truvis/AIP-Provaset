@@ -295,8 +295,10 @@ FEED_HOSTS = (
     "sofafeed.macadmins.io",
     # The kernel: its flaws, its sources, and what the distributions build of them (kernelparts)
     "git.kernel.org",
+    "kernel.googlesource.com",  # the mirror that git.kernel.org names for single pages
     "cdn.kernel.org",
     "deb.debian.org",
+    "snapshot.debian.org",  # every package that Debian has ever had, for a build of the kernel that the archive no longer keeps
     "archive.ubuntu.com",
 )
 

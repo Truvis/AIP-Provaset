@@ -1,0 +1,24 @@
+BEGIN|6.12.124+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=usb 
+@@|driver-of-a-device|usb-before|shut|a controller for USB, nothing is plugged in
+F|ls /sys/bus/usb/devices|1-0:1.0~2-0:1.0~usb1~usb2~
+A|plain|module usbnet|no|not loaded
+A|plain|module rndis_host|no|not loaded
+A|plain|module cdc_ether|no|not loaded
+A|plain|module snd_usb_audio|no|not loaded
+A|plain|there /proc/asound/card*|no|not there
+A|plain|ifname rndis_host|no|ENODEV
+A|plain|ifname cdc_ether|no|ENODEV
+@@|driver-of-a-device|usb-plug|open|somebody plugs in a network card for USB
+HOST|device_add usb-net,id=u1,bus=x.0
+F|ls /sys/bus/usb/devices|1-0:1.0~1-1~1-1:1.0~1-1:1.1~2-0:1.0~usb1~usb2~
+A|plain|module usbnet|in|loaded
+A|plain|module rndis_host|no|not loaded
+A|plain|module cdc_ether|in|loaded
+F|loaded by the plug|cdc_ether cdc_subset mii usbnet 
+@@|sound|usb-plug|open|somebody plugs in a sound card for USB
+HOST|device_add usb-audio,id=u2,bus=x.0,audiodev=a0
+A|plain|module snd_usb_audio|in|loaded
+A|plain|there /proc/asound/card*|in|/proc/asound/card0 /proc/asound/cards
+F|loaded by the plug|mc snd snd_hwdep snd_pcm snd_rawmidi snd_seq_device snd_timer snd_usb_audio snd_usbmidi_lib soundcore 
+END|52.75
+Powering off.

@@ -15114,6 +15114,7 @@ components:
             - no_data
             - no_list
             - other_build
+            - new_build
             - read
             - recent
             - named
@@ -15790,6 +15791,7 @@ components:
             - no_data
             - no_list
             - other_build
+            - new_build
             - read
             - recent
             - named
@@ -15891,6 +15893,12 @@ components:
           type: string
         proven:
           type: boolean
+        tree_version:
+          type: string
+        not_compared:
+          type: boolean
+        settings:
+          type: string
         not_known:
           type: array
           items:
@@ -17910,6 +17918,7 @@ components:
             - no_data
             - no_list
             - other_build
+            - new_build
             - read
             - recent
             - named
@@ -17964,6 +17973,7 @@ components:
             - no_data
             - no_list
             - other_build
+            - new_build
             - read
             - recent
             - named
@@ -19650,6 +19660,7 @@ components:
             - no_data
             - no_list
             - other_build
+            - new_build
             - read
             - recent
             - named
@@ -22075,6 +22086,7 @@ components:
             - no_data
             - no_list
             - other_build
+            - new_build
             - read
             - recent
             - named

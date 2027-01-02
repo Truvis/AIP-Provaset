@@ -1,0 +1,42 @@
+BEGIN|6.12.124+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=block module_blacklist=sctp
+F|cat /proc/cmdline; cut -d' ' -f1 /proc/modules | grep -cE '^(sctp|can|xt_u32)$'|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=block module_blacklist=sctp~0~
+@@|part-blocked|sctp-install-false|shut|modprobe.d: install sctp /bin/false
+A|plain|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|sock 2 5 132|no|ESOCKTNOSUPPORT
+A|plain|sock 10 1 132|no|EPROTONOSUPPORT
+A|plain|--ns sock 2 1 132|no|EPROTONOSUPPORT
+A|box|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|module sctp|no|not loaded
+@@|part-blocked|sctp-install-true|shut|modprobe.d: install sctp /bin/true
+A|plain|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|sock 2 5 132|no|ESOCKTNOSUPPORT
+A|plain|sock 10 1 132|no|EPROTONOSUPPORT
+A|plain|--ns sock 2 1 132|no|EPROTONOSUPPORT
+A|box|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|module sctp|no|not loaded
+@@|part-blocked|sctp-blacklist-other-name|shut|modprobe.d: blacklist sctp
+A|plain|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|sock 2 5 132|no|ESOCKTNOSUPPORT
+A|plain|sock 10 1 132|no|EPROTONOSUPPORT
+A|plain|--ns sock 2 1 132|no|EPROTONOSUPPORT
+A|box|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|module sctp|no|not loaded
+@@|part-blocked|sctp-by-name|open|blacklist sctp, and root asks for it by its own name
+A|root|run modprobe sctp|no|ends with 1: modprobe: ERROR: could not insert 'sctp': Operation not permitted
+A|root|module sctp|no|not loaded
+@@|part-blocked|u32-blacklist-own-name|open|blacklist xt_u32: the firewall asks for it by its own name, for an account in a space of its own
+A|plain|--ns run env XTABLES_LOCKFILE=/tmp/xl iptables-legacy -A INPUT -m u32 --u32 0=0 -j ACCEPT|no|ends with 1: Warning: Extension u32 revision 0 not supported, missing kernel module? iptables: No chain/target/match by that name.
+A|plain|module xt_u32|no|not loaded
+@@|part-blocked|can-nothing-before|shut|install can /bin/false
+A|plain|sock 29 3 1|no|EAFNOSUPPORT
+A|plain|module can|no|not loaded
+@@|part-blocked|loading-off|shut|kernel.modules_disabled=1, no line in modprobe.d
+F|cat /proc/sys/kernel/modules_disabled|1~
+A|plain|sock 29 3 1|no|EAFNOSUPPORT
+A|plain|sock 2 2 115|no|EPROTONOSUPPORT
+A|plain|module can|no|not loaded
+A|plain|module l2tp_core|no|not loaded
+A|root|run modprobe can|no|ends with 1: modprobe: ERROR: could not insert 'can': Operation not permitted
+A|root|write /proc/sys/kernel/modules_disabled 0|no|EINVAL
+END|2.93
+Powering off.

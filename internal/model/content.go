@@ -78,6 +78,7 @@ const (
 	// IndexMinEngine16 is the same for version 1.6: the first engine that knows what a flaw
 	// takes. Two states of the main branch called themselves 0.5.0, and the older one does not know
 	// these files. So the pipeline asks for 0.6.0, and an index that the newer one has made stays good.
+	// Where such a file has the form 1.1 (applies.FormatBuilds) it asks for 0.7.0.
 	IndexMinEngine16 = "0.5.0"
 )
 

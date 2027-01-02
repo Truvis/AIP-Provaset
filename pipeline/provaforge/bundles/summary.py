@@ -232,6 +232,7 @@ class Counted:
     # Flaws that a proven condition can call Protected or Not in use now, in another way than before, and the conditions behind them.
     calmer: int = 0
     calming: list[str] = field(default_factory=list)
+    builds: list[tuple[str, str, bool]] = field(default_factory=list)  # of the kernel: (system, what became of the answers, whether none was carried yet)
     held_back: list[tuple[str, str]] = field(default_factory=list)  # (group, why) of what keeps its older files, because too much moved
     moves: list[Move] = field(default_factory=list)
     drawn: list[tuple[str, str, str, str, str, str]] = field(default_factory=list)  # path, url, package, module, cve, what the row says
@@ -442,6 +443,7 @@ def lines(counted: Counted) -> list[str]:
             out.append("- No row was taken away, none says less than before, and every new fix is in a new version.")
     if c.calmer:
         out.append(f'- **{_many(c.calmer, "flaw", "flaws")} can be called "Protected" or "Not in use" now** where a machine does not have what the flaw takes{"" if c.first else ", and could not before"}. Look at the conditions under "What flaws take".')
+    out += [f"- **{where}, {text}.**" if open_ else f"- {where}, {text}." for where, text, open_ in c.builds]
     to_open = _to_open(c)
     out += [f"- Open the {_many(len(to_open), 'row', 'rows')} at the end of this part before you approve.", ""]
 

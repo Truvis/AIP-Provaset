@@ -32,10 +32,12 @@ from typing import Any
 
 from .. import config, signing, versions
 from ..feeds import split_kind
+from ..applies import carry
+from ..applies import debian as kernels
 from ..applies import write as applies
 from ..gather.kinds import KINDS, kind_of
 from ..kernelparts import write as kernelparts
-from ..util import sha256_hex
+from ..util import parse_json, sha256_hex
 from . import attacks, files, makers, meta, sizes, summary, told
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 from .summary import (
@@ -520,6 +522,40 @@ def _applies(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], direct
     return lines
 
 
+def _builds(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directory: Path, previous: Path | None) -> tuple[list[tuple[str, str, bool]], list[str]]:
+    """What became of the answers about the kernel in each of its builds.
+
+    Returns (system, what to say, whether somebody has to do something) for each build that is new, and the lines of the
+    full list. All of it comes from the files: what was read for which build, and which flaws the rows call open in it.
+    """
+    told: list[tuple[str, str, bool]] = []
+    lines: list[str] = []
+    old = {e["path"]: e for e in in_use if e["kind"] == "applies"}
+    for entry in entries:
+        rows = next((e for e in entries if e["path"] == f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz"), None)
+        if entry["kind"] != "applies" or entry["distro"] != "debian" or rows is None:
+            continue
+        read, then = ([parse_json(line) for line in files.raw_of(where, e).splitlines()] if e and where else None for e, where in ((entry, directory), (old.get(entry["path"]), previous)))
+        statements = files.read_rows(directory, rows).packages.get((kernels.PACKAGE, ""), {})
+        assert read is not None
+        known = sorted(carry.known_of(read, kernels.PACKAGE), key=kernels.order)
+        if not known:
+            continue
+        before = carry.known_of(then, kernels.PACKAGE) if then else set()
+        where = f"The kernel of {system(rows['path'])}"
+        fixed = [version for status, version in statements.values() if status == FIXED and kernels.series(version) == kernels.series(known[-1])]
+        latest = max(fixed, key=kernels.order, default=known[-1])
+        if kernels.order(latest) > kernels.order(known[-1]):
+            told.append((where, f"{latest} is out, and no answer was carried to it yet", True))
+        for build in known[1:]:
+            text = carry.line_of(build, read, statements)
+            if build not in before and (then or build == known[-1]):
+                told.append((where, text, False))
+            waits = carry.waiting(read, statements, build)
+            lines.append(f"- {where}, {text}" + (": " + ", ".join("CVE-" + cve for cve in waits) if waits else ""))
+    return told, lines
+
+
 def _calmer(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directory: Path, previous: Path | None) -> tuple[int, list[str]]:
     """How many flaws can be called Protected or Not in use now and could not before, or not for this reason, and the proven conditions behind them.
 
@@ -532,8 +568,7 @@ def _calmer(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directo
                 continue
             read = applies.read(files.raw_of(where, entry), entry["path"])
             what = {name: json.dumps([c.get(key) for key in ("fact", "open", "shut", "loose", "word")], sort_keys=True) for name, c in read.conditions.items() if c["proven"] and c.get("word") != "only_if"}
-            for (package, cve), text in read.takes.items():
-                versions, needs, checked = json.loads(text)
+            for package, cve, (versions, needs, checked) in ((package, cve, one) for (package, cve), text in read.takes.items() for one in json.loads(text)):
                 if not checked:
                     continue
                 for names in needs:
@@ -545,7 +580,15 @@ def _calmer(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directo
         return out
 
     now, then = shutting(entries, directory), shutting(in_use, previous)
-    new = {key: names - then.get(key, set()) for key, names in now.items() if names - then.get(key, set())}
+    # What was carried to another build of the kernel has a line of its own (_builds), and nothing about it is new.
+    carried: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
+    for (path, package, cve, _), names in then.items():
+        if package == kernels.PACKAGE:
+            carried[path, cve] |= names
+    new = {}
+    for key, names in now.items():
+        if left := names - then.get(key, set()) - (carried.get((key[0], key[2]), set()) if key[1] == kernels.PACKAGE else set()):
+            new[key] = left
     return len({key[:3] for key in new}), sorted({name for names in new.values() for name, _ in names})
 
 
@@ -708,6 +751,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         attacks.read(directory, now_listed[path], exact=True)
     counted.less_about_attacks = sum(map(len, less.values()))
     counted.calmer, counted.calming = _calmer(entries, in_use, directory, previous)
+    counted.builds, builds = _builds(entries, in_use, directory, previous)
 
     for listed, size in ((in_use, old_size), (entries, new_size)):
         for entry in listed:
@@ -896,6 +940,8 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
             lines.append(f"- `{path}` and {len(what) - MAX_NAMED} more")
     lines += _kernel(entries, in_use, directory, previous)
     lines += _applies(entries, in_use, directory, previous)
+    if builds:
+        lines += ["", "### Builds of the kernel", "", "What was read for one build is carried to the next one when the code around the flaw and the place that asks for its condition are the same. Every other flaw is \"Not checked\" there until somebody has read it again.", "", *builds]
 
     lines += ["", f"## {len(drawn)} rows drawn by lot", "", "Open each page and compare. The digests of the files below are the seed of the draw, so it can be repeated.", ""]
     lines += ["| File | Package | CVE | The row says | Source page |", "| --- | --- | --- | --- | --- |"]

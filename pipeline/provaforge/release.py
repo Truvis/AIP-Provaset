@@ -52,6 +52,7 @@ from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
+from .applies import rules as applies_rules
 from .applies import write as applies
 from .intel import links as intel_links
 from .intel import notes as attack_notes
@@ -81,7 +82,7 @@ from .util import (
 )
 
 DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
-# The step that signs knows these six and takes no other: a new one is added in signing.py.
+# The step that signs knows these seven and takes no other: a new one is added in signing.py.
 #   DEFAULT_MIN_ENGINE  the first engine of all
 #   MIN_ENGINE_11       the first one that reads an index of schema version 1.1
 #   MIN_ENGINE_12       the first one that knows labels, rows files of version 1.1, the vendor of a package and an index
@@ -92,7 +93,9 @@ DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
 #                       table of what gets no security fixes any more
 #   MIN_ENGINE_16       the first one that reads an index of version 1.6: what the flaws of a release take. Two states of the main
 #                       branch called themselves 0.5.0, and the older one takes such an index for a broken one
-DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14, MIN_ENGINE_16 = signing.ENGINES
+#   MIN_ENGINE_BUILDS   the first one that reads a file about what flaws take of version 1.1: which builds of a kernel were read,
+#                       and for which of them code has carried an answer. The one before takes such a file for a broken one
+DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14, MIN_ENGINE_16, MIN_ENGINE_BUILDS = signing.ENGINES
 MIN_ENGINE_13 = MIN_ENGINE_14
 # MIN_ENGINE_15 is the first one that reads an index of version 1.5: in which part of the kernel a flaw is.
 MIN_ENGINE_15 = MIN_ENGINE_14
@@ -736,14 +739,14 @@ def release(
     supported, ended = platforms.load(content), retired.load(content)
     extended = bool(listed or links or taken_back or supported)
     where = Path(bundles) if bundles is not None else content
-    formats = {bundle_files.format_of(where, e) for e in listed}
+    takes = {bundle_files.format_of(where, e) for e in listed if e["kind"] == "applies"}
+    formats = {bundle_files.format_of(where, e) for e in listed if e["kind"] != "applies"}
     newest = bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries) or bool(formats - {bundle_files.FORMAT})
     makers = bool(ended) or bundle_makers.FORMAT in formats or any("attacked" in p for p in supported)
     both = bundle_files.BOTH_FORMAT in formats
     about_attacks = bool(links) or any(e["kind"] == attack_lists.KIND for e in listed)
     kernel = any(e["kind"] == "kernel" for e in listed)
-    takes = any(e["kind"] == "applies" for e in listed)
-    least = MIN_ENGINE_16 if takes else MIN_ENGINE_15 if kernel else MIN_ENGINE_14 if makers else MIN_ENGINE_13 if about_attacks else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    least = MIN_ENGINE_BUILDS if applies_rules.BUILDS in takes else MIN_ENGINE_16 if takes else MIN_ENGINE_15 if kernel else MIN_ENGINE_14 if makers else MIN_ENGINE_13 if about_attacks else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {

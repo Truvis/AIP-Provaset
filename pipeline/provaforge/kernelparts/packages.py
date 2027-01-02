@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import io
 import lzma
+import posixpath
 import struct
 import tarfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator
 
 import zstandard
 
+from ..bundles.archive import members_of
 from ..bundles.model import FeedError
 
 _MAX_UNPACKED = 4 * 1024 * 1024 * 1024
@@ -47,8 +50,9 @@ def _unpacked(handle: io.BufferedIOBase, magic: bytes) -> io.BufferedReader:
     raise FeedError("the package is packed in a way that is not known here")
 
 
-def deb_files(path: Path, wanted: Callable[[str], bool]) -> Iterator[tuple[str, bytes]]:
-    """(name, content) of the files of a .deb whose name is wanted, without the "./" in front."""
+@contextmanager
+def _deb_tar(path: Path) -> Iterator[tarfile.TarFile]:
+    """The files of a .deb as a stream."""
     try:
         with open(path, "rb") as handle:
             if handle.read(8) != b"!<arch>\n":
@@ -60,15 +64,31 @@ def deb_files(path: Path, wanted: Callable[[str], bool]) -> Iterator[tuple[str, 
                     magic = handle.read(6)
                     handle.seek(start)
                     with tarfile.open(fileobj=_unpacked(handle, magic), mode="r|") as tar:
-                        for member in tar:
-                            if member.isfile() and member.size <= _MAX_FILE and wanted(member.name.removeprefix("./")):
-                                source = tar.extractfile(member)
-                                yield member.name.removeprefix("./"), source.read() if source else b""
+                        yield tar
                     return
                 handle.seek(size + size % 2, 1)
     except (OSError, ValueError, EOFError, tarfile.TarError, lzma.LZMAError, zstandard.ZstdError) as exc:
         raise FeedError(f"{path.name} is damaged: {type(exc).__name__}: {exc}") from exc
     raise FeedError(f"{path.name} has no files")
+
+
+def deb_files(path: Path, wanted: Callable[[str], bool]) -> Iterator[tuple[str, bytes]]:
+    """(name, content) of the files of a .deb whose name is wanted, without the "./" in front."""
+    with _deb_tar(path) as tar:
+        for member in tar:
+            if member.isfile() and member.size <= _MAX_FILE and wanted(member.name.removeprefix("./")):
+                source = tar.extractfile(member)
+                yield member.name.removeprefix("./"), source.read() if source else b""
+
+
+def deb_archive(path: Path, wanted: Callable[[str], bool], max_unpacked: int) -> Iterator[tuple[str, bytes]]:
+    """(name, content) of the files of the first archive in a .deb whose name is wanted. Debian packs the sources of its kernel so."""
+    with _deb_tar(path) as tar:
+        for member in tar:
+            if member.isfile() and wanted(member.name.removeprefix("./")):
+                yield from members_of(tar.extractfile(member), posixpath.basename(member.name), max_unpacked, wanted=lambda name: True)
+                return
+    raise FeedError(f"{path.name} has no archive in it")
 
 
 def _rpm_header(data: bytes, at: int) -> tuple[dict[int, tuple[int, int, int]], int, int]:

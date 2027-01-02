@@ -1057,7 +1057,7 @@ On 1 and 2 January 2027 the console in its new look, the version data with Windo
 
 **The answer to "Does it apply here?"** is made by one function, `model.Decide`. TestDecide goes through every combination of up to three conditions with and without a test, and TestEverythingTogether through more than 20,000 findings with a verdict, a use, a line of the content and a test each.
 
-**Tried on a real machine.** A virtual machine with Debian 13 and the kernel 6.12.124, scanned over SSH as root and as an ordinary account, once with the program of the branch that made the conditions and once with the joined one. 748 findings. The version data had no line for this kernel, because the conditions were read for 6.12.122-1. For the second row the trial called these lines good for it.
+**Tried on a real machine.** A virtual machine with Debian 13 and the kernel 6.12.124, scanned over SSH as root and as an ordinary account, once with the program of the branch that made the conditions and once with the joined one. 748 findings. The version data had no line for this kernel then, because the conditions had been read for 6.12.122-1 alone. The table at the end of this section has the numbers of today. For the second row the trial called these lines good for it.
 
 | Content | Yes | Not checked | Only if | Protected | Not in use | Other answers in the joined program |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1071,3 +1071,36 @@ The one is CVE-2026-106585. The ordinary account may not read the settings of ss
 Then somebody set `kernel.io_uring_disabled=2` on the machine. The test was refused, which changed nothing, and the setting that was read made CVE-2026-157692 "Protected".
 
 **Not tried:** the joined program on a real Windows machine, on Ubuntu, Red Hat or ARM, and the console of this state with machines that people use.
+
+**The next kernel, read by two and tried again.** On 2 January 2027 two readers read the 103 flaws that code could not carry from 6.12.122-1 to 6.12.124-1, each without the other. Every one of the 634 quotes of the source that they gave was held against the package of Debian, and all stand there. They agree on 87. The differences were looked up in the source, and the answer that lets more in was taken.
+
+One virtual machine with the 360 packages of a small server, once with each kernel, scanned over SSH:
+
+| Kernel, account | Findings | Yes | Not checked | Only if | Protected | Not in use |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6.12.122-1, root | 1,479 | 104 | 289 | 386 | 67 | 633 |
+| 6.12.122-1, ordinary account | 1,479 | 103 | 340 | 359 | 58 | 619 |
+| 6.12.124-1, root | 1,023 | 32 | 221 | 334 | 39 | 397 |
+| 6.12.124-1, ordinary account | 1,023 | 31 | 255 | 315 | 30 | 392 |
+
+- All answers "Protected" and "Not in use" about the kernel 6.12.124-1 were asked again on the machine with commands of the system and as an ordinary account, without the scanner: 325 of 325 have the same answer, 296 of them from the machine and 29 from the source, where no machine can be asked.
+- The lab asked 568 questions in 142 states on each of both kernels, and every answer is the same, but for the two about the maker of the processor. At full speed two accounts brought 453 parts into the kernel. Seven of them the scanner did not know, and it knows them now.
+- Of the findings of 6.12.124-1 about the kernel, 144 are flaws that became known after the reading. Nobody has read them, and the file about the parts of the kernel did not know them either. It was made again, with 308 new flaws: that alone took 70 flaws out of "Not checked".
+- The ordinary account gets "Not checked" for 35 more while a service runs that has its own view of the disks and that it may not look into. That was so in one of its two scans.
+- A program of BPF had a second function (`cut_last`, of systemd-networkd) that the scanner took for a program of somebody else. So 21 flaws were "Not checked" on every machine with this service.
+- Then own networks were switched off on the machine, and root made a bond and installed fuse3 and perf. Six flaws went from "Yes" to "Protected", and two that one person alone has read to "Only if". The flaw in TLS and the two in FUSE stayed "Yes", because an account still gets there, and it was tried. With the lines of before they would have been "Only if".
+
+**The answers for the next kernel and the daily run become one.** Each was tested alone. What was wrong only when they stood together:
+
+| What | Now | Test |
+| --- | --- | --- |
+| A scanner 0.6.0 takes the new file about what flaws take for a broken one | The file has the version 1.1, and an index with it asks for engine 0.7.0 | test_which_engine_the_index_asks_for, TestOlderEngineAndWhatWasCarried |
+| A run that works with the account of the owner could have brought an answer "Protected" into `main` with a green check | The branch `readings/` is red until the owner has approved it, or brings it in from another branch | test_what_readers_of_a_run_say_about_a_kernel_is_for_the_owner |
+| A check that no person has read, beside a line that was read for another build of the kernel | The line counts, and the flaw stays "Not checked" | TestACheckThatNobodyHasReadTakesNothingAway |
+| The pull request about a kernel told the owner what the readers had said, and nobody compared that with the file. A build that a run had written by hand, or a gate that it had called read again, stood in none of its sentences | The file is made again from `main`, from both sources and from two times yes, and compared. A gate stands first, with what the lab answered | test_what_no_reader_said_never_reaches_the_owner_as_theirs, test_what_code_did_not_carry, test_a_gate_that_changed_is_looked_at_once_and_stands_first_in_the_pull_request |
+| `save` on the branch about a kernel told the run to put the answers back, and the pull request then spoke of answers that were gone | `save`, `publish` and `digest` say what comes next on this branch, and a "yes" without its line stops the pull request | test_on_this_branch_nobody_saves_the_checks_of_the_day, test_a_yes_that_is_not_in_the_file_is_not_told_to_the_owner |
+| A build about which no run could do anything more was named every day, for four minutes and 310 MB each time | What waits for a person is written down once, and no source is fetched for it | test_a_build_about_which_no_run_can_do_anything_costs_nothing |
+| After the update every read flaw of the kernel was "Not checked", and only the change log said what to do | The update ends with the command | test_an_update_says_when_the_version_data_is_too_old_for_it |
+
+- The program of `main` and this one pulled the same signed content, first with the file of `main` and then with the new one. At the second one 0.6.0 said "content needs a newer engine: the index needs engine 0.7.0, this is 0.6.0", and kept the first.
+- The job about a new kernel was started on Debian's real sources, with the answers of `main` and 6.12.124-1 as a kernel that nobody had read. It took 4 minutes and 36 seconds. Of 90 flaws that code could not carry, 70 were ones for readers, 14 have no known place in the code, and 6 have too much of it to show. The first twelve folders had between 11 and 208 kB. The answers of the two readers were played: no agent has read for it yet, and no pull request of this kind was ever opened on GitHub.
