@@ -384,6 +384,14 @@ func TestAuditLog(t *testing.T) {
 	v.get("/settings/audit/export?format=csv").has(t, 403)
 }
 
+func TestOneMessageForOneScan(t *testing.T) {
+	v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
+	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "web-03", "Started today")
+	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
+		t.Errorf("%d buttons lead to the scan", n)
+	}
+}
+
 // TestLogs: the logs of scans are for everybody, what the console itself says only for an admin.
 func TestLogsInSettings(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")

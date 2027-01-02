@@ -31,6 +31,7 @@ from typing import Any
 
 from .. import config, signing, versions
 from ..feeds import split_kind
+from ..kernelparts import write as kernelparts
 from ..util import sha256_hex
 from . import attacks, files, makers, sizes, summary
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
@@ -456,6 +457,35 @@ def _suspects(change: Change, url: str) -> list[Suspect]:
     return out + [Suspect(OLDER_LISTED, where, "", package, "", "", "", version) for package, version in change.older_published]
 
 
+def _kernel(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directory: Path, previous: Path | None) -> list[str]:
+    """What the file about the parts of the kernel says now, and which flaws it puts somewhere else."""
+    new, old = (next((e for e in listed if e["kind"] == "kernel"), None) for listed in (entries, in_use))
+    if new is None:
+        return []
+    now = kernelparts.read(files.raw_of(directory, new))
+    then = kernelparts.read(files.raw_of(previous, old)) if old and previous else None
+    lines = [
+        "", "## Parts of the kernel", "",
+        "In which part of the kernel each flaw is. It puts flaws in an order and never says that a machine does not have one.",
+        "The rules of a tree were held against real builds: of the parts of a build, how many the rules name, and how many they say it cannot have.", "",
+        "| Tree | Read from | Held against | Parts | Named | Denied |", "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for tree in now.header["trees"]:
+        for check in tree["checked"] or [None]:
+            cells = [f"{check['distro']} {check['release']}, {cell(check['build'])}", check["parts"], check["named"], check["denied"]] if check else ["nothing", "", "", ""]
+            lines.append(f"| {tree['name']} | {cell(tree['version'])} | " + " | ".join(str(c) for c in cells) + " |")
+    lines.append("")
+    if then is None:
+        return [*lines, f"{len(now)} flaws. There is no earlier file."]
+    gone, came = sorted(then.places.keys() - now.places.keys()), now.places.keys() - then.places.keys()
+    moved = sorted(c for c in now.places.keys() & then.places.keys() if now.places[c] != then.places[c]) if [t["name"] for t in now.header["trees"]] == [t["name"] for t in then.header["trees"]] else None
+    lines.append(f"{len(now)} flaws, {len(came)} of them new. {len(gone)} are gone" + ("." if moved is None else f", {len(moved)} are in another place.") + (" The trees are others, so the places were not compared." if moved is None else ""))
+    for what, cves in (("gone", gone), ("in another place", moved or [])):
+        if cves:
+            lines.append(f"- {what}: " + ", ".join(f"CVE-{c}" for c in cves[:50]) + (f" and {len(cves) - 50} more" if len(cves) > 50 else ""))
+    return lines
+
+
 def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tuple[bytes, list[str]]:
     """(the report, the reasons why the gate stops the release).
 
@@ -579,7 +609,8 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
 
     for listed, size in ((in_use, old_size), (entries, new_size)):
         for entry in listed:
-            if entry["kind"] != "rows":
+            # The file about the parts of the kernel adds and removes no finding. Builder.kernel holds back one that shrinks.
+            if entry["kind"] not in ("rows", "kernel"):
                 size[group_of(entry["path"])] += entry["records"]
     suspicious += _suspicious("meta", len(titles.faded), old_size["meta"], "less severe than before", TOO_MILD, accept)
     suspicious += _suspicious(files.SIGNALS_PATH, churn[files.SIGNALS_PATH], old_size[files.SIGNALS_PATH], "no longer listed as exploited, or no longer as used by ransomware", TOO_QUIET, accept)
@@ -753,6 +784,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
             lines.append(f"- `{path}` {cell(one)}")
         if len(what) > MAX_NAMED:
             lines.append(f"- `{path}` and {len(what) - MAX_NAMED} more")
+    lines += _kernel(entries, in_use, directory, previous)
 
     lines += ["", f"## {len(drawn)} rows drawn by lot", "", "Open each page and compare. The digests of the files below are the seed of the draw, so it can be repeated.", ""]
     lines += ["| File | Package | CVE | The row says | Source page |", "| --- | --- | --- | --- | --- |"]

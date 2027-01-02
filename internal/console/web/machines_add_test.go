@@ -1,0 +1,347 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"provaset/internal/console/core"
+	"provaset/internal/console/demo"
+)
+
+var wizardID = regexp.MustCompile(`machine=(\w{26})`)
+
+// idIn is the machine of a page of the steps.
+func idIn(t *testing.T, a answer) string {
+	t.Helper()
+	m := wizardID.FindStringSubmatch(a.Path)
+	if m == nil {
+		t.Fatalf("%s names no machine: %d %.300s", a.Path, a.Status, a.text())
+	}
+	return m[1]
+}
+
+// Adding a machine: one step at a time, each with its command, and whoever goes away comes
+// back to the step that is next.
+func TestAddMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	// "Why is my computer not in the list?": the way to add it stands above the list.
+	v.get("/machines").href(t, "/machines/new")
+	first := v.get("/machines/new").has(t, 200, "Linux", "Over SSH", "Web address", "Mounted disk", "Add from a list")
+	first.hasNot(t, "Windows", "VMware", "Network device", "sudo") // no kind that does not work, and no later step
+	form := url.Values{"kind": {"linux"}, "addr": {"10.20.1.15"}, "port": {"22"}, "user": {"provaset"}, "mname": {"web-05"}, "mowner": {"Web"}, "mtags": {"web, frankfurt"}}
+	key := v.post("/machines", form).has(t, 200, "Add web-05", "Let Provaset in", "sudo useradd ", "--shell /bin/sh", "restrict ssh-ed25519", "authorized_keys", "Alpine", "Use another login")
+	v.checkPage(key)
+	key.hasNot(t, "ssh-keygen", "Check now")
+	id := idIn(t, key)
+	// Somebody goes away and comes back over the list.
+	v.get("/machines?q=web-05").has(t, 200, "web-05", "Not scanned")
+	v.get(machineHref(id)).has(t, 200, "web-05", "10.20.1.15", "Go on adding it", "Never scanned")
+	step := v.get("/machines/new?machine="+id).has(t, 200, "Let Provaset in", "sudo useradd")
+
+	seen := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(step, "/machines/"+id+"/host-key/fetch")).has(t, 200, "Somebody answers at 10.20.1.15", "ssh-keygen -l", "Line from web-05")
+	v.checkPage(seen)
+	to, hostkey, shown := "/machines/"+id+"/host-key", seen.value(t, "hostkey"), seen.value(t, "fingerprint")
+	with := func(name, value string) url.Values {
+		return url.Values{"hostkey": {hostkey}, "fingerprint": {shown}, name: {value}}
+	}
+	v.checkPage(v.post(to, with("line", "")).has(t, 400, "Nothing was compared.", "Paste the line that the machine printed."))
+	v.checkPage(v.post(to, with("line", "256 SHA256:"+strings.Repeat("A", 43)+" x")).has(t, 200, "These are two different keys", "Do not go on before you know why", "What it can be", "Refuse this key"))
+	// A yes for another key than the one that was shown is refused.
+	if a := v.post(to, url.Values{"hostkey": {hostkey}, "by": {"hand"}, "fingerprint": {"SHA256:" + strings.Repeat("B", 43)}}); a.Status < 400 {
+		t.Errorf("a key that nobody saw was confirmed: %d", a.Status)
+	}
+	v.get("/machines/new?machine="+id+"&step=identity&again=1").has(t, 200, "ssh-keygen -l", "Compare")
+	// The same key: the check of the login begins at once.
+	a := v.post(to, with("line", "256 "+shown+" root@web-05 (ED25519)")).has(t, 200, "Check and scan", "Login", "Software", "What runs", "Settings", "Checking")
+	v.checkPage(a)
+	if a.hasNot(t, "ssh-keygen", "sudo useradd"); !strings.Contains(a.Body, "data-follow") {
+		t.Error("the page does not follow the check")
+	}
+	v.as("l.costa")
+	v.get("/machines/new").has(t, 403)
+	v.post("/machines", form).has(t, 403)
+}
+
+// Everything that is wrong is said at once, nothing is lost and nothing is stored.
+func TestAddMachineRefused(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	const evil = `"><script>alert(1)</script>`
+	a := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"203.0.113.40"}, "port": {"22"}, "user": {"bad user"}, "mname": {strings.Repeat("n", 120)}, "mtags": {strings.Repeat("t", 80)}, "mowner": {evil}}).
+		has(t, 400, "The machine was not added.", "may only reach 10.0.0.0/8", "A name has at most 100 characters.", "Error: Add a machine")
+	if !strings.Contains(a.Body, "&lt;script&gt;alert(1)") || strings.Contains(a.Body, evil) {
+		t.Error("the owner did not come back as text")
+	}
+	v.checkPage(a)
+	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {""}, "port": {"70000"}}).has(t, 400, "Enter a name or an IP address.", "from 1 to 65535")
+	v.post("/machines", url.Values{"kind": {"web"}, "url": {"javascript:alert(1)"}}).has(t, 400, "starts with https:// or http://")
+	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.20.1.11"}}).has(t, 400, "This address is in the list already, as web-01.")
+	for _, kind := range []string{"telnet", "windows"} {
+		v.post("/machines", url.Values{"kind": {kind}, "addr": {"10.20.1.15"}}).has(t, 400)
+	}
+	v.get("/machines").has(t, 200, "41 machines")
+	v.get("/machines/new?machine="+strings.Repeat("a", 26)).has(t, 404)
+	v.get("/machines/new?machine=../../etc").has(t, 404)
+
+	// A machine that does not answer: what to look at, and the command for it.
+	silent := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {demo.Silent}, "mname": {"edge-lb-09"}})
+	id := idIn(t, silent)
+	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, demo.Silent, "ss -lntp", "Try again", "Change the port", "A firewall stands between them", "10.5.0.8")
+	v.checkPage(no)
+}
+
+// A web address and a mounted disk have no key and no login, and no page asks for them.
+func TestAddWithoutALogin(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	a := v.post("/machines", url.Values{"kind": {"web"}, "url": {"http://10.30.0.40/"}, "mname": {"Shop"}}).has(t, 200, "Add Shop", "Check and scan", "Check now")
+	v.checkPage(a)
+	a.hasNot(t, "Let Provaset in", "Compare the key", "host key", "Login", "SSH")
+	page := v.get(machineHref(idIn(t, a))).has(t, 200, "http://10.30.0.40", "Web address", "Never scanned").hasNotKey(t)
+	if !strings.Contains(page.Body, "<h1>Shop</h1>") {
+		t.Errorf("the page has no title with the name: %.300s", page.text())
+	}
+	disk := v.post("/machines", url.Values{"kind": {"disk"}, "mount": {"build-image"}, "mname": {"image"}}).has(t, 200, "Add image", "Check and scan").hasNotKey(t)
+	v.checkPage(disk)
+	v.get(machineHref(idIn(t, disk))).has(t, 200, "Mounted disk", "Never scanned").hasNotKey(t)
+}
+
+// hasNotKey: a page about a machine without a login has no word about keys.
+func (a answer) hasNotKey(t testing.TB) answer {
+	t.Helper()
+	for _, word := range []string{"host key", "Compare the key", "Let Provaset in", "ssh-keygen", "sudo useradd"} {
+		if strings.Contains(a.text(), word) {
+			t.Errorf("%s has %q", a.Path, word)
+		}
+	}
+	return a
+}
+
+// The check is done: the login works and a part is closed, or it does not work. After the
+// first scan the steps are over.
+func TestAddMachineToTheEnd(t *testing.T) {
+	add := func(address string) (*visitor, string) {
+		v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+		step := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {address}, "mname": {"db-replica-03"}, "mtags": {"database"}})
+		id := idIn(t, step)
+		seen := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(step, "/machines/"+id+"/host-key/fetch"))
+		form := fieldsOn(seen, "/machines/"+id+"/host-key")
+		form.Set("by", "hand")
+		v.post("/machines/"+id+"/host-key", form).has(t, 200)
+		time.Sleep(20 * time.Millisecond)
+		return v, id
+	}
+	v, id := add("10.30.0.13")
+	done := v.get("/machines/new?machine="+id).has(t, 200, "could not be opened", "Let the scanner read it", "sudo ", "Start the first scan", "Check again")
+	v.checkPage(done)
+	if n := strings.Count(done.Body, `<li class="d">`); n == 0 || n >= 4 {
+		t.Errorf("%d of 4 parts have a tick, and one is closed", n)
+	}
+	v.post("/machines/"+id+"/check", nil).has(t, 200, "db-replica-03")
+	time.Sleep(20 * time.Millisecond)
+	v.get(machineHref(id)).has(t, 200, "Scanned today")
+	if a := v.get("/machines/new?machine=" + id); a.Status != 303 || a.Header.Get("Location") != machineHref(id) {
+		t.Errorf("the steps of a machine that is done: %d to %q", a.Status, a.Header.Get("Location"))
+	}
+	like := v.get("/machines/new?like="+id).has(t, 200, "Add a machine")
+	if f := fieldsOn(like, "/machines"); f.Get("mtags") != "database" || f.Get("addr") != "" {
+		t.Errorf("one like it: %v", f)
+	}
+	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "Run this on db-replica-04", "sudo useradd")
+
+	v, id = add(demo.Refusing)
+	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "The login was refused", "This puts the key on the machine again", "authorized_keys", "journalctl", "Use another login", "Check again").has(t, 200, "It still does not work"))
+}
+
+// Each thing that can go wrong has a clear sentence, and what repairs it.
+func TestEveryProblemOfAnAccess(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	r := &Request{Request: httptestRequest(), Principal: v.who, Now: demo.Now}
+	m, err := v.s.opts.Services.Machines.Get(t.Context(), v.who, machineOf("web-01"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		kind           core.ErrorKind
+		message        string
+		lead, say, run string
+	}{
+		{core.ErrorLogin, "ssh: unable to authenticate", "The login was refused", "This puts the key on the machine again:", "authorized_keys"},
+		{core.ErrorUnreachable, "connect: no route to host", "Nobody answers at 10.20.1.11", "Is it on, and is the address right?", "sudo ss -lntp"},
+		{core.ErrorUnreachable, "connect: connection refused", "Port 22 is closed at 10.20.1.11", "no SSH server does", "sudo ss -lntp"},
+		{core.ErrorTimeout, "deadline exceeded", "web-01 is too slow", "Try again", ""},
+		{core.ErrorPlatform, "no dpkg, rpm or apk", "This system cannot be read over this way", "Remove it here", ""},
+		{core.ErrorNoFacts, "no command answers", "The login works, and no command gives an answer", "/bin/sh", "sudo usermod --shell /bin/sh provaset"},
+		{core.ErrorHostKey, "knownhosts: key is unknown", "Its key is not confirmed yet", "", ""},
+		{core.ErrorOther, "EOF", "The check did not work", "Try again", ""},
+	} {
+		x, err := v.s.accessProblem(t.Context(), r, m, core.AccessResult{Error: tc.message, ErrorKind: tc.kind, CheckedAt: demo.Now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		command := ""
+		if x.Command != nil {
+			for _, part := range x.Command.Parts {
+				command += part.Text
+			}
+		}
+		if x.Lead != tc.lead || !strings.Contains(x.Say, tc.say) || !strings.Contains(command, tc.run) || (tc.run == "") != (command == "") {
+			t.Errorf("%s (%s): %q, %q, %q", tc.kind, tc.message, x.Lead, x.Say, command)
+		}
+	}
+	for _, message := range []string{"This address is in no network that the console is allowed to reach."} {
+		if x := noAnswer("192.0.2.1", "22", message, nil); x.Command != nil || !strings.Contains(x.Lead, "may not connect") || !strings.Contains(x.Text, "allowed to reach") {
+			t.Errorf("an address that is not allowed: %+v", x)
+		}
+	}
+}
+
+// The step for a Windows machine comes with its services. Its place on the page is there: one
+// file, the lines to paste, and the way back.
+func TestPlaceOfAScript(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	page := &addPage{Form: NewForm(nil), ID: machineOf("web-01"), Name: "pc-17", Steps: []addStep{{N: 1, Class: "done", Head: "The machine", Said: "Windows, pc-17"}, {N: 2, Class: "now", Head: "Let Provaset in"}, {N: 3, Head: "Compare the key"}},
+		LetIn: &letIn{Name: "pc-17", Login: machineOf("x"), Script: &scriptSetup{File: "provaset-setup.ps1", Href: "/machines/import/template", Folder: `C:\Provaset`, Run: newCommand(`cd C:\Provaset`), Undo: newCommand(`.\provaset-setup.ps1 -Remove`)}}}
+	w := httptest.NewRecorder()
+	r := &Request{Request: httptestRequest(), Principal: v.who, Now: demo.Now}
+	if err := v.s.Render(w, r, http.StatusOK, "machine-add", "Add pc-17", page); err != nil {
+		t.Fatal(err)
+	}
+	a := answer{Status: w.Code, Header: w.Header(), Body: w.Body.String(), Path: "/machines/new"}
+	a.has(t, 200, "Save this file on pc-17", "provaset-setup.ps1", "Open PowerShell as administrator", `cd C:\Provaset`, "Take it back later", "I did it, go on").hasNot(t, "sudo", "Alpine")
+	v.checkPage(a)
+}
+
+// The list of many: every line says what happens to it, those with a problem stand first, and
+// nothing is stored before somebody says so.
+func TestImportMachines(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	const head = "name,address,port,user,credential,tags,owner,rack,importance,internet\n"
+	file := head + "web-05,10.20.1.15,22,provaset,fleet,web,Web,3,high,no\n=cmd|' /C calc'!A0,10.20.1.16,22,provaset,fleet,<img src=x>,,,,\nold,10.20.1.11,22,provaset,flet,,,,,\n,not an address,99999,,,,,,,\n"
+	a := v.post("/machines/import", url.Values{"lines": {file}, "dkey": {"none"}}).
+		has(t, 200, "Add 2 machines", "4 lines, 2 are left out", "One column is not known: rack", "web-05", "High importance, inside only", "Line 4:", "This address is in the list already, as web-01.", "Line 5:", "New")
+	v.checkPage(a)
+	if inOrder(t, a.text(), "Line 4:", "Line 5:", "web-05"); strings.Contains(a.Body, "<img src=x>") {
+		t.Error("a tag of the file is a tag of the page")
+	}
+	v.get("/machines").has(t, 200, "41 machines")
+	kept := fieldsOn(a, "/machines/import")
+	kept.Set("lines", file)
+	kept.Set("expect", "2")
+	bad := v.post("/machines/import", url.Values{"lines": {file}, "do": {"problems"}})
+	if !strings.HasPrefix(bad.Header.Get("Content-Type"), "text/csv") || !strings.Contains(bad.Body, "10.20.1.11") || strings.Contains(bad.Body, "web-05") {
+		t.Errorf("the file with the problems: %s %.200s", bad.Header.Get("Content-Type"), bad.Body)
+	}
+	kept.Set("do", "store")
+	v.post("/machines/import", with(kept, "expect", "9")).has(t, 400, "Nothing was stored.")
+	v.get("/machines").has(t, 200, "41 machines")
+	v.post("/machines/import", kept).has(t, 200, "2 machines were added", "Host keys")
+	v.get("/machines").has(t, 200, "43 machines")
+	v.post("/machines/import", url.Values{}).has(t, 400, "Choose a file, or paste the lines.")
+	for _, other := range []string{"hostname;ip\nx;y\n", "Host,IP,Team\nweb-05,10.20.1.15,Web\n"} { // no machine with the name "Host"
+		v.post("/machines/import", url.Values{"lines": {other}}).has(t, 400, "The first line has to name the columns")
+	}
+	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner,importance,internet\r\n" {
+		t.Errorf("the template is %q", a.Body)
+	}
+	// Lines without a first one that names the columns, as the page shows them.
+	v.post("/machines/import", url.Values{"lines": {"shop-03,10.20.0.73,Web,shop\nshop-04,nowhere at all,Web,shop"}, "dkey": {"none"}}).has(t, 200, "Add 1 machine", "2 lines, 1 is left out", "shop-03", "Line 2:")
+	// More lines than the page shows: it names how many there are, and stores all of them.
+	var many strings.Builder
+	for i := range importRows + 30 {
+		fmt.Fprintf(&many, "n-%d,10.99.%d.%d,,\n", i, i/250, i%250+1)
+	}
+	v.checkPage(v.post("/machines/import", url.Values{"lines": {many.String()}, "dkey": {"none"}}).has(t, 200, fmt.Sprintf("%d of %d lines", importRows, importRows+30), fmt.Sprintf("Add %d machines", importRows+30)))
+}
+
+// Changing: what was refused is still there, a machine that is paused says so, and what was
+// removed is gone and counts as nothing that was fixed.
+func TestChangeAndRemoveMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	at := machineHref(machineOf("web-01"))
+	v.checkPage(v.post(at, url.Values{"mname": {""}, "mtags": {strings.Repeat("x", 80)}, "mnote": {"kept"}, "enabled": {"yes"}}).has(t, 400, "Error:", "Nothing was saved.", "kept", "name"))
+	form := fieldsOn(v.get(at+"/edit"), at)
+	form.Set("mname", "web-one")
+	form.Set("mtags", "web, blue")
+	form.Set("mnote", `<b onmouseover=alert(1)>`)
+	delete(form, "enabled")
+	v.post(at, form).has(t, 200, "Saved", "web-one", "Paused")
+	v.get("/machines?q=web-one").has(t, 200, "Paused")
+	if a := v.get(at + "/edit"); strings.Contains(a.Body, "<b onmouseover") {
+		t.Error("a note is a tag of the page")
+	}
+	// Another login, user or port: nobody knows whether it works before it was tried.
+	form = fieldsOn(v.get(at+"/edit"), at)
+	form.Set("enabled", "yes")
+	v.post(at, with(form, "mport", "ssh")).has(t, 400, "Nothing was saved.", "from 1 to 65535")
+	nobody := with(form)
+	nobody["muser"] = []string{""}
+	v.post(at, nobody).has(t, 400, "Nothing was saved.")
+	v.post(at, with(form, "muser", "scan", "mport", "2222")).has(t, 200, "Saved. Check the login now", "Check the login", "10.20.1.11:2222")
+
+	v.checkPage(v.get(at+"/remove").has(t, 200, "Remove web-one", "Reports that exist stay.", "Nothing of it counts as fixed.", "sudo userdel"))
+	v.post(at+"/delete", url.Values{"why": {""}}).has(t, 400, "Error:")
+	v.post(at+"/delete", url.Values{"why": {"Gone"}}).has(t, 200, "40 machines", "web-one is removed")
+	v.get(at).has(t, 404)
+}
+
+// Many at once: one form, and what somebody does not touch stays as it is.
+func TestChangeMany(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	ids := []string{machineOf("web-02"), machineOf("web-04")}
+	get := func(id string) core.Machine {
+		m, err := v.s.opts.Services.Machines.Get(t.Context(), v.who, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	was := get(ids[0])
+	page := v.get("/machines/change?machine="+ids[0]+"&machine="+ids[1]).has(t, 200, "Edit 2 machines", "web-02", "web-04", "Do not change")
+	v.checkPage(page)
+	form := fieldsOn(page, "/machines/change")
+	if !slices.Equal(form["machine"], ids) {
+		t.Fatalf("the form has %v", form)
+	}
+	v.post("/machines/change", form).has(t, 200, "Nothing was changed")
+	v.checkPage(v.post("/machines/change", with(form, "mtags", strings.Repeat("t", 80))).has(t, 400, "Error:", "Nothing was saved.", "Edit 2 machines"))
+	v.post("/machines/change", with(form, "mtags", "shop", "scans", "off")).has(t, 200, "2 machines changed", "2 paused")
+	now := get(ids[0])
+	if now.Enabled || !slices.Contains(now.Tags, "shop") || now.Owner != was.Owner || now.CredentialID != was.CredentialID || now.Importance != was.Importance || now.Internet != was.Internet {
+		t.Errorf("before %+v\nafter %+v", was, now)
+	}
+	nobody := with(form)
+	nobody["mowner"] = []string{""}
+	v.post("/machines/change", nobody).has(t, 200, "2 machines changed")
+	if now = get(ids[1]); now.Owner != "" {
+		t.Errorf("the owner is %q", now.Owner)
+	}
+	// All machines of a filter, and those of an old list.
+	v.get("/machines/change?tag=shop").has(t, 200, "Edit 2 machines")
+	v.post("/machines/selection", url.Values{"machine": ids, "do": {"key"}}).has(t, 200, "Edit 2 machines")
+	v.post("/machines/change", url.Values{"machine": {machineOf("web-03")}, "do": {"scan"}}).has(t, 200, "A scan of 1 machine has begun.")
+	v.get("/machines/change").has(t, 303)
+	v.post("/machines/selection", url.Values{"machine": {"../x"}, "do": {"key"}}).has(t, 400)
+	v.as("l.costa")
+	v.get("/machines/change?tag=shop").has(t, 403)
+	v.post("/machines/change", form).has(t, 403)
+}
+
+// Two people have the same machine open: what the second one has not touched stays as the
+// first one has left it, and what both have changed is asked.
+func TestTwoPeopleChangeAMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	at := machineHref(machineOf("web-02"))
+	opened := fieldsOn(v.get(at+"/edit"), at)
+	v.post(at, with(opened, "mowner", "Data", "importance", "high")).has(t, 200, "Saved")
+	v.post(at, with(opened, "mnote", "a new note")).has(t, 200, "Saved", "Owner: Data")
+	if now := fieldsOn(v.get(at+"/edit"), at); now.Get("mnote") != "a new note" || now.Get("mowner") != "Data" || now.Get("importance") != "high" {
+		t.Errorf("after both: %v", now)
+	}
+	v.checkPage(v.post(at, with(opened, "mowner", "Payments")).has(t, 409, "Somebody else has changed the owner since this page was opened", "Data"))
+}

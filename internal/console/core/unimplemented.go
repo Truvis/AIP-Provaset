@@ -852,6 +852,37 @@ func (UnimplementedRequests) AskAboutAccess(context.Context, Principal) (_ Acces
 	return
 }
 
+// UnimplementedInUse answers every method of InUse with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedInUse struct{}
+
+var _ InUse = UnimplementedInUse{}
+
+func (UnimplementedInUse) ToFix(context.Context, Principal, FindingFilter, Page) (_ List[FixGroup], err error) {
+	err = NotImplemented("InUse.ToFix")
+	return
+}
+
+func (UnimplementedInUse) CountToFix(context.Context, Principal, FindingFilter) (_ ToFixCounts, err error) {
+	err = NotImplemented("InUse.CountToFix")
+	return
+}
+
+func (UnimplementedInUse) Contents(context.Context, Principal, string) (_ MachineContents, err error) {
+	err = NotImplemented("InUse.Contents")
+	return
+}
+
+func (UnimplementedInUse) Changes(context.Context, Principal, string, Page) (_ List[ContentsChanges], err error) {
+	err = NotImplemented("InUse.Changes")
+	return
+}
+
+func (UnimplementedInUse) ExportContents(context.Context, Principal, string, ContentsKind, io.Writer) (_ int, err error) {
+	err = NotImplemented("InUse.ExportContents")
+	return
+}
+
 // UnimplementedLogs answers every method of Logs with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedLogs struct{}
@@ -1780,6 +1811,21 @@ func (UnimplementedVulnerabilities) Get(context.Context, Principal, string, Flaw
 
 func (UnimplementedVulnerabilities) OnMachines(context.Context, Principal, []string) (_ map[string]MachineVulns, err error) {
 	err = NotImplemented("Vulnerabilities.OnMachines")
+	return
+}
+
+func (UnimplementedVulnerabilities) Machines(context.Context, Principal, MachineQuery, int) (_ MachinePage, err error) {
+	err = NotImplemented("Vulnerabilities.Machines")
+	return
+}
+
+func (UnimplementedVulnerabilities) OnMachine(context.Context, Principal, string) (_ MachineThings, err error) {
+	err = NotImplemented("Vulnerabilities.OnMachine")
+	return
+}
+
+func (UnimplementedVulnerabilities) HistoryOf(context.Context, Principal, string) (_ []ThingChange, err error) {
+	err = NotImplemented("Vulnerabilities.HistoryOf")
 	return
 }
 

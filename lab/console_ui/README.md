@@ -17,7 +17,7 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 
 | File | What |
 | --- | --- |
-| `pages/<area>.js` | The addresses of an area: `path`, and where they differ `size` (`1`, `1w`, `3`, `41`, `500`, `none`, `setup`), `as`, `open` (more of `/demo/open`), `status`, `steps`, and `answers`, the status that a step gets on purpose. `old: true` stands at a page that still has its content of before design A: cut text is not looked at there |
+| `pages/<area>.js` | The addresses of an area: `path`, and where they differ `size` (`1`, `1w`, `3`, `41`, `500`, `none`, `setup`), `as`, `open` (more of `/demo/open`), `status`, `steps`, and `refused`, the status that a step gets on purpose. `old: true` stands at a page that still has its content of before design A: cut text is not looked at there |
 | `behave/<area>.js` | What the pages of an area do, one line for each promise |
 | `check.js` | What is checked on each page: what sticks out of the window or is cut, inline styles and scripts, two things with one id, icons and places that are not there, a dash as a pause, errors of the script and of the Content Security Policy, requests to other hosts, WCAG 2.2 AA with axe-core (1440 and 390 px) |
 | `browser.js` | Starts the console, finds Playwright and axe-core |

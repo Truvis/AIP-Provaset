@@ -7,22 +7,18 @@ const { NAME, docker, until } = require("./lab.js");
 
 const LONG = "payments-ledger-reconciliation-worker-03";
 
-/* The five steps in one go, for one more machine. */
+/* The four steps in one go, for one more machine. */
 async function add(p, lab, ok, m, like, fields) {
   await p.go(like ? `/machines/new?like=${like}` : "/machines/new");
   await p.fill({ addr: m.address, mname: m.name, ...fields });
-  await p.press("Continue");
+  await p.press("Next");
   const id = last(p.tab.url());
   await typeAll(p, lab, m);
-  await p.press("I ran the commands, continue");
+  await p.press("I did it, go on");
   await compareKey(p, lab, m, ok);
-  await p.press("Approve this host key");
-  if (await p.tab.locator("main button:has-text('Try it')").count()) await p.click("main button:has-text('Try it')");
-  await moves(p, "main a:has-text('Continue to the first scan')");
-  await p.follow("Continue to the first scan");
+  await moves(p, "main button:has-text('Start the first scan')");
   await p.press("Start the first scan");
-  await moves(p, "main a:has-text('Show the result')");
-  await p.follow("Show the result");
+  await moves(p, "main .mh:has-text('Scanned today')");
   return id;
 }
 
@@ -30,8 +26,8 @@ async function add(p, lab, ok, m, like, fields) {
 async function checkAgain(p, at) {
   await p.go(at);
   // After the approval of a key the scan has begun already.
-  if (await p.tab.locator("main button:has-text('Check again')").count()) await p.press("Check again");
-  await until("the end of the check", 240, async () => { await p.tab.reload(); return !(await p.tab.locator("main [data-poll], main [data-while]:visible").count()); });
+  for (const name of ["Check again", "Scan now"]) if (await p.tab.locator(`main button:has-text('${name}')`).count()) { await p.press(name); break; }
+  await until("the end of the check", 240, async () => { await p.tab.reload(); return !(await p.tab.locator("main [data-poll], main [data-follow], main [data-while]:visible").count()); });
   await p.go(at);
   return p.text();
 }

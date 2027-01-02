@@ -53,7 +53,7 @@ module.exports = async ({ ok, visit }) => {
 
   // After the update.
   v = await visit({ path: KERNEL, size: "1", open: { pace: "400ms" } });
-  ok(/^CVEs 1,178$/.test(await v.text("#cves h2")) && (await v.texts("#cves tbody tr")).length === 10, "1,178 CVEs, ten on the page");
+  ok(/^CVEs 595 of 1,178$/.test(await v.text("#cves h2")) && (await v.texts("#cves tbody tr")).length === 10, "595 of 1,178 CVEs are in parts of the kernel that can run, ten on the page");
   await v.press(".todo .btn.main");
   ok(/Scanning log-01/.test(await v.text(".fix > .result")) && await v.tab.locator(".todo .btn.main").isDisabled(), "it scans, and the button is grey");
   ok(/\d+%/.test(await v.text(".nav .live")) && await v.seen(".nav .stop-b"), "the navigation has the number, and Stop beside it");

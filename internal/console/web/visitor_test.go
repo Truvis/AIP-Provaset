@@ -458,7 +458,7 @@ func walk(t *testing.T, pages []string, area string) {
 						continue
 					case a.Status == 403 && name != "m.okafor" && from[path] == "": // a link to a page that the person may not open is a mistake
 						continue
-					case a.Status == 404 && tc.opts.Size != demo.Usual && strings.Contains(path, machineOf(demo.LongName)), a.Status == 404 && strings.Contains(path, machineOf("kiosk-lobby-01")):
+					case a.Status == 404 && tc.opts.Size != demo.Usual && from[path] == "", a.Status == 404 && strings.Contains(path, machineOf("kiosk-lobby-01")):
 						continue // not in this estate
 					default:
 						t.Errorf("%s as %s, from %q: status %d\n%.300s", path, name, from[path], a.Status, a.text())

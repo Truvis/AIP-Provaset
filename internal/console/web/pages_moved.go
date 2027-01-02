@@ -118,16 +118,6 @@ func (s *Server) cveMoved(r *Request) (string, error) {
 	return address("/search", url.Values{"q": r.URL.Query()["q"]}), nil
 }
 
-// toMachine leads to the first tab of a machine while another one is not built yet.
-func (s *Server) toMachine(w http.ResponseWriter, r *Request) error {
-	id, err := r.PathID()
-	if err != nil {
-		return err
-	}
-	http.Redirect(w, r.Request, "/machines/"+id, http.StatusFound)
-	return nil
-}
-
 // scanPart reads the last part of an address below a scan.
 func (s *Server) scanPart(w http.ResponseWriter, r *Request) error {
 	if r.PathValue("what") == "report" {

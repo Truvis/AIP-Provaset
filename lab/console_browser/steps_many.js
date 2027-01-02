@@ -31,7 +31,7 @@ const steps = {
     await p.tab.locator("main summary:has-text('Show the commands')").click();
     const blocks = [];
     for (const task of await p.tab.locator("main ol.nums").first().locator("li").all()) blocks.push({ text: await task.innerText(), command: await p.copied(task.locator(".cmd")) });
-    ok(blocks.length === 3 && JSON.stringify(blocks.slice(0, 2).map((b) => b.command)) === JSON.stringify(state.commands), "the page of the key shows the same commands as the five steps", blocks);
+    ok(blocks.length === 3 && blocks.slice(0, 2).map((b) => b.command).join("\n") === state.commands.join("\n"), "the page of the key shows the same commands as the steps of adding", blocks);
     for (const m of machines) for (const b of blocks) if (m.redHat ? !b.text.includes("restorecon") : !b.text.includes("Only on Red Hat")) await lab.type(m, b.command);
 
     const lines = ESTATE.map(([name, , at, tags, owner]) => `${name},${NET}.${at},22,provaset,fleet,${tags},${owner}`);
@@ -40,13 +40,13 @@ const steps = {
     await p.go("/machines");
     await p.go("/machines/import"); await p.view("import");
     await p.tab.locator("main input[type=file]").setInputFiles(file);
-    await p.press("Show what is in it");
+    await p.press("Next");
     await p.shot("import-preview", { full: true });
     const text = await p.text();
-    ok(/Add 15 machines, leave 5 lines out/.test(text), "15 lines are good and 5 are not", text.slice(0, 600));
+    ok(/Add 15 machines/.test(text) && /20 lines, 5 are left out/.test(text), "15 lines are good and 5 are not", text.slice(0, 600));
     for (const why of [new RegExp(`${NET}\\.11`), /flet\b/, /203\.0\.113\.40/, /The port is a number/]) ok(why.test(text), `a bad line says why: ${why}`);
-    await p.press("Add 15 machines, leave 5 lines out");
-    ok((await p.text()).includes("15 machines were added."), "they are added", (await p.text()).slice(0, 300));
+    await p.press("Add 15 machines");
+    ok((await p.text()).includes("15 machines were added"), "they are added", (await p.text()).slice(0, 300));
     await p.view("imported");
     state.imported = true;
   },
@@ -86,9 +86,9 @@ const steps = {
     const web = `${NAME}-shop`;
     if (!docker("ps", "-aq", "--filter", `name=^/${web}$`)) docker("run", "-d", "--name", web, "--hostname", "shop", "--network", NAME, "--ip", `${NET}.40`, "--memory", "128m", "provaset-lab/nginx-vuln-on:lab");
     await p.go("/machines/new");
-    await p.tab.check("main input[name=how][value=web]");
-    await p.fill({ url: `http://${NET}.40/`, mname: "shop.example.com", mowner: "Web team", mtags: "web" });
-    await p.press("Continue");
+    await p.tab.check("main input[name=kind][value=web]", { force: true });
+    await p.fill({ url: `http://${NET}.40/`, mname: "shop.example.com", mowner: "Web team" });
+    await p.press("Next");
     await p.view("web-added");
     await p.go("/machines"); await p.view("machines-before-scan");
 

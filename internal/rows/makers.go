@@ -337,7 +337,7 @@ var errOldIndex = errors.New("a file about something else than packages needs an
 
 // CheckIndex refuses a file in an index whose version does not know its form.
 func (f *File) CheckIndex(version string) error {
-	if f.other != nil && version != model.IndexSchema14 {
+	if f.other != nil && !(&model.Index{SchemaVersion: version}).HasAtLeast(model.IndexSchema14) {
 		return errOldIndex
 	}
 	return nil

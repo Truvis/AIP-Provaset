@@ -1,0 +1,33 @@
+/* The area Machines: what the drawings do not have. */
+
+/* the list */
+td.ip{font-size:13px} td.last small.of{white-space:nowrap} td.last b{font-weight:600} .ml .mi{min-width:0} .ml .mi>svg{flex:none} .ml .under{display:none}
+@media (min-width:721px){.ml td.wide{width:100%;max-width:0} .ml .mi a.row{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ml .oneline{display:block;max-width:190px;white-space:nowrap;text-overflow:ellipsis} .ml .hp .oneline{max-width:120px}}
+@media (min-width:721px) and (max-width:1300px){.ml :is(th,td).hp,.ml .c-own{display:none} .bar-t .chips{flex:1 1 0;flex-wrap:wrap;min-width:0}}
+@media (min-width:721px) and (max-width:1100px){.ml :is(th,td):is(.ip,.sys),.ml :is(.c-ip,.c-sys){display:none} .ml .under{display:block;padding-left:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.on .pickbar{display:none} .on form:has([data-pick]:checked) .pickbar{display:flex} tr:has([data-pick]:checked){background:var(--tint)}
+
+/* one machine */
+.mh{margin-bottom:10px} .mh h1{overflow-wrap:anywhere} .mh h1.long{font-size:21px;line-height:1.25;letter-spacing:-.02em} .mh .who{min-width:0;flex:1 1 380px} .mh .who>div{min-width:0} .mh .tile{flex:none} .mh .pill.lg{align-self:center} .mh .pill.lg+.mid{margin-left:0} .mh form{margin:0} .fl .mono{overflow-wrap:anywhere}
+.tabs+.result{margin-bottom:16px} .result .lk{display:inline-block;margin:0 0 0 10px} .result+.let.run-it{margin:0 0 20px} .empty.big{display:grid;justify-items:center;gap:8px;padding:56px 24px 60px;text-align:center} .empty.big svg{width:22px;height:22px;color:var(--ink2);margin-bottom:4px} .empty.big b{font-size:17px;letter-spacing:-.012em} .empty.big span{color:var(--ink2)} .empty.big .btn{margin-top:8px}
+.nm{overflow-wrap:anywhere} .c-use2{width:250px} .c-vu2{width:230px} .sw .use{align-items:flex-start;white-space:normal} .sw .use svg{flex:none;margin-top:3px} .vu .row{display:inline-block} .mark{white-space:nowrap}
+.reach{white-space:normal} td.ct{overflow-wrap:anywhere} td.ct .of{overflow-wrap:anywhere;white-space:normal}
+
+/* the time line */
+.day li:has(>details){align-items:start} .day li>svg{width:16px;height:16px} .day details.more{margin:0;min-width:0} .day details ul{margin-top:6px} .day details li{grid-template-columns:18px minmax(0,1fr) auto;padding:6px 0} .day b{overflow-wrap:anywhere} .hfoot{max-width:860px;margin-inline:max(0px,(100% - 1360px)/2) auto;padding-inline:0}
+
+/* adding, changing */
+.kinds.k2{grid-template-columns:repeat(2,minmax(0,1fr))} .kinds.k3{grid-template-columns:repeat(3,minmax(0,1fr))} .kinds.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.addr-f{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:14px;align-items:end} .three-f{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 92px;gap:14px;align-items:end}
+.if-web,.if-disk{display:none} form:has(input[value=web]:checked) .if-web,form:has(input[value=disk]:checked) .if-disk{display:block} form:has(input[value=web]:checked) .if-login,form:has(input[value=disk]:checked) .if-login{display:none}
+.wb>.form+.form{margin-top:14px} .form.pick{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px} .wb details.more>div>.form+.form{margin-top:14px} .next form{margin:0} .raw{font-size:13px;overflow-wrap:anywhere;color:var(--ink2)} .wb .dots{margin:0;padding-left:18px;display:grid;gap:6px;list-style:disc} .wb table.kv2{width:100%} .wb .kv2 th{width:210px;vertical-align:top;padding-top:20px;text-align:left;white-space:normal}
+.reads .q{overflow-wrap:anywhere}
+.c-prob{width:420px} .c-own2{width:150px} .page-form .dh h1{min-width:0;overflow-wrap:anywhere} .page-form section .cmd{margin:0} .why2{display:flex;align-items:flex-start;gap:8px} .why2 svg{flex:none;width:16px;height:16px;margin-top:3px} .imp td{vertical-align:top}
+
+@media (max-width:860px){.kinds.k3,.kinds.k5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){
+  .head:has(.add){flex-wrap:wrap} .head:has(.add) .acts{width:100%;margin:0} .head .acts a.btn.add{display:inline-flex} .head:has(.add) .btn{flex:1}
+  table.ml td.last small.of{display:inline;margin-left:8px} table.ml td.last b{font-weight:550;color:var(--ink)} table.ml td.wide .mi{align-items:flex-start} .ml .mi>svg{margin-top:2px}
+  .mh .acts form{flex:1} .mh .acts form .btn{width:100%}
+  .three-f{grid-template-columns:minmax(0,1fr)} .form.pick{grid-template-columns:minmax(0,1fr)} .wb .kv2 tr{display:grid} .wb .kv2 th{width:auto;padding:8px 0 4px} .empty.big{padding:40px 16px 44px} .mh .pill.lg{margin-left:0}
+}

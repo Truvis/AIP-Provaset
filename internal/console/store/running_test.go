@@ -93,15 +93,15 @@ func TestUpdatesAsAWhole(t *testing.T) {
 		t.Errorf("%d findings whose update has a task, want 4", n)
 	}
 
-	programs := func(keys, machines []string) map[string][]core.RunningProgram {
-		return get(t, s, func(r core.Reader) (map[string][]core.RunningProgram, error) {
+	programs := func(keys, machines []string) map[string][]core.RestartProgram {
+		return get(t, s, func(r core.Reader) (map[string][]core.RestartProgram, error) {
 			return r.ProgramsOf(ctx, keys, machines)
 		})
 	}
 	ssh, web := fix("openssh").Key(), fix("nginx-common").Key()
-	same(t, "what runs where the update is needed", programs([]string{ssh, web}, nil), map[string][]core.RunningProgram{
+	same(t, "what runs where the update is needed", programs([]string{ssh, web}, nil), map[string][]core.RestartProgram{
 		ssh: {{Name: "sshd", Unit: "ssh.service", Machines: 1}}, web: {{Name: "nginx", Unit: "nginx.service", Machines: 1}}})
-	same(t, "what runs on two machines", programs([]string{ssh}, []string{a.ID, b.ID}), map[string][]core.RunningProgram{ssh: {{Name: "sshd", Unit: "ssh.service", Machines: 2}}})
+	same(t, "what runs on two machines", programs([]string{ssh}, []string{a.ID, b.ID}), map[string][]core.RestartProgram{ssh: {{Name: "sshd", Unit: "ssh.service", Machines: 2}}})
 
 	for _, x := range get(t, s, func(r core.Reader) ([]core.Task, error) { return r.OpenTasks(ctx, "") }) {
 		want := map[string]core.Attack{"openssh": core.AttackCodePublic, "nginx-common": core.AttackNoReport}[x.Package]

@@ -516,11 +516,15 @@ type outcome struct {
 	results []core.DetectionResult
 	// inventory is nil when the list of packages could not be read.
 	inventory *core.Inventory
-	old       []core.OldProgram
-	services  *core.MachineServices // nil for a web address
-	took      map[string]time.Duration
-	strict    bool
-	stale     bool
+	// uses says for each finding whether the machine uses what the flaw is in, by detection.
+	// contents is nil when nothing could be read.
+	uses     map[string]model.Use
+	contents *core.MachineContents
+	old      []core.OldProgram
+	services *core.MachineServices // nil for a web address
+	took     map[string]time.Duration
+	strict   bool
+	stale    bool
 	// access is set for an access check, read for a scan that has read the
 	// machine: both say what could be read, and the page of the machine shows
 	// the last one.
@@ -599,6 +603,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	var old []core.OldProgram
 	var services *core.MachineServices
 	var took map[string]time.Duration
+	uses := map[string]model.Use{}
 	read := newAccessResult(set)
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
@@ -622,6 +627,14 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
+		if r.Finding != nil && r.Finding.InUse != nil {
+			// It is of the moment, and is kept beside the result: a part that was loaded
+			// does not make another finding.
+			uses[r.DetectionID] = *r.Finding.InUse
+			f := *r.Finding
+			f.InUse = nil
+			r.Finding = &f
+		}
 		results = append(results, core.NewDetectionResult(r.DetectionID, r.Finding, r.Reason, r.Gone))
 		if m.Kind == core.AccessWeb {
 			webAnswer(&web, r)
@@ -646,7 +659,8 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	if m.Kind == core.AccessWeb {
 		read.Sources = append(read.Sources, web)
 	}
-	out.results, out.inventory, out.old, out.services, out.took, out.read = results, inventory, old, services, took, &read
+	out.results, out.inventory, out.old, out.services, out.took, out.read, out.uses = results, inventory, old, services, took, &read, uses
+	out.contents = core.ContentsOf(&out.report, s.ID, time.Time{})
 	return out
 }
 

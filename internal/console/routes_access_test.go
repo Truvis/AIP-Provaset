@@ -27,7 +27,7 @@ func (w *tour) changedHostKey() {
 	const logins = "/settings/logins"
 	c.page(logins+"/refused/"+sshID).submit(logins+"/refused/check", nil, 303, logins+"/refused/"+sshID)
 	eventually(t, "the refused login", w.idle)
-	c.page("/machines/"+sshID, "The host key changed. The login was refused")
+	c.page("/machines/"+sshID, "It shows another host key than the one you confirmed", "Compare the keys")
 	c.page(logins+"/refused/"+sshID, "It shows another host key", "Compare it")
 	c.page("/", "db-replica-03", "Its host key has changed")
 	c.page("/settings", "A host key has changed")

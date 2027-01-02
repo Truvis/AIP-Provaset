@@ -158,6 +158,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	scans := core.NewScanService(c.store, p.engine, c.opts.Now)
 	p.services.Scans = scans
 	p.services.Findings = core.NewFindingService(c.store, p.engine, set, c.opts.Now)
+	p.services.InUse = core.NewInUseService(c.store, c.opts.Now)
 	p.services.Targets = core.NewTargetService(c.store, c.opts.Now)
 	p.services.SavedFilters = core.NewFilterService(c.store, c.opts.Now)
 	p.services.Exceptions = core.NewExceptionService(c.store, p.notifier, c.opts.Now)
