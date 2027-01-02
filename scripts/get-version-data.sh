@@ -137,14 +137,17 @@ if [ "$accept" = yes ]; then
 fi
 if [ "$systems" != all ]; then
     for name in $systems kev; do set -- "$@" --only "$name"; done
-    # The titles come from the lists of Red Hat and Debian. The tool stops when
-    # one of them is asked for and not read.
-    case " $systems " in
-        "  ") ;; # no distribution: the titles in use stay, and those of the other kinds are put beside them
-        *" redhat "*) case " $systems " in *" debian "*) ;; *) set -- "$@" --meta-from redhat ;; esac ;;
-        *" debian "*) set -- "$@" --meta-from debian ;;
+    # The titles come from the lists of Red Hat, Debian and SUSE, the severities mostly from that of Red Hat. The tool
+    # keeps the old titles when one of them is asked for and not read, so it has to hear which ones are.
+    titles=''
+    for name in redhat debian suse; do
+        case " $systems " in *" $name "*) titles=$titles,$name ;; esac
+    done
+    case $titles,$systems in
+        ,) ;; # no distribution: the titles in use stay, and those of the other kinds are put beside them
+        ,redhat* | ,debian*) set -- "$@" --meta-from "${titles#,}" ;;
         *) say "The titles of the flaws come from the list of Debian, so it is read as well."
-            set -- "$@" --only debian --meta-from debian ;;
+            set -- "$@" --only debian --meta-from "debian$titles" ;;
     esac
 fi
 

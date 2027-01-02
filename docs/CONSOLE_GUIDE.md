@@ -202,11 +202,11 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **Settings, Logs** has every run, with filters, and leaves the console as CSV or JSON.
 
-**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
+**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. For one check, the API says on which machines the last scan had another answer than the one before, and how long it took: `/api/v1/detections/ID/last-scan`.
 
 **Evidence as a file.** The page of a finding has a text file with everything behind the answer: what was read, the rule, its sources with their digests, the day, and the version of the content. At its end it names what is not in it, for example what your account may not read.
 
-**"Why was this CVE not reported here?"** Type the number on the page of the log, or on **Detections** for all machines at once. One of ten answers comes. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
+**"Why was this CVE not reported here?"** Type the number into the search, and its page has the answer for each machine. There are ten. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
 
 **When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced, and no values of settings. The page shows all of the text first. You send it yourself, the console sends nothing.
 
@@ -446,7 +446,7 @@ The script checks the file first. When something is wrong it names the line, and
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
 | The host key of a machine changed | When you installed the machine again, an admin approves the new key. When nobody did, find out who answers there |
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
-| One CVE is missing at a machine | Ask on the page **Log** of the machine (section 5a). The answer names its reason |
+| One CVE is missing at a machine | Type its number into the search (section 5a). Its page has the answer for this machine, with the reason |
 | Something fails and no page says why | An admin finds the last 2,000 lines of the console itself in **Settings, Logs, The console** |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |

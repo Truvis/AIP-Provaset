@@ -486,7 +486,12 @@ class VersionData(base.ScriptTest):
         self.assertNotIn("--gathered", self.bundle())
         self.box.run("get-version-data.sh", "--for", "alpine")
         self.assertIn("--only alpine --only kev --only debian --meta-from debian", self.bundle())
-        self.box.run("get-version-data.sh", "--for", "redhat debian")
+        # A list of titles that is asked for and not read keeps the old titles, without a severity.
+        for names, options in (("debian redhat", "--only debian --only redhat --only kev --meta-from redhat,debian"), ("redhat", "--only redhat --only kev --meta-from redhat"),
+                               ("suse", "--only suse --only kev --only debian --meta-from debian,suse"), ("suse alpine redhat", "--only kev --meta-from redhat,suse")):
+            self.box.run("get-version-data.sh", "--for", names)
+            self.assertIn(options, self.bundle())
+        self.box.run("get-version-data.sh", "--for", "linux")
         self.assertNotIn("--meta-from", self.bundle())
 
     def test_a_kind_alone(self) -> None:
