@@ -293,15 +293,13 @@ def conditions_for(known: dict[str, dict[str, Any]], uses: dict[str, set[str]], 
         if c["shape"].startswith("kernel") or uses.get(name) == {"linux"}:
             continue
         general = c["shape"] in ("person", "accounts") and (len(uses.get(name, ())) > 2 or uses.get(name, set()) & mine)
-        about = uses.get(name, set()) & mine or fact.get("name") in mine or any(re.fullmatch(p.replace("*", ".*"), b) for p in fact.get("names", ()) for b in binaries) or fact.get("fact") == "instances" and fact.get("name") in SERVERS and SERVERS[fact["name"]] in mine
+        about = uses.get(name, set()) & mine or fact.get("name") in mine or any(re.fullmatch(p.replace("*", ".*"), b) for p in fact.get("names", ()) for b in binaries) or fact.get("fact") == "instances" and answers.PROGRAMS.get(fact["name"], fact["name"]) in mine
         if c["shape"] not in ("not-read-yet", "build-part") and (general or about):
             out[name] = c
     return out
 
 
 NOT_IN_IT = "package-has-the-newer-code"  # a flaw that came with a later version. Nobody has proven it, so it says "Only if"
-# The program behind the name of a server in the fact "instances". A name that is not here is that of the program.
-SERVERS = {"sshd": "openssh"}
 
 
 def table(conditions: dict[str, dict[str, Any]]) -> str:

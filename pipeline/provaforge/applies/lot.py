@@ -133,11 +133,11 @@ def _calm(data: Path, system: str, names: list[str] | None = None, *, whole: boo
     """(packet to the digest of its file, the keys of its calm answers about a system). A packet without hidden known answers is never
     in it. whole: with those that are calm only because code has added a package that has to be installed. Nobody has to read these."""
     from .join import digest, read
-    from .whole import known_conditions
+    from .whole import known_conditions, packet_files
 
     conditions = known_conditions(data)
     sums, keys = {}, []
-    for path in sorted((data / "packets").glob("*.jsonl")):
+    for path in packet_files(data):
         if names is not None and path.stem not in names:
             continue
         head, _, some = read(path)

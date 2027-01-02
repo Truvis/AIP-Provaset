@@ -315,7 +315,11 @@ def run(what: Plan, now: datetime, *, only: list[str] | None = None, offline: bo
         for name, system in what.systems.items():  # every package at once: a list is 40 MB and is read once
             sources.index(downloads, system, {p[name] for p in what.packages.values() if name in p}, what.work / "lists" / f"{name}.json")
         symbols = {name: built.Symbols(downloads, system) for name, system in what.systems.items()}
-        for program in only or what.programs:
+        todo = [p for p in only or what.programs if not (what.work / "programs" / f"{p}.json").is_file()]
+        shelf = known.shelf()
+        # Every page at once, because the archive of Ubuntu has 16 GB unpacked and is read as a whole each time.
+        pages.of(what.work, downloads, dict.fromkeys([f.cve for p in todo for f in (*what.fresh[p], *what.read.get(p, ()))] + [k.cve for k in (shelf.all if shelf else ()) if k.package in todo]))
+        for program in todo:
             if (what.work / "programs" / f"{program}.json").is_file():
                 continue
             try:

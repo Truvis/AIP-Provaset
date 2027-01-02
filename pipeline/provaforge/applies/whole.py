@@ -25,6 +25,7 @@ from .answers import Conditions
 
 DATA = Path(__file__).parent.parent / "data" / "applies"
 PACKETS, PROOFS = "packets", "proofs.jsonl"
+COST = "cost.jsonl"  # beside the packets: what their readings cost
 URLS = {"debian": "https://security-tracker.debian.org/tracker/", "ubuntu": "https://ubuntu.com/security/"}
 # For a release that has no answer yet. 64 bits of one maker: nothing else was read.
 ARCHITECTURES = ["amd64"]
@@ -37,7 +38,11 @@ def _lines(path: Path) -> list[dict[str, Any]]:
 def packets_of(data: Path) -> dict[str, tuple[dict[str, Any], Conditions, list[dict[str, Any]]]]:
     from .join import read
 
-    return {path.stem: read(path) for path in sorted((data / PACKETS).glob("*.jsonl"))}
+    return {path.stem: read(path) for path in packet_files(data)}
+
+
+def packet_files(data: Path) -> list[Path]:
+    return sorted(path for path in (data / PACKETS).glob("*.jsonl") if path.name != COST)
 
 
 def releases(data: Path = DATA) -> list[str]:

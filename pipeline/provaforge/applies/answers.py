@@ -55,6 +55,8 @@ QUESTIONS: dict[str, tuple[str, str]] = {
 # The others are about the kernel, or about a version as a whole, which no reader of a program has to ask.
 _SETTINGS_OF_KERNEL = ("sysctl", "lsm", "file_mode")  # a program can need them too
 OF_KERNEL = ("kernel_config", "kernel_part", "kmod", "kernel_service", "bpf_programs", "build")
+# The program behind the name of a server in the fact "instances". A name that is not here is that of the program.
+PROGRAMS = {"sshd": "openssh", "rsyslogd": "rsyslog", "avahi-daemon": "avahi", "mariadbd": "mariadb"}
 _FOR = {"applets": {"busybox"}, "disk_options": {"e2fsprogs"}, "boot": {"grub2", "shim", "efivar", "dracut"}, "file_mode": set[str](), "net_setup": set[str](), "devices": {"bluez", "wpa", "alsa-lib", "cryptsetup", "lvm2", "qemu"}, "mounts": {"util-linux", "ntfs-3g", "nfs-utils", "squashfs-tools", "fuse3", "samba", "e2fsprogs"}}
 
 
@@ -70,9 +72,22 @@ def questions(programs: Iterable[str]) -> str:
         if fact in _FOR and not _FOR[fact] & mine:
             continue
         names = ", ".join(rules.WORDS.get(fact, ()))
+        if fact == "instances":
+            servers = {server: getattr(rules, "SERVERS", {}).get(server, ()) for server in rules.WORDS[fact] if PROGRAMS.get(server, server) in mine}
+            if not servers:
+                continue
+            names = "; ".join(f"{server} with {_keys(server, keys)}" if keys else f"{server} with every keyword of its settings, in small letters" for server, keys in servers.items())
         out.append(f"- shape {' or '.join(f'`{s}`' for s in shapes_of(fact))}: {words}{names}. Gives: {values}")
     out.append("- shape `person`: nothing is asked. Somebody has to do something, or a setting that no question here can read")
     return "\n".join(out)
+
+
+def _keys(server: str, keys: Iterable[str]) -> str:
+    """The keys of a server that has a closed list of them, those with the same values together."""
+    by_values: dict[tuple[str, ...], list[str]] = {}
+    for key in keys:
+        by_values.setdefault(tuple(rules.server_values(server, key)), []).append(key)  # type: ignore[attr-defined]
+    return ", and ".join(f"the keys {', '.join(some)} (values: {' / '.join(values)})" for values, some in by_values.items())
 
 
 def question(fact: dict[str, Any]) -> str:
