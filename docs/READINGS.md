@@ -38,7 +38,7 @@ And for every flaw whose file is in some packages of its source only, code adds 
 
 The first form of this was wrong on the real packages, three times: krb5 keeps the symbols of its libraries under another name, sqlite3 is compiled from one file that is made of all others, and Go links what stands elsewhere. So **look at the answers of code yourself before you commit them**: `packets --pack` writes them into `data/applies/packets/by-code.jsonl`, each with a sentence about what was looked at.
 
-A flaw about which there is a number and no word anywhere goes to no reader. It stays "Not checked".
+**Three kinds of flaws go to no reader and stay "Not checked":** those with a number and no word anywhere, those whose code is found in no system, because nobody knows the repair or it is in another source, and those that somebody has proven and that serve as hidden known answers. A reader who has the description alone makes the mistakes that this is all about. `packets --pack` counts them.
 
 ## 4. How two readings become one answer
 
