@@ -194,12 +194,12 @@ func TestNewLoginWhileStopped(t *testing.T) {
 // The first sentence of an empty console names what can be added, and nothing else.
 func TestFirstSentenceIsTrue(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Empty}, "j.hale")
-	v.get("/").has(t, 200, "Add your first machine", "Linux over SSH, a web address or a mounted disk.").hasNot(t, "Windows", "VMware")
+	v.get("/").has(t, 200, "Add your first machine", "Linux over SSH, Windows over SSH, a web address or a mounted disk.").hasNot(t, "VMware")
 	kinds := v.get("/machines/new")
 	for _, k := range addKinds([]string{"x"}) {
 		kinds.has(t, 200, k.Name)
 	}
-	if got := kindsSaid(nil); got != "Linux over SSH or a web address" {
+	if got := kindsSaid(nil); got != "Linux over SSH, Windows over SSH or a web address" {
 		t.Errorf("without a mounted disk: %q", got)
 	}
 }

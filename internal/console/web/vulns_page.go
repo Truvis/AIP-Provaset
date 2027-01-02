@@ -420,12 +420,7 @@ func (p *vulnPage) closes() {
 		return
 	}
 	c := &vulnCloses{}
-	ends, applied := total-p.Waiting, 0
-	for _, x := range p.Parts {
-		if !x.Kind.Waits() {
-			applied = max(applied, x.Applied)
-		}
-	}
+	ends := total - p.Waiting
 	switch {
 	case p.Waiting == 0 && total == 1:
 		c.Lead = "Closes the CVE"
@@ -434,10 +429,13 @@ func (p *vulnPage) closes() {
 	default:
 		c.Lead = "Closes " + count(ends, "CVE", "CVEs")
 		if p.Applied() > 0 {
-			c.Rest = ", " + num(min(applied, p.Applied())) + " of the " + num(p.Applied()) + " that apply"
+			c.Rest = ", " + num(p.Vulnerability.Closes()) + " of the " + num(p.Applied()) + " that apply"
 		} else {
 			c.Rest = " of " + num(total)
 		}
+	}
+	if n := p.CVEs.NotChecked; n > 0 && p.Applied() > 0 { // "1 of the 1 that apply" is not all of it
+		c.Rest += ". " + num(n) + " not checked"
 	}
 	c.Words = num(ends) + " of " + count(total, "CVE", "CVEs") + " closed"
 	n, classes := []int{ends}, []string{"r-on"}

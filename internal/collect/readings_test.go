@@ -271,6 +271,7 @@ func TestReadParts(t *testing.T) {
 		{"a block device that root alone opens", "nbd", none, group("0"), nil, model.ModuleDevice},
 		{"not on the disk", "amdgpu", none, group("0"), nil, model.ModuleMissing},
 		{"install runs another program", "sctp", modprobeConfig{install: []modprobeInstall{{"sctp", "/bin/false"}}, blacklist: map[string]bool{}}, group("0"), nil, model.ModuleBlocked},
+		{"the line is there, and the part is loaded since before", "ext4", modprobeConfig{install: []modprobeInstall{{"ext4", "/bin/false"}}, blacklist: map[string]bool{}}, group("0"), nil, model.ModuleLoaded + "+" + model.ModuleBlocked},
 		{"blacklist, and it is asked for by another name", "sctp", modprobeConfig{blacklist: map[string]bool{"sctp": true}}, group("0"), nil, model.ModuleBlacklisted},
 		{"blacklist, and it is asked for by its own name", "xt_mark", modprobeConfig{blacklist: map[string]bool{"xt_mark": true}}, group("0"), nil, model.ModuleAccounts},
 		{"the kernel loads nothing more", "sctp", none, group("0"), func(k *kernelparts.Machine) { k.LoadingOff = true }, model.ModuleBlocked},

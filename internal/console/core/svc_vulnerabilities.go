@@ -322,10 +322,13 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 			p := places[i]
 			t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
 			t.FixedVersion, t.Versions, t.FirstSeenAt = p.FixedVersion, p.Versions, p.FirstSeen
-			t.CVEs = AnswerCounts{}
+			t.CVEs, t.Left = AnswerCounts{}, AnswerCounts{}
 		}
 		for _, c := range counts {
 			part[c.Thing].CVEs.Add(c.Answer, c.N)
+		}
+		if err := leftOf(ctx, r, f, part); err != nil {
+			return err
 		}
 		if decided == 1 {
 			for _, t := range part {
@@ -357,6 +360,39 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		t.say(setting)
 	}
 	return nil
+}
+
+// leftOf counts what of each thing waits for its maker, and so stays open when somebody has done
+// everything else.
+func leftOf(ctx context.Context, r Reader, f FindingFilter, things []*thing) error {
+	var mixed []*thing
+	var fixes []Fix
+	f.Fixes = nil
+	for _, t := range things {
+		switch {
+		case t.waits == 0:
+		case t.waits == t.open:
+			t.Left = t.CVEs
+		default:
+			mixed, fixes = append(mixed, t), append(fixes, t.fix)
+			for _, part := range t.fix.Parts() {
+				if part.Kind.Waits() && t.kinds[part.Kind] {
+					f.Fixes = append(f.Fixes, part.Key())
+				}
+			}
+		}
+	}
+	if len(mixed) == 0 {
+		return nil
+	}
+	counts, err := r.VulnFlawCounts(ctx, f, fixes)
+	for _, c := range counts {
+		mixed[c.Thing].Left.Add(c.Answer, c.N)
+	}
+	for _, t := range mixed {
+		t.Waiting = t.Left.Total()
+	}
+	return err
 }
 
 // decision is the exception that holds for a thing: its end, its reason, who made it.
@@ -595,7 +631,7 @@ func (s *VulnService) Home(ctx context.Context, p Principal) (Home, error) {
 		}
 		for _, t := range rows {
 			out.First = append(out.First, t.Vulnerability)
-			out.FirstApplied += t.Applied()
+			out.FirstApplied, out.FirstLeft, out.FirstNotChecked = out.FirstApplied+t.Closes(), out.FirstLeft+t.Left.Yes, out.FirstNotChecked+t.CVEs.NotChecked
 		}
 		if calm && len(all) > 0 {
 			out.WaitsFor = waitsFor(all)
@@ -877,12 +913,8 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			if err != nil {
 				return d, err
 			}
-			if c != nil && t.fix.Package != "" {
-				for _, u := range c.Users {
-					if u.Package == t.fix.Package {
-						d.ShutBy = u.ShutBy
-					}
-				}
+			if c != nil && t.fix.Package != "" && t.Fix.Kind != FixSetting && t.Fix.Kind != FixRelease {
+				d.ShutBy = c.StepsOf(t.fix.Package)
 			}
 		}
 		if d.Kind == VulnUpdate && d.Status != VulnFixed {
@@ -978,6 +1010,7 @@ func (s *VulnService) machinesOf(ctx context.Context, r Reader, t *thing) ([]str
 
 // parts says what each of the fixes ends.
 func (s *VulnService) parts(ctx context.Context, r Reader, f FindingFilter, t *thing, d *VulnDetail) error {
+	d.Waiting = 0 // each part is asked for here
 	for _, k := range fixOrder {
 		if !t.kinds[k] {
 			continue

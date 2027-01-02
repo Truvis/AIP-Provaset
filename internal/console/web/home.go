@@ -179,9 +179,9 @@ func (p *homePage) rows() int {
 
 func (p *homePage) lead(now time.Time) {
 	p.Home.First = p.Home.First[:min(len(p.Home.First), p.rows())]
-	p.FirstApplied = 0
+	p.FirstApplied, p.FirstLeft, p.FirstNotChecked = 0, 0, 0
 	for _, v := range p.Home.First {
-		p.FirstApplied += v.Applied()
+		p.FirstApplied, p.FirstLeft, p.FirstNotChecked = p.FirstApplied+v.Closes(), p.FirstLeft+v.Left.Yes, p.FirstNotChecked+v.CVEs.NotChecked
 	}
 	l := homeLead{Head: "Fix these first", All: "All " + num(p.Numbers.ToFix), AllHref: "/vulnerabilities"}
 	if p.Calm {
@@ -199,8 +199,8 @@ func (p *homePage) lead(now time.Time) {
 				l.Text += ", " + num(open) + " not checked"
 			}
 		}
-	} else if p.FirstApplied > 0 {
-		l.Text = plural(len(p.Home.First), "One step closes ", sentence(word(len(p.Home.First)))+" steps close ") + plural(p.FirstApplied, "1 CVE that applies here", "%s CVEs that apply here")
+	} else {
+		l.Text = leadWords(len(p.Home.First), p.FirstApplied, p.FirstLeft, p.FirstNotChecked)
 	}
 	for _, v := range p.Home.First {
 		x := homeRow{vulnRow: newVulnRow(now, v)}
@@ -219,6 +219,26 @@ func (p *homePage) lead(now time.Time) {
 		l.Rows = append(l.Rows, x)
 	}
 	p.Lead = l
+}
+
+// leadWords says what the first steps end. What stays open after them, and what nobody has
+// checked, stands behind it: after the updates nobody may believe that everything is closed.
+func leadWords(steps, closed, left, unknown int) string {
+	var out []string
+	if closed > 0 {
+		out = append(out, plural(steps, "One step closes ", sentence(word(steps))+" steps close ")+plural(closed, "1 CVE that applies here", "%s CVEs that apply here"))
+	}
+	if left > 0 {
+		if closed > 0 {
+			out = append(out, plural(left, "1 more waits for an update", "%s more wait for an update"))
+		} else {
+			out = append(out, plural(left, "1 CVE that applies here waits for an update", "%s CVEs that apply here wait for an update"))
+		}
+	}
+	if unknown > 0 && len(out) > 0 {
+		out = append(out, num(unknown)+" not checked")
+	}
+	return strings.Join(out, ", ")
 }
 
 func lowerToday(s string) string {

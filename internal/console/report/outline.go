@@ -226,6 +226,9 @@ func answerFor(doc *frozen.Document) string {
 		if n.Open == 0 {
 			return "No finding is open on " + in + "."
 		}
+		if n.Applies.Yes > 0 {
+			return core.Plural(n.Open, "finding is", "findings are") + " open on " + in + ", and " + core.Plural(n.Applies.Yes, "applies", "apply") + " there."
+		}
 		return core.Plural(n.Open, "finding is", "findings are") + " open on " + in + ", and none is known to be exposed."
 	}
 	return fmt.Sprintf("%s exposed on %d of %s.", core.Plural(n.Exposed, "finding is", "findings are"), n.ExposedOn, core.Plural(doc.Machines.InScope, "machine", "machines"))

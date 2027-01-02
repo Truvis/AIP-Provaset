@@ -544,6 +544,7 @@ type VersionSum struct {
 	DueDays          int
 	OpenedAt         time.Time // of the oldest. All of them opened on the same day
 	ApprovedBy       string
+	Answer           Answer // whether they apply
 	N                int
 }
 

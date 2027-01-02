@@ -435,3 +435,46 @@ func TestAnotherProcessorIsNotRead(t *testing.T) {
 		}
 	}
 }
+
+// A line for modprobe stops a part that is not loaded yet, and nothing else. It was tried: with
+// the line written and sctp loaded, an ordinary account still opened the socket.
+func TestStepsForAPartOfTheKernel(t *testing.T) {
+	const line = "`install sctp /bin/false` in /etc/modprobe.d"
+	conditions := []string{condition("h-module", "kernel-module", `{"fact":"kernel_part"}`, `["loaded","built in","loads by itself"]`, `["blocked","not on this machine","not in this build"]`, "protected", `"shut_by":"`+line+`",`, provenIn)}
+	flaws := []string{flaw("2099-0021", `["h-module"]`, `["checker"]`), flaw("2099-0022", `["h-module"]`, `["checker"]`)}
+	raw := text(conditions, flaws)
+	file, err := Parse(entryOf(raw), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := func(how model.UseHow, state model.UseState, part string) *model.Use {
+		return &model.Use{State: state, How: how, Part: part}
+	}
+	for what, c := range map[string]struct {
+		first, second *model.Use
+		readings      map[string]model.Reading
+		want          []model.ShutBy
+		read          string
+	}{
+		"nothing is loaded": {use(model.HowLoadable, model.UseCanStart, "sctp"), use(model.HowLoadable, model.UseCanStart, "sctp_diag"), nil, []model.ShutBy{{Do: line, Condition: "h-module-sctp", Flaws: 2}}, "every account can have sctp loaded"},
+		"it is loaded":      {use(model.HowLoaded, model.UseNow, "sctp"), use(model.HowLoaded, model.UseNow, "sctp"), nil, []model.ShutBy{{Do: line + " with a restart", Condition: "h-module-sctp", Flaws: 2}}, "sctp is loaded"},
+		"one of two is":     {use(model.HowLoaded, model.UseNow, "sctp"), use(model.HowLoadable, model.UseCanStart, "sctp_diag"), nil, []model.ShutBy{{Do: line + " with a restart", Condition: "h-module-sctp", Flaws: 2}}, "sctp is loaded"},
+		"the line is there": {use(model.HowLoaded, model.UseNow, "sctp"), use(model.HowLoaded, model.UseNow, "sctp"), map[string]model.Reading{"kmod:sctp": {Values: []string{model.ModuleLoaded, model.ModuleBlocked}, Shown: "loaded, and modprobe holds it off after a restart"}},
+			[]model.ShutBy{{Do: "A restart of the machine, now that `install sctp /bin/false` is in /etc/modprobe.d,", Condition: "h-module-sctp", Flaws: 2}}, "sctp is loaded, and modprobe holds it off after a restart"},
+		"it is in the kernel itself": {use(model.HowBuiltIn, model.UseNow, "sctp"), use(model.HowBuiltIn, model.UseNow, "sctp"), nil, []model.ShutBy{}, "it is in the kernel itself"},
+	} {
+		facts := machine("1", "1", "1", "none")
+		for name, r := range c.readings {
+			facts.Readings[name] = r
+		}
+		findings := []model.Finding{finding("CVE-2099-0021", c.first), finding("CVE-2099-0022", c.second)}
+		read := New(file, facts, nil).Mark(findings)
+		got := ShutBy([]*model.Finding{&findings[0], &findings[1]}, read)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", what, got, c.want)
+		}
+		if findings[0].Applies.Answer != model.AnswerYes || !slices.ContainsFunc(read, func(x model.ConditionRead) bool { return x.ID == "h-module-sctp" && strings.Contains(x.Read, c.read) }) {
+			t.Errorf("%s: %+v, %+v", what, findings[0].Applies, read)
+		}
+	}
+}

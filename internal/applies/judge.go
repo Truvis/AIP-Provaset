@@ -367,6 +367,7 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answ
 			if !answered {
 				now = j.through(now, c)
 			}
+			j.step(now, c, r)
 			for old := j.read[id]; old != nil && (old.State != now.State || old.Read != now.Read); old = j.read[id] {
 				id += "-2"
 				now.ID = id
@@ -401,6 +402,9 @@ func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
 	switch u.State {
 	case model.UseNow:
 		if u.How == model.HowLoaded {
+			if r := j.facts.Readings[Ask{Fact: FactKmod, Name: u.Part}.Reading()]; len(r.Values) > 1 && r.Values[0] == model.ModuleLoaded {
+				return model.Reading{Values: r.Values, Shown: u.Part + " is " + r.Text()}, u.Part
+			}
 			return read(model.ModuleLoaded, u.Part+" is loaded")
 		}
 		return read(model.ModuleBuiltIn, "it is in the kernel itself")
@@ -501,6 +505,28 @@ func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.Condi
 		out.State = model.ConditionNotRead // a value that nobody has looked at
 	}
 	return out
+}
+
+// withRestart is behind a step for a part of the kernel that is loaded already.
+const withRestart = " with a restart"
+
+// step corrects what shuts a part of the kernel out. A line for modprobe stops a part that is
+// not loaded yet, and nothing else: one that is loaded goes on working until the machine starts
+// again, and one that is in the kernel itself is there for good.
+func (j *Judge) step(now *model.ConditionRead, c *Condition, r model.Reading) {
+	if c.Shape != ShapeKernelModule || now.ShutBy == "" {
+		return
+	}
+	loaded, later := slices.Contains(r.Values, model.ModuleLoaded), slices.Contains(r.Values, model.ModuleBlocked)
+	line, _, _ := strings.Cut(strings.TrimPrefix(c.ShutBy, "`"), "`")
+	switch {
+	case slices.Contains(r.Values, model.ModuleBuiltIn):
+		now.ShutBy = ""
+	case loaded && later:
+		now.ShutBy = "A restart of the machine, now that `" + line + "` is in /etc/modprobe.d,"
+	case loaded:
+		now.ShutBy += withRestart
+	}
 }
 
 // through changes what was read about a condition when a real test went through its door. What
@@ -734,6 +760,20 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 	for i := range conditions {
 		by[conditions[i].ID] = &conditions[i]
 	}
+	// A part that is loaded takes the same line and a restart, and both are one step.
+	restart := map[string]bool{}
+	for _, c := range conditions {
+		if line, ok := strings.CutSuffix(c.ShutBy, withRestart); ok && c.Proven && c.State == model.ConditionThere {
+			restart[line] = true
+		}
+	}
+	step := func(c *model.ConditionRead) string {
+		line := strings.TrimSuffix(c.ShutBy, withRestart)
+		if restart[line] {
+			line += withRestart
+		}
+		return line
+	}
 	n := map[string]*model.ShutBy{}
 	for _, f := range findings {
 		if f.Applies == nil || f.Applies.Answer != model.AnswerYes || !f.Applies.Checked {
@@ -745,12 +785,13 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 			if len(there) != 1 { // another one of several lets it in all the same
 				continue
 			}
-			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[c.ShutBy] {
-				done[c.ShutBy] = true
-				if n[c.ShutBy] == nil {
-					n[c.ShutBy] = &model.ShutBy{Do: c.ShutBy, Condition: c.ID}
+			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[step(c)] {
+				do := step(c)
+				done[do] = true
+				if n[do] == nil {
+					n[do] = &model.ShutBy{Do: do, Condition: c.ID}
 				}
-				n[c.ShutBy].Flaws++
+				n[do].Flaws++
 			}
 		}
 	}

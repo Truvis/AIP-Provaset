@@ -149,3 +149,47 @@ func TestPlaceIsForOperators(t *testing.T) {
 		t.Error("what is stored was changed")
 	}
 }
+
+// The kernel has flaws that an update ends and others that have none yet, and the report has an
+// entry for each. Nothing of the second one gets lost: kernel.io_uring_disabled=2 was the only
+// step against a door that a test had found open, and no page named it.
+func TestStepsOfBothEntries(t *testing.T) {
+	steps := func(list ...model.ShutBy) []model.ShutBy { return list }
+	tr := &model.TargetReport{Inventory: &model.Inventory{}, ToFix: []model.ToFix{
+		{Kind: model.ToFixUpdate, Package: "linux", Kernel: true, Restart: model.StartMachine, ShutBy: steps(model.ShutBy{Do: "kernel.unprivileged_userns_clone=0", Flaws: 6}, model.ShutBy{Do: "sctp", Flaws: 5}, model.ShutBy{Do: "can", Flaws: 4})},
+		{Kind: model.ToFixNone, Package: "linux", Kernel: true, ShutBy: steps(model.ShutBy{Do: "can", Flaws: 4}, model.ShutBy{Do: "kernel.io_uring_disabled=2", Flaws: 2}, model.ShutBy{Do: "kernel.unprivileged_userns_clone=0", Flaws: 2})},
+		{Kind: model.ToFixUpdate, Possible: true, Package: "linux", Kernel: true, ShutBy: steps(model.ShutBy{Do: "sctp", Flaws: 1})},
+		{Kind: model.ToFixSetting, Package: "linux", ShutBy: steps(model.ShutBy{Do: "another thing", Flaws: 9})},
+		{Kind: model.ToFixNone, Package: "openssh", How: model.HowRuns, Part: "sshd"},
+	}}
+	c := ContentsOf(tr, "s", time.Time{})
+	said := func(list []model.ShutBy) string {
+		var out []string
+		for _, s := range list {
+			out = append(out, fmt.Sprintf("%s %d", s.Do, s.Flaws))
+		}
+		return strings.Join(out, ", ")
+	}
+	if got, want := said(c.StepsOf("linux")), "can 8, kernel.unprivileged_userns_clone=0 8, sctp 6, kernel.io_uring_disabled=2 2"; got != want {
+		t.Errorf("the page: %s, want %s", got, want)
+	}
+	for kind, want := range map[FixKind]string{
+		FixUpdate: "kernel.unprivileged_userns_clone=0 6, sctp 6, can 4", FixNone: "can 4, kernel.io_uring_disabled=2 2, kernel.unprivileged_userns_clone=0 2", FixRestart: "",
+	} {
+		u, ok := c.UsersOf("linux", kind)
+		if !ok || said(u.ShutBy) != want || (u.Restart == model.StartMachine) == (kind == FixNone) {
+			t.Errorf("%s: %s, want %s, %+v", kind, said(u.ShutBy), want, u)
+		}
+	}
+	if u, ok := c.UsersOf("openssh", FixUpdate); !ok || u.Part != "sshd" {
+		t.Errorf("how a package runs is the same for all of its flaws: %+v", u)
+	}
+	if _, ok := c.UsersOf("curl", FixNone); ok {
+		t.Error("nobody has said anything about curl")
+	}
+	// What an older version has stored has no kind, and is one entry for all.
+	old := &MachineContents{Users: []PackageUsers{{Package: "linux", ShutBy: steps(model.ShutBy{Do: "can", Flaws: 3})}}}
+	if u, _ := old.UsersOf("linux", FixNone); said(u.ShutBy) != "can 3" || said(old.StepsOf("linux")) != "can 3" {
+		t.Errorf("%+v", u)
+	}
+}

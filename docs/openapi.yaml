@@ -17880,6 +17880,8 @@ components:
       properties:
         package:
           type: string
+        kind:
+          type: string
         how:
           type: string
           enum:
@@ -22176,6 +22178,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22229,6 +22232,8 @@ components:
         applies:
           type: string
         applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
           $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer
@@ -22715,6 +22720,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22758,6 +22764,8 @@ components:
         applies:
           type: string
         applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
           $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer

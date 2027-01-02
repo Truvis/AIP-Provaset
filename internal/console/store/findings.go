@@ -2080,16 +2080,16 @@ const onlyVersion = versionFacet + " AND " + kevOfFacet + " = 0 AND f.accepted_u
 func (t *tx) VersionSums(ctx context.Context, machineID string) ([]core.VersionSum, error) {
 	return all(ctx, t, func(row scanner) (s core.VersionSum, err error) {
 		var fix string
-		var rank int
-		err = row.Scan(&s.Owner, &rank, &fix, &s.InstalledVersion, at{&s.DueAt}, &s.DueDays, at{&s.OpenedAt}, &s.ApprovedBy, &s.N)
-		s.Priority = levelOfRank(rank)
+		var rank, answer int
+		err = row.Scan(&s.Owner, &rank, &fix, &s.InstalledVersion, at{&s.DueAt}, &s.DueDays, at{&s.OpenedAt}, &s.ApprovedBy, &answer, &s.N)
+		s.Priority, s.Answer = levelOfRank(rank), core.AnswerAt(answer)
 		s.Fix, _ = core.FixFromStored(fix)
 		return s, err
-	}, `SELECT CASE WHEN g.owner = '' THEN m.owner ELSE g.owner END, g.priority_rank, fx.fix, g.installed, g.due_at, g.due_days, g.opened, g.approved_by, g.n
-		FROM (SELECT f.machine, f.owner, f.priority_rank, f.fix, min(f.installed_version) AS installed, f.due_at, f.due_days, min(f.opened_at) AS opened, f.approved_by, count(*) AS n
+	}, `SELECT CASE WHEN g.owner = '' THEN m.owner ELSE g.owner END, g.priority_rank, fx.fix, g.installed, g.due_at, g.due_days, g.opened, g.approved_by, g.answer, g.n
+		FROM (SELECT f.machine, f.owner, f.priority_rank, f.fix, min(f.installed_version) AS installed, f.due_at, f.due_days, min(f.opened_at) AS opened, f.approved_by, f.answer, count(*) AS n
 			FROM findings f INDEXED BY findings_open_machine WHERE f.state = 'open' AND f.machine = (SELECT seq FROM machines WHERE id = ?) AND `+onlyVersion+`
-			GROUP BY f.owner, f.priority_rank, f.fix, f.due_at, f.due_days, f.approved_by, f.opened_at / 86400000) g
-		JOIN machines m ON m.seq = g.machine JOIN fixes fx ON fx.seq = g.fix ORDER BY fx.fix, g.priority_rank DESC, g.owner, g.due_at, g.approved_by, g.opened`, machineID, ms(t.now))
+			GROUP BY f.owner, f.priority_rank, f.fix, f.due_at, f.due_days, f.approved_by, f.answer, f.opened_at / 86400000) g
+		JOIN machines m ON m.seq = g.machine JOIN fixes fx ON fx.seq = g.fix ORDER BY fx.fix, g.priority_rank DESC, g.owner, g.due_at, g.approved_by, g.opened, g.answer`, machineID, ms(t.now))
 }
 
 func (t *tx) FixedVersions(ctx context.Context) (map[string][]string, error) {

@@ -320,7 +320,9 @@ type FindingNumbers struct {
 	// somebody chose one by one. They are not in LeftOut.
 	NotPicked        int `json:"not_picked,omitempty"`
 	NotPickedExposed int `json:"not_picked_exposed,omitempty"`
-	// The numbers below are about Open.
+	// The numbers below are about Open. Applies says for how many of them the last scan found
+	// that they apply on their machine, as the pages do. All are 0 in a report from before.
+	Applies    core.AnswerCounts `json:"applies,omitzero"`
 	ByVerdict  []VerdictNumbers `json:"by_verdict"`
 	Exposed    int              `json:"exposed"`
 	ByVersion  int              `json:"exposed_by_version"`

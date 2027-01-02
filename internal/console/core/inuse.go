@@ -177,9 +177,12 @@ func Taken(conditions []model.ConditionRead, a *model.Applies) (out [][]model.Co
 	return out
 }
 
-// PackageUsers says how what is built from a source package is used, and by which programs.
+// PackageUsers says how what is built from a source package is used, and by which programs. A
+// package with flaws that an update ends and others that wait for one has an entry for each.
 type PackageUsers struct {
-	Package  string           `json:"package"`
+	Package string `json:"package"`
+	// Kind is that of the entry in the report, "" for one that was stored before it was kept.
+	Kind     model.ToFixKind  `json:"kind,omitempty"`
 	How      model.UseHow     `json:"how,omitempty"`
 	Part     string           `json:"part,omitempty"`
 	Places   []string         `json:"places,omitempty"`
@@ -200,12 +203,64 @@ func ContentsOf(tr *model.TargetReport, scanID string, at time.Time) *MachineCon
 		c.Tried = append(c.Tried, t)
 	}
 	for _, t := range tr.ToFix {
-		u := PackageUsers{t.Package, t.How, t.Part, t.Places, t.Programs, t.Reach, t.Restart, t.ShutBy}
-		if t.Package != "" && (u.How != "" || len(u.Places) > 0 || len(u.Programs) > 0 || u.Reach != "" || u.Restart != "" || len(u.ShutBy) > 0) && !slices.ContainsFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package }) {
-			c.Users = append(c.Users, u)
+		u := PackageUsers{t.Package, t.Kind, t.How, t.Part, t.Places, t.Programs, t.Reach, t.Restart, t.ShutBy}
+		if t.Package == "" || u.How == "" && len(u.Places) == 0 && len(u.Programs) == 0 && u.Reach == "" && u.Restart == "" && len(u.ShutBy) == 0 {
+			continue
 		}
+		if i := slices.IndexFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package && o.Kind == u.Kind }); i >= 0 { // a second module stream, or one that is only possible
+			c.Users[i].ShutBy = AddShutBy(c.Users[i].ShutBy, u.ShutBy)
+			continue
+		}
+		c.Users = append(c.Users, u)
 	}
 	return c
+}
+
+// reportKind is the kind in a report that stands for a kind of fix.
+var reportKind = map[FixKind]model.ToFixKind{FixUpdate: model.ToFixUpdate, FixBuild: model.ToFixUpdate, FixDisputed: model.ToFixUpdate, FixLivePatch: model.ToFixUpdate, FixRestart: model.ToFixRestart, FixSetting: model.ToFixSetting,
+	FixSubscription: model.ToFixSubscription, FixNewer: model.ToFixBranch, FixRelease: model.ToFixRelease, FixNone: model.ToFixNone, FixUnknown: model.ToFixNone}
+
+// UsersOf finds how a package is used, for the flaws of one kind of fix. ok is false when the
+// scan has said nothing about the package. The steps are those of this kind alone.
+func (c *MachineContents) UsersOf(name string, kind FixKind) (u PackageUsers, ok bool) {
+	for _, x := range c.Users {
+		if x.Package != name {
+			continue
+		}
+		if x.Kind == "" || x.Kind == reportKind[kind] {
+			return x, true
+		}
+		if !ok {
+			u, ok = x, true
+			u.ShutBy = nil
+		}
+	}
+	return u, ok
+}
+
+// StepsOf are the steps that shut flaws of a package out, with the sum of what each shuts
+// among those that an update ends and those that have none yet.
+func (c *MachineContents) StepsOf(name string) (out []model.ShutBy) {
+	for _, x := range c.Users {
+		if x.Package == name && x.Kind != model.ToFixSetting && x.Kind != model.ToFixRelease {
+			out = AddShutBy(out, x.ShutBy)
+		}
+	}
+	return out
+}
+
+// AddShutBy adds the numbers of the same step in two lists, the one that shuts the most first.
+func AddShutBy(a, b []model.ShutBy) []model.ShutBy {
+	out := slices.Clone(a)
+	for _, s := range b {
+		if i := slices.IndexFunc(out, func(x model.ShutBy) bool { return x.Do == s.Do }); i >= 0 {
+			out[i].Flaws += s.Flaws
+		} else {
+			out = append(out, s)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y model.ShutBy) int { return cmp.Or(y.Flaws-x.Flaws, strings.Compare(x.Do, y.Do)) })
+	return out
 }
 
 // For leaves out what a person may not see. The place of a file can name a project or a customer:
@@ -622,10 +677,8 @@ func (s *InUseService) ToFix(ctx context.Context, p Principal, f FindingFilter, 
 		*c = c.For(p)
 		for i := range list.Items {
 			if g := &list.Items[i]; g.InUse != nil {
-				for _, u := range c.Users {
-					if u.Package == g.Package {
-						g.InUse.How, g.InUse.Part, g.InUse.Places, g.InUse.Programs, g.InUse.Reach, g.InUse.Restart, g.InUse.ShutBy = u.How, u.Part, u.Places, u.Programs, u.Reach, u.Restart, u.ShutBy
-					}
+				if u, ok := c.UsersOf(g.Package, g.Kind); ok {
+					g.InUse.How, g.InUse.Part, g.InUse.Places, g.InUse.Programs, g.InUse.Reach, g.InUse.Restart, g.InUse.ShutBy = u.How, u.Part, u.Places, u.Programs, u.Reach, u.Restart, u.ShutBy
 				}
 			}
 		}
