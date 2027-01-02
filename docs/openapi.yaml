@@ -15842,6 +15842,8 @@ components:
           type: string
         proven:
           type: boolean
+        tree_version:
+          type: string
         not_compared:
           type: boolean
         settings:

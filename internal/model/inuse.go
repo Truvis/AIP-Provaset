@@ -325,9 +325,11 @@ type KernelPartsFact struct {
 	// this distribution, and the settings of this build could be read.
 	Tree   string `json:"tree,omitempty"`
 	Proven bool   `json:"proven,omitempty"`
-	// NotCompared is true when nobody has held these rules against those of exactly this build,
-	// although the content knows its builds one by one.
-	NotCompared bool `json:"not_compared,omitempty"`
+	// TreeVersion is the source whose build rules they are. NotCompared is true when nobody has
+	// held them against those of exactly this build, although the content knows its builds one by
+	// one.
+	TreeVersion string `json:"tree_version,omitempty"`
+	NotCompared bool   `json:"not_compared,omitempty"`
 	// Settings is one number for all settings that this build was made with, "" when they could
 	// not be read or belong to another build. Two kinds of one kernel have another number each.
 	Settings string `json:"settings,omitempty"`

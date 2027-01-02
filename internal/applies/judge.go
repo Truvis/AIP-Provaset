@@ -371,7 +371,7 @@ func (j *Judge) ofRead(f *model.Finding, l *Flaws, a model.AffectedPackage, vers
 				id, r = id+"-"+idOf(l.Package), model.ReadValue(BuildRead, version)
 			case c.Fact.Fact == FactKernelPart:
 				var part string
-				if r, part = j.part(f); part != "" {
+				if r, part = j.part(f, l, version); part != "" {
 					id += "-" + idOf(part)
 				}
 			case c.Fact.Fact == FactPackages:
@@ -446,17 +446,35 @@ func idOf(s string) string {
 	return strings.Trim(nameRE.ReplaceAllString(strings.ToLower(s), "-"), "-")
 }
 
-// partsProven reports whether the build rules at hand are those of the kernel that runs, for a
-// flaw that nobody has read. Of a flaw that was read for this build, somebody has looked at its
-// own rules (rulesKnown).
-func (j *Judge) partsProven() bool { return j.rulesKnown() && !j.facts.KernelParts.NotCompared }
+// partsProven reports whether the build rules at hand are those of the kernel that runs.
+func (j *Judge) partsProven() bool {
+	return j.facts.KernelParts != nil && j.facts.KernelParts.Proven && !j.facts.KernelParts.NotCompared
+}
 
-func (j *Judge) rulesKnown() bool { return j.facts.KernelParts != nil && j.facts.KernelParts.Proven }
+// rulesOf reports the same for the files of one flaw. Somebody has changed another rule since, or
+// nobody knows, and code has shown for each build since one with the rules at hand that those of
+// this flaw are the same: it carries nothing else to another build.
+func (j *Judge) rulesOf(l *Flaws, version string) bool {
+	if k := j.facts.KernelParts; j.partsProven() || k == nil || !k.Proven || !slices.Contains(l.Carried, version) {
+		return j.partsProven()
+	}
+	base := "" // the last build before it that somebody has read
+	for _, v := range l.Versions {
+		if v == version {
+			break
+		}
+		if !slices.Contains(l.Carried, v) {
+			base = v
+		}
+	}
+	shown, _ := j.file.Rules(l.Package, base, j.facts.KernelParts.TreeVersion)
+	return shown
+}
 
 // part reads the parts of the kernel that a flaw is in, the most urgent one when there are
 // several, and names it. A part that is not loaded shuts a flaw out only when nobody but root
 // or a device can have it loaded, and that is asked for each part of the flaw.
-func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
+func (j *Judge) part(f *model.Finding, l *Flaws, version string) (r model.Reading, name string) {
 	u := f.InUse
 	if u == nil {
 		return model.NotRead("Nobody knows in which part of the kernel it is."), ""
@@ -476,14 +494,14 @@ func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
 	case model.UseNotBuilt:
 		return read(model.ModuleNotBuilt, cmp.Or(u.Part, "it")+" is not in this build of the kernel")
 	case model.UseNotKnown:
-		if u.How == model.HowNewBuild { // another rule of this build is a new one, and not the one of this flaw
+		if u.How == model.HowNewBuild && j.rulesOf(l, version) { // by the rules at hand it is not built, and those of this flaw are the same here
 			return read(model.ModuleNotBuilt, cmp.Or(u.Part, "it")+" is not in this build of the kernel")
 		}
 	case model.UseNotInstalled:
 		return read(model.ModuleMissing, u.Part+" is not on this machine")
 	case model.UseOnDisk, model.UseBlocked:
 		names, ok := j.parts(f.ID)
-		if !ok || len(names) == 0 || !j.rulesKnown() {
+		if !ok || len(names) == 0 || !j.rulesOf(l, version) {
 			return model.NotRead("The build rules at hand are not those of this kernel."), u.Part
 		}
 		// The most urgent one of the parts decides.

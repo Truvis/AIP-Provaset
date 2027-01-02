@@ -255,6 +255,8 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 		return use(model.UseNotBuilt, model.HowNoSetting)
 	case v == off && rules && (r.Part == "" || lists):
 		return use(model.UseNotKnown, model.HowNewBuild) // another rule can put the file into the kernel without this setting
+	case v == asPart && lists && k.Built[r.Part] && at.NotCompared:
+		return use(model.UseNotKnown, model.HowNewBuild) // another rule can put the file into the kernel, and the part keeps its name
 	case v == asPart && lists && k.Built[r.Part]:
 		return use(model.UseNotInstalled, model.HowNoPackage)
 	case v == asPart:

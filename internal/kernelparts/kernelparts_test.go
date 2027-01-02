@@ -196,6 +196,7 @@ func TestJudge(t *testing.T) {
 		{"another rule can build the part into the next kernel", "0006", next, machine(), model.Use{State: model.UseNotKnown, How: model.HowNewBuild, Part: "bcache"}},
 		{"or the piece", "0009", next, machine(), model.Use{State: model.UseNotKnown, How: model.HowNewBuild}},
 		{"or the file that is in no kernel", "0008", next, machine(), model.Use{State: model.UseNotKnown, How: model.HowNewBuild}},
+		{"or the part whose package is not installed", "0002", next, change(func(k *Machine) { k.OnDisk, k.Built = set("sctp"), set("nf_tables") }), model.Use{State: model.UseNotKnown, How: model.HowNewBuild, Part: "nf_tables"}},
 		{"what is there is there in the next kernel too", "0002", next, machine(), model.Use{State: model.UseOnDisk, How: model.HowNotLoaded, Part: "nf_tables"}},
 		{"the rules were compared", "0006", proven.Compared(true), machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: "bcache"}},
 		{"a flaw that the file does not have", "9999", proven, machine(), model.Use{State: model.UseNotKnown, How: model.HowNoData}},

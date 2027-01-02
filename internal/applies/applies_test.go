@@ -466,14 +466,28 @@ func TestBuildRulesOfABuild(t *testing.T) {
 		t.Error("there is no file")
 	}
 
-	// Nobody has compared the rules of this build. A flaw that nobody has read can be in it. One
-	// that was read for it has been looked up with its own rules.
+	// Nobody has compared all rules of 6.12.125-1, or one of them is another one. Code carries a
+	// flaw there only when those of its own files are the same, back to a build that has the rules
+	// at hand. What somebody has read there can have other ones, and so can what nobody has read.
+	conditions, flaws := testLines()
+	line := func(id, versions string) string {
+		return strings.Replace(flaw(id, `["e-part"]`, `["checker"]`), `["6.12.122-1"]`, versions, 1)
+	}
+	raw := text(conditions, append(flaws, line("2099-0021", `["6.12.122-1","6.12.125-1"],"carried":["6.12.125-1"]`), line("2099-0022", `["6.12.125-1"]`), line("2099-0023", `["6.12.122-1","6.12.121-1","6.12.125-1"],"carried":["6.12.125-1"]`)))
+	raw = bytes.Replace(raw, []byte(`"builds":[`), []byte(`"builds":[{"package":"linux","version":"6.12.125-1","settings":{"amd64":"`+debians+`"}},`), 1)
+	file, err := Parse(entryOf(raw), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	facts := machine("1", "1", "1", "none")
-	facts.KernelParts.NotCompared = true
+	facts.Kernel.PackageVersion = "6.12.125-1"
+	facts.KernelParts.NotCompared, facts.KernelParts.TreeVersion = true, "6.12.124"
 	parts := func(string) ([]string, bool) { return []string{"sctp"}, true }
 	facts.Readings[Ask{Fact: FactKmod, Name: "sctp"}.Reading()] = model.ReadValue(model.ModuleBlocked, "")
 	for id, want := range map[string]map[model.UseHow]model.Answer{
-		"CVE-2099-0007": {model.HowNewBuild: model.AnswerNotInUse, model.HowBlocked: model.AnswerNotInUse}, // e-part
+		"CVE-2099-0021": {model.HowNewBuild: model.AnswerNotInUse, model.HowBlocked: model.AnswerNotInUse},
+		"CVE-2099-0022": {model.HowNewBuild: model.AnswerNotChecked, model.HowBlocked: model.AnswerNotChecked},
+		"CVE-2099-0023": {model.HowNewBuild: model.AnswerNotChecked, model.HowBlocked: model.AnswerNotChecked},
 		"CVE-2099-0099": {model.HowNewBuild: model.AnswerNotChecked, model.HowBlocked: model.AnswerOnlyIf}, // nobody has read it
 	} {
 		for how, answer := range want {

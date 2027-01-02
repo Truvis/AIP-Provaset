@@ -562,6 +562,7 @@
         "loading_off": {"type": "boolean"},
         "tree": {"description": "The build rules that the parts were looked up in.", "type": "string", "maxLength": 20},
         "proven": {"description": "The rules named the parts of a real build of this distribution, and the settings of exactly this build were read.", "type": "boolean"},
+        "tree_version": {"description": "The source whose build rules they are.", "type": "string", "maxLength": 64},
         "not_compared": {"description": "Nobody has held these rules against those of exactly this build, although the content knows its builds one by one. Then a part that no setting builds is not known to be missing.", "type": "boolean"},
         "settings": {"description": "Digest of the settings that this build was made with: the lines about settings, sorted, each with a line feed. Left out when they belong to another build or could not be read.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
         "not_known": {"$ref": "#/$defs/sentences"}

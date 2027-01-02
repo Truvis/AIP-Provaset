@@ -170,7 +170,7 @@ func (s *scanner) lookAtKernel(ctx context.Context, t collect.Transport, facts *
 		return ok && slices.ContainsFunc(flaws, func(id string) bool { return parts.Missing(id, place, m) })
 	})
 	if out != nil && ok {
-		out.Tree = place.Tree.Name
+		out.Tree, out.TreeVersion = place.Tree.Name, place.Tree.Version
 		out.Proven = place.Proven && kernel.SameBuild && kernel.Settings != nil
 		out.NotCompared = place.NotCompared
 	}
