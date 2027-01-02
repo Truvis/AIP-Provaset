@@ -2,7 +2,6 @@ package core
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -108,6 +107,12 @@ func AnswerOfLines(conditions []AppliesCondition) AppliesHere {
 	if out.Answer, by = model.Decide(takes); by >= 0 {
 		c := conditions[by]
 		out.Why = cmp.Or(c.Short, c.Read, c.Needs)
+		if out.Answer == AnswerOnlyIf && c.State == ConditionNotThere {
+			// What would have to be so, and never what is so: that is what protects.
+			if out.Why = model.Lower(c.Needs); c.Read != "" {
+				out.Why += " (read: " + c.Read + ")"
+			}
+		}
 	} else if out.Answer == AnswerYes && len(conditions) > 1 { // behind the version: what somebody can change, and else the last thing that was read
 		rest := conditions[1:]
 		c := rest[len(rest)-1]
@@ -119,15 +124,17 @@ func AnswerOfLines(conditions []AppliesCondition) AppliesHere {
 	return out
 }
 
-// Explain is the answer of the last scan with its conditions. They are the reason of this
-// answer and never of another one.
+// Explain is the answer of the last scan with its conditions. The reason is the sentence of the
+// scan too: the report, the API and every page say the same one. Only a finding from before the
+// scans had a reason gets the one of its lines.
 func Explain(f Finding, conditions []AppliesCondition) AppliesHere {
 	out := AnswerOfLines(conditions)
-	if answer := f.Answer(); out.Answer != answer || f.Applies != nil && (f.Origin == OriginFeed || f.Applies.Tried()) {
-		out.Answer, out.Why = answer, ""
-		if f.Applies != nil {
-			out.Why = Visible(model.PlainRead(f.Applies.Why), 160)
-		}
+	answer, why := f.Answer(), ""
+	if f.Applies != nil {
+		why = Visible(model.PlainRead(f.Applies.Why), 200)
+	}
+	if out.Answer != answer || why != "" {
+		out.Answer, out.Why = answer, why
 	}
 	return out
 }
@@ -259,11 +266,10 @@ func takenOf(f Finding, taken [][]model.ConditionRead, told bool) (out []Applies
 }
 
 func lowerFirst(s string, lower bool) string {
-	word, _, _ := strings.Cut(s, " ")
-	if !lower || len(word) < 2 || strings.ToLower(word[1:]) != word[1:] { // QEMU, IPv6
+	if !lower {
 		return s
 	}
-	return strings.ToLower(s[:1]) + s[1:]
+	return model.Lower(s)
 }
 
 // ReadText is what was read about a condition. code is true when all of it stands there as on the machine.
@@ -282,18 +288,16 @@ func keepText(s string) string {
 	return ""
 }
 
-// Needs is the link as something that the flaw takes.
+// Needs is the link as something that the flaw takes. It says the same whether it is so or not:
+// the mark in front of it and what was read tell that.
 func (l ChainLink) Needs() string {
+	text := cmp.Or(l.Takes, firstSentence(l.Text), "The part with the flaw is used")
 	if l.Kind == LinkMitigation {
-		if l.Outcome == ChainStops {
-			return cmp.Or(firstSentence(l.Short), "No setting stands in the way")
-		}
-		return "No setting stands in the way"
+		text = cmp.Or(l.Takes, "No setting stands in the way")
+	} else if l.Outcome == ChainHolds && l.Short != "" {
+		text = firstSentence(l.Short)
 	}
-	if l.Outcome == ChainHolds && l.Short != "" {
-		return firstSentence(l.Short)
-	}
-	return cmp.Or(firstSentence(l.Text), "The part with the flaw is used")
+	return Visible(text, 160)
 }
 
 // firstSentence is the begin of a text of a detection, for a line in a list.
@@ -313,152 +317,32 @@ func firstSentence(s string) string {
 }
 
 // ReadText is what was read for the link, at most two things. code is true when they are
-// settings as they stand on the machine. What decided comes first: what is there for a
-// condition that holds, and what is not for one that does not.
+// settings as they stand on the machine. The scanner makes its reason with the same words.
 func (l ChainLink) ReadText(det *model.Detection) (text string, code bool) {
-	type read struct {
-		text string
-		code bool
-	}
-	var first, rest []read
-	for _, r := range l.Reads {
-		value := strings.TrimSpace(r.Value)
-		if value == "" { // nobody knows what stands there
-			continue
-		}
-		is := value != "false" && value != "not set"
-		x := read{}
-		if x.text, x.code = factSays(r.Path, value, is, det); x.text == "" {
-			continue
-		}
-		if is == (l.Outcome != ChainStops) || l.Kind == LinkMitigation {
-			first = append(first, x)
-		} else {
-			rest = append(rest, x)
+	reads := make([]model.FactValue, len(l.Reads))
+	for i, r := range l.Reads {
+		reads[i] = model.FactValue{Path: r.Path, Value: r.raw}
+		if r.raw == nil && r.Value != "" {
+			reads[i].Value = r.Value
 		}
 	}
-	if len(first) == 0 {
-		first = rest
-	}
-	var out []string
-	code = len(first) > 0
-	for _, x := range first[:min(len(first), 2)] {
-		out, code = append(out, x.text), code && x.code
-	}
-	return Visible(strings.Join(out, ", "), 120), code
-}
-
-var portInside = regexp.MustCompile(`\b(\d{1,5})\b`)
-
-// factSays is one fact in words: "sshd runs", "Port 631 is open", "LoginGraceTime 120".
-func factSays(path, value string, is bool, det *model.Detection) (text string, code bool) {
-	say := func(yes, no string) (string, bool) {
-		if is {
-			return yes, false
-		}
-		return no, false
-	}
-	kind, rest, _ := strings.Cut(path, ".")
+	decided := model.DecidedThere
 	switch {
-	case kind == "unit" && strings.HasSuffix(rest, ".enabled"):
-		name := strings.TrimSuffix(strings.TrimSuffix(rest, ".enabled"), ".service")
-		return say(name+" is set to start", name+" does not start by itself")
-	case kind == "unit" && strings.HasSuffix(rest, ".active"):
-		name := strings.TrimSuffix(strings.TrimSuffix(rest, ".active"), ".service")
-		return say(name+" runs", name+" does not run")
-	case kind == "proc" && strings.HasSuffix(rest, ".running"):
-		name := strings.TrimSuffix(rest, ".running")
-		return say(name+" runs", name+" does not run")
-	case strings.HasPrefix(path, "listening("):
-		if port := portInside.FindString(strings.TrimPrefix(path, "listening(")); port != "" {
-			return say("Port "+port+" is open", "Port "+port+" is not open")
-		}
+	case l.Kind == LinkMitigation:
+		decided = model.DecidedAll
+	case l.Outcome == ChainStops:
+		decided = model.DecidedAbsent
 	}
-	name := factName(path)
-	if open := strings.Index(path, "("); open > 0 { // a question to a file: nginx_has("mp4")
-		name = strings.Trim(path[open:], `()"\\' `)
-	}
-	name = asWritten(name, det)
-	switch {
-	case !is:
-		return name + " is not set", true
-	case value == "true" || value == "set":
-		return name, true
-	}
-	return name + " " + value, true
-}
-
-// asWritten is the name of a setting with the letters that the detection uses for it. The
-// scanner reads all of them in small ones.
-func asWritten(name string, det *model.Detection) string {
-	if det == nil || name == "" {
-		return name
-	}
-	texts := []string{det.Title, det.Summary}
-	for _, m := range det.Mitigations {
-		texts = append([]string{m.Setting, m.Description}, texts...)
-	}
-	if det.Exposure != nil {
-		texts = append(texts, det.Exposure.Description)
-	}
-	word := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(name) + `\b`)
-	for _, t := range texts {
-		if x := word.FindString(t); x != "" && x != name {
-			return x
-		}
-	}
-	return name
+	text, code = model.SayRead(reads, det, decided)
+	return Visible(text, 120), code
 }
 
 // NotReadText names the facts that could not be read.
-func NotReadText(missing []string) string {
-	if len(missing) == 0 {
-		return "Could not be read"
-	}
-	first := max(0, slices.IndexFunc(missing, func(path string) bool { return factFile(path) != "" })) // the one that ReadCommand opens
-	return Visible(notRead(missing[first]), 160)
-}
-
-// notRead says in words that one fact could not be read.
-func notRead(path string) string {
-	if file := factFile(path); file != "" {
-		return file + " could not be opened"
-	}
-	kind, rest, _ := strings.Cut(path, ".")
-	name, _, _ := strings.Cut(rest, ".")
-	switch {
-	case kind == "instances" && name != "", kind == "proc" && name != "":
-		return "Whether " + name + " runs, and with which settings, could not be read"
-	case kind == "unit" && rest != "":
-		rest = strings.TrimSuffix(strings.TrimSuffix(rest, ".enabled"), ".active")
-		return "Whether " + strings.TrimSuffix(rest, ".service") + " starts by itself could not be read"
-	case strings.HasPrefix(path, "listening"), kind == "ports":
-		return "The open ports could not be read"
-	case kind == "sysctl" && rest != "":
-		return rest + " could not be read"
-	}
-	return factName(path) + " could not be read"
-}
-
-// factFile is the file behind a fact that stands for one: kv./etc/ssh/ssh_config.x.
-func factFile(path string) string {
-	for _, prefix := range []string{"kv.", "ini.", "jsonconf.", "yamlconf.", "xmlconf."} {
-		if rest, ok := strings.CutPrefix(path, prefix); ok && strings.HasPrefix(rest, "/") {
-			if i := strings.LastIndex(rest, "."); i > strings.LastIndex(rest, "/") {
-				return rest[:i]
-			}
-			return rest
-		}
-	}
-	if strings.HasPrefix(path, "sshd.") {
-		return "/etc/ssh/sshd_config"
-	}
-	return ""
-}
+func NotReadText(missing []string) string { return Visible(model.NotReadText(missing), 160) }
 
 func commandToRead(missing []string, account string) string {
 	for _, path := range missing {
-		if file := factFile(path); file != "" {
+		if file := model.FactFilePath(path); file != "" {
 			return ReadCommand(account, file)
 		}
 	}

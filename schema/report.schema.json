@@ -331,7 +331,7 @@
           "required": ["answer", "why"],
           "properties": {
             "answer": {"$ref": "#/$defs/answer"},
-            "why": {"description": "One short reason.", "type": "string", "maxLength": 100},
+            "why": {"description": "One short reason. Behind only_if it is what would have to be so, with what was read in brackets.", "type": "string", "maxLength": 200},
             "takes": {"description": "The conditions by their id in conditions of the target. All have to be there. In an entry with several names one is enough.", "type": "array", "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/condition_id"}}},
             "needs": {"description": "What somebody needs to use the flaw, in the words of its reader. It is about the flaw and not about the machine.", "type": "string", "maxLength": 300}
           }
@@ -492,7 +492,7 @@
         "counts": {"description": "At least one flaw counts.", "type": "boolean"},
         "answer": {"description": "The most urgent answer of a flaw of the entry.", "$ref": "#/$defs/answer"},
         "applies": {"$ref": "#/$defs/answer_counts"},
-        "why": {"description": "The reason, for an entry with one flaw.", "type": "string", "maxLength": 100},
+        "why": {"description": "The reason, for an entry with one flaw.", "type": "string", "maxLength": 200},
         "shut_by": {
           "description": "Steps that shut flaws out before an update is there.",
           "type": "array",

@@ -108,6 +108,9 @@ type Finding struct {
 	// mitigation that was evaluated, in the order of the detection. It is not part
 	// of the report.
 	Conditions []ConditionResult `json:"-"`
+	// Reason is what decided, in words, for the answer in Applies. It is not part of the report,
+	// which has it there.
+	Reason Reason `json:"-"`
 }
 
 // MitigationUndecided says that a mitigation of this finding could not be evaluated, and

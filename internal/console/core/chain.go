@@ -52,12 +52,15 @@ type ChainLink struct {
 	// Worded is true when the author of the detection worded the condition
 	// and the vendor did not.
 	Worded bool `json:"worded_by_author,omitempty"`
+	// Takes is what the flaw takes, as a statement, whether it is so or not.
+	Takes string `json:"-"`
 }
 
 // ChainRead is a value that was read from the machine.
 type ChainRead struct {
 	Path  string `json:"path"`
 	Value string `json:"value"`
+	raw   any    // as the scanner gave it
 }
 
 // AutomaticDetection is what people read about a detection that a program has made.
@@ -97,7 +100,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	version := ChainLink{Kind: LinkVersion, Outcome: ChainHolds}
 	var rest []ChainRead
 	for _, e := range f.Evidence {
-		read := ChainRead{Path: e.Path, Value: factText(FactInWords(e.Path, e.Value))}
+		read := ChainRead{Path: e.Path, Value: factText(FactInWords(e.Path, e.Value)), raw: e.Value}
 		if f.Kind == model.FindingRows && f.Automatic == nil || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
 			version.Reads = append(version.Reads, read)
 		} else {
@@ -168,6 +171,9 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	}
 	if exposure != nil {
 		condition.Text, condition.Quotes, condition.Worded = exposure.Description, exposure.Evidence, exposure.Origin == model.OriginModel
+		if condition.Takes = model.FirstSentence(exposure.Met); condition.Takes == "" {
+			condition.Takes = firstSentence(exposure.Description)
+		}
 		switch {
 		case f.Basis == model.BasisTriedOpen:
 			// What was read is not what has decided, and can say the opposite.
@@ -203,6 +209,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 			}
 		}
 		mitigation.Text, mitigation.Quotes, mitigation.Worded = m.Description, m.Evidence, m.Origin == model.OriginModel
+		mitigation.Takes = model.FirstSentence(m.NotMet)
 		missing, undecided := f.MitigationUndecided(m.ID)
 		switch {
 		case f.Basis == model.BasisTriedOpen && len(f.MitigationsApplied) > 0:
@@ -299,6 +306,8 @@ func factText(v any) string {
 			parts[i] = factText(p)
 		}
 		return strings.Join(parts, ", ")
+	case []string:
+		return strings.Join(x, ", ")
 	}
 	return fmt.Sprint(v)
 }

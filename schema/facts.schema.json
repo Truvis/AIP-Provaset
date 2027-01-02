@@ -692,7 +692,8 @@
               "args": {"type": "array", "items": {"type": "string"}},
               "context": {"description": "Enclosing blocks joined by '/', for example http/server. 'main' at top level.", "type": "string", "maxLength": 256},
               "block": {"$ref": "#/$defs/block"},
-              "blocks": {"$ref": "#/$defs/blocks"}
+              "blocks": {"$ref": "#/$defs/blocks"},
+              "at": {"description": "The file and the line, for people: /etc/nginx/nginx.conf line 9.", "type": "string", "maxLength": 256}
             }
           }
         }
@@ -752,6 +753,7 @@
         "context": {"type": "string", "maxLength": 1024},
         "block": {"$ref": "#/$defs/block"},
         "blocks": {"$ref": "#/$defs/blocks"},
+        "at": {"description": "The file and the line, for people: /etc/nginx/nginx.conf line 9.", "type": "string", "maxLength": 256},
         "redacted": {"type": "boolean"}
       },
       "if": {"required": ["redacted"], "properties": {"redacted": {"const": true}}},

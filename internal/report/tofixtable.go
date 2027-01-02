@@ -270,7 +270,7 @@ func (t *table) toFixFlaws(x *model.ToFix, tr *model.TargetReport) {
 func answerWord(a *model.Applies) string {
 	s := a.AnswerOf().Word()
 	if a != nil && a.Why != "" {
-		s += ": " + clean(a.Why, 100)
+		s += ": " + clean(a.Why, 170)
 	}
 	return s
 }

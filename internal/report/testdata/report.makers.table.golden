@@ -84,7 +84,7 @@ target ssh://scan@app (ssh, id app)
   APPLIES, OR CAN APPLY: 3 things
   SEVERITY  TO DO                                                                                    APPLIES HERE                                                     ATTACKED  USE
   high      Example Player has had no security fixes since 2020-12-31                                Yes: It gets no repairs any more                                 -         -
-  high      update demo 1.0-1 to 2.0-1                                                               Only if: the setting that the check looks at lets the flaw in    -         Not known, this account may not look at everything
+  high      update demo 1.0-1 to 2.0-1                                                               Only if: mode is open (read: mode is not set)                    -         Not known, this account may not look at everything
   unknown   update example-browser 131.0.1 to 131.0.2 in 2 places: /home/demo/browser, /opt/browser  Not checked: Not known, this account may not look at everything  -         Not known, this account may not look at everything
 
   The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.

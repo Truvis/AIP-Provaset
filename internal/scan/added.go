@@ -297,7 +297,7 @@ func raised(had model.Finding, x addedSays) model.Finding {
 		had.Verdict, had.MissingFacts, had.Lowering = f.Verdict, f.MissingFacts, ""
 	}
 	if more < 0 || more == 0 && f.Basis == model.BasisConditionMet {
-		had.Basis, had.Evidence = f.Basis, append(slices.Clone(had.Evidence), f.Evidence...)
+		had.Basis, had.Evidence, had.Reason = f.Basis, append(slices.Clone(had.Evidence), f.Evidence...), f.Reason
 	}
 	had.Notes = append(slices.Clone(had.Notes), automaticNote(said))
 	had.References = slices.Clone(had.References)

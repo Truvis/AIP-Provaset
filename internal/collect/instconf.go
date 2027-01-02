@@ -271,7 +271,7 @@ func directiveSettings(directives []model.NginxDirective, keys []string) *confAn
 		if !wanted[dir.Name] {
 			continue
 		}
-		p := model.Setting{Value: strings.Join(dir.Args, " "), Args: slices.Clone(dir.Args), Block: dir.Block, Blocks: dir.Blocks}
+		p := model.Setting{Value: strings.Join(dir.Args, " "), Args: slices.Clone(dir.Args), Block: dir.Block, Blocks: dir.Blocks, At: dir.At}
 		if dir.Context != "main" {
 			p.Context = dir.Context
 		}

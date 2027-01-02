@@ -14,7 +14,7 @@ func TestJudge(t *testing.T) {
 	there := AppliesCondition{State: ConditionThere, Needs: "sshd waits for logins", Read: "Port 22"}
 	setting := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerProtected, Read: "LoginGraceTime 0"}
 	unused := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerNotInUse, Read: "Not running"}
-	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Read: "LoginGraceTime 0"}
+	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Needs: "LoginGraceTime is not 0 for every ssh server", Read: "LoginGraceTime 0"}
 	unread := AppliesCondition{State: ConditionNotRead, Needs: "Logins with GSSAPI are on", Read: "sshd_config could not be opened"}
 	person := AppliesCondition{State: ConditionPerson, Needs: "Somebody unpacks a strange archive"}
 	step := AppliesCondition{State: ConditionThere, Needs: "Accounts may make a network of their own", Read: "unprivileged_userns_clone 1", ShutBy: "kernel.unprivileged_userns_clone=0"}
@@ -29,12 +29,12 @@ func TestJudge(t *testing.T) {
 		{"nothing is known", nil, AnswerNotChecked, ""},
 		{"a proven setting stands in the way", []AppliesCondition{version, there, setting}, AnswerProtected, "LoginGraceTime 0"},
 		{"proven that nothing uses it", []AppliesCondition{version, unused}, AnswerNotInUse, "Not running"},
-		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, AnswerOnlyIf, "LoginGraceTime 0"},
+		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, AnswerOnlyIf, "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)"},
 		{"a condition was not read", []AppliesCondition{version, there, unread}, AnswerNotChecked, "sshd_config could not be opened"},
 		{"somebody has to do something", []AppliesCondition{version, there, person}, AnswerOnlyIf, "Somebody unpacks a strange archive"},
 		{"what is proven decides before what was not read", []AppliesCondition{version, unread, setting}, AnswerProtected, "LoginGraceTime 0"},
 		{"not read comes before a person", []AppliesCondition{version, person, unread}, AnswerNotChecked, "sshd_config could not be opened"},
-		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Read: "x"}}, AnswerOnlyIf, "x"},
+		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Needs: "A program uses it", Read: "x"}}, AnswerOnlyIf, "a program uses it (read: x)"},
 	} {
 		if got := AnswerOfLines(tc.in); got.Answer != tc.want || got.Why != tc.why {
 			t.Errorf("%s: %s %q, want %s %q", tc.name, got.Answer, got.Why, tc.want, tc.why)

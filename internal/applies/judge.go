@@ -2,7 +2,6 @@ package applies
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -171,7 +170,9 @@ func (j *Judge) Mark(findings []model.Finding) []model.ConditionRead {
 	return out
 }
 
-// Of is the answer for one finding: the most urgent one of its packages.
+// Of is the answer for one finding: the most urgent one of everything that has the flaw here.
+// Each of its packages has an answer of its own, and so has a program that no package brought.
+// What nobody has read for one of them, nobody has read, whatever a line says about another one.
 func (j *Judge) Of(f *model.Finding) *model.Applies {
 	trial := j.trial(f)
 	if items := j.ofFinding(f); items != nil {
@@ -182,22 +183,41 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 		trial = append(trial, items[0])
 	}
 	var best *model.Applies
-	for _, a := range f.Affected {
-		if l, ok := j.file.Of(source(a), f.ID); ok && a.Place == "" {
-			answer := j.answer(append(slices.Clone(trial), j.ofLine(f, l, a, len(trial) > 0)...))
-			if answer.Needs = l.Needs; best == nil || answer.Answer.Rank() > best.Answer.Rank() {
-				best = answer
-			}
+	needs, unread := "", len(f.Affected) == 0
+	take := func(answer *model.Applies) {
+		if best == nil || answer.Answer.Rank() > best.Answer.Rank() {
+			best = answer
 		}
 	}
-	if best == nil && f.Kind == model.FindingDetection && f.Basis == model.BasisUnconditional {
+	for _, a := range f.Affected {
+		l, ok := j.line(f, a)
+		if !ok {
+			unread = true
+			continue
+		}
+		answer := j.answer(append(slices.Clone(trial), j.ofLine(f, l, a, len(trial) > 0)...))
+		answer.Needs, needs = l.Needs, cmp.Or(needs, l.Needs)
+		take(answer)
+	}
+	switch {
+	case !unread:
+	case f.Kind == model.FindingDetection && f.Basis == model.BasisUnconditional:
 		// Somebody has studied this flaw, and it takes nothing but the version.
-		best = j.answer(slices.Concat(trial, []item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse)))
+		take(j.answer(slices.Concat(trial, []item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse))))
+	default:
+		take(j.answer(slices.Concat(trial, j.ofUse(f.InUse, true))))
 	}
-	if best == nil {
-		best = j.answer(append(trial, j.ofUse(f.InUse, true)...))
-	}
+	best.Needs = cmp.Or(best.Needs, needs) // it is about the flaw and not about one package
 	return best
+}
+
+// line is what the content says about a flaw in one affected thing. A program that no package
+// brought has none: its version and its parts are its own.
+func (j *Judge) line(f *model.Finding, a model.AffectedPackage) (*Flaws, bool) {
+	if a.Place != "" {
+		return nil, false
+	}
+	return j.file.Of(source(a), f.ID)
 }
 
 // unreadCheck reports whether a detection that no person has read has found its condition there,
@@ -206,13 +226,13 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 // build of this kernel counts before the check, as for every detection.
 func (j *Judge) unreadCheck(f *model.Finding, items []item) bool {
 	return f.Automatic != nil && f.Verdict == model.VerdictExposed && f.Basis == model.BasisConditionMet && len(items) == 1 &&
-		slices.ContainsFunc(f.Affected, func(a model.AffectedPackage) bool { _, ok := j.file.Of(source(a), f.ID); return ok && a.Place == "" })
+		slices.ContainsFunc(f.Affected, func(a model.AffectedPackage) bool { _, ok := j.line(f, a); return ok })
 }
 
 // own is the condition that a finding has of its own.
 func (j *Judge) own(f *model.Finding, state model.ConditionState, asks, read, means, word string, proven bool) item {
 	id := "check-" + strings.ToLower(f.ID)
-	j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeCheck, Asks: asks, Read: read, State: state, Means: means, Proven: proven}
+	j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeCheck, Asks: short(asks, 200), Read: read, State: state, Means: short(means, 200), Proven: proven}
 	return item{names: []string{id}, word: word}
 }
 
@@ -232,18 +252,16 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 	own := func(state model.ConditionState, asks, read, means string, proven bool) item {
 		return j.own(f, state, asks, read, means, word, proven)
 	}
-	const setting = "The setting that the check looks at lets the flaw in"
-	notRead := func(missing []string) item {
-		return own(model.ConditionNotRead, setting, short(strings.Join(missing, ", "), 100)+" could not be read.", "", false)
+	setting := cmp.Or(f.Reason.Takes, "The setting that the check looks at lets the flaw in")
+	notRead := func() item {
+		return own(model.ConditionNotRead, setting, short(f.NotReadWords(), 100), "", false)
 	}
 	evidence := func() string {
-		var out []string
-		for _, e := range f.Evidence {
-			if e.Value != nil && len(out) < 2 {
-				out = append(out, "`"+short(fmt.Sprintf("%s %v", strings.ReplaceAll(e.Path, "`", ""), e.Value), 80)+"`")
-			}
+		read := f.Reason.Read
+		if read == "" {
+			read, _ = model.SayRead(f.Evidence, nil, model.DecidedAll)
 		}
-		return strings.Join(out, ", ")
+		return short(read, 120)
 	}
 	used := j.notThere(f.InUse)
 	proven := slices.DeleteFunc(slices.Clone(used), func(it item) bool { return !j.read[it.names[0]].Proven })
@@ -258,13 +276,13 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 	case f.Kind == model.FindingPlatform || f.Basis == model.BasisPlatformEOL || f.Basis == model.BasisRetired:
 		return []item{own(model.ConditionThere, "It gets no repairs any more", "", "", false)}
 	case f.Verdict == model.VerdictExposed && len(missing) > 0: // a setting can stand in the way, and nobody could look
-		return append([]item{notRead(missing)}, proven...)
+		return append([]item{notRead()}, proven...)
 	case f.Verdict == model.VerdictExposed && f.Basis == model.BasisConditionMet:
 		return append([]item{own(model.ConditionThere, setting, evidence(), "", false)}, proven...)
 	case f.Verdict == model.VerdictAffectedNotExposed:
-		return append([]item{own(model.ConditionNotThere, setting, evidence(), "The settings of this machine shut the flaw out.", f.Tier == model.TierT1 && f.Reviewed)}, used...)
+		return append([]item{own(model.ConditionNotThere, setting, evidence(), cmp.Or(f.Reason.Means, "The settings of this machine shut the flaw out."), f.Tier == model.TierT1 && f.Reviewed)}, used...)
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
-		return append([]item{notRead(missing)}, used...)
+		return append([]item{notRead()}, used...)
 	}
 	return nil
 }
@@ -633,8 +651,7 @@ func (j *Judge) answer(items []item) *model.Applies {
 			out.Why = model.WhyCheckAgainst
 		}
 	case i >= 0 && answer == model.AnswerOnlyIf && takes[i].State == model.ConditionNotThere:
-		// What would have to be so stands behind "Only if", and not what is so.
-		out.Why = short(lower(model.PlainRead(by[i].Asks)), maxWhy)
+		out.Why = onlyIf(by[i])
 	case i >= 0:
 		out.Why = j.why(by[i])
 	case answer == model.AnswerYes:
@@ -647,8 +664,20 @@ func (j *Judge) answer(items []item) *model.Applies {
 	return out
 }
 
-// maxWhy is the longest reason behind an answer.
+// maxWhy is the longest reason behind an answer, without what was read.
 const maxWhy = 100
+
+// onlyIf is the reason behind "Only if" when something is not there. What would have to be so
+// stands behind the word, and never what is so: who reads "Only if LoginGraceTime 0" changes the
+// setting that protects. What was read comes after it, in words that say that it was read.
+func onlyIf(c *model.ConditionRead) string {
+	out := short(model.Lower(strings.TrimSuffix(model.PlainRead(c.Asks), ".")), maxWhy)
+	read := strings.TrimSuffix(model.PlainRead(c.Read), ".")
+	if read == "" || !slices.Contains([]string{ShapeKernelSetting, ShapeServerSetting, model.ShapeCheck}, c.Shape) {
+		return out
+	}
+	return out + " (read: " + short(read, 60) + ")"
+}
 
 // why is the one short reason behind an answer.
 func (j *Judge) why(c *model.ConditionRead) string {
@@ -657,7 +686,7 @@ func (j *Judge) why(c *model.ConditionRead) string {
 	text := c.Asks
 	switch c.State {
 	case model.ConditionPerson:
-		text = lower(c.Asks)
+		text = model.Lower(c.Asks)
 	case model.ConditionNotThere:
 		if text = cmp.Or(c.Read, c.Means); w != nil && w.Short != "" {
 			text = w.Short
@@ -687,14 +716,6 @@ func (j *Judge) why(c *model.ConditionRead) string {
 		}
 	}
 	return short(text, maxWhy)
-}
-
-func lower(s string) string {
-	word, _, _ := strings.Cut(s, " ")
-	if word == "" || len(word) > 1 && strings.ToLower(word[1:]) != word[1:] || word == "Linux" || word == "Windows" { // QEMU, IPv6
-		return s
-	}
-	return strings.ToLower(s[:1]) + s[1:]
 }
 
 func short(s string, most int) string {
