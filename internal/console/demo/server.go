@@ -39,6 +39,8 @@ type Server struct {
 	mu      sync.Mutex
 	worlds  map[string]*World
 	order   []string // the oldest first
+	// Unread is that of Options, for every estate. The services are made with the same.
+	Unread bool
 }
 
 // NewServer wraps the console, which must have been made with Services.
@@ -86,7 +88,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	switch path {
 	case "/open":
-		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != "", Stopped: q.Get("stopped") != "", Gaps: q.Get("gaps") != ""}
+		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != "", Stopped: q.Get("stopped") != "", Gaps: q.Get("gaps") != "", Unread: s.Unread}
 		if !slices.Contains(Sizes(), opts.Size) {
 			http.Error(w, "There is no estate of this size.", http.StatusBadRequest)
 			return
