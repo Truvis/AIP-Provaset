@@ -244,6 +244,18 @@ class EveryScript(ScriptTest):
         self.assertEqual(self.tree(), [])
         self.assertEqual(self.box.calls(), [])
 
+    def test_what_a_script_names_in_the_console_is_there(self) -> None:
+        """"Get new content now" stood in update-content.sh for two weeks after the button had another name."""
+        pages = "".join(p.read_text(encoding="utf-8") for p in (REPO / "internal" / "console" / "web").rglob("*") if p.suffix in (".html", ".go") and not p.name.endswith("_test.go"))
+        named = []
+        for name in SCRIPTS:
+            named += re.findall(r'\\"([^"\\]+)\\" under Settings, ([A-Z][a-z]+(?: [a-z]+)*)', (REPO / "scripts" / name).read_text(encoding="utf-8"))
+        self.assertTrue(named)
+        for button, page in named:
+            with self.subTest(button=button, page=page):
+                self.assertRegex(pages, rf">{re.escape(button)}<")
+                self.assertIn(f'"{page}"', pages)
+
     def test_nothing_is_written_before_the_installation(self) -> None:
         arguments = {"restore-console.sh": ["--list"], "reset-admin.sh": ["anna"], "scan-ssh.sh": ["192.0.2.1"], "scan-web.sh": ["http://192.0.2.1"], "scan-recorded.sh": ["/etc/hostname"], "scan-image.sh": ["debian:12"], "install.sh": ["--dry-run"]}
         for name in SCRIPTS:
