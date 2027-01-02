@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       e2e:
-        description: "Also run the lab end-to-end harness (make e2e)"
+        description: "Also the long runs: the lab (make e2e), the console with real machines, and its scripts on fresh systems"
         type: boolean
         default: false
 
