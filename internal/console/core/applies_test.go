@@ -256,3 +256,15 @@ func TestASettingThatIsNotInItsFile(t *testing.T) {
 		}
 	}
 }
+
+// Who has installed the update and not restarted the program reads that, and not that a
+// version could not be compared.
+func TestWhatIsLeftIsTheReason(t *testing.T) {
+	for kind, want := range map[FixKind]string{FixRestart: "The update is installed, the old version still runs", FixStop: "The package is gone, and its program still runs", FixBuild: "The version could not be compared"} {
+		f := Finding{Verdict: model.VerdictVersionUnknown, Origin: OriginDetection, Fix: Fix{Kind: kind, Package: "openssh"}}
+		list, all := ConditionsOf(f, &model.Finding{Verdict: f.Verdict, Notes: []string{"openssh-client 3 and sshd are not the same"}}, nil, "")
+		if a := Judge(list, all); a.Answer != AnswerNotChecked || a.Why != want || list[0].Read == "" {
+			t.Errorf("%s: %s, %q, read %q", kind, a.Answer, a.Why, list[0].Read)
+		}
+	}
+}

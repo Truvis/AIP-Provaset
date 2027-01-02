@@ -7,6 +7,7 @@
 //	go run ./lab/console_e2e
 //	go run ./lab/console_e2e -race          # the binary with the race detector
 //	go run ./lab/console_e2e -keep          # leave files and containers for a look
+//	go run ./lab/console_e2e -keep -until scan   # the same after one step
 //	go run ./lab/console_e2e -release dist/content -trust .dev-keys/dev-1.public.json
 //
 // With a release of "make content-release-dev" that has row bundles, the run
@@ -74,6 +75,15 @@ type failure string
 
 func stop(format string, args ...any) { panic(failure(fmt.Sprintf(format, args...))) }
 
+// wrongs is how many pages said something else than they have to.
+var wrongs int
+
+// wrong says what a page does not say, and the run goes on.
+func wrong(format string, args ...any) {
+	wrongs++
+	fmt.Printf("  WRONG: "+format+"\n", args...)
+}
+
 // check ends the run when something is not as it has to be.
 func check(ok bool, format string, args ...any) {
 	if !ok {
@@ -112,6 +122,9 @@ type run struct {
 	release, trust         string
 	rockyImage, filesImage string
 	rocky, files           *machine
+	until                  string
+	// openssh is the page of the one thing to fix on both machines.
+	openssh string
 	// before are the findings of version data that the update ends.
 	before []string
 }
@@ -127,9 +140,10 @@ func main() {
 	rocky := flag.String("rocky", "provaset-lab/rpm:lab", "image of a Rocky Linux with an ssh server, for -release")
 	files := flag.String("files", "provaset-lab/rhel-minor:lab", "image of a Red Hat system, for -release")
 	keep := flag.Bool("keep", false, "leave containers and files for a look")
+	until := flag.String("until", "", "end after the step whose name begins like this, for a look with -keep: -until repair")
 	flag.Parse()
 
-	r := &run{image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
+	r := &run{until: *until, image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
 	code := 0
 	func() {
 		defer r.clean(*keep)
@@ -214,13 +228,22 @@ func (r *run) steps(binary, scratch string, race bool) {
 	} {
 		begin := time.Now()
 		fmt.Printf("- %s\n", s.name)
+		before := wrongs
 		s.f()
-		fmt.Printf("  ok, %s\n", time.Since(begin).Round(100*time.Millisecond))
+		word := "ok"
+		if wrongs > before {
+			word = fmt.Sprintf("%d WRONG", wrongs-before)
+		}
+		fmt.Printf("  %s, %s\n", word, time.Since(begin).Round(100*time.Millisecond))
+		if r.until != "" && strings.HasPrefix(s.name, r.until) {
+			stop("the run ends here, as -until asks. This is no full run")
+		}
 	}
 	if race {
 		check(!strings.Contains(r.c.log.String(), "DATA RACE"), "the race detector has found something:\n%.4000s", r.c.log)
 		fmt.Println("no data race was reported")
 	}
+	check(wrongs == 0, "%d times a page does not say what it has to. The lines with WRONG name them", wrongs)
 	fmt.Println("everything works")
 }
 
@@ -419,6 +442,15 @@ func (r *run) approve(m *machine) {
 	check(text(r.api.get(at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
 }
 
+// leads opens an address of the console before design A. Links in mails that were
+// sent before have to go on working.
+func (r *run) leads(from, to string) {
+	a := r.admin.do("GET", from, "", nil)
+	if a.status != 301 || a.next() != to && !strings.HasPrefix(a.next(), to+"#") {
+		wrong("%s answers %d to %q and does not lead to %s", from, a.status, a.next(), to)
+	}
+}
+
 // ended waits for the end of a scan and returns it.
 func (r *run) ended(id string) any {
 	var scan any
@@ -471,9 +503,16 @@ func (r *run) scan() {
 		}
 	}
 	check(found, "no update for openssh: %v", fixes)
-	r.admin.page("/?view=security", "findings on 2 of 2 machines", "openssh to 1:9.2p1-2+deb12u")
-	r.admin.page("/findings?group=none&verdict=exposed", "web-01", "db-01")
-	r.admin.page("/findings/"+text(d, "finding.id"), "Exposed This machine has the flaw", "How this verdict was reached", "Installed "+oldBuild[:len(oldBuild)-1])
+	// The dashboard names the one thing to do, and the list has one row for both machines.
+	r.admin.page("/", "1 to fix", "1 High", "OpenSSH is out of date", "Update to 1:9.2p1-2+deb12u", "on db-01, web-01", "One step closes 1 CVE that applies here", "all 2 machines")
+	r.openssh = r.admin.page("/vulnerabilities", "1 to fix", "db-01, web-01", "1 of 2 CVEs Yes").find(`href="(/vulnerabilities/[A-Za-z0-9_-]+)"[^>]*>OpenSSH is out of date`)
+	// What is installed, what closes it, what to type, and why it applies here: all of it on one page.
+	page := r.admin.page(r.openssh, oldBuild+" to 1:9.2p1-2+deb12u", "Run this on db-01 and web-01", "No restart of the machine", "Yes on all 2 machines",
+		"There: The fix is missing "+oldBuild, "There: An ssh server is set to start, or one is running", "There: No setting stands in the way LoginGraceTime 120", "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config", newBuild)
+	check(strings.Contains(page.find(`(?s)<div class="cmd[^"]*"><code[^>]*>(.*?)</code>`), "--only-upgrade"), "the page has no command to copy: %s", page.main())
+	r.admin.page("/cve/"+cve, "2 machines have it", "db-01", "web-01", "LoginGraceTime 120")
+	r.admin.page("/machines/"+r.stays.id, "Debian 12", "Scanned today", "1 High", "OpenSSH is out of date", "1 of 2 CVEs Yes")
+	r.leads("/findings/"+text(d, "finding.id"), r.openssh) // a link in a mail of before
 	a := r.api.do("GET", "/api/v1/findings/export?state=open&columns=machine,detection_id,verdict", "", nil)
 	rows, _ := strconv.Atoi(a.header.Get("Provaset-Rows"))
 	check(rows > 0 && strings.Count(string(a.body), "\n") == rows+1, "the export says %d rows: %s", rows, a.body)
@@ -498,11 +537,14 @@ func (r *run) repair() {
 	// The package has the fix, and the sshd that runs is the old one. That is no
 	// end, and every page that knows it says so.
 	again()
+	if r.until == "repair half" {
+		stop("look")
+	}
 	f := r.finding(r.repaired)
 	check(text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "restart", "an update without a restart: %v", f)
 	r.admin.page("/findings/"+text(f, "id"), "The update is installed. Restart what runs since before it.", "it has to be restarted")
 	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd")
-	r.admin.page("/?view=security", "On 1 machine a program runs since before its update")
+	r.admin.page("/", "On 1 machine a program runs since before its update")
 	check(len(list(r.api.get("/api/v1/machines?restart=true"), "items")) == 1, "the machines that wait for a restart")
 	docker("restart", "-t", "2", r.repaired.container)
 	r.repaired.up()
@@ -528,8 +570,8 @@ func (r *run) stopped() {
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "last_error") != "" && text(m, "access.error_kind") == "unreachable" && text(m, "last_good_scan_at") != "", "the machine: %v", m)
 	r.admin.page("/settings/logins/refused", "db-01", "No answer")
-	r.admin.page("/?view=management", "not checked, so the numbers may be higher")
-	r.admin.page("/?view=security", "1 of 2 machines was not checked", "No answer")
+	r.admin.page("/", "not checked, so the numbers may be higher")
+	r.admin.page("/", "1 of 2 machines was not checked", "No answer")
 	r.admin.page("/machines/"+r.stays.id, "It did not answer", "What stands here is from")
 	r.hook.expect("machine.unreachable")
 }
@@ -849,7 +891,7 @@ func (r *run) silentServer() {
 	check(text(scan, "state") == "completed" && text(m, "version_state") == "undecided" && text(m, "last_error") == "", "a server that hides its version: %v", m)
 	page := r.admin.page("/machines/"+id, "Not decided. The server shows no version that a detection could compare, so nothing could be decided.")
 	check(!strings.Contains(page.text, "Nothing open."), "the page calls it clean: %s", page.text)
-	r.admin.page("/?view=security", "1 web address shows no version that every detection could compare")
+	r.admin.page("/", "1 web address shows no version that every detection could compare")
 }
 
 // removed takes the package away and leaves the server: in a container nothing

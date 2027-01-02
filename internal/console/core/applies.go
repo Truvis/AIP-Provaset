@@ -320,6 +320,12 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		if why := WhyNotCompared(r); why != "" {
 			version.Read, version.Code, version.Short = strings.TrimSuffix(why, "."), false, "The version could not be compared"
 		}
+		switch f.Fix.Kind { // the reason is what is left to do, also where only one line of it stands
+		case FixRestart:
+			version.Short = "The update is installed, the old version still runs"
+		case FixStop:
+			version.Short = "The package is gone, and its program still runs"
+		}
 		return []AppliesCondition{version}, false
 	case model.VerdictPotential:
 		version.Needs = "The version has the flaw"
