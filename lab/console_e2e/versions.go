@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -39,13 +40,17 @@ func (r *run) versionData() {
 	if r.skipped() {
 		return
 	}
-	r.admin.page("/settings/content", "Version data", "Batch review by")
+	// Who approved the lists stands on the page of the content and at each finding. When nobody
+	// has, these say that, and never nothing.
+	page := r.admin.page("/settings/content", "Approved by", "Packages of Linux distributions")
 	status := r.admin.get("/api/v1/content")
-	check(number(status, "rows.platforms") > 10 && text(status, "rows.approved_by") != "" && at(status, "catalogue") == true, "the version data on the page of the content: %v", at(status, "rows"))
+	r.approvedBy = text(status, "rows.approved_by")
+	check(number(status, "rows.platforms") > 10 && at(status, "catalogue") == true, "the version data on the page of the content: %v", at(status, "rows"))
+	page.has(cmp.Or(r.approvedBy, "Nobody yet"))
 	for _, f := range list(status, "feeds") {
 		// Links and claims about attacks are approved one by one and not as a batch.
 		single := text(f, "feed") == "tti" || text(f, "feed") == "provaset"
-		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && (single || number(f, "unapproved") == 0), "a feed without its source, licence or approval: %v", f)
+		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && (single || (number(f, "unapproved") == 0) == (r.approvedBy != "")), "a feed without its source, licence or approval: %v", f)
 	}
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "version_state") == "full" && len(list(m, "version_check.files")) > 0, "the version data does not cover %s: %v", r.stays.name, m)
@@ -55,7 +60,7 @@ func (r *run) versionData() {
 	total := number(r.api.get("/api/v1/findings/counts?state=open&verdict="+byVersion+"&machine="+r.stays.id), "total")
 	check(total == len(found), "%d findings by version are listed and %d counted", len(found), total)
 	for _, f := range found {
-		check(text(f, "origin") == "feed" && text(f, "approved_by") != "" && text(f, "shown") != "exposed", "a finding by version: %v", f)
+		check(text(f, "origin") == "feed" && text(f, "approved_by") == r.approvedBy && text(f, "shown") != "exposed", "a finding by version: %v", f)
 	}
 	ours := r.all("/api/v1/findings?state=open&verdict=exposed&machine=" + r.stays.id)
 	for _, f := range ours {
@@ -123,8 +128,9 @@ func (r *run) otherSystems() {
 	m := r.api.get("/api/v1/machines/" + r.rocky.id)
 	check(text(m, "version_state") == "none" && text(m, "last_error") == "", "%s: %v", r.rocky.name, m)
 	check(number(r.api.get("/api/v1/findings/counts?state=open&verdict="+byVersion+"&machine="+r.rocky.id), "total") == 0, "findings by version without version data")
-	r.admin.page("/", "Not everything could be compared: 1 machine without version data for the system")
-	r.admin.page("/machines/"+r.rocky.id, "no version data for it")
+	r.admin.page("/", "Not compared", r.rocky.name, "No version data for this system")
+	r.admin.page("/machines/"+r.rocky.id, "Not compared", "The content has no version data for").hasNot("Nothing to fix")
+	r.admin.page("/machines?st=not_compared", r.rocky.name)
 	listed := r.all("/api/v1/machines?versions=none")
 	check(len(listed) == 1 && text(listed[0], "id") == r.rocky.id, "the list of machines without version data: %v", listed)
 	covered := r.api.get("/api/v1/detections/coverage")

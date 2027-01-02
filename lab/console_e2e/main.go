@@ -7,7 +7,8 @@
 //	go run ./lab/console_e2e
 //	go run ./lab/console_e2e -race          # the binary with the race detector
 //	go run ./lab/console_e2e -keep          # leave files and containers for a look
-//	go run ./lab/console_e2e -keep -until scan   # the same after one step
+//	go run ./lab/console_e2e -keep -until scan       # the same after one step
+//	go run ./lab/console_e2e -only "go the whole"    # one step that needs none of the others
 //	go run ./lab/console_e2e -release dist/content -trust .dev-keys/dev-1.public.json
 //
 // With a release of "make content-release-dev" that has row bundles, the run
@@ -53,6 +54,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -124,11 +126,13 @@ type run struct {
 	release, trust         string
 	rockyImage, filesImage string
 	rocky, files           *machine
-	until                  string
+	until, only            string
 	// executive is a report of this run.
 	executive string
 	// openssh is the page of the one thing to fix on both machines.
 	openssh string
+	// approvedBy is who approved the version data, "" for nobody.
+	approvedBy string
 	// before are the findings of version data that the update ends.
 	before []string
 }
@@ -144,10 +148,11 @@ func main() {
 	rocky := flag.String("rocky", "provaset-lab/rpm:lab", "image of a Rocky Linux with an ssh server, for -release")
 	files := flag.String("files", "provaset-lab/rhel-minor:lab", "image of a Red Hat system, for -release")
 	keep := flag.Bool("keep", false, "leave containers and files for a look")
+	only := flag.String("only", "", "after the first three steps only those whose names begin like this, with commas between them, when they need nothing of the others: -only \"go the whole way\"")
 	until := flag.String("until", "", "end after the step whose name begins like this, for a look with -keep: -until repair")
 	flag.Parse()
 
-	r := &run{until: *until, image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
+	r := &run{until: *until, only: *only, image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
 	code := 0
 	func() {
 		defer r.clean(*keep)
@@ -200,7 +205,7 @@ func (r *run) clean(keep bool) {
 }
 
 func (r *run) steps(binary, scratch string, race bool) {
-	for _, s := range []struct {
+	for i, s := range []struct {
 		name string
 		f    func()
 	}{
@@ -231,6 +236,9 @@ func (r *run) steps(binary, scratch string, race bool) {
 		{"go the whole way by hand, in the forms: add, compare, scan, take it on, update, scan again", r.byHand},
 		{"look for secrets in everything that the console sent, logged and stored", r.leaks},
 	} {
+		if i > 2 && r.only != "" && !slices.ContainsFunc(strings.Split(r.only, ","), func(x string) bool { return strings.HasPrefix(s.name, strings.TrimSpace(x)) }) {
+			continue
+		}
 		begin := time.Now()
 		fmt.Printf("- %s\n", s.name)
 		before := wrongs
@@ -249,6 +257,7 @@ func (r *run) steps(binary, scratch string, race bool) {
 		fmt.Println("no data race was reported")
 	}
 	check(wrongs == 0, "%d times a page does not say what it has to. The lines with WRONG name them", wrongs)
+	check(r.only == "", "these steps work. With -only it is no full run")
 	fmt.Println("everything works")
 }
 
@@ -947,7 +956,7 @@ func (r *run) byHand() {
 	// The whole output of the command, as somebody selects it. A field of one line has no line breaks.
 	printed := strings.ReplaceAll(m.sh(html.UnescapeString(page.find(`(?s)<code[^>]*>(for f in [^<]*)</code>`))), "\n", " ")
 	other := page.submit("/machines/"+m.id+"/host-key", url.Values{"line": {"256 SHA256:" + strings.Repeat("A", 43) + " root@lab (ED25519)"}}, 303).next()
-	page = r.admin.page(r.admin.page(other, "These are two different keys").find(`href="([^"]*)"[^>]*>Compare again`), "Compare the key")
+	page = r.admin.page(r.admin.page(other, "These are two different keys").find(`href="([^"]*)"[^>]*>(?:<svg.{0,200}?</svg>)?Compare again`), "Compare the key")
 	page.submit("/machines/"+m.id+"/host-key", url.Values{"line": {printed}}, 303)
 	wait("the check of the login", time.Minute, func() bool {
 		page = r.admin.page("/machines/new?machine=" + m.id)
