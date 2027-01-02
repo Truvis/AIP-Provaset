@@ -19,8 +19,8 @@ from provaforge.bundles.build import build
 from provaforge.bundles.download import Downloads
 from provaforge.bundles.model import FeedError
 from provaforge.release import release
-from provaforge.signing import SigningKey
-from provaforge.util import PipelineError, read_json
+from provaforge.signing import SigningError, SigningKey, sign_index
+from provaforge.util import PipelineError, pretty_json, read_json
 
 ROOT = Path(__file__).resolve().parents[2]
 DEV = SigningKey("dev-applies", Ed25519PrivateKey.from_private_bytes(bytes(range(7, 39))))
@@ -39,9 +39,9 @@ def flaws(ids, takes, package="linux", versions=("6.12.122-1",), checked=("check
     return {"package": package, "versions": list(versions), "ids": ids, "all": takes, "read_by": ["reader"], "checked_by": list(checked)}
 
 
-def lines(conditions, body, time="2026-12-22T00:00:00Z"):
-    head = {"kind": "applies", "schema_version": "1.0", "distro": "debian", "release": "13", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": time, "url": write.URLS["debian"], "licence": write.LICENCE, "conditions": len(conditions)}
-    return [head, *conditions, *body]
+def lines(conditions, body, time="2026-12-22T00:00:00Z", builds=()):
+    head = {"kind": "applies", "schema_version": "1.0", "distro": "debian", "release": "13", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": time, "url": write.URLS["debian"], "licence": write.LICENCE, "conditions": len(conditions), **({"builds": builds} if builds else {})}
+    return rules.in_form([head, *conditions, *body])
 
 
 def put(path, content):
@@ -84,7 +84,7 @@ def test_rules_refuse(where, change, why):
 def test_a_flaw_can_take_something_else_in_a_later_version():
     """One line for each, each about its own versions, and the newest one last: the scanner names that one where nobody has read a version."""
     def file(*more):
-        return [*GOOD, *(flaws(["2099-0001"], ["bbb"], versions=v) for v in more)]
+        return rules.in_form([*GOOD, *(flaws(["2099-0001"], ["bbb"], versions=v) for v in more)])
 
     assert rules.errors(file(["6.12.123-1", "6.12.124-1"])) == [] and rules.errors(file(["6.12.123-1"], ["6.12.124-1"])) == []
     for versions in (["6.12.122-1"], ["6.12.122-1", "6.12.124-1"]):
@@ -188,6 +188,55 @@ def test_into_a_signed_index(tmp_path, monkeypatch):
         assert "30 flaws, 2 conditions, 1 of them proven." in report and any("stays" not in v and "kept" in str(v) or v != "new" for v in kept["feeds"].values())
 
 
+LATER = ("6.12.122-1", "6.12.123-1")
+
+
+@pytest.mark.parametrize(("body", "builds", "engine"), [
+    ([flaws(["2099-0001"], ["aaa", "bbb"])], [], "0.6.0"),
+    ([flaws(["2099-0001"], ["aaa", "bbb"], versions=LATER)], [], "0.6.0"),
+    ([flaws(["2099-0001"], ["aaa", "bbb"])], [{"package": "linux", "version": "6.12.122-1"}], "0.7.0"),
+    ([{**flaws(["2099-0001"], ["aaa", "bbb"], versions=LATER), "carried": ["6.12.123-1"]}], [], "0.7.0"),
+    ([{**flaws(["2099-0001"], ["aaa", "bbb"]), "not": ["6.12.123-1"]}], [], "0.7.0"),
+    ([flaws(["2099-0001"], ["aaa"]), flaws(["2099-0001"], ["bbb"], versions=["6.12.123-1"])], [], "0.7.0"),
+], ids=["plain", "two versions", "builds", "carried", "taken back", "two lines"])
+def test_which_engine_the_index_asks_for(tmp_path, monkeypatch, body, builds, engine):
+    """Engine 0.6.0 takes a file with what only 0.7.0 reads for a broken one. With the number it says that it needs an update, and
+    content that it can read goes on coming to it."""
+    monkeypatch.setenv("PROVASET_BIN", str(fake_provaset(tmp_path / "scanner")))
+    content, work, out, unsigned = (tmp_path / name for name in ("content", "work", "bundles", "unsigned.json"))
+    (content / "detections").mkdir(parents=True)
+    (content / "keys").mkdir()
+    (content / "keys" / f"{DEV.key_id}.json").write_bytes(pretty_json(DEV.public_document()))
+    write.write([put(tmp_path / "debian-13.jsonl", lines([condition("aaa"), condition("bbb")], body, builds=builds))], work)
+    downloads = Downloads(tmp_path / "feeds", offline=True)
+    try:
+        build(out, downloads=downloads, content=content, only=(), prepared=[work], now=NOW)
+    finally:
+        downloads.close()
+    approval.record(content, (out / "report.md").read_bytes(), "Jane Example", NOW.date(), [], approval.version_in_use(content))
+    release(content, key=None, bundles=out, index_out=unsigned, now=NOW)
+    index = read_json(unsigned)
+    assert (index["schema_version"], index["min_engine"]) == ("1.6", engine)
+    # The step that signs reads the file itself, and not what the index says about it.
+    below = {"0.7.0": "0.6.0", "0.6.0": "0.5.0"}[engine]
+    unsigned.write_bytes(pretty_json({**index, "min_engine": below}))
+    with pytest.raises(SigningError, match=f"min_engine {below} is too low. The index has parts that need {engine}"):
+        sign_index(unsigned, content, DEV, bundles=out, now=NOW)
+    unsigned.write_bytes(pretty_json(index))
+    assert sign_index(unsigned, content, DEV, bundles=out, now=NOW)["content_version"] == 1
+
+
+@pytest.mark.parametrize("more", [{"carried": ["6.12.123-1"], "versions": list(LATER)}, {"not": ["6.12.123-1"]}])
+def test_a_file_says_which_form_it_has(more):
+    """Somebody writes "not" into a line by hand. The file then has another form, and the message says which."""
+    plain = lines([condition("aaa")], [flaws(["2099-0001"], ["aaa"])])
+    assert plain[0]["schema_version"] == rules.FORMAT and rules.errors(plain) == []
+    changed = [*plain[:2], {**plain[2], **more}]
+    assert rules.errors(changed) == ["line 1: the file calls itself 1.0, and what it says is version 1.1: a build, a version that was carried or taken back, or a second line for a flaw"]
+    assert rules.errors(rules.in_form(changed)) == []
+    assert rules.errors([{**plain[0], "schema_version": rules.BUILDS}, *plain[1:]]) == ["line 1: the file calls itself 1.1, and what it says is version 1.0"]
+
+
 def source(top, files):
     for name, text in files.items():
         path = top / name
@@ -262,8 +311,8 @@ def test_who_has_read_a_version(more, why):
     assert any(why in text for text in rules.errors(lines([condition("aaa")], [line])))
     build = {"package": "linux", "version": "1"}
     assert any("stands twice" in text for text in rules.errors([{**GOOD[0], "builds": [build, build]}, *GOOD[1:]]))
-    assert rules.errors([{**GOOD[0], "builds": [{**build, "settings": {"amd64": "0" * 64}, "shown": {"0": "1" * 64}, "source": "2" * 64, "rules_of": "0"}]}, *GOOD[1:]]) == []
-    assert rules.errors([{**GOOD[0], "builds": [{**build, "settings": {"amd64": "short"}}]}, *GOOD[1:]])
+    assert rules.errors([{**GOOD[0], "schema_version": rules.BUILDS, "builds": [{**build, "settings": {"amd64": "0" * 64}, "shown": {"0": "1" * 64}, "source": "2" * 64, "rules_of": "0"}]}, *GOOD[1:]]) == []
+    assert rules.errors([{**GOOD[0], "schema_version": rules.BUILDS, "builds": [{**build, "settings": {"amd64": "short"}}]}, *GOOD[1:]])
     assert any("with which settings 6.12.122-1 of linux was built" in text for text in rules.warnings(GOOD))
 
 

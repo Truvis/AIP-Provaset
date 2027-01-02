@@ -31,8 +31,14 @@ import (
 	"provaset/internal/model"
 )
 
-// FormatVersion is the schema_version of the file.
-const FormatVersion = "1.0"
+// FormatVersion is the schema_version of the file. FormatBuilds is that of a file that says more:
+// which builds of a kernel were read, for which versions code has carried an answer or somebody has
+// taken it back, and what a flaw takes in one version and not in another. Engines before 0.7.0 do
+// not know the second one, so an index with it asks for that engine.
+const (
+	FormatVersion = "1.0"
+	FormatBuilds  = "1.1"
+)
 
 const (
 	maxConditions = 20_000
@@ -219,6 +225,7 @@ type File struct {
 	builds          map[string]map[string]Build // package, version
 	lines           []Flaws
 	byID            map[string]map[cve.ID][]int32 // package, flaw, its lines: one for every version that takes something else
+	more            bool                          // it says something that only a file of the form FormatBuilds may say
 }
 
 type header struct {
@@ -255,7 +262,7 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, fmt.Errorf("header: %w", err)
 	}
 	switch {
-	case h.Kind != model.BundleApplies || h.SchemaVersion != FormatVersion:
+	case h.Kind != model.BundleApplies || h.SchemaVersion != FormatVersion && h.SchemaVersion != FormatBuilds:
 		return nil, fmt.Errorf("header: kind %q of version %q is not known here", clip(string(h.Kind)), clip(h.SchemaVersion))
 	case h.Distro != entry.Distro || h.Release != entry.Release:
 		return nil, errors.New("header: distro or release is not that of the index")
@@ -295,11 +302,14 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 			return nil, fmt.Errorf("no flaw takes the condition %s", id)
 		}
 	}
+	if f.more && h.SchemaVersion == FormatVersion {
+		return nil, fmt.Errorf("header: version %s has no builds, no carried or not, and one line for a flaw. That is version %s", FormatVersion, FormatBuilds)
+	}
 	return f, nil
 }
 
 func (f *File) setBuilds(builds []Build) error {
-	f.builds = map[string]map[string]Build{}
+	f.builds, f.more = map[string]map[string]Build{}, builds != nil
 	for _, b := range builds {
 		sums := slices.AppendSeq(slices.Collect(maps.Values(b.Settings)), maps.Values(b.Shown))
 		if b.Source != "" {
@@ -548,6 +558,7 @@ func (f *File) flaws(text []byte, used map[string]bool) error {
 		ids = map[cve.ID][]int32{}
 		f.byID[l.Package] = ids
 	}
+	f.more = f.more || l.Carried != nil || l.Not != nil
 	at := int32(len(f.lines))
 	for _, s := range l.IDs {
 		id, err := cve.Parse([]byte(s))
@@ -561,6 +572,7 @@ func (f *File) flaws(text []byte, used map[string]bool) error {
 				return fmt.Errorf("%s stands twice for %s", id, clip(l.Package))
 			}
 		}
+		f.more = f.more || len(ids[id]) > 0
 		ids[id] = append(ids[id], at)
 	}
 	l.IDs = nil // the index has them

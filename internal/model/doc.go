@@ -34,7 +34,7 @@ const SchemaVersion = "1.0"
 
 // EngineVersion is the scanner engine version. The content index names the
 // lowest engine version that may load it (min_engine).
-const EngineVersion = "0.6.0"
+const EngineVersion = "0.7.0"
 
 // Size caps for content files (SPEC section 7).
 const (

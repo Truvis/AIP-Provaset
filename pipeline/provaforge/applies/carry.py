@@ -28,6 +28,7 @@ from ..bundles.download import Downloads
 from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Statement
 from ..util import PipelineError, info, loud_warning
 from . import ccode, debian, same
+from .rules import in_form
 
 LINUX = same.DATA / "linux"
 
@@ -117,6 +118,7 @@ def carry(lines: list[dict[str, Any]], package: str, before: str, version: str, 
         result.lines.append(line)
         if kept:
             result.lines.append({**{k: v for k, v in line.items() if k not in ("carried", "not")}, "versions": [version], "ids": kept, "checked_by": []})
+    result.lines = in_form(result.lines)
     result.not_looked_at = sorted(changed - looked)
     return result
 
@@ -171,7 +173,7 @@ def with_builds(lines: list[dict[str, Any]], package: str, builds: dict[str, dic
     others = [b for b in lines[0].get("builds", ()) if b["package"] != package]
     mine = [{k: v for k, v in builds[version].items() if v or k not in ("settings", "shown")} for version in sorted(builds, key=debian.order)]
     head = {k: v for k, v in lines[0].items() if k != "builds"}
-    return [{**head, "builds": [*others, *mine]} if others or mine else head, *lines[1:]]
+    return in_form([{**head, "builds": [*others, *mine]} if others or mine else head, *lines[1:]])
 
 
 def stopped(line: dict[str, Any], base: str, build: str) -> bool:
@@ -280,7 +282,7 @@ def without_asking(lines: list[dict[str, Any]], before: list[dict[str, Any]] | N
 
 def equal(a: list[dict[str, Any]] | None, b: list[dict[str, Any]]) -> bool:
     """Whether two files say the same, apart from their times."""
-    return a is not None and a[1:] == b[1:] and a[0].get("builds", []) == b[0].get("builds", [])
+    return a is not None and a[1:] == b[1:] and all(a[0].get(name) == b[0].get(name) for name in ("builds", "schema_version"))
 
 
 def by_of(lines: list[dict[str, Any]], places: dict[str, same.Place], gates: dict[str, Any], rules: dict[str, Any]) -> str:

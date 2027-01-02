@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	head = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"readers","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Test","conditions":%d,"builds":[` + builds + `]}`
+	head = `{"kind":"applies","schema_version":"1.1","distro":"debian","release":"13","architectures":["amd64"],"feed":"readers","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Test","conditions":%d,"builds":[` + builds + `]}`
 	// Two builds that were read, and one that answers were carried to. Nobody has read the
 	// settings of 6.12.121-1.
 	builds = `{"package":"linux","version":"6.12.121-1"},{"package":"linux","version":"6.12.122-1","settings":{"amd64":"` + debians + `"}},{"package":"linux","version":"6.12.123-1","settings":{"amd64":"` + debians + `"},"rules_of":"6.12.122-1"},` +
@@ -594,6 +594,40 @@ func TestParseRefuses(t *testing.T) {
 		}
 		if _, err := Parse(entryOf(text(conditions, flaws)), raw); err == nil {
 			t.Errorf("%s was taken", what)
+		}
+	}
+}
+
+// A file of the version 1.0 is one that engine 0.6.0 reads. What that engine does not know asks for
+// the version 1.1, and that one for engine 0.7.0.
+func TestTheFormThatAnOlderEngineReads(t *testing.T) {
+	conditions, flaws := testLines()
+	plain := func(flaws ...string) []byte {
+		raw := bytes.Replace(text(conditions, flaws), []byte(`"schema_version":"1.1"`), []byte(`"schema_version":"1.0"`), 1)
+		return bytes.Replace(raw, []byte(`,"builds":[`+builds+`]`), nil, 1)
+	}
+	more := func(add string) []string {
+		out := slices.Clone(flaws)
+		out[0] = strings.Replace(out[0], `"versions":["6.12.122-1"]`, `"versions":["6.12.121-1","6.12.122-1"],`+add, 1)
+		return out
+	}
+	later := strings.Replace(flaws[0], "6.12.122-1", "6.12.123-1", 1)
+	if _, err := Parse(entryOf(plain(flaws...)), plain(flaws...)); err != nil {
+		t.Errorf("the plain form: %v", err)
+	}
+	for what, raw := range map[string][]byte{
+		"builds":                bytes.Replace(text(conditions, flaws), []byte(`"schema_version":"1.1"`), []byte(`"schema_version":"1.0"`), 1),
+		"carried":               plain(more(`"carried":["6.12.122-1"]`)...),
+		"taken back":            plain(more(`"not":["6.12.123-1"]`)...),
+		"two lines for a flaw":  plain(append(slices.Clone(flaws), later)...),
+		"a version of tomorrow": bytes.Replace(plain(flaws...), []byte(`"schema_version":"1.0"`), []byte(`"schema_version":"1.2"`), 1),
+	} {
+		if _, err := Parse(entryOf(raw), raw); err == nil {
+			t.Errorf("%s: a file that calls itself 1.0 was taken", what)
+		}
+		raw = bytes.Replace(raw, []byte(`"schema_version":"1.0"`), []byte(`"schema_version":"1.1"`), 1)
+		if _, err := Parse(entryOf(raw), raw); (err != nil) != (what == "a version of tomorrow") {
+			t.Errorf("%s in 1.1: %v", what, err)
 		}
 	}
 }

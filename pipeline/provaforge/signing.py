@@ -79,10 +79,10 @@ KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # The engine versions that an index may ask for: the first of all, and each one that brought a new form (release.py). A
 # scanner that is older than min_engine takes nothing, so a version that does not exist would end all updates.
-ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")
-# The first engine that reads an index of each schema version, and a rows file of each form that is not the first.
+ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0")
+# The first engine that reads an index of each schema version, and a file of each kind and form that is not the first.
 _READS_INDEX = {"1.0": "0.1.0", "1.1": "0.2.0", "1.2": "0.3.0", "1.3": "0.5.0", "1.4": "0.5.0", "1.5": "0.5.0", "1.6": "0.6.0"}
-_READS_ROWS = {"1.1": "0.3.0", "1.2": "0.4.0", "1.3": "0.5.0"}
+_READS_FILE = {"rows": {"1.1": "0.3.0", "1.2": "0.4.0", "1.3": "0.5.0"}, "applies": {"1.1": "0.7.0"}}
 # One release an hour for a hundred years stays below this.
 MAX_PLAUSIBLE_VERSION = 1_000_000
 
@@ -287,9 +287,9 @@ def _least_engine(index: dict[str, Any], files: Path) -> str:
     """The lowest engine that can read an index, as far as its own parts tell. A detection can need a later one."""
     least = _READS_INDEX[index["schema_version"]]
     for entry in index.get("bundles", []):
-        path = files / entry["path"]
-        form = _header(path.read_bytes(), entry).get("schema_version") if entry["kind"] == "rows" and BUNDLE_PATH_RE.match(entry["path"]) and path.is_file() else None
-        least = max(least, _READS_ROWS.get(str(form), least), key=_engine)
+        path, reads = files / entry["path"], _READS_FILE.get(entry["kind"])
+        form = _header(path.read_bytes(), entry).get("schema_version") if reads and BUNDLE_PATH_RE.match(entry["path"]) and path.is_file() else None
+        least = max(least, (reads or {}).get(str(form), least), key=_engine)
     return least
 
 

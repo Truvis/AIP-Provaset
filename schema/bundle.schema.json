@@ -301,7 +301,7 @@
       "required": ["kind", "schema_version", "distro", "release", "architectures", "feed", "feed_time", "url", "licence", "conditions"],
       "properties": {
         "kind": {"const": "applies"},
-        "schema_version": {"const": "1.0"},
+        "schema_version": {"description": "1.1 is a file with builds, with carried or not in a line, or with more than one line for a flaw. It needs engine 0.7.0.", "enum": ["1.0", "1.1"]},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
         "release": {"$ref": "index.schema.json#/$defs/release"},
         "feed": {"$ref": "index.schema.json#/$defs/feed"},

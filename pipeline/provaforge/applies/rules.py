@@ -10,6 +10,10 @@ from typing import Any
 
 from .. import schemas, versions
 
+# The version of the file, and the one of a file that says more: which builds of a kernel were read, which versions code has carried
+# an answer to or somebody has taken back, and what a flaw takes in one version and not in another (internal/applies/parse.go).
+# An engine before 0.7.0 refuses the second one, so an index with it asks for that engine (signing.py).
+FORMAT, BUILDS = "1.0", "1.1"
 KINDS = ("condition", "flaws")
 KERNEL = "linux"  # the package whose answers hold for one list of settings alone
 # What a condition of each shape can ask. The same table is in internal/applies/parse.go, and a test holds them together.
@@ -47,6 +51,18 @@ WORDS: dict[str, tuple[str, ...]] = {
 }
 # Facts that are true for a moment only, or that somebody can change without rights. A proof has to say what happens then.
 _BY_ACCOUNT = re.compile(r"\b(account|root|device)\b", re.IGNORECASE)
+
+
+def form_of(lines: list[dict[str, Any]]) -> str:
+    """The version that a file has to have by what it says."""
+    body = lines[1 + lines[0]["conditions"] :]
+    names = [(line["package"], cve) for line in body for cve in line["ids"]]
+    return BUILDS if "builds" in lines[0] or any("carried" in line or "not" in line for line in body) or len(set(names)) < len(names) else FORMAT
+
+
+def in_form(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The lines with the version that they have to have."""
+    return [{**lines[0], "schema_version": form_of(lines)}, *lines[1:]]
 
 
 def errors(lines: list[dict[str, Any]]) -> list[str]:
@@ -99,6 +115,8 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
         out += [f"line {number}: {why}" for why in _versions(line, kind)]
     if len(body) <= n:
         out.append("the file names no flaw")
+    if not out and head["schema_version"] != (form := form_of(lines)):
+        out.append(f"line 1: the file calls itself {head['schema_version']}, and what it says is version {form}" + (": a build, a version that was carried or taken back, or a second line for a flaw" if form == BUILDS else ""))
     builds = [(b["package"], b["version"]) for b in head.get("builds", ())]
     out += [f"line 1: the build {version} of {package} stands twice" for package, version in sorted({b for b in builds if builds.count(b) > 1})]
     out += [f"no flaw takes the condition {name}" for name in sorted(set(conditions) - used)]

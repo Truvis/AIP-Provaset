@@ -93,7 +93,7 @@ func sampleUse(r model.Finding) *model.Use {
 // read these flaws: which of them takes what follows from its number. The judge is the one of
 // the scanner, so a page of the sample says what a page about a real machine would.
 const (
-	sampleHead = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"sample","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Sample","conditions":%d,"builds":[{"package":"linux","version":%q,"settings":{"amd64":%q}}]}`
+	sampleHead = `{"kind":"applies","schema_version":"1.1","distro":"debian","release":"13","architectures":["amd64"],"feed":"sample","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Sample","conditions":%d,"builds":[{"package":"linux","version":%q,"settings":{"amd64":%q}}]}`
 	sampleBy   = `"sources":[{"url":"https://example.com/","says":"a sample"}],"read_by":["reader"],"checked_by":["checker"],"approved_by":null`
 	sampleLab  = `"proven":{"how":"lab","where":"a virtual machine","on":"2026-12-26","states":["open: an account gets in","shut: refused"]}`
 )
