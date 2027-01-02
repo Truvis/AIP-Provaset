@@ -467,11 +467,18 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: First public word on many open source flaws
-    trap: "Mails quote working exploits: titles and links only"
+    trap: "Mails quote working exploits: the sentences are taken for the agents that read a flaw, and never a piece of code. No text of a mail goes into the product"
     update: daily
     fetch:
-      how: one page every few hours
-    state: open
+      how: For a packet of flaws for readers, the mails that the lists of Debian and Ubuntu name, each once, with a pause
+      from:
+      - https://www.openwall.com/lists/oss-security/*
+    state: used
+    used_by: [what flaws take]
+    check:
+      address: https://www.openwall.com/lists/oss-security/
+      form: html
+      has: [oss-security]
 
   - id: pocgh
     name: PoC-in-GitHub
@@ -791,7 +798,7 @@ sources:
       - https://api.osv.dev/v1/vulns/UBUNTU-*
       - https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/vex/cve/*
     state: used
-    used_by: [bundle ubuntu, research, rows]
+    used_by: [bundle ubuntu, research, rows, what flaws take]
     feeds: [ubuntu-osv, osv-ubuntu, ubuntu-cve-tracker]
     check:
       address: https://security-metadata.canonical.com/osv/osv-all.tar.xz
@@ -816,11 +823,12 @@ sources:
     trap: OSV writes CC BY 4.0 beside Debian. That is about the conversion that Google makes, not about the tracker
     update: continuous
     fetch:
-      how: One file a day
+      how: One file a day. For a packet of flaws for readers, the page of each flaw, once, with a pause
       from:
       - https://security-tracker.debian.org/tracker/data/json
+      - https://security-tracker.debian.org/tracker/CVE-*
     state: used
-    used_by: [bundle debian, research, rows]
+    used_by: [bundle debian, research, rows, what flaws take]
     feeds: [debian-security-tracker]
     check:
       address: https://security-tracker.debian.org/tracker/data/json
@@ -1801,12 +1809,14 @@ sources:
     trap: The list of files is from the last point release
     update: with each point release, and the lists with new builds several times a day
     fetch:
-      how: Three files for each release, when a new kernel series is added. Two small lists each day, and for each new build of the kernel its source and that of the build before. What the archive no longer has comes from snapshot.debian.org
+      how: Three files for each release, when a new kernel series is added. Two small lists each day, and for each new build of the kernel its source and that of the build before. What the archive no longer has comes from snapshot.debian.org. For a packet of flaws for readers, the source of each package and its debug symbols, once
       from:
       - https://deb.debian.org/debian/dists/*
-      - https://deb.debian.org/debian/pool/main/l/linux/*
+      - https://deb.debian.org/debian/pool/*
       - https://deb.debian.org/debian-security/dists/*
-      - https://deb.debian.org/debian-security/pool/updates/main/l/linux/*
+      - https://deb.debian.org/debian-security/pool/*
+      - https://deb.debian.org/debian-debug/*
+      - https://deb.debian.org/debian-security-debug/*
     state: used
     used_by: [parts of the kernel, what flaws take]
     check:
@@ -1831,10 +1841,10 @@ sources:
     trap: Newer kernels of an older release have a source package of their own
     update: with each update of a kernel
     fetch:
-      how: Two files for each kernel series, when a new one is added. The first source of a series when answers about it are carried
+      how: Two files for each kernel series, when a new one is added. The first source of a series when answers about it are carried. For a packet of flaws for readers, the source of each package, once
       from:
       - https://archive.ubuntu.com/ubuntu/dists/*
-      - https://archive.ubuntu.com/ubuntu/pool/main/l/*
+      - https://archive.ubuntu.com/ubuntu/pool/*
     state: used
     used_by: [parts of the kernel, what flaws take]
     check:

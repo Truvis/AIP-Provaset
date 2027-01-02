@@ -12,12 +12,12 @@ from typing import Any
 from ..bundles import files
 from ..bundles.model import FeedError
 from ..util import parse_json
-from . import rules
+from . import rules, whole
 
-DATA = Path(__file__).parent.parent / "data" / "applies"
+DATA = whole.DATA
 # What every header says, and the page about the flaws of each distribution.
 FEED, LICENCE = "provaset-readers", "LicenseRef-Provaset"
-URLS = {"debian": "https://security-tracker.debian.org/tracker/", "ubuntu": "https://ubuntu.com/security/cves"}
+URLS = whole.URLS
 
 
 def path_of(distro: str, release: str) -> str:
@@ -62,9 +62,21 @@ def read(raw: bytes, origin: str) -> Contents:
     return Contents(lines[0], {c["condition"]: c for c in lines[1 : 1 + n]}, {key: json.dumps(found) for key, found in takes.items()})
 
 
+def sources() -> list[Path]:
+    """The files of every release about which something was read. One whose answers all come from packets is not on the disk."""
+    return [DATA / f"{release}.jsonl" for release in whole.releases()]
+
+
+def raw_of(path: Path) -> bytes:
+    """The readable form of a file. One of ours has the answers of its packets in it, when there are any."""
+    if path.parent == DATA and (lines := whole.lines_of(path.stem)) and (not path.is_file() or whole.has_packets(path.stem)):
+        return b"".join(files.dump(line) + b"\n" for line in lines)
+    return path.read_bytes()
+
+
 def check(path: Path, today: date | None = None) -> tuple[Contents, list[str]]:
     """The readable form, and what a person should look at in it."""
-    raw = path.read_bytes()
+    raw = raw_of(path)
     contents = read(raw, str(path))
     if path.stem != f"{contents.header['distro']}-{contents.header['release']}":
         raise FeedError(f"{path} says that it is about {contents.header['distro']} {contents.header['release']}")
@@ -76,7 +88,7 @@ def write(sources: list[Path], out: Path, time: str | None = None) -> list[dict[
     entries = []
     for source in sources:
         contents, _ = check(source)
-        raw = source.read_bytes()
+        raw = raw_of(source)
         if time:
             head, rest = raw.split(b"\n", 1)
             raw = files.dump({**parse_json(head), "feed_time": time}) + b"\n" + rest
