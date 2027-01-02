@@ -28,9 +28,9 @@
 .oneline{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere} @media (min-width:721px){.oneline{max-width:132px}} @media (min-width:1280px){.oneline{display:block;max-width:210px;white-space:nowrap;text-overflow:ellipsis} .t-v .c-mach,.t-wait .c-mach{width:232px}}
 /* the list in a window that is not wide: the name of what to fix gets the room, and the date is never cut */
 @media (min-width:721px) and (max-width:1279px){.t-v :is(th,td){padding-inline:9px} .t-v :is(th,td):first-child{padding-left:22px} .t-v :is(th,td):last-child{padding-right:22px} .t-v .num{white-space:nowrap} .t-v .c-sev{width:100px} .t-v .c-cves{width:98px} .t-v .c-ans{width:118px} .t-v .c-who{width:130px} .t-v .c-due{width:106px}}
-@media (min-width:721px) and (max-width:1000px){.t-v .c-who,.t-v :is(th,td):nth-child(6){display:none}}
+@media (min-width:721px) and (max-width:1000px){.t-v .c-who,.t-v :is(th,td):nth-child(6){display:none} .t-v .c-mach{width:116px} .t-v .c-cves{width:76px} .cvt .c-cve{width:148px} .cvt .c-sev2{width:92px} .cvt .c-an{width:150px} .cvt .c-to{width:122px}}
 /* the CVEs of a machine with another answer */
-.others{margin-top:10px;border-top:1px solid var(--line)} .hosts .others li,.others li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:11px 0;border:0} .others .ans{min-width:112px} .others a{font:500 13px/1.45 var(--mono)} .others .keep{flex-basis:100%;margin-top:4px}
+.others{margin-top:10px;border-top:1px solid var(--line)} .hosts .others li,.others li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:11px 0;border:0} .others .ans{min-width:112px} .others a{font:500 13px/1.45 var(--mono)} .others a.more-n{font-family:inherit} @media (min-width:721px){.hosts summary b{flex:0 0 auto;max-width:45%}} .others .keep{flex-basis:100%;margin-top:4px}
 .tabs.parts{margin-top:0}
 @media (max-width:720px){table.st tr.grp th{display:block;flex:1;padding:9px 16px!important;background:none}}
 /* a name or a version that has no place to break breaks anywhere */

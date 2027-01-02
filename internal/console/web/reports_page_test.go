@@ -89,7 +89,7 @@ func (v *visitor) press(page answer, action, button string, fill url.Values) ans
 func TestReportShowsWhatWasChosen(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports").has(t, 200, "Management summary", "Work list", "One machine", "Proof of fixes", "All data", "Make PDF", "Send it regularly", "Keep as template")
-	a.shows(t, "16 vulnerabilities to fix, none is critical", "5 packages wait for an update, 2 of them used in attacks", "Needs a decision", "Fix these first", "Machines not scanned")
+	a.shows(t, "16 vulnerabilities to fix, none is critical", "5 packages have no known update, 2 of them used in attacks", "Needs a decision", "Fix these first", "Machines not scanned")
 	a.showsNot(t, "Who does what")
 	if !strings.Contains(a.Body, `<button class="btn nojs" type="submit">`) {
 		t.Error("without a script nothing shows the choice")
@@ -531,7 +531,8 @@ func TestOldReportAddresses(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	web := machineOf("web-01")
 	for from, to := range map[string]string{
-		"/reports/new": "/reports", "/reports/new?type=executive": "/reports?type=management", "/reports/new?type=technical&machine=" + web: "/reports?on=machine%3A" + web + "&type=machine", "/reports/new?type=closed": "/reports?type=proof",
+		"/reports/new": "/reports", "/reports/new?type=executive": "/reports?type=management", "/reports/new?type=technical&machine=" + web: "/reports?on=machine%3A" + web + "&type=machine", "/reports/draft?type=technical&machine=web-01": "/reports?on=machine%3A" + web + "&type=machine", "/reports/draft?type=technical&machine=gone-99": "/reports?type=machine",
+		"/reports/new?type=closed":                "/reports?type=proof",
 		"/reports/new?type=remediation&owner=Web": "/reports?on=owner%3AWeb&type=work", "/reports/new?type=changes": "/reports", "/reports/new?template=" + demo.ID("template", "Board, one page"): "/reports?type=template%3A" + demo.ID("template", "Board, one page"),
 		"/reports/builder?report=abc": "/reports?type=again%3Aabc", "/reports/new?plan=" + demo.ID("plan", "Fixes by owner"): "/reports/plans/" + demo.ID("plan", "Fixes by owner"), "/reports/basket": "/reports", "/reports/plans": "/reports#plans", "/settings/reports": "/settings/reports/brands",
 		"/reports/new?type=brief&cve=CVE-2024-6387": "/reports?for=CVE-2024-6387&type=cve",

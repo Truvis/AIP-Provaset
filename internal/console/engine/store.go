@@ -304,7 +304,7 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	}
 	// What the scan has changed is counted in things to fix too, and what the machine has to
 	// fix now is kept: the page of an old scan shows the numbers of that day.
-	things := core.ThingsOfScan(current, changes)
+	things := core.ThingsOfScan(current, changes, vercmp.OfUpdates)
 	if err := tx.SaveScanThings(ctx, s.ID, m.ID, things); err != nil {
 		return nil, err
 	}

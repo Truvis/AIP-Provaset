@@ -617,7 +617,9 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, state cor
 		if v := here.q.Get("news"); v != "" {
 			f.Keep = append(f.Keep, Hidden{"news", v})
 		}
-		page.Filters = &f
+		if f.Groups != nil || f.Find != nil {
+			page.Filters = &f // a scan that was stopped before the first answer has nothing to choose from
+		}
 	}
 	page.Changes = slices.ContainsFunc(targets, fits["changed"])
 	show, in := r.URL.Query()["show"], strings.ToLower(here.q.Get("in"))

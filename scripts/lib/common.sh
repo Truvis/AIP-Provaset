@@ -271,7 +271,7 @@ build_image() {
         sudo env "HTTPS_PROXY=$HTTPS_PROXY" docker build "$@"
     else
         dk build "$@"
-    fi
+    fi || fail "An image could not be built. The last lines above say why." "When a server did not answer there, start this script again. What is done already stays."
 }
 
 # build_images <scanner> <tools> builds both images of this project.

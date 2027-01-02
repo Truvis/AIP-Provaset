@@ -88,25 +88,28 @@ class Lab {
     if (!fs.existsSync(key)) must("go", ["run", "./internal/tools/devkeys", "-out", this.file("signing"), "-key-id", "dev-browser"], { cwd: ROOT });
     // Bundles that were compared with a release follow it, as they do in real use.
     if (release === 1 && this.options.after && !fs.existsSync(path.join(made, "index.json")))
-      for (const f of ["index.json", "index.json.sig", "keys", "rows", "meta", "attacks", "signals.json.gz", "kernel.jsonl.gz"])
+      for (const f of ["index.json", "index.json.sig", "keys", "rows", "meta", "attacks", "applies", "signals.json.gz", "kernel.jsonl.gz"])
         if (fs.existsSync(path.join(this.options.after, f))) fs.cpSync(path.join(this.options.after, f), path.join(made, f), { recursive: true });
     fs.mkdirSync(path.join(made, "detections"), { recursive: true }); fs.mkdirSync(path.join(made, "keys"), { recursive: true });
     for (const f of fs.readdirSync(path.join(ROOT, "content", "detections"), { recursive: true }))
       if (f.endsWith(".json") && !(release === 1 && f.includes(this.options.later))) fs.copyFileSync(path.join(ROOT, "content", "detections", f), path.join(made, "detections", path.basename(f)));
-    for (const f of ["platforms.json", "taxonomy.yaml", "withdrawn.yaml"]) fs.copyFileSync(path.join(ROOT, "content", f), path.join(made, f));
-    // Links to threat reports, and our own claims with the files that they are made from.
-    for (const d of ["intel", "claims"]) fs.cpSync(path.join(ROOT, "content", d), path.join(made, d), { recursive: true });
+    for (const f of ["platforms.json", "retired.json", "taxonomy.yaml", "withdrawn.yaml"]) fs.copyFileSync(path.join(ROOT, "content", f), path.join(made, f));
+    // Links to threat reports, our own claims with the files that they are made from, and the rules
+    // that say what a device is.
+    for (const d of ["intel", "claims", "fingerprints"]) fs.cpSync(path.join(ROOT, "content", d), path.join(made, d), { recursive: true });
     fs.copyFileSync(this.file("signing", "dev-browser.public.json"), path.join(made, "keys", "dev-browser.json"));
     const env = { ...process.env, PYTHONPATH: path.join(ROOT, "pipeline"), PROVASET_BIN: this.binary() };
     const bundles = release === 1 && this.options.bundles ? ["--bundles", path.resolve(this.options.bundles)] : [];
     must(this.options.python, ["-m", "provaforge.cli", "release", "--content", made, "--key-file", key, "--require-provaset", "--allow-unreviewed", "--expires-days", "14", ...bundles], { env, cwd: ROOT });
     must(this.options.python, ["-m", "provaforge.cli", "catalogue", "--content", made, "--index", made, "--key-file", key, "--out", this.fresh(dir + "-catalogue")], { env, cwd: ROOT });
+    must(this.options.python, ["-m", "provaforge.cli", "devices", "--content", made, "--index", made, "--key-file", key, "--allow-unreviewed", "--out", this.fresh(dir + "-devices")], { env, cwd: ROOT });
     // The console reads the new files first and the list that names them last.
     const to = this.file("content");
     fs.mkdirSync(to, { recursive: true });
-    for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "kernel.jsonl.gz", "index.json", "index.json.sig"])
+    for (const f of ["rows", "meta", "attacks", "applies", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "kernel.jsonl.gz", "index.json", "index.json.sig"])
       if (fs.existsSync(path.join(made, f))) fs.cpSync(path.join(made, f), path.join(to, f), { recursive: true });
     fs.cpSync(this.file(dir + "-catalogue"), to, { recursive: true });
+    fs.cpSync(this.file(dir + "-devices"), to, { recursive: true });
     must("chmod", ["-R", "a+rX", to]);
   }
 

@@ -43,7 +43,7 @@ func TestWaitingIsInEveryHead(t *testing.T) {
 				d.Sections = []string{core.PartTotals}
 				d.Period = &frozen.Period{Kind: core.PeriodDays, From: sampleNow.AddDate(0, 0, -30), To: sampleNow}
 			}))
-			if !strings.Contains(s, "8 packages wait for an update, 2 of them critical and 1 used in attacks") || good.MatchString(s) {
+			if !strings.Contains(s, "8 packages have no known update, 2 of them critical and 1 used in attacks") || good.MatchString(s) {
 				t.Errorf("%s with %d to fix and two critical ones that wait: %s", typ, fix, s)
 			}
 		}
@@ -54,10 +54,10 @@ func TestWaitingIsInEveryHead(t *testing.T) {
 	}
 	w := work(3, 5, 0)
 	w.WaitsAttacked = 0
-	if s := head(w); !strings.HasPrefix(s, "3 vulnerabilities to fix, none is critical. ") || !strings.Contains(s, "5 packages wait for an update.") {
+	if s := head(w); !strings.HasPrefix(s, "3 vulnerabilities to fix, none is critical. ") || !strings.Contains(s, "5 packages have no known update.") {
 		t.Errorf("nothing critical: %s", s)
 	}
-	if s := head(work(0, 1, 1)); !strings.HasPrefix(s, "Nothing to fix yet. 1 package waits for an update. It is critical and used in attacks.") {
+	if s := head(work(0, 1, 1)); !strings.HasPrefix(s, "Nothing to fix yet. 1 package has no known update. It is critical and used in attacks.") {
 		t.Errorf("one that waits: %s", s)
 	}
 	// Five zeros would stand below it.

@@ -57,6 +57,7 @@ case "$1 $2" in
     "image inspect")
         case $* in *RootFS*) cat "$FAKE/image" ;; *io.provaset.source*) cat "$FAKE/source" ;; esac
         exit 0 ;;
+    "build "*) [ ! -e "$FAKE/no-build" ] || { echo "ERROR: 502 Bad Gateway" >&2; exit 1; } ;;
     "pull "*) [ -e "$FAKE/source" ]; exit ;; # the source code that the ready images say they come from
     "tag provaset:last-console") echo layer-one >"$FAKE/image"; echo 0 >"$FAKE/health" ;; # the old program gets its name back
     "container inspect")
@@ -381,6 +382,13 @@ class ReadyImages(ScriptTest):
         self.box.command("uname", "#!/bin/sh\necho x86_64\n")
         (self.box.project / "internal/a.go").write_text("changed here\n")
         self.assertEqual(self.got(), "built")
+
+    def test_a_build_that_fails_says_what_to_do(self) -> None:
+        (self.box.fake / "no-build").write_text("")
+        self.assertRefused(self.box.run("try.sh", "get_images", "provaset:dev", "provaset-tools:dev"), "start this script again")
+        self.box.installed()
+        (self.box.fake / "network").write_text("true\n")  # it has no way out
+        self.assertRefused(self.box.run("start-test-targets.sh", "--yes", "ssh-vuln"), "start this script again")
 
 
 class Scans(ScriptTest):

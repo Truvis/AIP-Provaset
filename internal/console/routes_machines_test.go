@@ -40,7 +40,7 @@ func (w *tour) keysAndMachines() {
 	if a = c.send("GET", "/machines/"+sshID+"/host-key", "", nil); a.status != 301 || a.id() != sshID {
 		t.Errorf("a machine without an approved key: %d to %q", a.status, a.header.Get("Location"))
 	}
-	keys := c.page(logins+"/host-keys", "db-replica-03", "1 machine waits")
+	keys := c.page(logins+"/host-keys", "db-replica-03", "1 key waits")
 	// Nobody has compared it: the page asks why that is not needed.
 	keys.submit(logins+"/host-keys", url.Values{"shown": {waiting + "/" + fingerprint}, "do": {"approve"}}, 200, "").has("Approve 1 host key without a comparison?").
 		submit(logins+"/host-keys", nil, 400, "").has("Write a reason")

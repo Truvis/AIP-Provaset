@@ -304,12 +304,13 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 }
 
 // waitWords names the maker when it is one for all: "packages wait for an update from Debian".
+// Without one the packages of a system that nobody could compare can be among them, and of those
+// nobody knows whether there is an update.
 func waitWords(n int, maker string) string {
-	words := plural(n, "package waits for an update", "packages wait for an update")
-	if maker != "" {
-		words += " from " + maker
+	if maker == "" {
+		return plural(n, "package has no known update", "packages have no known update")
 	}
-	return words
+	return plural(n, "package waits for an update", "packages wait for an update") + " from " + maker
 }
 
 // notScanned names what the numbers of a page do not have from today.

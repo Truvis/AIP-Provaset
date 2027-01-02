@@ -50,7 +50,7 @@ const steps = {
       const here = await now();
       ok(here.endsWith("," + mode), `${colour}, ${mode}: the page shows it at once`, here);
       for (const at of pages) { await p.go(at); if (await now() !== here) ok(false, `${colour}, ${mode}: ${at} has another look`, [here, await now()]); }
-      seen.add(await p.tab.evaluate(() => { const s = (e) => getComputedStyle(e); return s(document.documentElement).backgroundColor + s(document.querySelector("main")).backgroundColor + s(document.querySelector("nav [aria-current]")).backgroundColor; }));
+      seen.add(await p.tab.evaluate(() => { const s = (e) => getComputedStyle(e); return s(document.documentElement).backgroundColor + s(document.querySelector("main")).backgroundColor + [...document.querySelectorAll(".side [aria-current]")].map((e) => s(e).backgroundColor).join(); }));
       await p.go("/"); await p.view(`look-${colour}-${mode}`, { full: false });
       if (mode === "dark") { await p.go(state.ssh); await p.view(`look-vulnerability-${colour}`, { full: false }); }
     }
