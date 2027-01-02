@@ -17,7 +17,7 @@ module.exports = async ({ ok, visit }) => {
   ok((await pages(v)).includes("Who does what") && await v.tab.evaluate(() => document.activeElement.id) === "p-who", "a box adds its part, and keeps the keyboard where it was");
   await v.tab.selectOption("#on", { label: "Web" }); await settled(v, "media-01");
   ok(!(await pages(v)).includes("db-replica-01"), "only the machines of one owner");
-  await v.tab.check('.types input[value="work"]'); await settled(v, "Update to");
+  await v.tab.check('.types input[value="work"]'); await settled(v, "Install the update");
   ok(/task/.test(await pages(v)) && (await v.text(".deskbar .main")) === "Make PDF" && await v.tab.locator("#who").count() === 1, "another kind has its own fields");
   ok(await v.tab.inputValue("#on") === "owner:Web", "and the machines stay");
   await v.tab.check("#f-xlsx"); await settled(v, "Assigned to");
