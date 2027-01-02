@@ -20,6 +20,8 @@ A count of code and lists had called all sixteen ready. On the first day that th
 | CVE-2026-123158, OpenSSH on Alpine | 10.2_p1-r0 on Alpine 3.23 | 10.2_p1-r1 | Each says its version and its settings (`sshd -T`), without PAM | Yes |
 | CVE-2019-15107, Webmin | 1.920 on Red Hat Enterprise Linux 7.6 | 1.930 | Each says its version and the setting `passwd_mode`, 0 in the first and 2 in the second | Yes |
 
+Debian 10 was tried with the first of them: 2.4.38-3+deb10u5 and deb10u6 both start. The engine takes Debian 11 before it.
+
 **Kernels.** The lab starts the kernel of Debian's cloud images in an emulator. The module of each flaw was asked for on both, and on the flawed one once more with a line that blocks it.
 
 | Flaw | Module | Flawed | Repaired | Loads | With the block | Before |
