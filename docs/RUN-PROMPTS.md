@@ -112,7 +112,7 @@ One program opens the pull request of this branch, waits until every wanted chec
 
 - Exit status 3: GitHub is not finished, or main has moved on. Start the same command again.
 - Exit status 1: it says what is refused or red. Read the log of a red check with `gh run view --log-failed`, repair what you wrote in `content/`, and start it again, twice at most. Then leave the request open. The next run reads its ledger.
-- No rule holds main: put that into the first line of the digest.
+- No rule holds main, or GitHub does not start a check: only the owner can change that. Repair nothing. `digest` has it in its first line, leave it there.
 
 Never merge in another way, and never switch a check off. You can go on with the branch after the merge and publish again.
 
