@@ -12,7 +12,7 @@ from test_applies_same import CODE, TREE
 from test_applies_ubuntu import V1, V2, V3, V4, offer, whole_difference
 from test_applies_ubuntu import site as site  # noqa: PLC0414
 
-from provaforge.applies import answers, join, kernelpackets, packets, patched, places, repair, same, ubuntu, whole
+from provaforge.applies import answers, carry, join, kernelpackets, packets, patched, places, repair, rules, same, ubuntu, whole
 from provaforge.applies.debian import Source
 from provaforge.util import PipelineError, parse_json, read_json
 
@@ -166,3 +166,35 @@ def test_young_flaws_and_what_the_developers_say(tmp_path, monkeypatch):
     cna = parse_json(b'{"metrics": [{"scenarios": [{"value": "AV:L - It takes\\n an account.\\nAC:L - no race\\nC:H - much"}]}]}')
     assert places._reasons(cna) == ("AV:L - It takes", "AC:L - no race") and places._reasons({}) == ()
     assert CODE
+
+
+# --- what Debian says and Ubuntu does not ------------------------------------------------------------------
+
+
+def test_a_value_that_shuts_on_debian_and_not_on_ubuntu():
+    """kernel.perf_event_paranoid 3 keeps accounts out on Debian alone. Taken over as it is, the condition would call an open door of Ubuntu shut."""
+    known = whole.known_conditions()
+    of_debian, of_ubuntu = known["perf-for-accounts"], known["perf-for-accounts-on-ubuntu"]
+    assert not rules.wrong_on("debian", of_debian) and "3 lets accounts use perf on ubuntu" in rules.wrong_on("ubuntu", of_debian) and "2 lets accounts" not in rules.wrong_on("rhel", of_debian)
+    assert not rules.wrong_on("ubuntu", of_ubuntu) and rules.wrong_on("rhel", of_ubuntu) and not rules.wrong_on("ubuntu", known["account-here"])
+    assert of_ubuntu["proven"] is None and not rules.condition_errors(of_ubuntu)
+    users = whole.packages_of_conditions()
+    offered = {distro: kernelpackets.conditions_of(known, users, distro).keys() & {"perf-for-accounts", "perf-for-accounts-on-ubuntu"} for distro in ("debian", "ubuntu", "rhel")}
+    assert offered == {"debian": {"perf-for-accounts"}, "ubuntu": {"perf-for-accounts-on-ubuntu"}, "rhel": set()}
+    file = [{"kind": "applies", "schema_version": "1.0", "distro": "ubuntu", "release": "24.04", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": "2027-01-02T00:00:00Z", "url": "https://ubuntu.com/security/", "licence": "LicenseRef-Provaset", "conditions": 1},
+            of_debian, {"package": "linux", "versions": ["6.8.0-163.163"], "ids": ["2099-0001"], "all": ["perf-for-accounts"], "read_by": ["reader"], "checked_by": []}]
+    assert rules.errors(file) == ["line 2: perf-for-accounts: kernel.perf_event_paranoid 3 lets accounts use perf on ubuntu, and the condition calls it shut"]
+    assert rules.errors([{**file[0], "distro": "debian", "release": "13"}, *file[1:]]) == []
+
+
+def test_the_gates_of_another_kernel_have_the_same_form():
+    of_debian, known = same.read_gates(carry.LINUX / "gates.json")["gates"], whole.known_conditions()
+    folders = [path.parent for path in carry.LINUX.glob("*/gates.json")]
+    assert folders
+    for folder in folders:
+        gates = same.read_gates(folder / "gates.json")
+        assert folder == carry.folder_of(dict(zip(("distro", "release"), folder.name.split("-"), strict=True))) and gates["about"]
+        for name, gate in gates["gates"].items():
+            assert known[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "gives", "without", "read_again"}, name
+            assert not rules.wrong_on(folder.name.split("-")[0], known[name]), name
+        assert gates["gates"].keys() - {"perf-for-accounts-on-ubuntu"} <= of_debian.keys()

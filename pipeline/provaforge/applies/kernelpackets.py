@@ -26,7 +26,8 @@ from typing import Any
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..util import PipelineError, info
-from . import answers, blocks, carry, cases, choice, debian, known, packets, places, repair, repairs, same, ubuntu, whole
+from . import answers, carry, cases, choice, debian, known, packets, places, repair, repairs, same, ubuntu, whole
+from . import rules as rules_
 from .blocks import Block, Sight
 from .cases import Case
 from .ccode import Code, Unreadable
@@ -177,9 +178,9 @@ def case_of(cve: str, release: str, record: places.Record, diff: str, rules: lis
 # --- the folders -----------------------------------------------------------------------------------
 
 
-def conditions_of(known_: dict[str, dict[str, Any]], users: dict[str, set[str]]) -> dict[str, dict[str, Any]]:
-    """The conditions that flaws of the kernel take."""
-    return {name: c for name, c in known_.items() if PROGRAM in users.get(name, ()) and c["shape"] != "not-read-yet"}
+def conditions_of(known_: dict[str, dict[str, Any]], users: dict[str, set[str]], distro: str) -> dict[str, dict[str, Any]]:
+    """The conditions that flaws of the kernel take, without those that say something false about the kernel of this distribution."""
+    return {name: c for name, c in known_.items() if (PROGRAM in users.get(name, ()) or name.endswith(f"-on-{distro}")) and c["shape"] != "not-read-yet" and not rules_.wrong_on(distro, c)}
 
 
 def make(
@@ -242,7 +243,7 @@ def write_all(release: str, build: str, some: list[Case], sight: Sight, work: Pa
     known_, users = whole.known_conditions(data), whole.packages_of_conditions(data)
     words = {
         "what": f"the Linux kernel of {release.replace('-', ' ').capitalize()}", "versions": f"- {letters[release]}: {release.replace('-', ' ').capitalize()}, {PROGRAM} {build}{ABOUT}",
-        "conditions": packets.table(conditions_of(known_, users)), "questions": answers.questions([PROGRAM]),
+        "conditions": packets.table(conditions_of(known_, users, release.partition("-")[0])), "questions": answers.questions([PROGRAM]),
     }
     tree = Tree(build, package=PROGRAM)
     out = []

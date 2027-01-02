@@ -65,6 +65,19 @@ def in_form(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**lines[0], "schema_version": form_of(lines)}, *lines[1:]]
 
 
+def wrong_on(distro: str, c: dict[str, Any]) -> str:
+    """Why a condition of one distribution says something false on another one, and "" when it does not.
+
+    kernel.perf_event_paranoid 3 keeps accounts out on Debian. The same patch in Ubuntu keeps them out from 4 on, and the kernel of the
+    developers has no value that does: 3 there is as open as 2."""
+    if (c.get("fact") or {}).get("key") != "kernel.perf_event_paranoid":
+        return ""
+    for value in {"debian": ("2",), "ubuntu": ("3",)}.get(distro, ("2", "3", "4")):
+        if _matches([*c.get("shut", []), *c.get("loose", [])], value):
+            return f"kernel.perf_event_paranoid {value} lets accounts use perf on {distro}, and the condition calls it shut"
+    return ""
+
+
 def errors(lines: list[dict[str, Any]]) -> list[str]:
     """What makes the scanner refuse the file: a header, the conditions in the order of their ids, and the flaws."""
     out: list[str] = []
@@ -88,6 +101,7 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
         last = name
         conditions[name] = line
         out += [f"line {number}: {name}: {e}" for e in _condition(line)]
+        out += [f"line {number}: {name}: {why}" for why in [wrong_on(head["distro"], line)] if why]
     kind = versions.DEB if head["distro"] in ("debian", "ubuntu") else versions.RPM
     used: set[str] = set()
     seen: dict[tuple[str, str], list[str]] = {}

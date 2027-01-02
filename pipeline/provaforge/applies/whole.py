@@ -59,6 +59,8 @@ def known_conditions(data: Path = DATA) -> Conditions:
     for path in sorted(data.glob("*-*.jsonl")):
         lines = _lines(path)
         out |= {c["condition"]: c for c in lines[1 : 1 + lines[0]["conditions"]]}
+    for c in _lines(data / "linux" / "conditions.jsonl"):  # of a kernel that asks in another way, before the first flaw takes it
+        out.setdefault(c["condition"], c)
     out.setdefault(answers.VERSION_ALONE, answers.ALWAYS)
     out.setdefault(by_code.NOT_BUILT, by_code.IN_A_PROGRAM)
     if answers.UNKNOWN not in out:
