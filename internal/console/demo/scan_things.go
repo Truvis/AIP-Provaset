@@ -144,6 +144,13 @@ func (w *World) countThings(list ...*scan) {
 			continue
 		}
 		on := w.thingsAt(x.FinishedAt)
+		// The history names a scan for what it knows of a machine, also where that scan did not
+		// read it.
+		read := map[string]bool{}
+		for _, t := range x.targets {
+			read[t.Machine.ID] = t.State == core.TargetCompleted
+		}
+		w.changed[x.ID] = slices.DeleteFunc(w.changed[x.ID], func(c core.ScanThing) bool { return !read[c.Machine.ID] })
 		type key struct {
 			thing core.Fix
 			gone  bool

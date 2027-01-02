@@ -107,7 +107,7 @@ func TestScanList(t *testing.T) {
 		"nightly 25":    "Nightly scanAll machinesToday, 05:00 UTCDone35 of 41 machines6 not scanned0 new0 fixed12 min",
 		"stopped 24":    "All machinesStopped by M. OkaforYesterday, 13:50 UTCStopped11 of 41 machines30 not scanned0 new0 fixed4 min",
 		"nightly 20":    "Nightly scanAll machines20 December, 05:00 UTCCut off17 of 35 machines18 not scanned0 new0 fixed5 min",
-		"of 2026-12-22": "Nightly scanAll machines22 December, 05:00 UTCDone35 of 35 machines2 new1 fixed11 min",
+		"of 2026-12-22": "Nightly scanAll machines22 December, 05:00 UTCDone35 of 35 machines1 new1 fixed11 min",
 		"office 23":     "Offices, in the eveningTag office23 December, 18:00 UTCDone2 of 5 machines3 not scanned0 new0 fixed2 h",
 		// Nobody has counted this one, and the last one read nothing. Neither has a zero.
 		"of 2026-12-15": "Nightly scanAll machines15 December, 05:00 UTCDone35 of 35 machinesNot countedNot counted11 min",
@@ -369,7 +369,7 @@ func TestScanThatIsOver(t *testing.T) {
 
 	// What it changed has the numbers of the list and of the service.
 	at := v.scanOf("of 2026-12-22")
-	a = v.get(at).has(t, 200, "New 2", "Fixed 1", "is installed", "OpenSSH is out of date", "35 machines")
+	a = v.get(at).has(t, 200, "New 1", "Fixed 1", "is installed", "OpenSSH is out of date", "35 machines")
 	a.hasNot(t, "Not scanned", "Scan the other")
 	// The machines on which something has changed stand first.
 	marks := ""
@@ -395,6 +395,11 @@ func TestScanThatIsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, x := range news.New {
+		if !slices.ContainsFunc(targets.Items, func(at core.ScanTarget) bool {
+			return at.Machine.ID == x.Names[0].ID && at.State == core.TargetCompleted
+		}) {
+			t.Errorf("%s is new on %s, which the scan did not read", x.Title, x.Names[0].Name)
+		}
 		for _, at := range targets.Items {
 			if at.Machine.ID == x.Names[0].ID && at.Things.Severities.Get(x.Severity) == 0 {
 				t.Errorf("%s is %s, and %s has %+v", x.Title, x.Severity, at.Machine.Name, at.Things.Severities)
