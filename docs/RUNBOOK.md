@@ -293,6 +293,7 @@ Until a batch is released, the workflow does this again every day, because it co
 | --- | --- | --- |
 | "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE` |
 | "6.12.125-1 is out, and no answer was carried to it yet" | The source could not be had, or it has another form | Look at the messages of the run. The next run tries again. When it stays: `python -m provaforge.applies follow FILE --dry-run` says why |
+| A build of which everything was carried has fewer answers in the next batch | Somebody has repaired the tool, a gate or a place, or taken an answer back. Everything was compared again, and some of it does not hold | Nothing. Those that are gone wait for a reader |
 | Very few were carried | A gate changed, and everything behind it waits for one look | `follow FILE --left left.jsonl` names it: "the gate of own-networks-for-accounts changed". Section 9.1 of AUTHORING says what to do |
 
 ### 3.5 End of support of a release

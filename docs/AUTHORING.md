@@ -778,24 +778,41 @@ python -m provaforge.applies places provaforge/data/applies/debian-13.jsonl --re
 python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.jsonl
 ```
 
-**When you have read a flaw of the kernel, write down where it is.** `places` asks the kernel developers for the repair of each flaw, takes the names of the functions from its diff, and looks them up in the source of the build that you have read. The result is `data/applies/linux/places.jsonl`. With it code can follow the flaw into the next build. Where the file has another name in an older kernel, `places` finds it when all the functions are in one file. Where it does not (`"missing"`), write the file and the functions in by hand. `null` in place of the names means that nobody knows where in the file the flaw is. The names that a repair touches can be those of a newer kernel. Put the ones of this source in their place when two readers name the same function: 34 of 103 flaws needed that in January 2027, and without it a flaw waits for a reader again with every build.
+**When you have read a flaw of the kernel, write down where it is.** `places` asks the kernel developers for the repair of each flaw, takes the names of the functions from its diff, and looks them up in the source of the build that you have read. The result is `data/applies/linux/places.jsonl`. With it code can follow the flaw into the next build. Where the file has another name in an older kernel, `places` finds it when all the functions are in one file, with at least half of the lines that the repair shows. It writes both names into `"instead"`. The names of the functions alone are no proof: `fs/ntfs3` has a function `ntfs_put_super` like `fs/ntfs`, and another driver behind it. Where nothing is found (`"missing"`), write the file and the functions in by hand, and the file of the repair into `"instead"`. When a file in `"missing"` or `"instead"` comes with a later build, every flaw behind it waits for a reader. `null` in place of the names means that nobody knows where in the file the flaw is. The names that a repair touches can be those of a newer kernel. Put the ones of this source in their place when two readers name the same function: 34 of 103 flaws needed that in January 2027, and without it a flaw waits for a reader again with every build.
 
-**A new condition of the kernel needs its gate.** `data/applies/linux/gates.json` says for each condition which pieces of the kernel ask for it: for `kernel.unprivileged_bpf_disabled` the system call `bpf` and the functions behind it. When nothing asks, because a device is there or it is not, the list is empty and `asks` says so. A condition without an entry is never carried.
+**A flaw that is not in the source needs the files that bring it in.** The function of a repair can be there for years and be no flaw, until the kernel takes over a change of another file. `places` takes the commits that brought the flaw in from the records of the kernel developers, and writes the files that they change into `"came_with"`. For two of 23 flaws the records name none: then read the text of the flaw and write the files in by hand. Without `"came_with"` such an answer is never carried.
+
+**A new condition of the kernel needs its gate.** `data/applies/linux/gates.json` says for each condition which pieces of the kernel ask for it: for `kernel.unprivileged_bpf_disabled` the system call `bpf` and the functions behind it. When nothing asks, because a device is there or it is not, the list is empty and `asks` says so. A condition without an entry is never carried. `"gives"` names the functions behind the question that hand out what the condition is about, such as `create_user_ns`. Whoever calls one of them in a later build may have gone around the question. Leave out a name that half of the kernel calls, such as `capable`.
 
 ### 9.1 The next build of the kernel
 
-Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 235 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. Two people read the other 103 in one day. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
+Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 231 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. The others were read again: 103 by two people in one day, and four more when the tool became stricter. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
 
 **What is carried.** `provaforge/applies/same.py` shows for each flaw that every condition of it still holds, or says what is in the way:
 
 | The condition | What has to be the same |
 | --- | --- |
-| The part of the kernel that the flaw is in (`kernel_part`), or a service that is one part | The build rules beside the file and above it, and the ways in which the kernel asks for its parts. The code of the flaw may be another one: what is not loaded does not run |
-| A setting of the build (`kernel_config`) | The build rule asks for it, or the pieces that the repair touches are the same |
-| The code is not in this source (`build`) | The file or the function is still missing |
-| Everything else: a setting, a right, a mounted disk, a device, a person | 1. The flaw, every piece of its file that leads to it, and what these use. 2. No changed piece of any other file names one of them, and nothing that they call elsewhere changed. 3. The gate. 4. The settings of the build that stand in this code |
+| The part of the kernel that the flaw is in (`kernel_part`), or a service that is one part | The build rules beside the file and above it, and every rule elsewhere that names the file, its part or its directory. The functions of the repair are still in this file and came to no other one, and no other file takes it in. The ways in which the kernel asks for its parts. The code of the flaw may be another one: what is not loaded does not run |
+| A setting of the build (`kernel_config`) | The same for the file. Then the build rule asks for the setting, or the pieces that the repair touches are the same and no changed piece of the whole source names the setting |
+| The code is not in this source (`build`) | The file or the function is still missing, and none of the files that bring the flaw in changed. Where the function is there and is no flaw: everything of the next line too |
+| Everything else: a setting, a right, a mounted disk, a device, a person | 1. The flaw, every piece of its file that leads to it, and what these use. 2. No changed piece of any other file names one of them, and nothing that they call elsewhere changed. 3. The gate, and nobody new calls what it hands out. 4. The settings of the build that stand in this code |
+| Every one of them | No file of the repair that was missing is there now, under its name or under the same name in another directory |
 
-It was tried on the real source: 243 random changes of one line, each on the way to a flaw that had been carried or in the gate of its condition, and none was missed. And on a real machine with 6.12.124-1: all 274 carried flaws had the same answer as with the lines of the build that was read.
+It was tried on the real source: 243 random changes of one line, each on the way to a flaw that had been carried or in the gate of its condition, and none was missed. Then somebody tried to get around it on purpose, with eleven edits of the real source of 6.12.124-1: a file of the repair that comes, a new system call that makes a user namespace without asking, code that moves from a part into the kernel itself. Every one of them let something through then, and every one stops it now. And on a real machine with 6.12.124-1 all 274 flaws that were carried first had the same answer as with the lines of the build that was read.
+
+**What was carried is believed only as long as it would be carried in the same way today.** `"carried"` in a line names the versions that no reader has looked at. In the first line of the file, `builds` has for each build of the kernel the digest of its source and of its settings, and in `shown` one digest for each build from which answers were carried to it. That one covers both sources, both lists of settings, `same.py`, `ccode.py`, `debian.py`, `gates.json`, and what the flaws take, where they are and which build rules they have. When one of these is another one today, the next run compares again, and what it cannot show is gone. So a repair of the tool, of a gate or of a place reaches every answer of before. You need to do nothing for that.
+
+**To take an answer back**, write the first build in which it is wrong into `"not"` of the line, in the file of the repository:
+
+```json
+{"package":"linux","versions":["6.12.124-1"],"not":["6.12.125-1"],"ids":["2099-0001"],"all":["bpf-for-accounts"],"read_by":["reader"],"checked_by":["checker"]}
+```
+
+Nothing is carried to that build or to a later one from the builds before it, and what an earlier run has carried there is gone with the next batch. To delete the version from `"versions"` is not enough: the next run would show it again. When somebody has read the flaw for a later build, that version goes into `"versions"`, and from there it goes on.
+
+**An answer holds for one list of settings.** Debian builds three kernels from one source under one version: the usual one, one for clouds and one for real time. Only the usual one was read. `settings` in `builds` has the digest of its settings, and the scanner makes the same one from `/boot/config`. On the two others, and on a kernel that somebody built, every read flaw is "Not checked".
+
+A build that Debian's archive no longer has comes from snapshot.debian.org, and only with the digest that Debian's list said for it. `--packages DIR` takes packages from a directory under the same rule. A build that cannot be had holds up no other one.
 
 What code cannot show is not carried. The flaw is "Not checked" for the new build then, and its reason names the build that was read and the answer there.
 
@@ -810,17 +827,19 @@ python -m provaforge.applies follow provaforge/data/applies/debian-13.jsonl --le
 
 1. Is the old condition still right? Look at the difference first. Most of them touch something else in the same function.
 2. Then compare the two readings by code. What both say goes into the file, with `checked_by`. Where they differ, look at the source yourself, and take the one that lets more in: a way that one of them sees belongs in, and a condition that one of them does not need goes out. So the line says nothing that one of the two would call too calm. Otherwise the flaw stays unread.
-3. Is the old condition still right? Then write the new build into `versions` of its line. Is it wrong, and was it wrong in the older build too? Then change the line, for all its versions. Look it up in the older source first. Is another one right **since** this build, such as for a repair that Debian took over without saying so? Then the flaw gets a second line behind the first, with its own versions. No version stands in two lines of a flaw, and the line with the newest version stands last.
+3. Is the old condition still right? Then write the new build into `versions` of its line, and not into `carried`. Is it wrong, and was it wrong in the older build too? Then change the line, for all its versions. Look it up in the older source first. Is another one right **since** this build, such as for a repair that Debian took over without saying so? Then the flaw gets a second line behind the first, with its own versions. No version stands in two lines of a flaw, and the line with the newest version stands last.
 4. A flaw that nobody can place stays as it is. "Not checked" is a good answer.
 5. "the gate of ... changed": every flaw behind this condition waits for one thing. Read the gate, prove it again in a machine with the new build, and write the build into `read_again` of the gate. The next run carries them all.
 6. The lab again, when a condition rests on it: `lab/conditions/compare.py` names every answer that is another one than in the build before. Write into `proven` what was tried.
 7. `places` again, `check`, and a pull request. The file of the next batch has it.
 
-**For another package** there is no list of places. `carry` adds the new version to the flaws whose files are the same in both sources, byte for byte, and names the others:
+**For another package** nobody has written down where its flaws are and who asks for their conditions. When both sources are the same but for the change log, `carry` adds the new version to every flaw. Otherwise you name the files: `FILES.json` has for each flaw those that its repair changes, `GATES.json` for each condition those that ask for it, and an empty list when none does. A flaw whose files are all the same gets a line of its own for the new version, without `checked_by`, so it is never "Protected" or "Not in use" there. `carry` lists every file that changed and that you did not name. Look whether one of them opens a way, then write `checked_by` into the new line.
 
 ```bash
-python -m provaforge.applies carry --package qemu --from VERSION --to VERSION --old DIR --new DIR --names FILES.json provaforge/data/applies/debian-13.jsonl
+python -m provaforge.applies carry --package openssh --from VERSION --to VERSION --old DIR --new DIR --names FILES.json --gates GATES.json provaforge/data/applies/debian-13.jsonl
 ```
+
+`DIR` is a source that `dpkg-source -x` has unpacked. One whose patches are not applied is refused: the repair of a flaw is often nothing but a patch.
 
 ## 10. Rules that say what a device is
 

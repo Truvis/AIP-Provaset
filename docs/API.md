@@ -792,7 +792,8 @@ func Parse(entry model.Bundle, raw []byte) (*Map, error)
 func (*Map) TreeFor(distro, source, version string) (Place, bool)      // the build rules for a kernel that runs. ok is false without any
 func (*Map) Judge(id string, at Place, m *Machine) model.Use           // what the machine does with the part that a flaw is in
 func (*Map) Missing(id string, at Place, m *Machine) bool              // a part is looked for that was built and is not on the disk
-type Place struct { Index int; Tree Tree; Proven, Older bool }         // Older: the tree of another minor release of Red Hat
+type Place struct { Index int; Tree Tree; Proven, NotCompared, Older bool }   // Older: the tree of another minor release of Red Hat
+func (Place) Compared(shown bool) Place                                // whether somebody has held its rules against those of the build that runs
 type Machine struct {                                                  // what the machine told. Nil maps are "not read"
     Loaded, BuiltIn, OnDisk, Built map[string]bool; Settings map[string]byte   // 'y', 'm', or 'n' for one that the configuration names as off
     Blocked func(name string) bool; LoadingOff, SameBuild bool; Asks *Asks
@@ -804,7 +805,8 @@ type Ask struct{ Name, Part string }                                   // "net-p
 func (*rows.Data) KernelParts() *kernelparts.Map                       // nil without the file
 
 // inuse: one Judge for one machine
-func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine) *Judge
+func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine, rules Rules) *Judge
+type Rules func(source, version, tree string) (shown, asked bool)      // applies.File.Rules. Nil: every build of a series has the rules of its tree
 func (*Judge) Mark(findings []model.Finding)                           // writes InUse into each
 func (*Judge) Of(f *model.Finding) *model.Use
 func (*Judge) Users(source, binary string) (programs []string, reach model.Reach, old bool)   // for report.ToFix
@@ -825,7 +827,8 @@ func SortToFix(list []model.ToFix)
 
 ```go
 func Parse(entry model.Bundle, raw []byte) (*File, error)              // applies/<distro>-<release>.jsonl (SPEC 7.6). One bad line: the whole file
-func (*File) Of(pkg, id string) (l *Flaws, ok bool)
+func (*File) Of(pkg, id, version string) (l *Flaws, ok bool)           // the line that has the version, and else the newest one
+func (*File) Rules(pkg, version, tree string) (shown, asked bool)      // whether a build of a kernel has the build rules of a tree
 func (*rows.Data) Applies(os *model.OSFact) *File                      // nil without a file for this release
 func (*rows.Data) Needs(distro, release, source, id string) string     // one sentence about the flaw, for a page that has no scan
 type Ask struct { Fact, Key, Name string; Names, Files []string }      // one question of the closed list. Check, Reading, OfKernel, OfPrograms
@@ -838,6 +841,7 @@ func (*Judge) Of(f *model.Finding) *model.Applies
 func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model.ShutBy
 
 // collect
+func SettingsDigest(text string) string                                // one number for the settings in /boot/config, as in the content
 func Readings(ctx context.Context, t Transport, facts *model.Facts, running *model.RunningFact, kernel *kernelparts.Machine, asks []applies.Ask) map[string]model.Reading
 ```
 

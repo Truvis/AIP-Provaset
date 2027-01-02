@@ -365,9 +365,6 @@ class Compared:
         rules = self.rules.get(cve, {}).get(series(self.new.version)) or []
         if rules and all(option in rule.get("needs", ()) or option in rule.get("piece", ()) for rule in rules):
             return out
-        settings = self.new.settings
-        if rules and settings is not None and all(not rule.get("unsure") and any(settings.get(s, "n") not in ("y", "m") for s in (*rule.get("needs", ()), *rule.get("piece", ()))) for rule in rules):
-            return out  # with the settings of this build no file of the flaw is in the kernel, whatever stands in it
         if option == "X86" and all(_X86.match(path) for path in (*code, *place.missing)):  # code for other processors, whatever it is
             return Shown()
         for path, names in code.items():

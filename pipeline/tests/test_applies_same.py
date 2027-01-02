@@ -301,7 +301,7 @@ RULES = {"2099-0001": {"6.12": [{"needs": ["NET", "THING"], "part": "thing"}]}}
 
 
 def source(version, tree, settings=None, taken_in=()):
-    return Source(version, {p: hashlib.sha256(t.encode()).hexdigest() for p, t in tree.items()}, {p: t.encode() for p, t in tree.items()}, {"NET": "y", "THING": "m", **(settings or {})}, frozenset(taken_in))
+    return Source(version, {p: hashlib.sha256(t.encode()).hexdigest() for p, t in tree.items()}, {p: t.encode() for p, t in tree.items()}, {"THING": "m", **(settings or {})}, frozenset(taken_in))
 
 
 def shown(takes, change=None, *, place=PLACE, tree=TREE, settings=None, gates=GATES, taken_in=(), rules=RULES):
@@ -494,8 +494,6 @@ def test_an_option_inside_of_a_file():
     far = {**TREE, "net/core.c": TREE["net/core.c"].replace("elsewhere(void)\n{\n", "elsewhere(void)\n{\n\tif (!IS_ENABLED(CONFIG_INNER))\n\t\treturn 0;\n")}
     assert shown(["inner-option"], tree=far) == []
     assert shown(["inner-option"], {"net/core.c": TREE["net/core.c"]}, tree=far) == ["net/core.c: elsewhere changed, and it asks for CONFIG_INNER"]
-    assert shown(["inner-option"], {"net/core.c": TREE["net/core.c"]}, tree=far, settings={"THING": "not set"}) == [], "no file of the flaw is in this kernel at all"
-    assert shown(["inner-option"], {"net/core.c": TREE["net/core.c"]}, tree=far, settings={"THING": "not set"}, rules={"2099-0001": {"6.12": [{"needs": ["THING"], "unsure": True}]}})
     other = same.Place("0" * 40, {"arch/s390/a.c": ["b"]})
     assert shown(["another-processor"], {"arch/s390/a.c": "int b;\n"}, tree={**TREE, "arch/s390/a.c": "int c;\n"}, place=other) == []
     assert shown(["another-processor"], swap("net/thing.c", "return t->a;", "return t->a + 1;"))
