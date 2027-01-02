@@ -243,10 +243,12 @@ type SevChip struct {
 	Current           bool
 }
 
-// FilterGroup is one group of boxes in the filter of a list.
+// FilterGroup is one group of boxes in the filter of a list. With One only one of them can be
+// chosen.
 type FilterGroup struct {
 	Legend, Name string
 	Choices      []Choice
+	One          bool
 }
 
 // Find is the field that looks inside of one long list.

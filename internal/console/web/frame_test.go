@@ -109,7 +109,7 @@ func TestLook(t *testing.T) {
 		t.Errorf("as the system: %s", got)
 	}
 	v.post("/account/appearance", url.Values{"palette": {"pink"}}).has(t, 400)
-	v.post("/account/appearance", url.Values{"palette": {"kiln"}, "next": {"https://evil.example/"}}).has(t, 200, "Saved.")
+	v.post("/account/appearance", url.Values{"palette": {"kiln"}, "next": {"https://evil.example/"}}).has(t, 200, "Saved")
 	// Every theme of before has a colour of the design, so nobody has to choose again.
 	for _, p := range core.Palettes() {
 		if accents[p][0] == "" || accents[p][1] == "" {

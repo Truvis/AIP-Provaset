@@ -216,6 +216,9 @@ func TestAddAWindowsMachine(t *testing.T) {
 	seen := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(key, "/machines/"+id+"/host-key/fetch")).has(t, 200, "Somebody answers at 10.20.1.17", `ssh-keygen.exe -l -f C:\ProgramData\ssh\ssh_host_`)
 	v.checkPage(seen)
 	seen.hasNot(t, "/etc/ssh")
+	compare := v.get("/settings/logins/host-keys/"+id).has(t, 200, "pc-17", "ssh-keygen.exe -l -f") // the page of the settings prints it the same way
+	v.checkPage(compare)
+	compare.hasNot(t, "sudo", "/etc/ssh")
 	edit := v.get(machineHref(id)+"/edit").has(t, 200, "Port", "Login")
 	v.checkPage(edit)
 	edit.hasNot(t, "User on the machine")
@@ -231,6 +234,33 @@ func TestAddAWindowsMachine(t *testing.T) {
 	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, "Get-Service sshd", "Try again")
 	v.checkPage(no)
 	no.hasNot(t, "ss -lntp")
+
+	// The pages of the settings know that it is a Windows machine too.
+	a := v.get("/settings/logins/refused/"+id).has(t, 200, "pc-18")
+	v.checkPage(a)
+	a.hasNot(t, "sudo", "/etc/ssh", "sshd_config")
+	m := core.Machine{ID: machineOf("x"), Name: "pc-18", Kind: core.AccessSSH, Target: "ssh+windows://provaset@10.20.1.18:22", CredentialID: machineOf("y")}
+	key18 := &core.Credential{ID: machineOf("y"), Name: "fleet", PublicKey: "ssh-ed25519 " + strings.Repeat("A", 68) + " fleet"}
+	for _, trouble := range []core.Trouble{core.TroubleLogin, core.TroubleNotSetUp, core.TroubleNoAnswer, core.TroubleRefused, core.TroubleTimeout, core.TroublePlatform, core.TroubleNoFacts, core.TroubleNone} {
+		for _, k := range []*core.Credential{key18, nil} {
+			p := &repairPage{ID: m.ID, Name: "pc-18", Operator: true}
+			p.steps(trouble, m, 22, k, []string{"10.5.0.8"})
+			said := p.Text
+			for _, x := range append(p.Steps, p.More...) {
+				if said += " " + x.Text; x.Command != nil {
+					for _, part := range x.Command.Parts {
+						said += part.Text
+					}
+				}
+			}
+			if strings.TrimSpace(said) == "" || strings.Contains(said, "sudo") || strings.Contains(said, "/bin/sh") {
+				t.Errorf("%s: the page says %q", trouble, said)
+			}
+			if k != nil && (trouble == core.TroubleLogin || trouble == core.TroubleNoFacts) && !strings.Contains(said, "-Check") {
+				t.Errorf("%s: nothing says what is wrong: %q", trouble, said)
+			}
+		}
+	}
 }
 
 // In a container the console does not know its own address. Then a person has to write it.

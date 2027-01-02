@@ -1152,6 +1152,11 @@ func (UnimplementedDestinations) Deliveries(context.Context, Principal, string, 
 	return
 }
 
+func (UnimplementedDestinations) Health(context.Context, Principal, string) (_ DestinationHealth, err error) {
+	err = NotImplemented("Destinations.Health")
+	return
+}
+
 // UnimplementedNotifier answers every method of Notifier with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedNotifier struct{}

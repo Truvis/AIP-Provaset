@@ -1,4 +1,0 @@
-{{define "content"}}{{template "flash" .Flash}}
-<header class="ph"><div><h1>Discovery</h1></div></header>
-<section class="p"><div class="empty"><span class="ic big1">{{template "i-lock"}}</span><h2>Discovery is switched off</h2><p>The configuration names no network that may be searched. That is the default. It is not a setting of this page, so that nobody can search a network by mistake.</p><p>The person who runs the server adds the networks and restarts the console. Each one has to lie inside of allowed_networks. The command <code>provaset console check-config</code> tests the file before the restart.</p><div class="acts"><a class="btn main" href="/machines/new">{{template "i-plus"}}Add a machine by hand</a></div>{{template "cmd" .Data}}</div></section>
-{{end}}

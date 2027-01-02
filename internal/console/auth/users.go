@@ -133,6 +133,9 @@ func (s *Users) Create(ctx context.Context, p core.Principal, in core.NewUser) (
 	now := s.Now()
 	u := core.UserAuth{User: core.User{ID: core.NewID(), Name: in.Name, DisplayName: display, Roles: roles, MustChangePassword: true, CreatedAt: now, PasswordChangedAt: now}, PasswordHash: hash}
 	err = s.Store.Update(ctx, func(tx core.Tx) error {
+		if err := nobodysLogin(ctx, tx, display, u.ID); err != nil {
+			return err
+		}
 		if err := tx.InsertUser(ctx, u); err != nil {
 			return err
 		}
@@ -144,6 +147,19 @@ func (s *Users) Create(ctx context.Context, p core.Principal, in core.NewUser) (
 		return core.User{}, "", err
 	}
 	return u.User, password, nil
+}
+
+// nobodysLogin makes sure that the name of a person is not what somebody else signs in with.
+// Two people would be one in every list.
+func nobodysLogin(ctx context.Context, r core.Reader, display, id string) error {
+	u, err := r.UserAuthByName(ctx, display)
+	switch {
+	case errors.Is(err, core.ErrNotFound) || err == nil && u.ID == id:
+		return nil
+	case err != nil:
+		return err
+	}
+	return core.Invalidf("display_name", "Somebody signs in with this name. Take another one.")
 }
 
 // keepAdmin makes sure that somebody can still manage the console after a
@@ -172,6 +188,10 @@ func (s *Users) Update(ctx context.Context, p core.Principal, id string, in core
 		if in.DisplayName != nil {
 			display, err := core.CheckDisplayName(*in.DisplayName, u.Name)
 			problems.Add(err)
+			if err == nil {
+				err = nobodysLogin(ctx, tx, display, id)
+				problems.Add(err)
+			}
 			if err == nil && display != before.DisplayName {
 				u.DisplayName, details["display_name"] = display, display
 			}
@@ -196,7 +216,7 @@ func (s *Users) Update(ctx context.Context, p core.Principal, id string, in core
 		if err := tx.UpdateUser(ctx, u); err != nil {
 			return err
 		}
-		if before.Roles.Has(core.RoleAdmin) && !before.Disabled {
+		if before.Roles.Has(core.RoleAdmin) && !before.Disabled && !before.MustChangePassword {
 			if err := keepAdmin(ctx, tx, u); err != nil {
 				return err
 			}
@@ -229,7 +249,7 @@ func (s *Users) Delete(ctx context.Context, p core.Principal, id string) error {
 		if err := tx.DeleteUser(ctx, id); err != nil {
 			return err
 		}
-		if u.Roles.Has(core.RoleAdmin) && !u.Disabled {
+		if u.Roles.Has(core.RoleAdmin) && !u.Disabled && !u.MustChangePassword {
 			if err := keepAdmin(ctx, tx, u); err != nil {
 				return err
 			}

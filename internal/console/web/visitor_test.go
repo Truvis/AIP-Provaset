@@ -485,3 +485,47 @@ func walk(t *testing.T, pages []string, area string) {
 		})
 	}
 }
+
+// ownForm are the headers of a form that the console itself has sent, for a test that wants to see
+// the answer and not where it leads.
+var ownForm = map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": "https://console.example.com", "Sec-Fetch-Site": "same-origin"}
+
+// formHaving reads the one of several forms with the same address that has a field.
+func formHaving(t *testing.T, a answer, action, field string) url.Values {
+	t.Helper()
+	for body := a.Body; ; {
+		i := strings.Index(body, `action="`+action+`"`)
+		if i < 0 {
+			t.Fatalf("%s: no form for %s has the field %s", a.Path, action, field)
+		}
+		if out := formOn(answer{Body: body[i:]}, action); out.Has(field) {
+			return out
+		}
+		body = body[i+10:]
+	}
+}
+
+// keptForm reads the form that waits behind the question for the password, and answers it.
+func keptForm(ask answer, password string) url.Values {
+	out := formOn(ask, "/reauth")
+	out.Set("pw", password)
+	return out
+}
+
+// audit is every entry of the audit log, the newest first.
+func (v *visitor) audit(t *testing.T) []core.AuditEntry {
+	t.Helper()
+	p := core.Principal{Kind: core.KindUser, UserID: "test", Roles: core.Roles{core.RoleAdmin}}
+	var out []core.AuditEntry
+	page := core.Page{Limit: core.MaxPageSize}
+	for {
+		list, err := v.s.opts.Services.Audit.List(demo.With(t.Context(), v.w), p, core.AuditFilter{}, page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out = append(out, list.Items...); list.Next == "" {
+			return out
+		}
+		page.Cursor = list.Next
+	}
+}

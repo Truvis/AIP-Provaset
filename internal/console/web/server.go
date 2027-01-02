@@ -94,6 +94,8 @@ type Server struct {
 	handler   http.Handler
 	// started is when the console began, for the page about it.
 	started time.Time
+	// refusals are the requests that were refused a moment ago.
+	refusals refusedRequests
 }
 
 // New checks the route table, parses the templates and builds the router. Any

@@ -250,3 +250,21 @@ func feedReadAt(bundles []model.BundleInfo, f *model.Finding) time.Time {
 	}
 	return time.Time{}
 }
+
+// cvssOf is the score, the version of the standard, and the vector in pieces
+// between which it may break. Older flaws have a vector of version 3.0.
+func cvssOf(s model.Severity) (score, version string, vector []string) {
+	v := core.Visible(s.Vector, 200)
+	version = "3"
+	if name, rest, ok := strings.Cut(v, "/"); ok && strings.HasPrefix(name, "CVSS:") {
+		version, v = strings.TrimPrefix(name, "CVSS:"), rest
+	}
+	for v != "" {
+		i := strings.IndexByte(v, '/') + 1
+		if i == 0 {
+			i = len(v)
+		}
+		vector, v = append(vector, v[:i]), v[i:]
+	}
+	return oneDecimal(*s.CVSSv3), version, vector
+}

@@ -118,21 +118,6 @@ func (s *Server) cveMoved(r *Request) (string, error) {
 	return address("/search", url.Values{"q": r.URL.Query()["q"]}), nil
 }
 
-// settingsStart is the list of the settings. In a wide window its first page stands beside it.
-func (s *Server) settingsStart(w http.ResponseWriter, r *Request) error {
-	for _, e := range settings {
-		if !s.mayOpen(r.Principal, e.Href) {
-			continue
-		}
-		for _, x := range s.routes {
-			if x.Method == get && x.Pattern == e.Href {
-				return x.Handler(w, r)
-			}
-		}
-	}
-	return core.Forbiddenf("Your account cannot change any setting.")
-}
-
 // scanPart reads the last part of an address below a scan.
 func (s *Server) scanPart(w http.ResponseWriter, r *Request) error {
 	if r.PathValue("what") == "report" {

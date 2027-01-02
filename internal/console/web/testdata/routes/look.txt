@@ -1,3 +1,2 @@
 POST   /account/appearance                           viewer
-GET    /account/appearance                           viewer
 GET    /appearance/{file}                            public

@@ -1,3 +1,2 @@
 GET    /wall                                         public live
-GET    /wall/data                                    public live
 GET    /wall/open                                    public

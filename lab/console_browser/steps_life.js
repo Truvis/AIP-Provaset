@@ -79,20 +79,20 @@ const steps = {
     await checkAgain(operator, `/machines/${state.long}`);
     ok(Number(await lab.type(m, "sudo journalctl -u ssh --no-pager | grep -c 'Accepted publickey'", true)) === before, "nobody logged in to the machine with another key");
     await operator.view("machine-other-key");
-    await operator.go("/host-keys"); await operator.view("host-keys-changed");
-    await operator.go(`/machines/${state.long}/host-key`);
-    ok(!(await operator.text()).includes("What happened to the machine?"), "an operator does not decide");
+    await operator.go("/settings/logins/host-keys"); await operator.view("host-keys-changed");
+    await operator.go(`/settings/logins/host-keys/${state.long}`);
+    ok((await operator.text()).includes("Only an administrator can accept a changed host key."), "an operator does not decide");
     await operator.fill({ line: await lab.type(m, await operator.copied(operator.tab.locator("main .cmd").first())) });
-    await operator.press("Compare and tell the admins");
-    ok((await operator.text()).includes("Your comparison is stored."), "the operator has compared", (await operator.text()).slice(0, 400));
+    await operator.press("Compare");
+    ok((await operator.text()).includes("It is the same key"), "the operator has compared", (await operator.text()).slice(0, 400));
     await operator.view("host-key-asked");
 
-    await admin.go(`/machines/${state.long}/host-key`);
+    await admin.go(`/settings/logins/host-keys/${state.long}`);
     await admin.shot("host-key-changed", { full: true });
-    ok((await admin.text()).includes("J. Hale compared the keys"), "the admin sees who compared them");
-    await admin.press("Trust the new key");
+    ok((await admin.text()).includes("J. Hale compared it"), "the admin sees who compared them");
+    await admin.press("It is the right one");
     await password(admin, state);
-    ok(/new host key|is trusted|approved/i.test(await admin.text()), "the new key is trusted", (await admin.text()).slice(0, 400));
+    ok(/The new host key counts now/.test(await admin.text()), "the new key counts", (await admin.text()).slice(0, 400));
     await admin.view("host-key-kept");
     let text = await checkAgain(admin, `/findings/${state.longFinding}`);
     ok(/^Exposed$/m.test(text) && !/not checked since/i.test(text), "its finding is the same one, checked again", text.slice(0, 500));
@@ -100,14 +100,14 @@ const steps = {
     // Another machine takes the address: the history of the old one ends.
     await newKeys(lab, m);
     await checkAgain(admin, `/machines/${state.long}`);
-    await admin.go(`/machines/${state.long}/host-key`);
-    await admin.press("Trust the new key");
+    await admin.go(`/settings/logins/host-keys/${state.long}`);
+    await admin.press("It is the right one");
     await password(admin, state); // on a slow machine the last one is older than ten minutes
     ok(admin.answer.status() === 400, "nobody compared this one, so the decision needs a reason", admin.answer.status());
     await admin.view("host-key-refused");
     await admin.tab.check("main input[name=what][value=new]");
     await admin.fill({ why: "It is another machine now." });
-    await admin.press("Trust the new key");
+    await admin.press("It is the right one");
     await password(admin, state);
     await admin.view("host-key-started-new");
     await admin.go("/findings/closed?why=machine_removed");

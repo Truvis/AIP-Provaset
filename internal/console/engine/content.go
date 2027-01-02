@@ -465,8 +465,12 @@ func pullProblem(err error) string {
 	switch {
 	case errors.Is(err, content.ErrEngineTooOld):
 		return core.ContentTooNew + " Update the console, and it takes the content by itself. What the source said: " + text
+	case errors.Is(err, content.ErrBadSignature), errors.Is(err, content.ErrUnknownKey), errors.Is(err, content.ErrMissingSignature):
+		return core.ContentUnsigned + " What the check said: " + text
+	case errors.Is(err, content.ErrNoTrustedKeys):
+		return "This server has no key to check content with: " + text
 	case errors.Is(err, content.ErrVerification):
-		return "The content did not pass the checks of its signature or contents: " + text
+		return core.ContentRefused + " What the check said: " + text
 	case errors.Is(err, content.ErrActivation):
 		return "The content is good and could not be stored: " + text
 	}
@@ -497,6 +501,7 @@ func (c *Content) finish(ctx context.Context, p core.Principal, last pullRecord,
 			}
 		} else {
 			e.Object.ID = strconv.FormatInt(after.version, 10)
+			e.Object.Name, e.Details = "Version "+e.Object.ID, map[string]string{"key": after.set.KeyID}
 		}
 		return tx.AddAudit(ctx, e)
 	})
@@ -653,6 +658,9 @@ func (c *Content) status() core.ContentStatus {
 	case <-c.loaded:
 	default:
 		s.Loading = true
+		if x, err := content.Status(c.opts.StateDir); a == nil && err == nil && x.Active != nil {
+			s.Info.ContentVersion = x.Active.ContentVersion
+		}
 	}
 	s.Info.DetectionsSkipped = []model.SkippedDetection{} // a list, also before the first pull
 	if a == nil {

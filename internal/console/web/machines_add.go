@@ -183,7 +183,7 @@ func (s *Server) machineNew(w http.ResponseWriter, r *Request) error {
 				return err
 			}
 		}
-		for _, name := range []string{"addr", "mname", "mtags", "kind"} { // from a search or a page that leads here
+		for _, name := range []string{"addr", "url", "mname", "mtags", "kind"} { // from a search or a page that leads here
 			if v := q.Get(name); v != "" {
 				form.Set(name, core.Visible(v, 253))
 			}
@@ -862,7 +862,7 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 			x.Say = "This puts the key on the machine again. The key works only from the address behind -From:"
 			return x, s.windowsAgain(ctx, r, m, x, false)
 		}
-		x.MoreHead, x.MoreSay = "It still does not work", "The machine writes down why:"
+		x.MoreHead, x.MoreSay = "It still does not work", "The machine writes down why. “Invalid user” means that the account is missing: run the command of the step before."
 		more := newCommand("sudo journalctl -u ssh -u sshd -n 20 --no-pager")
 		x.More = &more
 		if m.CredentialID != "" {

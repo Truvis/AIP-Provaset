@@ -79,6 +79,20 @@ type WallScreen struct {
 	// Install and Events are there only when the screen shows names.
 	Install *InstallBlock  `json:"install,omitempty"`
 	Events  *ActivityBlock `json:"events,omitempty"`
+	// ToFix is what the page shows: the numbers of the dashboard, nil while nobody has
+	// scanned anything.
+	ToFix *WallToFix `json:"to_fix,omitempty"`
+}
+
+// WallToFix are the numbers of things to fix on a screen. For a tag or an owner they count
+// the machines of these, and there are no weeks.
+type WallToFix struct {
+	VulnNumbers
+	Weeks []VulnWeek `json:"weeks"`
+	// Missing says that the lists about attacks are missing, so Attacked says nothing.
+	Missing string `json:"attacks_missing,omitempty"`
+	// First are what to fix first, there only when the screen shows names.
+	First []Vulnerability `json:"first,omitempty"`
 }
 
 // sinceTheFirstScan leaves out the days on which nobody had looked yet. A line that goes
@@ -134,12 +148,58 @@ type WallService struct {
 	store Store
 	start Start
 	looks Appearances
+	vulns Vulnerabilities
 	now   func() time.Time
 }
 
 // NewWallService makes the service. now may be nil.
 func NewWallService(store Store, start Start, looks Appearances, now func() time.Time) *WallService {
 	return &WallService{store: store, start: start, looks: looks, now: clock(now)}
+}
+
+// Counting gives the screens the numbers of the dashboard.
+func (s *WallService) Counting(v Vulnerabilities) *WallService {
+	s.vulns = v
+	return s
+}
+
+// toFix reads what has to be fixed on the machines of a screen.
+func (s *WallService) toFix(ctx context.Context, reader Principal, x WallSettings) (*WallToFix, error) {
+	if s.vulns == nil {
+		return nil, nil
+	}
+	const first = 5
+	out := &WallToFix{Weeks: []VulnWeek{}}
+	var rows []Vulnerability
+	if x.Tag == "" && x.Owner == "" {
+		home, err := s.vulns.Home(ctx, reader)
+		if err != nil {
+			return nil, err
+		}
+		out.VulnNumbers, out.Missing, out.Weeks, rows = home.Numbers, home.AttacksMissing, home.Trend, home.First
+	} else {
+		f := VulnFilter{Tag: x.Tag, Owner: x.Owner}
+		list, err := s.vulns.List(ctx, reader, f, 1)
+		if err != nil {
+			return nil, err
+		}
+		out.Missing, rows = list.AttacksMissing, list.Items
+		if out.ToFix, out.Severities, out.Waiting = list.Total, list.Severities, list.WaitsTotal; list.WaitsOnly {
+			out.ToFix, out.Severities, out.Waiting, rows = 0, SeverityCounts{}, list.Total, nil
+		}
+		f.Attacked = true
+		used, err := s.vulns.List(ctx, reader, f, 1)
+		if err != nil {
+			return nil, err
+		}
+		if !used.WaitsOnly {
+			out.Attacked = used.Total
+		}
+	}
+	if x.Names && out.ToFix > 0 {
+		out.First = rows[:min(len(rows), first)]
+	}
+	return out, nil
 }
 
 func (s *WallService) List(ctx context.Context, p Principal) ([]Wall, error) {
@@ -281,6 +341,9 @@ func (s *WallService) Screen(ctx context.Context, key string, c Client) (WallScr
 		case BlockActivity:
 			out.Events = b.Activity
 		}
+	}
+	if out.ToFix, err = s.toFix(ctx, reader, w.Settings); err != nil {
+		return WallScreen{}, err
 	}
 	if !w.Settings.Names && out.Board != nil {
 		for i := range out.Board.Groups {

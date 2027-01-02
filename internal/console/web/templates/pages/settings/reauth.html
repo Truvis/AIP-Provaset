@@ -1,5 +1,0 @@
-{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
-<div class="oops"><nav class="crumb" aria-label="Position"><a href="{{.From}}">Back without changing anything</a>{{template "i-next"}}<span>Password</span></nav><h1>Enter your password again</h1><p>This step changes who {{$.Product}} trusts. Your last proof was {{if .Last.IsZero}}long ago{{else if eq (day $.Now .Last) (day $.Now $.Now)}}at {{clock .Last}} UTC{{else}}on {{moment $.Now .Last}} UTC{{end}}, and it counts for {{.Counts}}.</p>
-{{- if .Action}}<section class="p"><header class="p-h">{{template "i-key"}}<h2>What you are about to do</h2></header><dl class="kv"><div><dt>Action</dt><dd>{{.Action}}</dd></div></dl>{{if .Kept}}<div class="p-f">Your entries are kept.</div>{{end}}</section>{{end}}
-<section class="p"><form class="form" action="/reauth" method="post" novalidate><input type="hidden" name="to" value="{{.To}}"><input type="hidden" name="from" value="{{.From}}">{{template "hidden" .Kept}}{{template "field" .Field}}<div class="go"><button class="btn main" type="submit">{{.Button}}</button><a class="btn" href="{{.From}}">Cancel</a></div></form></section></div>
-{{end}}{{end}}

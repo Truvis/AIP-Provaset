@@ -130,7 +130,7 @@ func (w *tour) workOnVulnerabilities() {
 	page := c.page(w.page)
 	page.submit(w.page, url.Values{"due": {"2027-02-31"}}, 422, "").has("Nothing was changed")
 	anna := page.find(`<option value="(user:[a-z2-7]{26})"[^>]*>`)
-	page.submit(w.page, url.Values{"person": {anna}, "due": {later.Format(time.DateOnly)}, "status": {"in_progress"}}, 303, w.page).follow("Saved", "In progress", "Administrator took it")
+	page.submit(w.page, url.Values{"person": {anna}, "due": {later.Format(time.DateOnly)}, "status": {"in_progress"}}, 303, w.page).follow("Saved", "In progress", "Anna Smith took it")
 	if f := c.want("/api/v1/findings/" + id); text(f, "finding.work.due_at") != later.Format(time.DateOnly)+"T23:59:59Z" {
 		t.Errorf("the due date of a finding after that of its vulnerability: %v, want %s", at(f, "finding.work"), later.Format(time.DateOnly))
 	}
@@ -153,7 +153,7 @@ func (w *tour) exceptions() {
 	ask := c.page(w.page+"?ask=accepted", "Accept the risk")
 	ask.submit(w.page, url.Values{"reason": {""}, "until": {soon}}, 422, "").has("Write a reason")
 	ask.submit(w.page, url.Values{"reason": {"No way in from outside"}, "until": {"2099-01-01"}}, 422, "")
-	ask.submit(w.page, url.Values{"reason": {"No way in from outside"}, "until": {soon}}, 303, w.page).follow("Accepted", "No way in from outside", "Administrator accepted the risk No way in from outside")
+	ask.submit(w.page, url.Values{"reason": {"No way in from outside"}, "until": {soon}}, 303, w.page).follow("Accepted", "No way in from outside", "Anna Smith accepted the risk No way in from outside")
 	c.page(there).hasNot("OpenSSH is out of date")
 	c.page(there+"&st=accepted", "OpenSSH is out of date")
 	c.page("/", "1 accepted")
@@ -179,10 +179,10 @@ func (w *tour) exceptions() {
 	c.call("POST", "/api/v1/exceptions/revoke", map[string]any{"ids": []string{second}}, 200)
 
 	// Somebody who may not accept a risk asks for it, and an admin refuses.
-	first := c.page("/settings/users/new").submit("/settings/users", url.Values{"name": {"vic"}, "dn": {"V. Viewer"}, "role": {"viewer"}}, 200, "").find(`>([a-z]{4}-[a-z]{4}-[0-9]{4}-[a-z]{4}-[a-z]{4})<`)
+	first := c.page("/settings/users/new").submit("/settings/users/new", url.Values{"name": {"vic"}, "dn": {"V. Viewer"}, "role": {"viewer"}}, 200, "").find(`>([a-z]{4}-[a-z]{4}-[0-9]{4}-[a-z]{4}-[a-z]{4})<`)
 	vic := &client{t: t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
 	vic.page("/login").submit("/login", url.Values{"name": {"vic"}, "pw": {first}}, 303, "/account")
-	vic.page("/account").submit("/account/password", url.Values{"new": {"five red kites"}, "rep": {"five red kites"}}, 303, "/")
+	vic.page("/account/password").submit("/account/password", url.Values{"new": {"five red kites"}, "rep": {"five red kites"}}, 303, "/")
 	vic.page(w.page+"?ask=accepted", "Ask to accept the risk").submit(w.page+"/ask", url.Values{"reason": {"Nobody can reach it"}}, 303, w.page).follow("Waits for an answer")
 	asked := c.page(w.page, "Nobody can reach it")
 	asked.submit(asked.find(`action="(`+w.page+`/requests/[a-z2-7]{26})"`), url.Values{"answer": {"no"}}, 303, w.page).follow().hasNot("Waits for an answer")

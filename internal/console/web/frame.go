@@ -42,6 +42,9 @@ type NavEntry struct {
 	Text, Href, Icon string
 	// Current is set for the area, or the page of the settings, that is open.
 	Current bool
+	// Mark says in a few words that an entry of the settings needs somebody, and since when if
+	// that is known: "No messages since today, 05:13". "" when it does not.
+	Mark string
 	// under are the addresses that belong to the entry.
 	under []string
 	// parts are the pages of an entry that has several, as long as they have their old
@@ -69,25 +72,20 @@ var areas = []NavEntry{
 	{Text: "Reports", Href: "/reports", Icon: "reports", under: []string{"/reports"}},
 }
 
-// settings are the twelve entries of the settings, in the order of the design. The old
-// addresses are those of forms that are not built anew yet.
+// settings are the twelve entries of the settings, in the order of the design. Below "under"
+// are addresses of pages and forms that stand elsewhere.
 var settings = []NavEntry{
-	{Text: "Discovery", Href: "/settings/discovery", Icon: "net", under: []string{"/discovery"}},
-	{Text: "Logins and keys", Href: "/settings/logins", Icon: "key", under: []string{"/credentials", "/host-keys", "/access"},
-		parts: []NavEntry{{Text: "Keys", Href: "/settings/logins"}, {Text: "Host keys", Href: "/settings/logins/host-keys"}, {Text: "What cannot be read", Href: "/settings/logins/refused"}}},
-	{Text: "Users and teams", Href: "/settings/users", Icon: "team", under: []string{"/settings/teams"},
-		parts: []NavEntry{{Text: "Users", Href: "/settings/users"}, {Text: "Teams", Href: "/settings/teams"}}},
-	{Text: "Detection content", Href: "/settings/content", Icon: "layers", under: []string{"/detections", "/review", "/own-reports", "/settings/attacks"},
-		parts: []NavEntry{{Text: "Content", Href: "/settings/content"}, {Text: "Checks", Href: "/settings/content/checks"}, {Text: "Attack data", Href: "/settings/content/sources"}, {Text: "Links to own reports", Href: "/settings/content/links"}, {Text: "Review", Href: "/settings/content/review"}}},
+	{Text: "Discovery", Href: "/settings/discovery", Icon: "net"},
+	{Text: "Logins and keys", Href: "/settings/logins", Icon: "key", under: []string{"/credentials", "/host-keys", "/access"}},
+	{Text: "Users and teams", Href: "/settings/users", Icon: "team", under: []string{"/settings/teams"}},
+	{Text: "Detection content", Href: "/settings/content", Icon: "layers"},
 	{Text: "Due dates", Href: "/settings/due-dates", Icon: "calendar"},
 	{Text: "Notifications", Href: "/settings/notifications", Icon: "inbox"},
 	{Text: "Report brands", Href: "/settings/reports", Icon: "reports", under: []string{"/reports/brands"},
 		parts: []NavEntry{{Text: "Brands", Href: "/settings/reports/brands"}, {Text: "Mail", Href: "/settings/reports"}}},
-	{Text: "API and screens", Href: "/settings/api", Icon: "code", under: []string{"/settings/tokens", "/settings/walls"},
-		parts: []NavEntry{{Text: "Tokens", Href: "/settings/api"}, {Text: "Screens", Href: "/settings/api/screens"}}},
+	{Text: "API and screens", Href: "/settings/api", Icon: "code"},
 	{Text: "Appearance", Href: "/settings/appearance", Icon: "bright"},
-	{Text: "Logs", Href: "/settings/logs", Icon: "log", under: []string{"/logs", "/settings/log"},
-		parts: []NavEntry{{Text: "Scans", Href: "/settings/logs"}, {Text: "Console", Href: "/settings/logs/console"}}},
+	{Text: "Logs", Href: "/settings/logs", Icon: "log"},
 	{Text: "Audit log", Href: "/settings/audit", Icon: "audit"},
 	{Text: "About", Href: "/settings/about", Icon: "info"},
 }
@@ -151,8 +149,9 @@ func entryOf(list []NavEntry, path string) (at, fits int) {
 }
 
 // frame builds the frame of a page. Nothing in it may break the page or hold it
-// up for long: what cannot be read is left out and written into the log.
-func (s *Server) frame(r *Request, place string) *Frame {
+// up for long: what cannot be read is left out and written into the log. A page that stands
+// alone has the settings in its navigation and not their list beside it: one login, one person.
+func (s *Server) frame(r *Request, place string, alone bool) *Frame {
 	f := &Frame{MayStop: r.Principal.Roles.Has(core.RoleOperator), Me: under(place, "/account")}
 	if r.URL.Path == "/search" {
 		f.Search = r.URL.Query().Get("q")
@@ -202,7 +201,8 @@ func (s *Server) frame(r *Request, place string) *Frame {
 		if f.List = r.URL.Path == "/settings"; f.List { // a phone shows the list, a wide window its first page beside it
 			pages[0].Current = true
 		}
-		if inSettings {
+		if inSettings && !alone {
+			s.settingMarks(ctx, r, f.State, pages)
 			f.Pages = pages
 		}
 	}
@@ -251,7 +251,7 @@ func stoppedBand(stop *core.Stop, now time.Time, lift bool) Band {
 // missing, and a clock that is wrong.
 func stateBands(state *core.DataState, now time.Time) (out []Band) {
 	switch {
-	case state.Machines == 0:
+	case state.Machines == 0 || state.ContentLoading:
 	case state.ContentVersion == 0:
 		out = append(out, Band{Icon: "alert", Lead: "There is no detection content yet", Text: "No scan starts without it.", Href: "/settings/content", Link: "Get it"})
 	case state.ContentStale:
@@ -365,10 +365,10 @@ func (s *Server) lookSave(w http.ResponseWriter, r *Request) error {
 	if form.Values.Has("start") {
 		in.Start = new(core.StartView(form.Get("start")))
 	}
-	done := Flash{Lead: "Saved. Every device where you sign in looks like this now."}
+	done := Flash{Lead: "Saved"}
 	if form.Is("do", "usual") {
 		in = core.AppearanceChange{Palette: new(core.Palette("")), Mode: new(core.Mode("")), Density: new(core.Density("")), Start: new(core.StartView(""))}
-		done = Flash{Lead: "Your pages look as the organisation has them now."}
+		done = Flash{Lead: "You have the look of everybody again"}
 	}
 	if _, err := s.opts.Services.Appearances.Choose(r.Context(), r.Principal, in); err != nil {
 		return err

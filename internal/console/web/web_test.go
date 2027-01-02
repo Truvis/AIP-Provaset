@@ -320,10 +320,10 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and
 		// webhook destinations, the audit log, settings.
-		adminOnly := changes && begins(page, "/credentials") || page == "/settings/logins/new" || page == "/settings/logins/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/api", "/settings/notifications", "/settings/due-dates") || page == "/settings/reports" ||
+		adminOnly := changes && begins(page, "/credentials") || page == "/settings/logins/new" || page == "/settings/logins/{id}/delete" || page == "/settings/logins/host-keys/{id}/change" || begins(page, "/settings/users", "/settings/tokens", "/settings/api", "/settings/notifications", "/settings/due-dates") || page == "/settings/reports" ||
 			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
-			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour", "/settings/log", "/settings/logs/console", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
-			changes && (page == "/attacks/settings" || page == "/settings/attacks" || begins(page, "/settings/content/tests")) ||
+			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour", "/settings/log", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
+			changes && (page == "/attacks/settings" || page == "/settings/content/threat-reports" || page == "/settings/logs") || begins(page, "/settings/content/tests") ||
 			r.Method == remove && page == "/comments/{id}"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
@@ -348,7 +348,8 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Fresh proof of identity. Taking a right away needs none: it must be
 		// quick.
-		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/settings/walls" || page == "/host-keys/{id}/approve-changed" || page == "/settings/content/tests" ||
+		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/api/tokens/new" || page == "/settings/api/screens/new" || page == "/settings/logins/new" || page == "/settings/logins/{id}/delete" ||
+			page == "/settings/logins/host-keys/{id}/change" || page == "/host-keys/{id}/approve-changed" || page == "/settings/content/tests/new" ||
 			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
 		if proof != r.Proof {
 			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)
@@ -649,14 +650,14 @@ func TestLiveRequestsDoNotExtend(t *testing.T) {
 func TestDeniedRequestsAreRecorded(t *testing.T) {
 	f := newServer(t, nil)
 	id := strings.Repeat("b", 26)
-	f.do(req{method: "POST", path: "/credentials/" + id + "/delete", session: "operator", remote: "192.0.2.7:99"})
-	f.do(req{method: "POST", path: "/credentials/" + id + "/delete"})                       // nobody
-	f.do(req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin+old"}) // proof
-	f.do(req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin"})     // allowed
+	f.do(req{method: "POST", path: "/settings/logins/" + id + "/delete", session: "operator", remote: "192.0.2.7:99"})
+	f.do(req{method: "POST", path: "/settings/logins/" + id + "/delete"})                       // nobody
+	f.do(req{method: "POST", path: "/settings/logins/" + id + "/delete", session: "admin+old"}) // proof
+	f.do(req{method: "POST", path: "/settings/logins/" + id + "/delete", session: "admin"})     // allowed
 	f.do(req{method: "DELETE", path: "/api/v1/machines/" + id, token: "viewer", remote: "192.0.2.8:99"})
 	want := []core.AuditEntry{
 		{At: now, By: core.Actor{Kind: core.KindUser, ID: "operator-id", Name: "operator"}, Address: "192.0.2.7", Action: core.ActionDenied,
-			Object: core.Object{Kind: "route", ID: "POST /credentials/{id}/delete"}, Outcome: core.OutcomeDenied},
+			Object: core.Object{Kind: "route", ID: "POST /settings/logins/{id}/delete"}, Outcome: core.OutcomeDenied},
 		{At: now, By: core.Actor{Kind: core.KindToken, ID: "viewer-id", Name: "viewer"}, Address: "192.0.2.8", Action: core.ActionDenied,
 			Object: core.Object{Kind: "route", ID: "DELETE /api/v1/machines/{id}"}, Outcome: core.OutcomeDenied},
 	}
@@ -679,8 +680,8 @@ func TestRedirectsAndErrors(t *testing.T) {
 		{req{method: "POST", path: "/scans"}, 303, "/login"},
 		// A form waits on the page that asks for the password. One with a secret
 		// is not kept there.
-		{req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin+old", header: map[string]string{"Referer": "https://scan.example.com:8443/credentials"}}, 403, ""},
-		{req{method: "POST", path: "/credentials/import", session: "admin+old", body: "private_key=x", header: map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Referer": "https://scan.example.com:8443/credentials"}}, 303, "/reauth?next=%2Fcredentials"},
+		{req{method: "POST", path: "/settings/logins/" + id + "/delete", session: "admin+old", header: map[string]string{"Referer": "https://scan.example.com:8443/credentials"}}, 403, ""},
+		{req{method: "POST", path: "/settings/logins/new", session: "admin+old", body: "private_key=x", header: map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Referer": "https://scan.example.com:8443/settings/logins/new"}}, 303, "/reauth?next=%2Fsettings%2Flogins%2Fnew"},
 		{req{path: "/findings", session: "admin+expired"}, 303, "/login?ended=1&next=%2Ffindings"},
 		{req{path: "/findings", session: "viewer+code"}, 303, "/login/code"},
 		{req{path: "/findings", session: "viewer+password"}, 303, "/account"},

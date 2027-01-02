@@ -239,7 +239,7 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 
 ## 4b. Test plan for the search for devices
 
-The pages for this come later. Until then the answers are read through the API, with a token of an operator (**Settings**, **API tokens**): `curl -sk -H "Authorization: Bearer TOKEN" https://localhost:8443/api/v1/...`.
+The pages for this come later. Until then the answers are read through the API, with a token of an operator (**Settings**, **API and screens**): `curl -sk -H "Authorization: Bearer TOKEN" https://localhost:8443/api/v1/...`.
 
 - [ ] **4b.1 The network.** In the configuration write the network of your test machines with a name: `discovery_networks: [{name: Lab, network: 192.168.56.0/24}]`, and start the console again. `/api/v1/discovery-networks` shows it with the profile `careful`.
 - [ ] **4b.2 The search.** Before it: write down which machines are on, and one address that nobody has. Start with `-X POST -H "Content-Type: application/json" -d '{"name": "Lab"}' .../api/v1/discoveries`. After at most two minutes `.../discoveries/ID` says `completed`.

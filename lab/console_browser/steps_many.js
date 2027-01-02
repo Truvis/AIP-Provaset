@@ -55,12 +55,12 @@ const steps = {
     const p = await signedIn(person, state, "j.hale");
     const machines = [];
     for (const [name, image, at] of ESTATE) if (image) machines.push(await lab.machine(name, at, image));
-    await p.go("/host-keys");
-    await until("the host keys of the new machines", 60, async () => { await p.tab.reload(); return await p.tab.locator("#new tbody tr").count() >= 12; });
+    await p.go("/settings/logins/host-keys");
+    await until("the host keys of the new machines", 60, async () => { await p.tab.reload(); return await p.tab.locator(".t-key tbody tr").count() >= 12; });
     await p.shot("host-keys", { full: true });
-    ok(/^12 host keys wait for you/m.test(await p.text()), "12 keys wait, and not the machines that have shown none", (await p.text()).slice(0, 200));
-    await p.tab.locator("main summary:has-text('How to collect them')").click();
-    const command = await p.copied(p.tab.locator("main details[open] .cmd").nth(1));
+    ok(/12 machines wait/.test(await p.text()), "12 keys wait, and not the machines that have shown none", (await p.text()).slice(0, 200));
+    // The page has one command for all machines that somebody can log in to. Each machine runs its part here.
+    const command = /ssh-keygen -l -f \S+\.pub/.exec(await p.copied(p.tab.locator("main .cmd").first()))[0];
     const printed = [];
     for (const m of machines) printed.push(await lab.type(m, command));
     // One line was cut when it was copied.
@@ -68,17 +68,17 @@ const steps = {
     await p.fill({ list: printed.join("\n") });
     await p.press("Compare");
     await p.shot("host-keys-compared", { full: true });
-    ok(/11 of 1[25] host keys are the same/.test(await p.text()), "11 are the same", (await p.text()).slice(0, 400));
-    await p.click('.bulk button[value="approve"]');
+    ok(/11 of 1[25] keys are the same/.test(await p.text()), "11 are the same", (await p.text()).slice(0, 400));
+    await p.click("main button[name=do][value=approve]");
     await p.view("host-keys-approved");
-    ok(/None of them was scanned yet/.test(await p.text()), "they are approved", (await p.text()).slice(0, 300));
+    ok(/11 host keys are approved/.test(await p.text()), "they are approved", (await p.text()).slice(0, 300));
     // The one that was cut, alone.
-    await p.go("/host-keys");
+    await p.go("/settings/logins/host-keys");
     await p.fill({ list: await lab.type(machines[0], command) });
     await p.press("Compare");
-    await p.click('.bulk button[value="approve"]');
-    await p.go("/host-keys");
-    ok(await p.tab.locator("#new tbody tr").count() <= 3, "no key waits any more, except those of nobody", await p.text());
+    await p.click("main button[name=do][value=approve]");
+    await p.go("/settings/logins/host-keys");
+    ok(await p.tab.locator(".t-key tbody tr").count() <= 3, "no key waits any more, except those of nobody", await p.text());
   },
 
   async "scan-all"({ lab, person, state, ok }) {

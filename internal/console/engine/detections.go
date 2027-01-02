@@ -832,11 +832,13 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 	for _, b := range bundles {
 		f := by[b.Feed]
 		if f == nil {
-			f = &core.FeedStatus{Feed: b.Feed, URL: b.URL, Licence: b.Licence, ApprovedBy: []string{}, Platforms: []string{}, Problems: []string{}}
+			f = &core.FeedStatus{Feed: b.Feed, Kinds: []model.BundleKind{}, URL: b.URL, Licence: b.Licence, ApprovedBy: []string{}, Platforms: []string{}, Problems: []string{}}
 			by[b.Feed] = f
 			order = append(order, b.Feed)
 		}
-		f.Files++
+		if f.Files++; !slices.Contains(f.Kinds, b.Kind) {
+			f.Kinds = append(f.Kinds, b.Kind)
+		}
 		f.Rows += b.Rows
 		f.Skipped += len(b.Skipped)
 		problem := func(text string) {
@@ -866,7 +868,9 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 		}
 		switch {
 		case b.ApprovedBy == "":
-			f.Unapproved++
+			if b.Kind == model.BundleRows { // nobody approves the lists about attacks
+				f.Unapproved++
+			}
 		case !slices.Contains(f.ApprovedBy, b.ApprovedBy):
 			f.ApprovedBy = append(f.ApprovedBy, b.ApprovedBy)
 		}

@@ -90,9 +90,7 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 	if err != nil {
 		return out, err
 	}
-	if status.Active {
-		out.ContentVersion, out.ContentAt, out.ContentStale = status.Info.ContentVersion, status.Info.GeneratedAt, status.Info.Stale
-	}
+	out.SetContent(status)
 	if s.reviews != nil {
 		out.Review, out.ReviewsWaiting, err = s.reviews.Waiting(ctx, p)
 	}

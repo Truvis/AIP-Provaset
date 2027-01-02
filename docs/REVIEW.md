@@ -1052,6 +1052,7 @@ On 1 and 2 January 2027 the console in its new look, the version data with Windo
 | The answers were made before the real tests, and before the detections that may only add | They come last in a scan | TestOpenMakesStronger |
 | A check that no person has read would have outvoted a line that persons have read and proven | The answer is "Not checked" then | TestACheckThatNobodyHasRead |
 | A changed setting did not show in the history of a machine | It does | TestWhatIsOpenHere |
+| The new settings gave a Windows machine the commands of Linux, for its host key and for a login that was refused | They give those of the set-up script | TestAddAWindowsMachine |
 | The first page of an approval did not say that a batch can call more flaws "Protected" or "Not in use" | It names how many, and the conditions behind them | test_applies.py |
 
 **The answer to "Does it apply here?"** is made by one function, `model.Decide`. TestDecide goes through every combination of up to three conditions with and without a test, and TestEverythingTogether through more than 20,000 findings with a verdict, a use, a line of the content and a test each.
@@ -1063,3 +1064,6 @@ On 1 and 2 January 2027 the console in its new look, the version data with Windo
 | As it is, root | 1 | 602 | 105 | 9 | 31 | none |
 | As it is, ordinary account | 0 | 610 | 104 | 3 | 31 | none |
 | Lines called good for this kernel, root | 32 | 451 | 120 | 25 | 120 | none |
+| The same, ordinary account, and with the real tests | 32 | 462 | 118 | 19 | 117 | one |
+
+The one is CVE-2026-106585. The ordinary account may not read the settings of sshd, so the older program says "Not checked". The harmless test saw that sshd offers compression, and the joined one says "Yes". Of the eleven tests that were there then, two fit a flaw of this machine. As root the one about io_uring was not made, because root says nothing about ordinary accounts.

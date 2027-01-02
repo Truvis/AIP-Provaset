@@ -495,7 +495,9 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 		{"UPDATE findings SET state = 'removed' WHERE machine = ? AND state != 'removed'", []any{machine}},
 		{"DELETE FROM schedule_machines WHERE machine_id = ?", []any{id}},
 		{"UPDATE scan_targets SET state = 'cancelled', mark = 'n', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
-		{"DELETE FROM host_keys WHERE machine_id = ?", []any{id}},
+		// The approved key stays as long as the row of the machine: a new machine at the same
+		// address is compared with it. See ApprovedBefore.
+		{"DELETE FROM host_keys WHERE machine_id = ? AND state != 'trusted'", []any{id}},
 		{"UPDATE machines SET removed_at = ?, enabled = 0, credential_id = NULL WHERE seq = ?", []any{ms(when), machine}},
 	} {
 		if _, err := t.exec(ctx, q.sql, q.args...); err != nil {
@@ -667,6 +669,12 @@ func (t *tx) HostKey(ctx context.Context, id string) (core.HostKey, error) {
 
 func (t *tx) HostKeysOf(ctx context.Context, machineID string) ([]core.HostKey, error) {
 	return all(ctx, t, scanHostKey, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+" WHERE k.machine_id = ? ORDER BY k.first_seen_at DESC, k.id", machineID)
+}
+
+func (t *tx) ApprovedBefore(ctx context.Context, address string) (core.HostKey, error) {
+	k, err := scanHostKey(t.db.QueryRowContext(ctx, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+` WHERE k.state = 'trusted' AND m.removed_at > 0 AND m.kind = 'ssh'
+			AND substr(m.target, instr(m.target, '@') + 1) = ? ORDER BY m.removed_at DESC, m.seq DESC LIMIT 1`, address))
+	return k, missing(err, "host key")
 }
 
 func (t *tx) WaitingHostKeys(ctx context.Context, page core.Page) (core.List[core.HostKey], error) {

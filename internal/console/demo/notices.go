@@ -83,13 +83,17 @@ func (s destinations) Resend(ctx context.Context, p core.Principal, deliveryID s
 		return core.Delivery{}, err
 	}
 	d := &w.deliveries[i]
-	switch to := slices.IndexFunc(w.destinations, func(x core.Destination) bool { return x.ID == d.DestinationID }); {
+	to := slices.IndexFunc(w.destinations, func(x core.Destination) bool { return x.ID == d.DestinationID })
+	switch {
 	case d.State == core.DeliveryDelivered:
 		return *d, core.Conflictf("This message has arrived already.")
 	case to >= 0 && !w.destinations[to].Enabled:
 		return *d, core.Conflictf("This destination is switched off. Switch it on first.")
 	}
 	d.State, d.NextAttemptAt = core.DeliveryPending, w.now()
+	if to >= 0 {
+		w.record(p, "destination.resend", "destination", d.DestinationID, w.destinations[to].Name, nil)
+	}
 	return *d, nil
 }
 

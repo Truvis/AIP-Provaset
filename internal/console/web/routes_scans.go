@@ -33,12 +33,8 @@ func (s *Server) scanRoutes() []Route {
 		{Method: post, Pattern: "/schedules/{id}/run", Access: operator, Handler: s.scheduleRun},
 		{Method: post, Pattern: "/schedules/{id}/delete", Access: operator, Handler: s.scheduleDelete},
 
-		// Settings, Logs.
-		{Method: get, Pattern: "/settings/logs", Access: viewer, Handler: s.logsShow},
-		{Method: get, Pattern: "/settings/logs/export", Access: viewer, Handler: s.logsExport},
-		{Method: get, Pattern: "/settings/logs/console", Access: admin, Handler: s.consoleLog},
-		{Method: get, Pattern: "/settings/logs/{id}", Access: viewer, Handler: s.logOfRun}, // a search or an update of the content
-		{Method: post, Pattern: "/settings/log", Access: admin, Handler: s.logLevelUsual},
+		// Settings, Logs: a search or an update of the content. The list is in routes_settings.go.
+		{Method: get, Pattern: "/settings/logs/{id}", Access: viewer, Handler: s.logOfRun},
 	}
 }
 
@@ -53,7 +49,6 @@ func (s *Server) scansMoved() []Moved {
 		{From: "/logs", Access: viewer, To: "/settings/logs"},
 		{From: "/logs/export", Access: viewer, To: "/settings/logs/export"},
 		{From: "/logs/{id}", Access: viewer, To: "/settings/logs/{id}"},
-		{From: "/settings/log", Access: admin, To: "/settings/logs/console"},
 	}
 }
 

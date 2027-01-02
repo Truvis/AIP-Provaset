@@ -32,8 +32,8 @@ func TestStopPages(t *testing.T) {
 	v.as("j.hale")
 	v.get("/stop").has(t, 200, "Stop everything", "No scan runs or waits now.", "What was not read closes nothing", "A scan outside of this console").hasNot(t, "Go on")
 	run := v.post("/scans", url.Values{"what": {"all"}}).has(t, 200, "being checked now")
-	find := url.Values{"net": {"192.168.8.0/24"}, "port": {"22"}}
-	v.post("/discovery", find).has(t, 200, "Looking for machines")
+	find := url.Values{"net": {"192.168.8.0/24"}}
+	v.post("/settings/discovery", find).has(t, 200, "Searching 192.168.8.0/24")
 	a := v.get("/stop").has(t, 200, "1 scan: 4 machines are being read now, and 37 wait.", "1 search of a network.")
 	v.checkPage(a)
 	if !strings.Contains(a.Body, "autofocus") {
@@ -45,7 +45,7 @@ func TestStopPages(t *testing.T) {
 	v.post("/stop", url.Values{"reason": {strings.Repeat("x", 201)}}).has(t, 400, "Nothing was stopped.", "at most 200 characters")
 	v.get("/").hasNot(t, "All scans are stopped")
 
-	search := v.post("/discovery", find).has(t, 200, "Looking for machines") // in the sample each look moves it on
+	search := v.post("/settings/discovery", find).has(t, 200, "Searching 192.168.8.0/24") // in the sample each look moves it on
 	const bar = "All scans are stopped"
 	a = v.post("/stop", url.Values{"reason": {"storage <b>alarm</b>."}}).has(t, 200, "Every connection to a machine is closed.", "J. Hale, today, 07:40: storage <b>alarm</b>.", "Nothing starts at that moment.", "The next one is ", "of the last scan were not checked.", "Show this scan")
 	v.checkPage(a)
@@ -53,7 +53,7 @@ func TestStopPages(t *testing.T) {
 		t.Errorf("the page of the stop: %.600s", a.text())
 	}
 	v.get(run.Path).has(t, 200, "cancelled by J. Hale")
-	v.get(search.Path).has(t, 200, "The search was stopped.")
+	v.get(search.Path).has(t, 200, "The search was stopped")
 
 	// Everybody sees it on every page, and only an operator the way on.
 	for _, name := range []string{"l.costa", "r.lindqvist", "m.okafor"} {
@@ -71,7 +71,7 @@ func TestStopPages(t *testing.T) {
 	// Nothing starts, whoever asks, and what was typed is still there.
 	v.as("j.hale")
 	v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01"}}).has(t, 400, "The scan was not started.", "by j.hale: storage <b>alarm</b>. Nothing is scanned before an operator lifts that.")
-	v.post("/discovery", find).has(t, 409, "Nothing is scanned before an operator lifts that.")
+	v.post("/settings/discovery", find).has(t, 409, "Nothing is scanned before an operator lifts that.")
 	v.post("/machines/"+machineOf("web-01")+"/check", nil).has(t, 409, "This was not started", "Nothing is scanned before an operator lifts that.").hasNot(t, "For support")
 	v.post("/stop", url.Values{"reason": {"again"}}).has(t, 200, "Everything was stopped before.", "storage <b>alarm</b>")
 

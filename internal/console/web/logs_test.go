@@ -134,14 +134,11 @@ func TestEverythingNextTime(t *testing.T) {
 
 func TestLogLists(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	a := v.get("/logs").has(t, 200, "in the last 24 hours", "with a problem", "Kind of scan", "Scans over SSH", "Content updates", "Searches of networks")
-	// A group says which scans its runs come from, by their names.
-	a.has(t, 200, "Nightly scan, Web and edge, weekdays and")
-	v.checkPage(v.get("/logs?group=scan&days=7").has(t, 200, "Logs by scan", "Nightly scan", "24 December, 13:50 UTC", "The scan"))
+	v.get("/logs").has(t, 200, "With a problem", "Last 24 hours", "All that are kept", "Tries of a login", "Detection content", "Searches")
 	last := v.lastLog("web-01")
 	scan := strings.Split(last, "/")[2]
-	one := v.get("/logs?group=none&scan="+scan).has(t, 200, "Scan: Nightly scan, ", "of one scan", "web-01")
-	one.hasNot(t, "24 Dec")
+	one := v.get("/logs?group=none&scan="+scan).has(t, 200, "Of one scan", "web-01")
+	one.hasNot(t, "24 Dec,")
 	v.get("/logs?scan=nonsense").has(t, 400)
 	v.get("/scans/"+scan).has(t, 200, "Logs")
 	file := v.get("/logs/export?format=csv&scan="+scan).has(t, 200, "started_at", "web-01")
@@ -160,18 +157,17 @@ func TestLogLists(t *testing.T) {
 		t.Errorf("the JSON file: %.200s", j.Body)
 	}
 	v.get("/logs/export?format=csv&colour=red").has(t, 400)
-	v.get("/logs?group=detection").has(t, 200, "Logs by detection", "detections have a line that somebody should look at", "CVE-2025-26465", "All runs of this detection")
-	v.get("/logs?group=cause").has(t, 200, "Logs by cause", "Read less well than before", "Repair the access")
-	v.get("/logs?group=none&kind=ssh&result=failed").has(t, 200, "Kind: Scans over SSH", "Result: Not checked", "runs")
+	v.get("/logs?detection=CVE-2025-26465").has(t, 200, "Without an answer of CVE-2025-26465")
+	v.get("/logs?kind=ssh&result=failed").has(t, 200, "Not scanned", "The login was refused").hasNot(t, "Everything read")
 	// The form drops what is empty, and "no owner" is a value of its own.
-	if a := v.get("/logs?filter=form&q=&days=1&owner=-&slower="); a.Status != 303 || a.Header.Get("Location") != "/settings/logs?owner=" {
+	if a := v.get("/logs?filter=form&q=&days=1&owner=-&slower="); a.Status != 303 || a.Header.Get("Location") != "/settings/logs?days=1&owner=-" {
 		t.Errorf("the form leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
-	v.get("/logs?owner=").has(t, 200, "Owner: nobody", "legacy-billing-02")
-	v.get("/logs?q=nothing-has-this-name").has(t, 200, "No run fits", "Something older may be there")
-	v.get("/logs?group=colour").has(t, 400)
+	v.get("/logs?owner=").has(t, 200, "legacy-billing-02").hasNot(t, "web-01")
+	v.get("/logs?q=nothing-has-this-name").has(t, 200, "Nothing matches")
+	v.get("/logs?colour=red").has(t, 400)
 	v.as("l.costa")
-	v.get("/logs").has(t, 200, "Scans over SSH").hasNot(t, "Searches of networks", "Machine, path, command")
+	v.get("/logs").has(t, 200, "Tries of a login").hasNot(t, "Searches", "10.20.1.0/24")
 	// A file has no more than the page of the same person.
 	v.get("/logs/export?format=csv&days=30").hasNot(t, "discovery", "192.168.")
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ type Form struct {
 	names  map[string]string // the name of a field in the service, by its id on the page
 	labels map[string]string // the words of the summary, by id
 	order  []string          // ids
+	asked  map[string]bool   // ids whose problem the page has asked for, and so shows
 	seen   string            // see Stored
 	// Button is set when what was sent is a button and no field: the message about two
 	// people then says so.
@@ -55,7 +57,7 @@ func NewForm(values url.Values) *Form {
 		values = url.Values{}
 	}
 	// What a page showed goes along when a button brings it back without saving.
-	return &Form{Values: values, seen: values.Get(seenField), names: map[string]string{}, labels: map[string]string{}}
+	return &Form{Values: values, seen: values.Get(seenField), names: map[string]string{}, labels: map[string]string{}, asked: map[string]bool{}}
 }
 
 // FormOf reads the form that a request sent.
@@ -163,7 +165,7 @@ func (f *Form) Refuse(err error) bool {
 func (f *Form) Summary() []SummaryLine {
 	var out []SummaryLine
 	for _, id := range f.order {
-		if f.Error(id) != "" {
+		if f.problem(id) != "" {
 			out = append(out, SummaryLine{ID: id, Name: f.labels[id]})
 		}
 	}
@@ -189,8 +191,26 @@ func (f *Form) General() []string {
 	return out
 }
 
-// Error is the first problem of a field, "" without one.
+// Unsaid has the problems that no field of the page shows: those of General, and those of a
+// field that the handler has named and then not put on the page. Without this, somebody
+// reads "The team was not changed." and no reason.
+func (f *Form) Unsaid() []string {
+	out := f.General()
+	for _, id := range f.order {
+		if m := f.problem(id); m != "" && !f.asked[id] && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// Error is the first problem of a field, "" without one. Who asks for it shows it.
 func (f *Form) Error(id string) string {
+	f.asked[id] = true
+	return f.problem(id)
+}
+
+func (f *Form) problem(id string) string {
 	name := cmp.Or(f.names[id], id)
 	for _, x := range f.errors {
 		if x.Field == name || x.Field == id {

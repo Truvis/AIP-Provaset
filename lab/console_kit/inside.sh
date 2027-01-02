@@ -119,7 +119,7 @@ part_console() {
     cp "$DATA/console/master.key" "$WORK/copy-of-the-master-key" && chmod 600 "$WORK/copy-of-the-master-key"
 
     echo "== the first sign-in"
-    who=(name=admin "pw=$PASSWORD" "pw2=$PASSWORD")
+    who=("dn=Anna Smith" name=admin "pw=$PASSWORD" "pw2=$PASSWORD")
     send /setup /setup token=guessed "${who[@]}"
     is "a guessed token" "$STATUS" 400
     sleep 2
@@ -131,7 +131,7 @@ part_console() {
     says "The console runs already."
     says_not "$(cat "$WORK/setup-token")"
     ok "first admin made with the token, which is then gone"
-    send /settings/tokens /settings/tokens name=kit role=operator ends=30
+    send /settings/api/tokens/new /settings/api/tokens/new name=kit role=operator
     is "a token for programs" "$STATUS" 200
     shown '(provaset_[a-z0-9]{20,})' >"$WORK/token"
     chmod 600 "$WORK/token"
@@ -144,26 +144,33 @@ part_work() {
     run 0 scripts/start-console.sh --networks "${KIT_ADDRESS%.*}.0/24 172.30.77.0/24"
     page /machines
     is "the session after a restart of the console" "$STATUS" 200
-    send /credentials/new /credentials/generate "name=fleet $(date +%s)"
+    send /settings/logins/new /settings/logins/new how=new "name=fleet $(date +%s)"
     is "a key for the machines" "$STATUS" 303
     key=$(grep -oE '[a-z2-7]{26}' <<<"$NEXT" | head -n 1)
     api POST /api/v1/machines "{\"kind\":\"ssh\",\"name\":\"ssh-vuln\",\"address\":\"172.30.77.11\",\"credential_id\":\"$key\"}" | get id >"$WORK/machine"
     [ -n "$(machine)" ] || bad "the machine was not added"
     is "a machine outside of the allowed networks" "$(api POST /api/v1/machines '{"kind":"ssh","address":"198.51.100.7"}' | get id)" ""
-    page "/credentials/$key"
+    page "/settings/logins/$key"
     # The whole line, as a person copies it.
     run 0 scripts/start-test-targets.sh --console-key "$(shown '(restrict ssh-ed25519 [A-Za-z0-9+/=]+)')"
     says "address 172.30.77.11"
     cp "$OUT" "$WORK/host-keys"
-    step="/machines/new?machine=$(machine)&step=identity"
-    send "$step" "/machines/$(machine)/host-key/fetch"
-    page "$step"
+    # A machine from the API waits until somebody asks for its host key.
+    keys=/settings/logins/host-keys
+    send "$keys" "$keys" "silent=$(machine)"
+    is "the question for the host key" "$STATUS" 303
+    n=0
+    until [ "$(api GET "/api/v1/machines/$(machine)" | get host_key)" = pending ]; do
+        n=$((n + 1))
+        [ "$n" -lt 30 ] || bad "the machine shows no host key"
+        sleep 1
+    done
+    page "$keys/$(machine)"
     seen=$(shown '(SHA256:[A-Za-z0-9+/]{43})')
-    waiting=$(grep -oE 'action="/host-keys/[a-z2-7]{26}/compare"' "$BODY" | head -n 1 | cut -d/ -f3)
     line=$(grep -F "$seen" "$WORK/host-keys") || bad "the console shows $seen, which is no key of the machine"
-    send "$step" "/host-keys/$waiting/compare" "line=$line"
+    send "$keys/$(machine)" "$keys/$(machine)/decide" do=compare "line=$line"
     is "the comparison of the host key" "$STATUS" 303
-    send "$step" "/host-keys/$waiting/approve"
+    send "$keys/$(machine)" "$keys/$(machine)/decide" do=approve
     is "the approval of the host key" "$STATUS" 303
     ok "added, host key compared"
     scan_works

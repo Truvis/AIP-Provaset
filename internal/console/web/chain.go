@@ -83,6 +83,10 @@ var feeds = map[string]string{"debian-security-tracker": "Debian security tracke
 	"redhat-security-data-api": "Red Hat security data", "redhat-csaf-vex": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org", "nginx-security-advisory": "nginx security advisories",
 	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list",
 	"almalinux-errata": "AlmaLinux errata", "rocky-updateinfo": "Rocky Linux advisories", "azurelinux-osv": "Azure Linux security data", "suse-oval": "SUSE security data", "suse-osv": "SUSE security updates",
+	"maker-apple": "SOFA, updates of macOS", "maker-atlassian": "Atlassian security advisories", "maker-curl": "curl security advisories", "maker-httpd": "Apache HTTP Server advisories", "maker-mozilla": "Mozilla security advisories",
+	"maker-postgresql": "PostgreSQL security advisories", "maker-tomcat": "Apache Tomcat advisories", "maker-zimbra": "Zimbra security advisories", "msrc-cvrf": "Microsoft security updates", "microsoft-server-builds": "Microsoft builds of servers",
+	"windows-release-health": "Windows release health", "suse-oval-updates": "SUSE updates of openSUSE", "kernel-cna": "Linux kernel CVE team", "cisco-csaf": "Cisco advisories", "panw-notices": "Palo Alto Networks advisories", "fortinet-psirt": "Fortinet advisories",
+	"sonicwall-psirt": "SonicWall advisories", "f5-release-notes": "F5 release notes", "citrix-bulletins": "Citrix bulletins", "mikrotik-supportsec": "MikroTik advisories", "vmware-releases": "VMware releases", "nvd": "NVD",
 	"amazon-alas": "Amazon Linux advisories", "debian-elts": "Extended LTS of Debian (Freexian)", "advisories-of-the-machine": "Package manager of the machine"}
 
 // rowSystem names the release that a row is about. On a machine that was upgraded that
