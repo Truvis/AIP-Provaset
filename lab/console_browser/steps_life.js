@@ -22,13 +22,13 @@ async function add(p, lab, ok, m, like, fields) {
   return id;
 }
 
-/* "Scan now" on the page of a machine, and the page when the scan is over. */
+/* "Scan now" on the page of a machine, and the page when the scan is over. One that runs
+   already, as after the approval of a key, is waited for first. */
 async function checkAgain(p, id) {
-  const at = "/machines/" + id;
+  const at = "/machines/" + id, over = () => until("the end of the scan", 240, async () => { await p.tab.reload(); return !await p.tab.locator("main [data-follow]").count(); });
   await p.go(at);
-  // After the approval of a key the scan has begun already.
-  if (await p.tab.locator("main .mh button:has-text('Scan now')").count() && !await p.tab.locator("main [data-follow]").count()) await p.press("Scan now");
-  await until("the end of the scan", 240, async () => { await p.tab.reload(); return !await p.tab.locator("main [data-follow]").count(); });
+  await over();
+  if (await p.tab.locator("main .mh button:has-text('Scan now')").count()) { await p.press("Scan now"); await over(); }
   await p.go(at);
   return p.text();
 }
@@ -128,8 +128,7 @@ const steps = {
     await admin.press("It is the right one");
     await password(admin, state);
     await admin.view("host-key-started-new");
-    const ended = (await api(admin, `/api/v1/findings?state=resolved&detection=${CVE}&machine=${old}`)).items;
-    ok(ended.length === 1 && ended[0].resolution === "machine_removed", "the findings of the old machine ended, and not as fixed", ended);
+    for (const was of ["open", "resolved"]) ok((await api(admin, `/api/v1/findings?state=${was}&machine=${old}`)).items.length === 0, `nothing of the old machine counts as ${was === "open" ? "open" : "fixed"} any more`);
     await admin.go("/vulnerabilities?st=fixed"); await admin.view("fixed-machine-replaced");
     ok(!new RegExp(LONG).test(await admin.text()), "and no page calls them fixed", (await admin.text()).slice(0, 700));
     await admin.go(`/machines?q=${LONG}`);

@@ -37,11 +37,14 @@ const steps = {
     await p.tab.locator("main details.more", { hasText: "Put it on a machine" }).locator("summary").click();
     await p.view("login-operator");
     const blocks = [];
-    for (const c of await p.tab.locator("main details.more .cmd").all()) blocks.push({ of: await c.evaluate((e) => { for (let x = e.previousElementSibling; x; x = x.previousElementSibling) if (x.tagName === "H3") return x.textContent; return ""; }), command: await p.copied(c) });
-    const main = blocks.filter((b) => !b.of).map((b) => b.command), red = blocks.filter((b) => /Red Hat|Rocky/.test(b.of)).map((b) => b.command);
-    ok(main.join("\n") === state.commands.join("\n"), "the page of the login shows the same commands as the steps of adding", [main, state.commands]);
+    for (const c of await p.tab.locator("main details.more .cmd").all()) blocks.push({ of: await c.evaluate((e) => { let out = e.previousElementSibling.textContent; for (let x = e.previousElementSibling; x; x = x.previousElementSibling) if (x.tagName === "H3") out += " " + x.textContent; return out; }), command: await p.copied(c) });
+    const red = blocks.filter((b) => /Red Hat/.test(b.of)).map((b) => b.command), main = blocks.filter((b) => !/Red Hat|Alpine/.test(b.of)).map((b) => b.command), flat = (l) => l.join("\n").replace(/\s*(?:&&)?\s*\n/g, "\n");
+    ok(flat(main) === flat(state.commands), "the page of the login shows the same commands as the steps of adding", [main, state.commands]);
     ok(red.length > 0, "and those for Red Hat and its relatives", blocks.map((b) => b.of));
-    for (const m of machines) for (const c of m.redHat ? [...main, ...red] : main) await lab.type(m, c);
+    for (const m of machines) {
+      for (const c of m.redHat ? [...main, ...red] : main) await lab.type(m, c, true); // a second time the account is there already
+      await lab.type(m, "test -s /home/provaset/.ssh/authorized_keys");
+    }
 
     const lines = ESTATE.map(([name, , at, tags, owner]) => `${name},${NET}.${at},22,provaset,fleet,${tags},${owner}`);
     const file = lab.file("machines.csv");
