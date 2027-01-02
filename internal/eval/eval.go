@@ -241,6 +241,10 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		finding.MatchedRow = &row
 		finding.FixedVersion = row.Fixed
 	}
+	if decision.about != nil {
+		row := *decision.about
+		finding.Origin = &model.RowOrigin{Row: &row}
+	}
 
 	ctx, cancel := context.WithTimeoutCause(ctx, MaxEvalTime, fmt.Errorf("no result after %s", MaxEvalTime))
 	defer cancel()
