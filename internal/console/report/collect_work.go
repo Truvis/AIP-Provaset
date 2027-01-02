@@ -101,6 +101,9 @@ func (c *collector) work() (err error) {
 	q.Steps = c.has(core.PartSteps)
 	q.Why = c.has(core.PartOpen) || c.has(core.PartTasks) || c.has(core.PartWaiting)
 	q.Places = c.has(core.PartOpen) || c.has(core.PartTasks) || c.has(core.PartWaiting)
+	if c.def.Type == core.ReportLists && c.quick == showLists {
+		q.Places = false // pages name the first ones, and every row has these
+	}
 	if c.def.Type == core.ReportManagement {
 		q.Most, q.Why, q.Places = mostFirst, true, false
 	}
@@ -109,6 +112,9 @@ func (c *collector) work() (err error) {
 	}
 	if !c.has(core.PartWaiting) && c.def.Type != core.ReportThing {
 		q.MostWaits = 1 // their number is enough
+	}
+	if w.Cut > 0 && c.quick == showLists && c.has(core.PartMachines) {
+		q.MostWaits = 1 // they stand behind the list of the machines, on none of the pages that a preview shows
 	}
 	if c.def.Type == core.ReportThing {
 		q.Most, q.MostWaits, q.Steps, q.Why, q.Places = 0, 0, true, true, true

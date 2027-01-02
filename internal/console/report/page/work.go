@@ -756,13 +756,15 @@ func (b *builder) moment(t time.Time) string {
 
 // places names the machines of a row, at most so many, and how many more there are.
 func (b *builder) places(r core.VulnRow, most int) string {
+	// Those that the page of the vulnerability names, as far as they are enough: a preview has no
+	// others, and the file says the same.
 	var names []string
-	if len(r.On) > 0 {
+	for _, m := range r.Names {
+		names = append(names, m.Name)
+	}
+	if len(names) < min(r.Machines, most+1) && len(r.On) > len(names) {
+		names = names[:0]
 		for _, m := range r.On {
-			names = append(names, m.Name)
-		}
-	} else {
-		for _, m := range r.Names {
 			names = append(names, m.Name)
 		}
 	}
