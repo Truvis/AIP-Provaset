@@ -121,9 +121,24 @@ def save(today: date, at: Path | None = None) -> str:
     return f"{name} is on GitHub" + (", with main taken in" if joined else "")
 
 
-def new_lines(at: Path | None = None) -> list[dict[str, Any]]:
+def begin(today: date) -> None:
+    """Remembers what main was when this session began. Once a day, so that a second look at the session does not forget the first."""
+    path, sha = CLONE / "work" / "began", _said("rev-parse", MAIN)
+    if sha and not (path.is_file() and path.read_text().endswith(f" {today}\n")):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"{sha} {today}\n")
+
+
+def began() -> str:
+    """main as it was when this session began. After the last step everything of the run is in main, and compared with that one the run has done nothing."""
+    path = CLONE / "work" / "began"
+    sha = path.read_text().split(" ")[0] if path.is_file() else ""
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) and _said("cat-file", "-t", sha) == "commit" else MAIN
+
+
+def new_lines(at: Path | None = None, since: str = MAIN) -> list[dict[str, Any]]:
     """What the ledger of this clone has and main does not: the lines of this run, whatever day it is by now and whatever it is called."""
-    there = set(_blob(MAIN, at=at).splitlines())
+    there = set(_blob(since, at=at).splitlines())
     path = (at or CLONE) / LEDGER
     return ledger.parse(b"".join(line + b"\n" for line in (path.read_bytes() if path.is_file() else b"").splitlines() if line not in there))
 

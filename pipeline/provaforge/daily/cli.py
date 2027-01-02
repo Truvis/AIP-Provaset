@@ -207,8 +207,8 @@ LONG = 7  # runs without a new check, after which the digest says what stood in 
 
 
 def digest(content: Path, entries: list[dict[str, Any]], day: date, work: Path | None = None) -> str:
-    """The text at the end of a run, from the ledger and from nothing that anybody remembers. entries: the lines that are not in main yet,
-    whatever day they have and whatever the run was called."""
+    """The text at the end of a run, from the ledger and from nothing that anybody remembers. entries: the lines that main did not have
+    when the session began, whatever day they have and whatever the run was called."""
     last = {e["id"]: e for e in entries}
     book = ledger.read(content / "ledger.jsonl")
     count, since = ledger.since_built(book)
@@ -249,7 +249,7 @@ def _orders_on_pages(work: Path) -> list[str]:
 
 
 def _digest(args: argparse.Namespace) -> int:
-    print(digest(args.content, tree.new_lines(), args.day, args.work))
+    print(digest(args.content, tree.new_lines(since=tree.began()), args.day, args.work))
     for one in tree.left():
         if one.branch != tree.branch():
             print(f"\nNot in main: {one.branch}, {len(one.lines)} lines" + (". It is older than a week, so a person decides" if one.waits_for_a_person(args.day) else ""))

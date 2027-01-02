@@ -302,6 +302,21 @@ def test_a_run_that_was_cut_off_is_found_by_the_next_one(origin, clone):
     assert tree.left() == [] and preflight.earlier(DAY).state == "ok", "the branch stays on GitHub after its merge, and is not taken for an open one"
 
 
+def test_the_digest_after_the_last_step_says_what_the_run_has_done(origin, clone, capsys):
+    """The digest is the last message of a session and comes after the merge. Everything is in main then, and it said "Put off: 0"."""
+    here = clone("one")
+    tree.begin(DAY)
+    git(here, "switch", "--quiet", "-c", "daily/2027-01-06", "origin/main")
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    assert go(StandIn(origin), here)[0] == 0
+    tree.begin(DAY)  # a second look at the session on the same day
+    words = ["digest", "--content", str(here / "content"), "--work", str(here / "work"), "--day", DAY.isoformat()]
+    assert cli.main(words) == 0 and "Put off: 1" in capsys.readouterr().out
+    assert tree.new_lines() == [], "the text of the next pull request has only what is not in main"
+    (here / "work/began").write_text("0" * 40 + f" {DAY}\n")
+    assert tree.began() == "origin/main", "a session without a beginning compares with main"
+
+
 def test_saving_pushes_the_branch_and_never_main(origin, clone):
     here = clone("one")
     with pytest.raises(PipelineError, match="a run works on daily/ or weekly/"):

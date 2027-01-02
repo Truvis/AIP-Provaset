@@ -151,6 +151,8 @@ def gate(start: bool) -> Line:
     """The clean tree from which the run is judged."""
     try:
         where = trees.clean(build=start, renew=start)
+        if start:
+            trees.begin(date.today())
     except PipelineError as exc:
         return Line("clean tree", "missing", str(exc)[:300])
     return Line("clean tree", "ok", f"{where.relative_to(trees.CLONE)} is main, with a scanner of its own")
