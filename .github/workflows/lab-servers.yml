@@ -1,0 +1,55 @@
+# Tries the readers for the settings of rsyslog, dnsmasq, avahi-daemon and MariaDB on the programs
+# themselves (lab/servers/README.md), on every system that they were written for. The answers are
+# files to download. Nothing is published here, and no job has a secret or a write permission.
+#
+# Push a branch lab-servers/<anything>, or start it by hand.
+name: lab-servers
+
+on:
+  push:
+    branches:
+      - lab-servers/**
+      - read-settings
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.system }}, ${{ matrix.server }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [debian-12, debian-13, ubuntu-22.04, ubuntu-24.04, almalinux-9]
+        server: [rsyslogd, dnsmasq, avahi-daemon, mariadbd]
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the machine and the readers
+        env:
+          SYSTEM: ${{ matrix.system }}
+          CGO_ENABLED: "0"
+        run: |
+          lab/servers/build.sh "$SYSTEM" "lab/$SYSTEM"
+          go test -c -o /tmp/collect.test ./internal/collect
+      - name: Hold every answer against the program
+        env:
+          SYSTEM: ${{ matrix.system }}
+          SERVER: ${{ matrix.server }}
+        run: |
+          mkdir -p /tmp/answers
+          set -o pipefail
+          lab/servers/try.py "lab/$SYSTEM" "$SYSTEM" /tmp/collect.test "$SERVER" | tee "/tmp/answers/$SYSTEM-$SERVER.txt"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: answers-${{ matrix.system }}-${{ matrix.server }}
+          path: /tmp/answers
+          retention-days: 14

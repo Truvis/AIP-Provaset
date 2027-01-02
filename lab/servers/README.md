@@ -3,13 +3,13 @@
 A condition can ask the settings of rsyslog, dnsmasq, avahi-daemon and MariaDB (`docs/AUTHORING.md` section 9.2). The readers in `internal/collect` follow the source of each program. This tries them on the programs themselves: each way to write the settings that `cases.py` has runs in a container with systemd, and every answer of the scanner is held against what the running program says about itself.
 
 ```
-docker build -t lab/debian-13 --build-arg BASE=debian:13 -f lab/servers/debian.Dockerfile lab/servers      # about 500 MB more than the base
+lab/servers/build.sh debian-13 lab/debian-13                                                                # about 500 MB more than the base
 CGO_ENABLED=0 go test -c -o /tmp/collect.test ./internal/collect
 lab/servers/try.py lab/debian-13 debian-13 /tmp/collect.test                                                # one system, 15 to 25 minutes
 lab/servers/try.py lab/debian-13 debian-13 /tmp/collect.test dnsmasq "a loop"                               # one server, one case
 ```
 
-It needs Docker with privileged containers, and nothing leaves the machine. The containers of Ubuntu take the same file with `BASE=ubuntu:24.04`, and `rhel.Dockerfile` is for AlmaLinux 9. It copies a file `proxy.crt`, which can be empty, for builders behind a proxy.
+It needs Docker with privileged containers, and nothing leaves the machine. The systems are `debian-12`, `debian-13`, `ubuntu-22.04`, `ubuntu-24.04` and `almalinux-9`. The workflow `lab-servers` tries all of them side by side on machines of GitHub: push a branch `lab-servers/<anything>`, and download the answers. A builder for AlmaLinux behind a proxy takes its certificate from `lab/servers/proxy.crt`.
 
 | Server | What the program itself says |
 | --- | --- |
