@@ -174,7 +174,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 
 **The first part of the report is enough to decide.** `make approve-batch` shows it, `make content-bundle` writes it at the top of `dist/bundles/report.md`, and an offered batch has it as the text of its pull request:
 
-1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw.
+1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw. When Debian has a new build of the kernel, one line says what became of the answers to "Does it apply here?": "6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader" (section 3.4b).
 2. *What came, went and changed.* In flaws, in packages and in rows. A row is what one list says about one flaw in one package of one release.
 3. *What is unusual, and why.* What is over a limit, a list that could not be read or was not taken, one that is older than it usually is, and every kind of change that happened more often than it usually does. Find out why. A real reason is, for example, a mass update of kernel CVEs. Whoever approves has to accept by its name what is over a limit. The rest is for you to judge.
 4. *What could hide a flaw.* Each kind of change after which a finding can end, how often it happened, and **how often it happens in a usual day or week**. Below it stand the systems and packages. Many rows of the same kernel flaws in thirty kernel packages are one event and not thirty, so kernels have lines of their own.
@@ -212,7 +212,7 @@ They come from four weeks of real lists of Debian and Ubuntu, and for everything
 7. *Rows drawn by lot.* Fifty of them, and one from each file about something else than packages, in case you want more than the three on the first page.
 8. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
-**The parts of the kernel.** `make content-bundle` also takes the file that says in which part of the kernel each flaw is, from `pipeline/provaforge/data/kernel`. It brings no finding and ends none. To renew it before a release: `python -m provaforge.kernelparts DIRECTORY --work WORK` in `pipeline`, then copy `kernel.jsonl.gz` there. The section "Parts of the kernel" of the report shows the builds that the rules were held against. A line with "nothing" there means that no machine with this kernel is told "not in this build".
+**The parts of the kernel.** `make content-bundle` also takes the file that says in which part of the kernel each flaw is, from `pipeline/provaforge/data/kernel`. It brings no finding and ends none. To renew it before a release: `python -m provaforge.kernelparts DIRECTORY --work WORK` in `pipeline`, then copy `kernel.jsonl.gz` there. It takes about 15 minutes and brings the flaws that became known since: in the first week 308 of 22,208, and a flaw that is not in it is "Not checked" on every machine. Where the kernel developers give their archive to nobody from your network, the program takes their records with git. The section "Parts of the kernel" of the report shows the builds that the rules were held against. A line with "nothing" there means that no machine with this kernel is told "not in this build".
 
 **Fixes that only subscribers of Ubuntu Pro get.** When everybody got a newer version of the software after such a fix, Ubuntu's records do not say whether that version has it. The run then asks for Ubuntu's VEX document of the CVE, one small file each, and takes its answer about the version of today. The report names every document under the feed. A few builds for everybody are not affected and only Ubuntu's own tracker says so. They stand in `pipeline/provaforge/data/ubuntu_corrections.json` with the reason and the day on which a person looked. Nobody looks for new ones by itself: when somebody reports a finding with "The fix is only in Ubuntu Pro" that is wrong, read the changelog and the source of the build, add an entry with your reason, and make the bundles again. An entry that the records have overtaken is named in the report and can go.
 
@@ -276,6 +276,26 @@ The sources are asked at the same time, each one politely. Every step is a proce
 `work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
 
 **In the repository** the workflow `version-data` does this each day, before it makes the batch (section 3.9). So a batch that is offered there has the same four kinds as the one that `scripts/get-version-data.sh` makes, by the same two programs. It holds a token that can only read while it does that. What the makers said stays in the cache of the default branch, and the next run goes on there. After 160 minutes the run makes the batch with what it has, and the change report names every maker that it did not get to. GitHub deletes a cache that nobody used for seven days. Then the next run asks for everything again.
+
+### 3.4b A new build of the kernel of Debian
+
+What a flaw takes was read for one build of the kernel (`docs/AUTHORING.md` section 9). `provaforge bundle --with-applies` looks at each run whether Debian has a newer one, compares the two sources, and carries every answer that code can show. Nobody starts it. `make content-bundle`, the workflow `version-data` and `scripts/get-version-data.sh` all do it.
+
+| | A day without a new build | A day with one |
+| --- | --- | --- |
+| On the wire | 0.5 MB, two lists of packages | 310 MB, the sources of both builds |
+| Time | some seconds | 1.5 to 2 minutes |
+| Disk, while it works | nothing | 310 MB. Afterwards nothing stays |
+| Memory | nothing | 250 MB on top of the run |
+
+Until a batch is released, the workflow does this again every day, because it compares with what is in use. On the machine of an owner it happens once for each build.
+
+| On the page | What it means | What to do |
+| --- | --- | --- |
+| "6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE`. The daily run does a part of it and offers that as a pull request |
+| "6.12.125-1 is out, and no answer was carried to it yet" | The source could not be had, or it has another form | Look at the messages of the run. The next run tries again. When it stays: `python -m provaforge.applies follow FILE --dry-run` says why |
+| A build of which everything was carried has fewer answers in the next batch | Somebody has repaired the tool, a gate or a place, or taken an answer back. Everything was compared again, and some of it does not hold | Nothing. Those that are gone wait for a reader |
+| Very few were carried | A gate changed, and everything behind it waits for one look | `follow FILE --left left.jsonl` names it: "the gate of own-networks-for-accounts changed". Section 9.1 of AUTHORING says what to do |
 
 ### 3.5 End of support of a release
 
@@ -347,7 +367,7 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 **Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
 
-An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first. The same holds for an index with version data: with the parts of the kernel it has the version 1.5, and with what flaws take (`provaforge bundle --with-applies`) the version 1.6, which asks for engine 0.6.0. Consoles that were installed from `main` before 2 January 2027 call themselves 0.5.0. They keep their last content and say "the index needs engine 0.6.0, this is 0.5.0" until `scripts/update-console.sh` has run there.
+An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first. The same holds for an index with version data: with the parts of the kernel it has the version 1.5, and with what flaws take (`provaforge bundle --with-applies`) the version 1.6, which asks for engine 0.6.0, and for 0.7.0 when its file about a kernel says which builds were read. The one that comes with the pipeline does. An engine 0.6.0 says "the index needs engine 0.7.0, this is 0.6.0" and keeps what it has. Consoles that were installed from `main` before 2 January 2027 call themselves 0.5.0. They keep their last content and say the same with their own number, until `scripts/update-console.sh` has run there.
 
 **Switching the links off in a console** is a setting of an admin and needs no release.
 
@@ -615,12 +635,14 @@ An AI agent in the cloud does it, started by a scheduled task, with the account 
 | --- | --- |
 | Choosing the work | `python -m provaforge.daily worklist`: new attacked flaws first. What is done or put off stands in `content/ledger.jsonl` with the reason |
 | Two readings that do not know of each other | Two agents with a brief of their own (`.claude/agents/reader.md`), each with one folder. One more, at the end, looks at what the program said on the machines of the lab |
-| The lab | Docker in the session, started by `python -m provaforge.daily preflight --start`. The builds before and after a fix come from the archives of the distributions, the kernel runs in an emulator |
+| The lab | Docker in the session, started by `python -m provaforge.daily preflight --start`. The builds before and after a fix come from the archives of the distributions, the kernel runs in an emulator. A cloud session has 30 GB of disk and 16 GB of memory, and that is enough |
 | The attack | An agent that did not build the check. Code writes down what it tried, and `place` takes no check without that |
 | Publishing | `python -m provaforge.daily publish`: a pull request that the run merges itself when every check is green, and the key of section 7.3 |
 | Noticing that nothing comes any more | `.github/workflows/run-alive.yml` fails, and GitHub sends its mail, when no run has written for three days |
 
 Over the interface of a provider (`--way api`, `--way batch`) the same readings are possible. Nobody has done it live: it needs a key, and a limit on money in the console of the provider.
+
+**A pull request from a branch `readings/...` is for you.** When Debian has a new kernel, the run asks two readers about the flaws that code could not carry (step 8a). Their answers can be "Protected", so nothing merges them by itself, and the check "A run without a person only adds" is red until you stand behind it. `docs/AUTHORING.md` section 9.1 says how.
 
 **A pull request from a fork is of a stranger**, also when its branch is called `daily/...`. The run never fetches it, runs nothing of it and does not merge it.
 
@@ -662,11 +684,11 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **What stands against a run that was talked into something**
 
 - **The pull request.** `.github/workflows/only-adds.yml` takes its rules from the default branch. What no owner of the repository stands behind may hold checks, proofs, tests that only ask, and new lines of the ledger, whatever its branch is called. It is red for everything else, and for every pull request from a fork.
-- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/` or `weekly/`.
+- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/`, `weekly/` or `readings/`.
 - **The key for releases** is not at GitHub before a person stands in front of it. A run that merged a workflow of its own would find the adding key at most.
 - **The scanner** has the last word about what the adding key signs, and about nothing else. Whoever can merge into `main` can also change the engine, and `image.yml` publishes an image from `main`. So the three points above have to hold, and three settings belong to them:
 
-**1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, "Checks of").
+**1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, `readings/`, "Checks of").
 
 - Make a second account, or a GitHub App, with the right to write contents and pull requests. No administration, and **not the right to change workflows**: GitHub then refuses a push that touches `.github/workflows/`.
 - Put it into the cloud environment of the scheduled task in the place of yours.

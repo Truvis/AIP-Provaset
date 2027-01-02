@@ -140,6 +140,11 @@ const bpfProgram = `$4=="[bpf]"&&sub(/^bpf_prog_[0-9a-f]+_?/,"",$3)&&!k[$3]++{pr
 // kernel has with it.
 var ofSystemd = regexp.MustCompile(`^(sd_(devices|fw_ingress|fw_egress|bind[46]|restrictif_[ei])|restrict_filesystems|sysctl_monitor|userns_restrict_[a-z_]+|hid_tail_call|dump_bpf_(map|prog))$`)
 
+// inside are functions of a program of systemd that the kernel lists beside it, under their own
+// names: cut_last of the one with which systemd-networkd watches the settings of the network. They
+// come and go with it, and without it such a name belongs to somebody else.
+var inside = map[string]string{"cut_last": "sysctl_monitor"}
+
 // programsOfBPF says whether somebody has loaded programs of BPF into the kernel. Root can do so
 // whatever the settings say, and then what every account does goes through them.
 func (r *reader) programsOfBPF() model.Reading {
@@ -159,7 +164,12 @@ func (r *reader) programsOfBPF() model.Reading {
 	if !ends || len(names) == 0 {
 		return model.NotRead("Which programs of BPF are loaded could not be read.")
 	}
-	others := len(slices.DeleteFunc(names, func(n string) bool { return ofSystemd.MatchString(n) }))
+	others := 0
+	for _, n := range names {
+		if !ofSystemd.MatchString(n) && (inside[n] == "" || !slices.Contains(names, inside[n])) {
+			others++
+		}
+	}
 	if others > 0 {
 		return model.NotRead("Root has " + plural(others, "program") + " of BPF loaded, and nobody knows what they use.")
 	}

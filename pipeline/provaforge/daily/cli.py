@@ -16,7 +16,7 @@ from .. import ledger
 from ..config import ENV_SCHEMA_DIR
 from ..util import PipelineError, read_json
 from . import ask as asking
-from . import attack, doors, place, preflight, publish, refresh, tree, worklist
+from . import attack, doors, place, preflight, publish, readings, refresh, tree, worklist
 from .github import GitHub
 from .issues import wrong_checks
 
@@ -53,6 +53,7 @@ def _worklist(args: argparse.Namespace) -> int:
             first.append(worklist.Candidate(line["id"], line["from"], line["why"]))
     more = [line for one in tree.left() if one.branch != tree.branch() for line in one.lines]
     document = worklist.make(args.content, args.day, worklist.online(args.work), reports=args.reports, first=first, more=more, most=args.most)
+    document["build"] = readings.of_build(args.work, _hub(args))
     _keep(args.out, document)
     print(worklist.text(document))
     if args.write:
@@ -202,6 +203,14 @@ def _publish(args: argparse.Namespace) -> int:
     return publish.publish(_hub(args), tree.CLONE, args.scanner, args.day, body=args.body, patience=args.wait)
 
 
+def _readings(args: argparse.Namespace) -> int:
+    if args.gate:
+        if args.lab is None:
+            raise PipelineError("name with --lab the directory with the answers of the lab")
+        return readings.read_gate(args.work, args.gate, args.lab, args.why)
+    return readings.publish(_hub(args), args.work) if args.publish else readings.go_on(args.work, hub=_hub(args))
+
+
 def _rule(args: argparse.Namespace) -> int:
     return publish.rule(_hub(args), args.make)
 
@@ -289,7 +298,7 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--image-prefix", default="provaset-forge-lab")
     one.add_argument("--name-prefix", default="provaset-forge")
     add("hosts", _hosts, "every host that a run may ask, for the network settings of a cloud environment")
-    one = add("worklist", _worklist, "what to work on, in order, with the reason", work=True)
+    one = add("worklist", _worklist, "what to work on, in order, with the reason", work=True, hub=True)
     one.add_argument("--run", required=True, choices=("daily", "weekly"))
     one.add_argument("--reports", type=Path, action="append", default=[], help="a file or a directory with threat reports. Only numbers of flaws are taken")
     one.add_argument("--again", type=Path, default=None, help="what the step changed has written: older checks come first")
@@ -330,6 +339,11 @@ def parser() -> argparse.ArgumentParser:
     one = add("publish", _publish, "save, look at everything as GitHub will, open the pull request, wait for its checks, merge. Exit status 3: start it again", hub=True, scanner=True)
     one.add_argument("--body", type=Path, default=None, help="the text of the pull request. Default: the digest")
     one.add_argument("--wait", type=int, default=540, help="seconds")
+    one = add("readings", _readings, "a new build of the kernel: carry what code can show, and ask two readers about the rest. Exit status 3: a folder waits for an answer, start it again then", work=True, hub=True)
+    one.add_argument("--publish", action="store_true", help="open the pull request. It is for the owner, and nothing merges it")
+    one.add_argument("--gate", default="", metavar="NAME", help="write down that you have read a gate that changed, and that the lab has tried it. Needs --lab and --why")
+    one.add_argument("--lab", type=Path, default=None, metavar="DIR", help="with --gate: the answers of the workflow lab-conditions for this build, as gh run download puts them there")
+    one.add_argument("--why", default="", metavar="TEXT", help="with --gate: why it still asks for the same, in one or two sentences. The owner reads it first")
     one = add("rule", _rule, "for the owner: whether main is held by a rule and every check in it can come. With --make the policy and the rule, in two calls, and it asks on a terminal before each. Exit status 3: open a pull request again as it says, then start it again", hub=True)
     one.add_argument("--make", action="store_true")
     add("digest", _digest, "what the run says at its end, from the ledger", work=True)
@@ -340,6 +354,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser().parse_args(argv)
     try:
+        if args.command in (*DECIDES, "digest") and (here := tree.branch()).startswith(readings.READINGS):
+            raise PipelineError(readings.not_here(args.command, here))
         if args.command in DECIDES and "PROVASET_CLONE" not in os.environ:
             tree.only_content()
             where = tree.clean()

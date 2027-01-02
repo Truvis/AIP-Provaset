@@ -27,6 +27,11 @@
 # that does not answer holds up nothing: what he said before stays in the batch,
 # and the change report names him.
 #
+# When Debian has a new build of the kernel, the same step carries what was read
+# about the last one to it (docs/RUNBOOK.md section 3.4b): 310 MB from Debian and
+# two minutes. The report says in one line what was carried and what waits for a
+# reader. Code of others is read there and never run.
+#
 # The files of the batch, about 25 MB, go on the branch version-data/next. It has
 # no history, and the next offer replaces it. The pull request comes from
 # version-data/offer. A batch that a person has approved is never replaced before

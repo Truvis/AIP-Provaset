@@ -87,6 +87,7 @@ const (
 	HowNoData     UseHow = "no_data"     // the content does not say which part it is
 	HowNoList     UseHow = "no_list"     // the machine did not tell which parts or which files it has
 	HowOtherBuild UseHow = "other_build" // the kernel that runs is another build than the one on the disk
+	HowNewBuild   UseHow = "new_build"   // nobody has compared the build rules of this build of the kernel with those at hand
 	HowRead       UseHow = "read"        // other programs read its files, and nothing shows that
 	HowRecent     UseHow = "recent"      // it does not run, and somebody used or read it in the last weeks
 	HowNamed      UseHow = "named"       // something that starts on its own names it
@@ -99,7 +100,7 @@ const (
 // UseHows returns every value.
 func UseHows() []UseHow {
 	return []UseHow{HowLoaded, HowBuiltIn, HowRuns, HowOnDemand, HowStarts, HowScheduled, HowAtLogin, HowAnyAccount, HowLoadable, HowNotLoaded, HowNotRunning, HowBlocked, HowLoadingOff, HowNoPackage,
-		HowNoSetting, HowNoKernel, HowNotTold, HowNotLooked, HowNoData, HowNoList, HowOtherBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
+		HowNoSetting, HowNoKernel, HowNotTold, HowNotLooked, HowNoData, HowNoList, HowOtherBuild, HowNewBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
 }
 
 // Use is what is known about one flaw on one machine.
@@ -134,7 +135,7 @@ var useWords = map[UseHow]string{
 	HowAnyAccount: "Every account can start it with more rights", HowLoadable: "Every account can have it loaded",
 	HowNotLoaded: "Not loaded when we looked", HowNotRunning: "Not running when we looked", HowBlocked: "Modprobe is told not to load it", HowLoadingOff: "Not loaded, and this kernel loads nothing more until its next start",
 	HowNoPackage: "The package that brings it is not installed", HowNoSetting: "Not in this build of the kernel", HowNoKernel: "No part of a kernel",
-	HowNotTold: "Not known, this account may not look at everything", HowNotLooked: "Not known, the scan does not read what runs there", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk",
+	HowNotTold: "Not known, this account may not look at everything", HowNotLooked: "Not known, the scan does not read what runs there", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk", HowNewBuild: "Not known, nobody has compared the build rules of this kernel",
 	HowRead: "Not known, programs read its files unseen", HowRecent: "Not known, it does not run and was used or read in the last weeks", HowNamed: "Not known, something that starts on its own names it", HowNeeded: "Not known, something in use needs it",
 	HowUnknownRun: "Not known, nobody knows what this one starts", HowAtStart: "Not known, it is used while the machine starts", HowOffline: "Not known, nothing runs on a file system",
 }
@@ -324,6 +325,14 @@ type KernelPartsFact struct {
 	// this distribution, and the settings of this build could be read.
 	Tree   string `json:"tree,omitempty"`
 	Proven bool   `json:"proven,omitempty"`
+	// TreeVersion is the source whose build rules they are. NotCompared is true when nobody has
+	// held them against those of exactly this build, although the content knows its builds one by
+	// one.
+	TreeVersion string `json:"tree_version,omitempty"`
+	NotCompared bool   `json:"not_compared,omitempty"`
+	// Settings is one number for all settings that this build was made with, "" when they could
+	// not be read or belong to another build. Two kinds of one kernel have another number each.
+	Settings string `json:"settings,omitempty"`
 	// NotKnown says in sentences what could not be read.
 	NotKnown []string `json:"not_known,omitempty"`
 }

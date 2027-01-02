@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -29,7 +30,7 @@ class Contents:
 
     header: dict[str, Any]
     conditions: dict[str, dict[str, Any]]
-    takes: dict[tuple[str, str], str]  # (package, CVE without its first four letters) to what it takes, as text
+    takes: dict[tuple[str, str], str]  # (package, CVE without its first four letters) to what it takes, as text: an entry for each line about it
 
     def __len__(self) -> int:
         return len(self.takes)
@@ -54,8 +55,11 @@ def read(raw: bytes, origin: str) -> Contents:
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise FeedError(f"{origin} does not say what flaws take: {exc}") from None
     n = lines[0]["conditions"]
-    takes = {(line["package"], cve): json.dumps([line["versions"], line["all"], bool(line["checked_by"])]) for line in lines[1 + n :] for cve in line["ids"]}
-    return Contents(lines[0], {c["condition"]: c for c in lines[1 : 1 + n]}, takes)
+    takes: dict[tuple[str, str], list[Any]] = defaultdict(list)
+    for line in lines[1 + n :]:
+        for cve in line["ids"]:
+            takes[line["package"], cve].append([line["versions"], line["all"], bool(line["checked_by"])])
+    return Contents(lines[0], {c["condition"]: c for c in lines[1 : 1 + n]}, {key: json.dumps(found) for key, found in takes.items()})
 
 
 def check(path: Path, today: date | None = None) -> tuple[Contents, list[str]]:

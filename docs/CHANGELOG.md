@@ -35,6 +35,29 @@ And beside that:
 - **An open console comes back after a restart of the machine.** Before, a console that was opened with `--open` often stayed off: Docker opened the port before the network had given the machine its address, and did not try again. `start-console.sh` now writes `/etc/sysctl.d/60-provaset-console.conf` (`net.ipv4.ip_nonlocal_bind = 1`), and `--close` takes the file away. Was your console opened before this? Run `scripts/start-console.sh` once.
 - **Debian 13** is a tested system for the machine that Provaset runs on.
 
+## Engine 0.7.0, not released yet
+
+Everything that stands under 0.6.0 below holds here too.
+
+### What is new
+
+- **A new kernel of Debian 13 does not lose the answers any more.** Every run of `scripts/get-version-data.sh`, and the daily run on GitHub, carries what was read about the last kernel to the new one, where the code around the flaw and the place that asks for its condition are the same. 6.12.123-1 and 6.12.124-1 are in. Code carried 231 of 338 answers to 6.12.124-1, and the others were read again. A small server with 6.12.124-1 and 1,023 findings has 32 Yes, 221 Not checked, 334 Only if, 39 Protected and 397 Not in use now. Without any of this, a machine with that kernel had 602 of 748 "Not checked". What nobody has read for a later kernel says "Read for 6.12.124-1 (there: Protected), not for 6.12.125-1" under "Not checked".
+- **An answer about the kernel holds for the kernel that was read, and not for its version alone.** The cloud kernel and the real-time kernel of Debian have the same version as the usual one and other settings. So has a kernel that somebody built. Their read flaws are "Not checked" now, with the reason "Read for another kind of the kernel 6.12.124-1 (there: Protected)". Before, they got the answers of the usual kernel. A kernel that does not say which build it is gets none.
+- **A new kernel of Debian 13 is called "Not built into this kernel" only after its build rules were compared.** Until the next run of the version data such a part is "Not checked".
+- **27 flaws of the kernel have more ways in than was written down before**, for 6.12.122-1 too. Two readers found ways that were left out: TLS of the kernel that a bond has loaded already, FUSE through `fusermount3` when user namespaces are off, packets of a virtual machine, folders of the host (virtiofs), a VRF, the load balancer of the kernel, a strange disk with options of its own. Each way was tried in the lab. A flaw can go from "Protected" to "Yes" because of it. Nine others are less urgent: for seven the code is not in this kernel, never runs, or is repaired already.
+- **A flaw of `perf` or `bpftool` is not "Not built into this kernel" any more** on a machine where the program is installed.
+- **Every door of the kernel can be tried again on a new build** with `lab/conditions/`, on a virtual machine and in five minutes on GitHub. 6.12.122-1 and 6.12.124-1 gave the same answer to each of 568 questions in 142 states.
+- **The daily run can read the flaws that a new kernel leaves open**, twelve a day, with two readers for each. What both confirm goes into a pull request that no program merges: the owner of the repository looks at it. Its text comes from the file and not from what the run remembers, and a gate of the kernel that the run has read stands first. `docs/AUTHORING.md` section 9.1 has the rules, and nothing of it is switched on by this update.
+
+### Before you update
+
+- **Update the scanner before the content.** New version data for Debian 13 says which builds of the kernel were read, and asks for engine 0.7.0. An older scanner says "the index needs engine 0.7.0, this is 0.6.0", or its own number, and keeps the content that it has, which gets old. In the console it stands under Settings, Detection content: "The newest content needs a newer version of Provaset". Version data without that file goes on coming to engine 0.6.0.
+- **Then take new version data once:** `scripts/get-version-data.sh`, or with `--for debian` in some minutes. The version data of before does not say which kind of the kernel was read, so until then every flaw of the kernel that was read is "Not checked". `scripts/update-console.sh` and `scripts/update-content.sh` say so at their end as long as it is missing.
+
+### For programs that read the reports and the API
+
+- `kernel_parts` of a target has `tree_version`, `not_compared` and `settings`, and `how` of a use can be `new_build`. The version of a report stays 1.6.
+
 ## Engine 0.6.0, not released yet
 
 This is version 2 of the console. Everything that stands under 0.4.0 below holds here too.
@@ -104,7 +127,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 
 ### Before you update
 
-- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. The last one needs engine 0.6.0, and the others 0.5.0. An engine 0.4.0 says "the index needs engine 0.6.0, this is 0.4.0" and keeps the content that it has, which gets old. **A console that was installed from the branch `main` calls itself 0.5.0** and says the same: update it with `scripts/update-console.sh` first. The ones of before 2 January 2027 would take such an index for a broken one. Content for 0.4.0 goes on working here.
+- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. The last one needs engine 0.6.0, and the others 0.5.0. An engine 0.4.0 says "the index needs engine 0.6.0, this is 0.4.0" and keeps the content that it has, which gets old. **A console that was installed from the branch `main` before this version calls itself 0.5.0** and says the same: update it with `scripts/update-console.sh` first. The ones of before 2 January 2027 would take such an index for a broken one. Content for 0.4.0 goes on working here.
 - **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 14, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
 - **A database from a development build** is refused when it is from before version 1, as by 0.4.0. One of a build of 0.5.0 from before this release can be refused too, because its migrations got other numbers since. Then start with a new one, or with the backup of version 1.
 

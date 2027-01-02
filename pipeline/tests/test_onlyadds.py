@@ -317,6 +317,25 @@ def test_who_may_bring_something_else(monkeypatch, capsys, case, good, said):
     assert (code == 0) is good and said in text, text
 
 
+ANSWERS = "pipeline/provaforge/data/applies/debian-13.jsonl"
+
+
+@pytest.mark.parametrize("case, good", [
+    ({}, False),  # the run may work with the account of the owner
+    ({"author": "a-run", "by": "a-run"}, False), ({"author": "a-run", "by": "o"}, False), ({"branch": "Readings/6.12.125-1"}, False),
+    ({"author": "a-run", "by": "a-run", "reviews": [("o", "APPROVED", "HEAD")]}, True), ({"author": "a-run", "reviews": [("o", "APPROVED", "BEFORE")]}, False),
+    ({"branch": "kernel-6.12.125-1"}, True),  # the owner has looked at it and brings it in
+    ({"author": "a-run", "by": "a-run", "branch": "kernel-6.12.125-1"}, False),
+])  # fmt: skip
+def test_what_readers_of_a_run_say_about_a_kernel_is_for_the_owner(monkeypatch, capsys, case, good):
+    """An answer "Protected" puts a flaw behind the others. The check is red until the owner stands behind it, whoever has opened the request."""
+    given = {"branch": "readings/6.12.125-1", "title": "Readings for the kernel 6.12.125-1", "files": [(ANSWERS, "modified")], "blobs": {(ANSWERS, ref): b"{}" for ref in ("START", "main", "HEAD")}}
+    code, text = asked(monkeypatch, capsys, **{**given, **case})
+    assert (code == 0) is good, text
+    if not good:
+        assert f"{ANSWERS}: a run without a person may not touch this file" in text and ("that is right" in text) is (str({**given, **case}["branch"]).lower().startswith("readings/")), text
+
+
 def test_a_run_with_an_account_of_its_own_brings_its_checks(monkeypatch, capsys):
     for case in ({}, {"branch": "daily/2027-01-02"}):
         assert asked(monkeypatch, capsys, author="a-run", by="a-run", **CHECKS, **case) == (0, "onlyadds: 3 files, and all of them only add\n")

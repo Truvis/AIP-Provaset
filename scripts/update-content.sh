@@ -253,3 +253,4 @@ if [ -e "$DATA_DIR/console/console.yaml" ]; then
     say "The web console takes it within 70 minutes, or at once with \"Update now\" under Settings, Detection content."
 fi
 say "It is good for $CONTENT_DAYS days. After that, run this script again."
+[ "${PROVASET_UPDATE:-}" = console ] || version_data_too_old # update-console.sh says it as its last word

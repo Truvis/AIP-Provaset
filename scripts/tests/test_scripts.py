@@ -1056,6 +1056,14 @@ class ShowBatch(unittest.TestCase):
         self.assertNotIn("NOT READ", text)
         self.assertNotIn("NOT-READ", text)
 
+    def test_a_new_build_of_the_kernel_has_its_line(self) -> None:
+        row = "| `rows/debian-13.jsonl.gz` | 100 | 104 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |"
+        page = "- The kernel of Debian 13, 6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader.\n- **The kernel of Debian 12, 6.1.190-1 is out, and no answer was carried to it yet.**\n\n---\n\n"
+        text = " ".join(show_batch.render({}, page + self.report(row) + "- The kernel of Debian 13, 6.12.125-1: a line of the full list: CVE-2099-0001\n").split())
+        self.assertIn("The kernel of Debian 13, 6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader", text)
+        self.assertIn("The kernel of Debian 12, 6.1.190-1 is out, and no answer was carried to it yet", text)
+        self.assertNotIn("full list", text)
+
     def test_every_system_of_the_pipeline_has_a_line(self) -> None:
         """A system that the pattern does not match would be missing in what a person reads before saying yes."""
         sys.path.insert(0, str(REPO / "pipeline"))

@@ -127,6 +127,9 @@ func TestIndexesThatDoNotFitTheirVersion(t *testing.T) {
 		"1.6 as the pipeline writes it": {"makers", func(s string) string {
 			return swap(`"min_engine": "0.5.0"`, `"min_engine": "0.6.0"`)(swap(`"schema_version": "1.4"`, `"schema_version": "1.6"`)(s))
 		}, ""},
+		"1.6 with what was carried to the next kernel": {"makers", func(s string) string {
+			return swap(`"min_engine": "0.5.0"`, `"min_engine": "0.7.0"`)(swap(`"schema_version": "1.4"`, `"schema_version": "1.6"`)(s))
+		}, ""},
 		"1.3 for an old engine": {"bundles", swap(`"schema_version": "1.2"`, `"schema_version": "1.3"`), "needs 0.5.0 or later"},
 		"a model twice":         {"makers", swap(`"example-player"`+"\n", `"er-1"`+"\n"), ""},
 		"the same model twice": {"makers", func(s string) string {
@@ -140,6 +143,23 @@ func TestIndexesThatDoNotFitTheirVersion(t *testing.T) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 	}
+}
+
+// The engine of before the form 1.1 of the files about what flaws take says that it is too old, and
+// keeps what it has.
+func TestOlderEngineAndWhatWasCarried(t *testing.T) {
+	f := newFixture(t)
+	f.publish(1, threeDetections(t), func(idx *model.Index) { idx.MinEngine = "0.6.0" })
+	old := func(o *PullOptions) { o.EngineVersion = "0.6.0" }
+	f.mustPull(old)
+	f.publish(2, threeDetections(t), func(idx *model.Index) { idx.SchemaVersion, idx.MinEngine = model.IndexSchema16, "0.7.0" })
+	if err := f.rejectedPull(ErrEngineTooOld, old); !strings.Contains(err.Error(), "the index needs engine 0.7.0, this is 0.6.0") {
+		t.Error(err)
+	}
+	if v := f.activeVersion(); v != 1 {
+		t.Errorf("version %d is in use", v)
+	}
+	f.mustPull()
 }
 
 // A file about something else than packages in an index that does not know it is a bad

@@ -106,7 +106,7 @@ func (k *Machine) canLoad(part string) sure {
 	if a.open == nil {
 		a.open = map[string]bool{}
 		for part := range k.OnDisk {
-			if begins(part, partsByAll) || a.Namespaces && begins(part, partsInNamespace) {
+			if begins(part, partsByAll) || slices.Contains(plainRequests, part) || a.Namespaces && begins(part, partsInNamespace) {
 				k.opens(part)
 			}
 		}

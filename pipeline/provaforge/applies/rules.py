@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import re
 from collections.abc import Iterable
 from typing import Any
 
-from .. import schemas
+from .. import schemas, versions
 
+# The version of the file, and the one of a file that says more: which builds of a kernel were read, which versions code has carried
+# an answer to or somebody has taken back, and what a flaw takes in one version and not in another (internal/applies/parse.go).
+# An engine before 0.7.0 refuses the second one, so an index with it asks for that engine (signing.py).
+FORMAT, BUILDS = "1.0", "1.1"
 KINDS = ("condition", "flaws")
+KERNEL = "linux"  # the package whose answers hold for one list of settings alone
 # What a condition of each shape can ask. The same table is in internal/applies/parse.go, and a test holds them together.
 SHAPES: dict[str, tuple[str, ...]] = {
     "kernel-setting": ("sysctl", "lsm", "file_mode", "rights"),
@@ -47,6 +53,18 @@ WORDS: dict[str, tuple[str, ...]] = {
 _BY_ACCOUNT = re.compile(r"\b(account|root|device)\b", re.IGNORECASE)
 
 
+def form_of(lines: list[dict[str, Any]]) -> str:
+    """The version that a file has to have by what it says."""
+    body = lines[1 + lines[0]["conditions"] :]
+    names = [(line["package"], cve) for line in body for cve in line["ids"]]
+    return BUILDS if "builds" in lines[0] or any("carried" in line or "not" in line for line in body) or len(set(names)) < len(names) else FORMAT
+
+
+def in_form(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The lines with the version that they have to have."""
+    return [{**lines[0], "schema_version": form_of(lines)}, *lines[1:]]
+
+
 def errors(lines: list[dict[str, Any]]) -> list[str]:
     """What makes the scanner refuse the file: a header, the conditions in the order of their ids, and the flaws."""
     out: list[str] = []
@@ -70,8 +88,9 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
         last = name
         conditions[name] = line
         out += [f"line {number}: {name}: {e}" for e in _condition(line)]
+    kind = versions.DEB if head["distro"] in ("debian", "ubuntu") else versions.RPM
     used: set[str] = set()
-    seen: set[tuple[str, str]] = set()
+    seen: dict[tuple[str, str], list[str]] = {}
     for number, line in enumerate(body[n:], 2 + n):
         found = schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/applies_flaws", line)
         out += [f"line {number}: {e}" for e in found]
@@ -86,13 +105,35 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
                 elif len(many) > 1 and "fact" not in conditions[name]:
                     out.append(f"line {number}: {name} has no fact and cannot be one of several")
         for cve in line["ids"]:
-            if (line["package"], cve) in seen:
+            # A flaw can take something else in a later version, and has a line for each then. The newest one stands last.
+            before = seen.setdefault((line["package"], cve), [])
+            if set(before) & set(line["versions"]) or line["ids"].count(cve) > 1:
                 out.append(f"line {number}: {cve} stands twice for {line['package']}")
-            seen.add((line["package"], cve))
+            elif before and versions.highest(kind, before) == versions.highest(kind, [*before, *line["versions"]]):
+                out.append(f"line {number}: {cve} was read for a newer version of {line['package']} in an earlier line")
+            before += line["versions"]
+        out += [f"line {number}: {why}" for why in _versions(line, kind)]
     if len(body) <= n:
         out.append("the file names no flaw")
+    if not out and head["schema_version"] != (form := form_of(lines)):
+        out.append(f"line 1: the file calls itself {head['schema_version']}, and what it says is version {form}" + (": a build, a version that was carried or taken back, or a second line for a flaw" if form == BUILDS else ""))
+    builds = [(b["package"], b["version"]) for b in head.get("builds", ())]
+    out += [f"line 1: the build {version} of {package} stands twice" for package, version in sorted({b for b in builds if builds.count(b) > 1})]
     out += [f"no flaw takes the condition {name}" for name in sorted(set(conditions) - used)]
     return out
+
+
+def _versions(line: dict[str, Any], kind: str) -> Iterable[str]:
+    """carried are versions that no reader has looked at, and not those for which somebody has taken the line back."""
+    versions_, carried, gone = set(line["versions"]), set(line.get("carried", ())), set(line.get("not", ()))
+    if any(versions.compare(kind, a, b) >= 0 for a, b in itertools.pairwise(line["versions"])):
+        yield "the versions do not stand in their order, and the last one has to be the newest"
+    if carried - versions_:
+        yield f"{', '.join(sorted(carried - versions_))} was carried, and is none of the versions"
+    if carried == versions_:
+        yield "every version was carried, and somebody has to have read one"
+    if gone & versions_:
+        yield f"{', '.join(sorted(gone & versions_))} is one of the versions, and the line says that it does not hold there"
 
 
 def _condition(c: dict[str, Any]) -> Iterable[str]:
@@ -144,6 +185,9 @@ def warnings(lines: list[dict[str, Any]], today: dt.date | None = None) -> list[
         for names in line["all"]:
             for name in [names] if isinstance(names, str) else names:
                 counts[name] = counts.get(name, 0) + len(line["ids"])
+    settings = {(b["package"], b["version"]) for b in head.get("builds", ()) if b.get("settings")}
+    nobody = {(line["package"], version) for line in body[n:] if line["package"] == KERNEL for version in line["versions"]} - settings
+    out += [f"nobody wrote down with which settings {version} of {package} was built, so every flaw is \"Not checked\" there: python -m provaforge.applies follow" for package, version in sorted(nobody)]
     for name, c in conditions.items():
         proven = c.get("proven")
         if proven and not c["checked_by"]:

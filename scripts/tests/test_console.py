@@ -8,6 +8,8 @@ lab/console_kit runs the same scripts for real.
 """
 from __future__ import annotations
 
+import gzip
+import json
 import pathlib
 import re
 import shutil
@@ -507,6 +509,31 @@ class Updates(ConsoleTest):
         stop, backup = (next(i for i, c in enumerate(calls) if text in c) for text in ("docker stop", " console backup "))
         self.assertLess(backup, stop)
         self.assertIn("docker tag sha256:one provaset:last-console", calls)
+
+    def test_an_update_says_when_the_version_data_is_too_old_for_it(self) -> None:
+        """Since 0.7.0 no answer about the kernel counts without the builds that were read, and the signing step takes the old file along."""
+        (self.box.fake / "signs").touch()
+        files = {name: self.box.data / "signing/content/applies" / name for name in ("debian-13.jsonl.gz", "debian-12.jsonl.gz")}
+        files["debian-13.jsonl.gz"].parent.mkdir(parents=True)
+
+        def write(name: str, version: str, package: str) -> None:
+            head, line = {"kind": "applies", "schema_version": version}, {"package": package, "versions": ["6.12.122-1"], "ids": ["2099-0001"]}
+            files[name].write_bytes(gzip.compress("".join(json.dumps(one, separators=(",", ":")) + "\n" for one in (head, {"condition": "x"}, line, line)).encode()))
+
+        more = "ONE MORE STEP: new version data, once."
+        for version, package, said in (("1.0", "linux", True), ("1.1", "linux", False), ("1.0", "openssh", False)):
+            with self.subTest(version=version, package=package):
+                write("debian-12.jsonl.gz", "1.0", "glibc")
+                write("debian-13.jsonl.gz", version, package)
+                self.new_program()
+                result = self.box.run("update-console.sh", "--no-build")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(result.stdout.count(more), int(said), result.stdout)
+                if said:  # as the last word, and with the command
+                    self.assertGreater(result.stdout.index(more), result.stdout.index("Done. The backup from before the update"))
+                    self.assertTrue(result.stdout.rstrip().endswith("scripts/get-version-data.sh --for debian"), result.stdout)
+                alone = self.box.run("update-content.sh")
+                self.assertEqual((alone.returncode, alone.stdout.count(more)), (0, int(said)), alone.stdout)
 
     def test_a_program_that_does_not_start_is_taken_back(self) -> None:
         self.new_program()

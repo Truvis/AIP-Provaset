@@ -93,10 +93,13 @@ func sampleUse(r model.Finding) *model.Use {
 // read these flaws: which of them takes what follows from its number. The judge is the one of
 // the scanner, so a page of the sample says what a page about a real machine would.
 const (
-	sampleHead = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"sample","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Sample","conditions":%d}`
+	sampleHead = `{"kind":"applies","schema_version":"1.1","distro":"debian","release":"13","architectures":["amd64"],"feed":"sample","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Sample","conditions":%d,"builds":[{"package":"linux","version":%q,"settings":{"amd64":%q}}]}`
 	sampleBy   = `"sources":[{"url":"https://example.com/","says":"a sample"}],"read_by":["reader"],"checked_by":["checker"],"approved_by":null`
 	sampleLab  = `"proven":{"how":"lab","where":"a virtual machine","on":"2026-12-26","states":["open: an account gets in","shut: refused"]}`
 )
+
+// sampleSettings stands for the settings of the kernel of the sample.
+var sampleSettings = strings.Repeat("1", 64)
 
 var sampleConditions = map[string]string{
 	"account-here": `{"condition":"account-here","shape":"accounts","fact":{"fact":"accounts"},"open":["some"],"shut":["none"],"asks":"Somebody here is not root","shown":"{value}","true":"An account or a program without root is enough.","false":"Only root is here.","unread":"The accounts could not be read.","word":"only_if","proven":null,` + sampleBy + `}`,
@@ -123,7 +126,7 @@ func sampleLine(id, version string, u *model.Use) *applies.File {
 	default:
 		return nil
 	}
-	lines := []string{fmt.Sprintf(sampleHead, len(takes))}
+	lines := []string{fmt.Sprintf(sampleHead, len(takes), version, sampleSettings)}
 	for _, name := range takes {
 		lines = append(lines, sampleConditions[name])
 	}
@@ -139,13 +142,14 @@ func sampleLine(id, version string, u *model.Use) *applies.File {
 
 // answer asks the judge of the scanner whether a flaw applies, and keeps the conditions.
 func (m *machine) answer(r model.Finding) *model.Applies {
-	facts := &model.Facts{Pkg: map[string]model.PkgFact{}, KernelParts: &model.KernelPartsFact{Proven: true},
+	facts := &model.Facts{Pkg: map[string]model.PkgFact{}, KernelParts: &model.KernelPartsFact{Proven: true, Settings: sampleSettings},
 		Readings: map[string]model.Reading{"accounts": model.ReadValue(model.ReadSome, "3 accounts"), "sysctl:kernel.unprivileged_bpf_disabled": model.ReadValue("2", ""), "sysctl:kernel.unprivileged_userns_clone": model.ReadValue("1", "")}}
 	var file *applies.File
 	if row := r.MatchedRow; row != nil && kernels.IsSource(row.Ecosystem, row.Package) {
 		file = sampleLine(r.ID, r.InstalledVersion, r.InUse)
 		r.Affected = []model.AffectedPackage{{Ecosystem: row.Ecosystem, Source: "linux", Package: r.Package, InstalledVersion: r.InstalledVersion}}
 		facts.Pkg[r.Package] = model.PkgFact{Version: r.InstalledVersion, Arch: "amd64", Source: "linux"}
+		facts.Kernel = &model.KernelFact{Release: strings.TrimPrefix(r.Package, "linux-image-"), Package: r.Package, PackageVersion: r.InstalledVersion}
 	}
 	list := []model.Finding{r}
 	judge := applies.New(file, facts, nil)

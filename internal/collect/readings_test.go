@@ -212,6 +212,8 @@ func TestReadProgramsOfBPF(t *testing.T) {
 	a := asking(applies.FactBPFPrograms)
 	for _, c := range []struct{ what, out, want string }{
 		{"those of systemd", "b sd_devices\nb restrict_filesystems\nb sd_fw_egress\nend 210000\n", "none"},
+		{"systemd-networkd with a function of its program", "b sd_devices\nb sysctl_monitor\nb cut_last\nend 210000\n", "none"},
+		{"the same function in a program of somebody else", "b sd_devices\nb cut_last\nend 210000\n", "?"},
 		{"a tool that watches the machine", "b sd_devices\nb sys_enter_connect\nend 210000\n", "?"},
 		{"a name that only begins like one", "b sd_devices\nb sd_devices_of_mine\nend 210000\n", "?"},
 		{"a program without a name", "b sd_devices\nb \nend 210000\n", "?"},

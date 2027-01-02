@@ -24,10 +24,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, signing, versions
+from ..applies import carry
+from ..applies import debian as kernels
+from ..applies import write as applies
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..gather.kinds import KINDS, kind_of
-from ..applies import write as applies
 from ..kernelparts import write as kernelparts
 from ..util import PipelineError, info, loud_warning, now_at, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import amazon, attacks, elts, files, makers, meta, published, readers, rebuilds, report, summary, suse, suse_osv
@@ -229,6 +231,7 @@ class Builder:
         self.raw_total = 0
         self.of_makers: set[str] = set()  # those that a file of format 1.3 names
         self.texts_of_makers: dict[str, dict[str, Any]] = {}
+        self.carry = False  # carry what was read about the kernel to its new builds
 
     # -- fetching ------------------------------------------------------------------------
 
@@ -857,6 +860,9 @@ class Builder:
             if name in found:
                 raw = files.unpack_file(found[name])
                 new = applies.read(raw, str(found[name]))
+                if self.carry and new.path == name:
+                    raw = self._follow(raw, files.raw_of(self.previous.directory, old[name]) if name in old else None)  # type: ignore[union-attr]
+                    new = applies.read(raw, str(found[name]))
                 if new.path != name:
                     raise FeedError(f"{found[name]} says that it is {new.path}")
                 if parse_rfc3339(new.header["feed_time"]) > self.now + CLOCK_SKEW:
@@ -877,6 +883,39 @@ class Builder:
             self.entries.append(dict(entry))
             state.status, state.feed, state.feed_time, state.message = "kept", entry["feed"], entry["feed_time"], f"{name}: {why}"
             (loud_warning if name in found else info)(f"bundle: {name} stays as it is: {why}.")
+
+
+    def _follow(self, raw: bytes, before: bytes | None) -> bytes:
+        """The file with what was carried to later builds of the kernel, by an earlier run or by this one (applies/carry.py).
+
+        A source that cannot be had holds up nothing: what was carried before stays, the report says that no answer was carried
+        to the newest build, and the next run tries again. What was carried by a tool or with a list that is another one today
+        is shown again, or it is gone.
+        """
+        lines, then = ([parse_json(line) for line in text.splitlines()] if text else None for text in (raw, before))
+        assert lines is not None
+        head = lines[0]
+        rows = next((e for e in self.entries if e["path"] == f"rows/{head['distro']}-{head['release']}.jsonl.gz"), None)
+        known = carry.known_of(lines, kernels.PACKAGE)
+        if head["distro"] != "debian" or rows is None or not known:
+            return raw
+        statements = files.read_rows(self.staging, rows).packages.get((kernels.PACKAGE, ""), {})
+        known_things = carry.load()
+        now = carry.without_asking(lines, then, **known_things)
+        if not self.downloads.offline:
+            try:
+                builds = kernels.builds(self.downloads, head["release"], kernels.series(max(known, key=kernels.order)))
+                now_at(f"the kernel of Debian {head['release']}: what was read about the last build, and the new one")
+                result = carry.follow(lines, then, statements, carry.Archive(self.downloads, builds), **known_things)
+                now = result.lines
+                for build, number in result.carried.items():
+                    info(f"{kernels.PACKAGE} {build}: {number} answers carried, {len(result.waiting.get(build, []))} wait for a reader")
+            except FeedError as exc:
+                loud_warning(f"bundle: nothing was carried to a new build of the kernel of Debian {head['release']}: {exc}")
+        if carry.equal(then, now):
+            return before  # type: ignore[return-value]  # the same bytes, so that nobody has to look at them again
+        # The time stays that of the readers: a file from before they went on must not replace a newer one.
+        return raw if carry.equal(lines, now) else b"".join(files.dump(line) + b"\n" for line in now)
 
 
 def _has_applies(directory: Path) -> bool:
@@ -928,6 +967,7 @@ def build(
     hold_back: bool = False,
     jobs: int = 1,
     now: datetime | None = None,
+    carry_on: bool = False,
 ) -> dict[str, Any]:
     """Write a set of bundles with its manifest and change report to out. Returns a summary.
 
@@ -939,6 +979,8 @@ def build(
     became of the makers that "provaforge gather" asked for them. With hold_back a
     group that moved too much keeps its old files, and the others go on: for a
     run that nobody watches. Without it the gate stops the batch as a whole.
+    With carry_on what was read about the kernel of Debian is carried to its new
+    builds, as far as code can show that it still holds.
     """
     out = Path(out)
     if out.exists() and any(out.iterdir()) and not (out / MANIFEST).is_file():
@@ -959,7 +1001,7 @@ def build(
         staging.mkdir()
         meta_from = tuple(s for s in meta_from if _wanted(s, releases))
         builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=meta_from, jobs=jobs, now=now)
-        builder.own = own_flaws(Path(content))
+        builder.own, builder.carry = own_flaws(Path(content)), carry_on
         with_kernel = [Path(d) for d in prepared or [] if (Path(d) / kernelparts.PATH).is_file()]
         with_applies = [Path(d) for d in prepared or [] if _has_applies(Path(d))]
         for feed in FEEDS:

@@ -13,6 +13,9 @@ Flaws that attackers use and that can be built or tested with what is here come 
 No group takes all places of a day: PLACES says how many each may have. What is left
 over goes to attacked flaws, and never to conditions.
 
+Beside the flaws the list can name one job about the kernel ("build", readings.py): Debian has a new build, and what
+was read about flaws of the last one could not all be carried to it. It is one job for a build, and takes no place.
+
 A flaw that is settled in the ledger or has a check is left out, and the ledger of a
 branch that is not in main yet counts as well. What can be settled by code takes no
 place: a program that is in no package and whose door nobody can try, a browser, a test
@@ -393,6 +396,8 @@ def text(document: dict[str, Any]) -> str:
         out.append(f"{number}. {one['id']} ({one['source']}). {one['why'].rstrip('.')}. {names + '. ' if names else ''}Lab: {', '.join(one['lab']) or ('a real test' if one['door'] else 'no recipe, look whether a real test is possible')}")
     if document["spare"]:
         out.append(f"Spare, in case that no page names the condition: {', '.join(one['id'] for one in document['spare'])}")
+    if build := document.get("build"):
+        out.append(f"The kernel: nobody could look whether a build waits for a reader ({build['failed']})" if "failed" in build else f"The kernel{', one job beside them (step 8a)' if build['open'] else ''}: {build['what']}")
     out.append(f"{len(document['by_code'])} were settled by code, {document['later']} wait for another day.")
     return "\n".join(out)
 

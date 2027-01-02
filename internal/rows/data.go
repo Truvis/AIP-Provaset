@@ -296,7 +296,7 @@ func (d *Data) Applies(os *model.OSFact) *applies.File {
 // a release. "" when nobody has read it.
 func (d *Data) Needs(distro, release, source, id string) string {
 	source, _ = kernels.Alias(source, "")
-	if l, ok := d.Applies(&model.OSFact{ID: distro, VersionID: release}).Of(source, id); ok {
+	if l, ok := d.Applies(&model.OSFact{ID: distro, VersionID: release}).Of(source, id, ""); ok {
 		return l.Needs
 	}
 	return ""

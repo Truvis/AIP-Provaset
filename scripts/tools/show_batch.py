@@ -40,6 +40,10 @@ COLUMNS = ("before", "now", "added", "removed", "lowered", "raised", "got_fix", 
 ROW = re.compile(r"^\| `(rows/([a-z][a-z0-9._-]*)-([a-zA-Z0-9.]+)\.jsonl\.gz)` \| " + r" \| ".join([r"([0-9]+)"] * len(COLUMNS)) + r" \|$")
 
 
+# One line of the first page for each new build of a kernel: what became of the answers to "Does it apply here?".
+KERNEL = re.compile(r"^- (?:\*\*)?(The kernel of [A-Za-z0-9 .]{1,60}, [0-9][^*|]{1,200}?)\.?(?:\*\*)?$")
+
+
 def clean(value: object, limit: int = 400) -> str:
     text = "".join(" " if c.isspace() else c if c.isprintable() else "?" for c in str(value))
     text = " ".join(text.split())
@@ -108,6 +112,7 @@ def render(summary: dict, report: str) -> str:
                        f"{n['decided']:,} were open and are decided" if n["decided"] else ""]
             line += ": " + (", ".join(c for c in changes if c) or "nothing changed")
         out.append(paragraph(clean(line)))
+    out += [paragraph(clean(found[1])) for line in report.partition("\n---\n")[0].splitlines() if (found := KERNEL.match(line))]
     if kinds:
         out += holds(kinds)
     accept: list[str] = []
