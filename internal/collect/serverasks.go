@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -243,26 +244,72 @@ func (d *discovery) changedSince(sp *startPoint, traced []string) string {
 	}
 	ids := d.c.identify(d.ctx, files)
 	for _, file := range files {
-		if id, there := ids[file]; there && id.changed() > since+changedSlack {
+		id, there := ids[file]
+		if known, asked := d.c.memo.stats[file]; !there && asked && known.err == nil {
+			return "when " + printable(file, 120) + " was changed could not be read"
+		}
+		if there && id.changed() > since+changedSlack {
 			return late(file)
 		}
 	}
 	// A link that leads to another file now has a time of its own.
-	for len(files) > 0 {
-		batch := files[:min(len(files), bulkSize)]
-		files = files[len(batch):]
-		res, err := d.c.run(d.ctx, append([]string{"stat", "-c", "%Z %n", "--"}, batch...)...)
-		if err != nil {
-			break // a system without this program is not one that has such a server
-		}
-		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
-			at, file, _ := strings.Cut(line, " ")
-			if n, err := strconv.ParseInt(at, 10, 64); err == nil && n > since+changedSlack {
-				return late(file)
-			}
+	r, ok := d.c.t.(linkReader)
+	if !ok {
+		return "whether a link leads to another file now could not be read"
+	}
+	links, ok := r.linkTimes(d.ctx, files)
+	if !ok {
+		return "whether a link leads to another file now could not be read"
+	}
+	for _, file := range files {
+		if links[file] > since+changedSlack {
+			return late(file)
 		}
 	}
 	return ""
+}
+
+// linkReader is implemented by live transports. linkTimes tells when each path was changed last,
+// and of a link its own time and not that of the file it leads to. ok is false when nobody could
+// tell.
+type linkReader interface {
+	linkTimes(ctx context.Context, paths []string) (times map[string]int64, ok bool)
+}
+
+func (r remoteFS) linkTimes(ctx context.Context, paths []string) (map[string]int64, bool) {
+	out := map[string]int64{}
+	for len(paths) > 0 {
+		batch := paths[:min(len(paths), bulkSize)]
+		paths = paths[len(batch):]
+		argv := []string{"stat", "-c", "%Z %n", "--"}
+		for _, p := range batch {
+			if checkTargetPath(p) != nil || validateArgv([]string{"stat", p}) != nil {
+				return nil, false
+			}
+			argv = append(argv, p)
+		}
+		res, err := r.run(ctx, argv, DefaultCommandTimeout, 0)
+		if err != nil || len(res.Stdout) == 0 { // some are not there, and never all of them
+			return nil, false
+		}
+		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+			at, file, _ := strings.Cut(line, " ")
+			if n, err := strconv.ParseInt(at, 10, 64); err == nil {
+				out[file] = n
+			}
+		}
+	}
+	return out, true
+}
+
+func (l *localTransport) linkTimes(_ context.Context, paths []string) (map[string]int64, bool) {
+	out := map[string]int64{}
+	for _, p := range paths {
+		if fi, err := os.Lstat(p); err == nil && checkTargetPath(p) == nil {
+			out[p] = identityOf(fi).ctime
+		}
+	}
+	return out, true
 }
 
 // notThere notes that a file which the settings name is not there. It may have been there when the

@@ -133,6 +133,17 @@ func (f *fakeTransport) identify(ctx context.Context, paths []string) map[string
 	return out
 }
 
+// linkTimes gives a link the time that a test has set for it under its name with "link:" in front.
+func (f *fakeTransport) linkTimes(_ context.Context, paths []string) (map[string]int64, bool) {
+	out := map[string]int64{}
+	for _, p := range paths {
+		if at, ok := f.ctimes["link:"+p]; ok {
+			out[p] = at
+		}
+	}
+	return out, true
+}
+
 func (f *fakeTransport) resolvePath(ctx context.Context, p string) (string, error) {
 	if _, ok := f.overlay[p]; ok {
 		return p, nil

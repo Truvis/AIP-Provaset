@@ -341,6 +341,7 @@ func TestAskMariaDB(t *testing.T) {
 			p.argv = []string{"/usr/sbin/mariadbd", "--defaults-file=/etc/o.cnf", "--defaults-group-suffix=.a"}
 		}, want: "listens=nowhere+network"},
 		{name: "changed since the start", files: my("[mysqld]\nskip-networking\n"), libraries: none, late: []string{"/etc/mysql/conf.d/lab.cnf"}, want: "all=?"},
+		{name: "a link leads to another file now", files: map[string]string{"/etc/mysql/my.cnf": "-> /etc/x.cnf", "/etc/x.cnf": "[mysqld]\nskip-networking\n"}, late: []string{"link:/etc/mysql/my.cnf"}, want: "listens=?"},
 		{name: "changed, and the plugin is there", libraries: []string{"ha_connect.so"}, late: []string{"/etc/mysql/my.cnf"}, want: "plugin.connect=used plugin.spider=?"},
 		{name: "it does not run now", stopped: true, files: my("[mysqld]\nbind-address=127.0.0.1\n"), want: "listens=this_machine plugin.connect=?"},
 		{name: "a password", files: my("[mysqld]\npassword=" + marker + "\n" + marker + "\n[" + marker + "]\nx=" + marker + "\n"), libraries: none, want: "listens=network"},
