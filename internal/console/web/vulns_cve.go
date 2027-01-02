@@ -25,6 +25,7 @@ type cvePage struct {
 	// Head says how many machines have it, and NoData that nothing names the number.
 	Head          string
 	NoData        bool
+	NoContent     bool // nobody can say so yet
 	Watching      bool
 	Groups        []cveGroup
 	Fix           *Button
@@ -109,6 +110,7 @@ func (s *Server) cvePage(w http.ResponseWriter, r *Request) error {
 			break
 		}
 		// Without content nobody can say that there is no data about the number.
+		page.NoContent = true
 		page.Nothing = &Empty{Icon: "layers", Head: "The detection content is not loaded yet", Text: "Update it in the settings, then this page knows about the number."}
 		if status.Loading {
 			page.Nothing.Text = "That takes a moment after a start. Open this page again then."

@@ -586,15 +586,17 @@ func (s *Service) readContent(ctx context.Context, few bool) (c contentState, er
 			return s.content.Detections(ctx, by, core.DetectionFilter{Origin: core.OriginDetection}, p)
 		}, func(d core.DetectionRow) error { c.rows = append(c.rows, d); return nil })
 	}
+	if active, ok := s.content.(interface {
+		ActiveDetection(id string) *model.Detection
+	}); ok {
+		// Detection would search all version data as well, for each flaw of the report.
+		c.detail = active.ActiveDetection
+		return c, err
+	}
 	known := map[string]*model.Detection{}
-	active, quick := s.content.(core.ActiveContent)
 	c.detail = func(id string) *model.Detection {
 		if d, ok := known[id]; ok {
 			return d
-		}
-		if quick { // the page of a flaw looks through the version data of every system, for a second and more
-			known[id] = active.ActiveDetection(id)
-			return known[id]
 		}
 		d, err := s.content.Detection(ctx, by, id)
 		if err != nil {

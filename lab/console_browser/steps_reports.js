@@ -106,7 +106,7 @@ const steps = {
     await p.press("Keep as template"); await p.fill({ name: "For the auditor" }); await p.press("Save");
     ok((await p.tab.locator("main .own label").allInnerTexts()).some((x) => x.trim() === "For the auditor") && await p.tab.inputValue("#time") === "quarter", "a template opens with what was chosen");
     await p.go("/cve/CVE-2023-4911");
-    await p.press("Make a report"); await p.click("main .deskbar button.main"); await made(p);
+    await p.follow("Make a report"); await settled(p); await p.click("main .deskbar button.main"); await made(p);
     state.brief = last(p.tab.url()); await p.view("brief");
     const has = await load(p, lab.fresh("reports", "cve"), ok, "one CVE"), text = pdf.text(has.pdf).replace(/\s+/g, " ");
     ok(/CVE-2023-4911/.test(text) && /not known/i.test(text), "the report names the flaw and what is not known", text.slice(0, 900));

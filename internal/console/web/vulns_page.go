@@ -1064,6 +1064,12 @@ func (p *vulnPage) events(now time.Time) {
 			x.Quote = core.Visible(e.Text, 1000)
 		case core.VulnOpenedAgain:
 			x.Text, x.Quote = cmp.Or(who, "The end of the exception")+" opened it again", core.Visible(e.Text, 1000)
+		case core.VulnAskedNow:
+			if x.Text, x.Quote = cmp.Or(who, "Somebody")+" asked to accept the risk", core.Visible(e.Text, 1000); !e.Until.IsZero() {
+				x.Text += " until " + longDay(e.Until)
+			}
+		case core.VulnRefusedNow:
+			x.Text, x.Quote = cmp.Or(who, "Somebody")+" refused to accept it, so it stays open", core.Visible(e.Text, 1000)
 		case core.VulnClosedNow:
 			x.Text = "Fixed, a scan has read it"
 		case core.VulnTask:

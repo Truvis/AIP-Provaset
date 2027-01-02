@@ -236,6 +236,14 @@ func TestWhatWaitsDoesNotHideARepair(t *testing.T) {
 	if len(history) != 2 || history[0].Step != core.ThingFixed || history[0].CVEs != 2 || history[0].Left != 1 || history[1].Step != core.ThingNew {
 		t.Errorf("the history of the machine: %+v", history)
 	}
+	// The proof for an auditor: one machine still needs it, and the two that wait do not.
+	b.scanned(b.machine("web-04"), "digest-1", append(update, waits)...)
+	proofs := ask(b, func(r core.Reader) ([]core.VulnProof, error) {
+		return s.Proven(bg, r, nil, benchStart.Add(-time.Hour), b.now().Add(time.Hour))
+	})
+	if len(proofs) != 1 || len(proofs[0].On) != 1 || proofs[0].Left != 1 {
+		t.Errorf("the proof: %+v", proofs)
+	}
 }
 
 // A setting that stands in the way of one flaw is named, also where the package has many more: it

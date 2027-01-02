@@ -984,8 +984,8 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 		if err != nil {
 			return d, err
 		}
-		if len(asked) > 0 {
-			d.Asked = &asked[0]
+		if i := slices.IndexFunc(asked, Request.open); i >= 0 {
+			d.Asked = &asked[i]
 		}
 		if d.People.People, err = people(ctx, r, worker); err != nil {
 			return d, err
@@ -1288,6 +1288,20 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 			if slices.Contains([]TaskEventKind{TaskCreated, TaskMoved, TaskAssigned, TaskDated, TaskNotFixed}, e.Kind) {
 				d.Events = append(d.Events, VulnEvent{At: e.At, Kind: VulnTask, By: e.By, Task: &e})
 			}
+		}
+	}
+	asked, err := r.RequestsOfFix(ctx, t.Key)
+	if err != nil {
+		return err
+	}
+	for _, q := range asked[:min(len(asked), most)] { // who asked has to find the answer
+		d.Events = append(d.Events, VulnEvent{At: q.At, Kind: VulnAskedNow, By: q.By, Text: q.Text, Until: q.Until})
+		if !q.open() && q.Answer != answerYes {
+			e := VulnEvent{At: q.AnsweredAt, Kind: VulnRefusedNow, By: q.AnsweredBy}
+			if q.Answer != answerNo {
+				e.Text = q.Answer
+			}
+			d.Events = append(d.Events, e)
 		}
 	}
 	if !t.FirstSeenAt.IsZero() {
@@ -1827,7 +1841,7 @@ func (s *VulnService) AskToAccept(ctx context.Context, p Principal, key, reason 
 		if err != nil {
 			return err
 		}
-		if len(open) > 0 {
+		if open = slices.DeleteFunc(open, func(q Request) bool { return !q.open() }); len(open) > 0 {
 			return Conflictf("%s asked this already. It waits for an answer.", Visible(open[0].By.Name, 60))
 		}
 		q = Request{ID: NewID(), Kind: RequestAccept, FixKey: t.Key, About: t.Name, Text: strings.TrimSpace(reason), Until: until.UTC(), By: p.Actor(), At: now, UserID: p.UserID}
@@ -1853,6 +1867,13 @@ func (s *VulnService) AskToAccept(ctx context.Context, p Principal, key, reason 
 		return tx.AddAudit(ctx, e)
 	})
 }
+
+// The answers to a question whether a risk can be accepted. A refusal can have a text of its own
+// in the place of the second.
+const answerYes, answerNo = "Yes", "No"
+
+// open reports whether nobody has answered a question yet.
+func (q Request) open() bool { return q.AnsweredAt.IsZero() }
 
 func (s *VulnService) AnswerAsked(ctx context.Context, p Principal, key, id string, yes bool, text string) error {
 	if err := p.Require(RoleOperator); err != nil {
@@ -1882,8 +1903,8 @@ func (s *VulnService) AnswerAsked(ctx context.Context, p Principal, key, id stri
 		if !q.AnsweredAt.IsZero() {
 			return Conflictf("This question has an answer from %s already.", Visible(q.AnsweredBy.Name, 60))
 		}
-		if q.Answer = cmp.Or(text, "No"); yes {
-			q.Answer = cmp.Or(text, "Yes")
+		if q.Answer = cmp.Or(text, answerNo); yes {
+			q.Answer = answerYes
 			if err := CheckExceptionTerms(q.Text, q.Until, now); err != nil {
 				return err
 			}

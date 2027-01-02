@@ -4,6 +4,7 @@
 const fs = require("fs"), path = require("path");
 const { signedIn } = require("./steps_begin.js").help;
 const { CVE, choose } = require("./steps_machine.js").help;
+const { api } = require("./steps_life.js").help;
 const { NET, run, until } = require("./lab.js");
 
 const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
@@ -25,6 +26,7 @@ async function open(p, words, query = "") {
 const steps = {
   async exception({ person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
+    if (state.accepted) { await p.go(state.accepted); await choose(p, "main #status", "open"); delete state.accepted; } // from an earlier run
     const before = await toFix(p);
     const at = await open(p, "Perl is out of date");
     const sev = await p.text("main .vh .tags");
@@ -68,7 +70,7 @@ const steps = {
     ok(/L\. Costa asks to accept the risk/.test(await p.text("main .ctl")) && /Can it wait\?/.test(await p.text("main .ctl")), "who decides sees the question on the page", await p.text("main .ctl"));
     await p.press("Refuse");
     ok(/Refused, it stays open/.test(await p.text("body")) && await toFix(p) === before - 1, "refused, it stays open");
-    await v.go(other); await v.view("asked-answer"); ok(/refused/i.test(await v.text("main #activity")), "and who asked reads the answer", await v.text("main #activity"));
+    await v.go(other); await v.view("asked-answer"); ok(/J\. Hale refused/.test(await v.text("main #activity")), "and who asked reads the answer", await v.text("main #activity"));
   },
 
   async search({ person, state, ok }) {
@@ -77,11 +79,13 @@ const steps = {
     await p.tab.keyboard.press("/");
     await p.tab.keyboard.type("openss"); await p.tab.waitForSelector(".sug a"); await p.view("search-suggest", { full: false });
     ok(/OpenSSH is out of date/.test(await p.text(".sug")), "the list below the field has what somebody begins to type", await p.text(".sug"));
+    const cut = await p.tab.evaluate(() => [...document.querySelectorAll(".sug a b")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
+    ok(!cut.length, "and each name is whole", cut);
     await p.tab.locator(".find input").fill(CVE.toLowerCase());
     await Promise.all([p.tab.waitForURL(new RegExp("/cve/" + CVE)), p.tab.keyboard.press("Enter")]);
     await p.look();
     ok(/machines have it/.test(await p.text()), "a CVE leads to its answer for every machine", (await p.text()).slice(0, 300));
-    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /OpenSSL is out of date/], ["sshd", /sshd|OpenSSH/i], ["22", /22/], ["Web team", /web-0\d/], ["discovery", /Discovery/], ["host keys", /[Hh]ost keys|Logins and keys/], ["nothing-has-this-name", /Nothing has this name/]]) {
+    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /OpenSSL is out of date/], ["sshd", /sshd|OpenSSH/i], ["22", /22/], ["Web team", /Owners and tags[\s\S]*Web team\s+\d+ machines/], ["discovery", /Discovery/], ["host keys", /[Hh]ost keys|Logins and keys/], ["nothing-has-this-name", /Nothing has this name/]]) {
       await p.go(`/search?q=${encodeURIComponent(q)}`);
       await p.view("search-" + q.replace(/\W+/g, "-"));
       ok(want.test(await p.text()), `the search for ${q}`, (await p.text()).slice(0, 300));
@@ -93,13 +97,15 @@ const steps = {
 
   async "due-dates"({ person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
-    await p.go("/settings/due-dates"); await p.view("due-dates");
+    await p.go("/settings/due-dates");
+    if (!/No due dates are set/.test(await p.text())) { await p.tab.locator("main .panel-h .sure > summary").click(); await p.press("Switch them off"); await p.go("/settings/due-dates"); } // from an earlier run
+    await p.view("due-dates");
     ok(/No due dates are set/.test(await p.text()), "no date is there before somebody wants them");
     await p.tab.selectOption("main [name=critical-all]", "7");
     await p.press("Show what changes");
     await p.shot("due-dates-preview", { full: true });
     ok(/Nothing is saved yet/.test(await p.text("main .result")), "what would change comes first", await p.text("main .result"));
-    await p.go("/vulnerabilities"); ok(await p.tab.locator("main .t-v .right:not(:has(.none))").count() === 1, "and nothing has changed yet: one date stands there, which a person has set", await p.text("main .t-v"));
+    await p.go("/vulnerabilities"); ok(await p.tab.locator("main .t-v .right:not(:has(.none))").count() === 0, "and nothing has changed yet", await p.text("main .t-v"));
     await p.go("/settings/due-dates"); await p.tab.selectOption("main [name=critical-all]", "7");
     await p.press("Switch on");
     if (await p.tab.locator("main input[type=password]").count()) { await p.tab.locator("main input[type=password]").first().fill(state.passwords[p.name]); await p.click("main .btn.main"); }
@@ -116,7 +122,7 @@ const steps = {
   async exports({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
     const fix = await toFix(p), waits = number(await p.text("main .head .sub"), /([\d,]+) waits?\b/) || 0;
-    await p.go("/machines", { look: false }); const machines = number(await p.text("main .foot .count"), /of ([\d,]+)/) ?? await p.tab.locator("main .ml tbody tr").count();
+    await p.go("/machines", { look: false }); const machines = await p.tab.locator("main .ml tbody tr").count();
     await p.go("/reports?type=data"); await p.shot("report-data", { full: true });
     const dir = lab.fresh("exports");
     for (const format of ["csv", "xlsx"]) {
@@ -132,8 +138,9 @@ const steps = {
     const of = (word) => rows[Object.keys(rows).find((n) => word.test(n))];
     ok(of(/to-fix|vulnerab/i) >= fix, "a list of what to fix, with as many lines as the page has", [rows, fix, waits]);
     ok(of(/machine/i) === machines, "a list of the machines, with as many lines as the page has", [rows, machines]);
-    // The old links to a file lead here.
-    await p.go("/findings/export?format=csv&state=open"); ok(/\/reports/.test(p.tab.url()) && p.answer.status() === 200, "an old link to a file leads to the place that makes them", p.tab.url());
+    // An old link to a file gives the file: it stands in scripts and in bookmarks.
+    const old = await p.file("/findings/export?format=csv&state=open");
+    ok(old.status === 200 && records(old.data.toString("utf8")) - 1 === (await api(p, "/api/v1/findings/counts?state=open")).total, "an old link to a file still gives all open findings", [old.status, old.name, records(old.data.toString("utf8"))]);
   },
 };
 

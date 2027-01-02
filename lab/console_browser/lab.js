@@ -179,6 +179,8 @@ networks:
   async start() {
     this.compose("up", "-d", "--no-build", "--pull", "never");
     await until("the console", 120, () => run("docker", ["exec", `${NAME}-console`, "/usr/local/bin/provaset", "console", "health", "--config", "/console/console.yaml"]).code === 0);
+    // It answers before it has checked the content of an earlier run.
+    if (fs.existsSync(this.file("state.json"))) await until("the content", 120, () => /content .*is in use/.test(this.log().split(" is ready at ").at(-1)));
   }
 
   /* Starts it again, as after an update of the program. */
