@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 added threat_reports to findings and bundles of kind intel to content. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 added in_use to findings, and to_fix and inventory to targets. 1.5 added applies to findings and conditions to targets, and the severity and the order of to_fix follow the answers. 1.6 added tried and automatic to findings, unread to to_fix, tried to targets, and tests and added to content. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 added threat_reports to findings and bundles of kind intel to content. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 added in_use to findings, and to_fix and inventory to targets. 1.5 added applies to findings and conditions to targets, and the severity and the order of to_fix follow the answers. 1.6 added tried and automatic to findings, unread to to_fix, tried to targets, and tests and added to content. 1.7 added tree_version, not_compared and settings to the kernel of an inventory, the word new_build for how something is in use, and rates to automatic. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -73,6 +73,17 @@
         "properties": {
           "content": {"properties": {"tests": false, "added": false}},
           "targets": {"items": {"properties": {"tried": false, "to_fix": {"items": {"properties": {"unread": false}}}, "findings": {"items": {"properties": {"tried": false, "automatic": false, "applies": {"properties": {"unread": false}}}}}}}}
+        }
+      }
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]}}},
+      "then": {
+        "properties": {
+          "targets": {"items": {"properties": {
+            "inventory": {"properties": {"kernel": {"properties": {"tree_version": false, "not_compared": false, "settings": false}}}},
+            "findings": {"items": {"properties": {"automatic": {"properties": {"rates": false}}}}}
+          }}}
         }
       }
     }

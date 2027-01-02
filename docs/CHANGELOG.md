@@ -56,7 +56,7 @@ Everything that stands under 0.6.0 below holds here too.
 
 ### For programs that read the reports and the API
 
-- `kernel_parts` of a target has `tree_version`, `not_compared` and `settings`, and `how` of a use can be `new_build`. The version of a report stays 1.6.
+- **Reports have the version 1.7.** The kernel of an inventory has `tree_version`, `not_compared` and `settings`, `how` of a use can be `new_build`, and `automatic` of a finding can have `rates`.
 
 ## Engine 0.6.0, not released yet
 
