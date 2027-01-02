@@ -108,7 +108,8 @@ def ask(work: Path, cve: str, container: str, scanner: Scanner, *, name: str, wh
         raise PipelineError(f"--says is one of {', '.join(WORDS)}, and --because gives the reason in one sentence")
     if len(name.strip()) < 3 or len(what.strip()) < 10:
         raise PipelineError("an attempt has a name, and one sentence about what was changed")
-    flaw, lab = Flaw(work, cve), lab or Lab(scanner, jobs=1)
+    flaw = Flaw(work, cve)
+    lab = engine.same_images(lab or Lab(scanner, jobs=1), flaw.folder)
     lab.images |= {name_: picture["tag"] for name_, picture in flaw.pictures.items()}
     kit, image, number = _recipe(flaw, lab, container)
     look = kit.look(arguments) if arguments else kit.look_file(file or kit.main)
@@ -142,7 +143,8 @@ def ask_kernel(work: Path, cve: str, scanner: Scanner, *, name: str, what: str, 
         raise PipelineError(f"{cve} has no check that passed the gate")
     if len(name.strip()) < 3 or len(what.strip()) < 10:
         raise PipelineError("an attempt has a name, and one sentence about what was changed")
-    flaw, lab = Flaw(work, cve), lab or Lab(scanner, jobs=1)
+    flaw = Flaw(work, cve)
+    lab = engine.same_images(lab or Lab(scanner, jobs=1), flaw.folder)
     lab.images |= {name_: picture["tag"] for name_, picture in flaw.pictures.items()}
     machines = vm.Machines(lab, vm.plan_of(slots_of(flaw.form)), path)
     kernel = vm.FIXED if fixed else vm.KERNEL

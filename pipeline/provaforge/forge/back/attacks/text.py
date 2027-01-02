@@ -101,7 +101,9 @@ def spelling(kit: Kit) -> Iterator[Case]:
         safe = kit.safe_line()
     except MaterialError:
         safe = None
-    last = [line for line in m.open_lines() if line[1] is not None and line[0] in {p["key"] for p in m.clauses[-1]}][-1]
+    last = next((line for line in reversed(m.open_lines()) if line[1] is not None and line[0] in {p["key"] for p in m.clauses[-1]}), None)
+    if last is None:
+        return  # the flaw is open where a line is missing, so there is none to write in another way
     ini = formats.style(kit.program) == "ini"
     for klass, step, note, write in _tricks(kit):
         if safe:
