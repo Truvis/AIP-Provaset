@@ -65,7 +65,7 @@ def shapes_of(fact: str) -> list[str]:
 def questions(programs: Iterable[str]) -> str:
     """The questions that a reader of these programs can use."""
     mine = set(programs)
-    out = ["No setting of a server can be asked that no question here names.", ""]
+    out = []
     for fact, (values, words) in QUESTIONS.items():
         if fact in _FOR and not _FOR[fact] & mine:
             continue
@@ -224,7 +224,15 @@ def hear(folder: Path, asked: dict[str, list[str]], known: Conditions, sources: 
     if not path.is_file():
         return None
     out = Heard()
-    text = {_row(line) for file in folder.glob("part-*.md") for line in file.read_text(encoding="utf-8").splitlines()}
+    text: set[str] = set()
+    code: set[str] = set()  # the lines between fences. What lets a flaw be shut has to stand there, and not in its description
+    for file in folder.glob("part-*.md"):
+        inside = False
+        for line in file.read_text(encoding="utf-8").splitlines():
+            inside = not inside if line.startswith("```") else inside
+            text.add(_row(line))
+            if inside and not line.startswith(("```", "=== ", "--- ", "+++ ", "@@")):
+                code.add(_row(line))
     try:
         said = read_json(path)
         flaws = {str(one["flaw"]): one for one in said["flaws"]}
@@ -268,6 +276,9 @@ def hear(folder: Path, asked: dict[str, list[str]], known: Conditions, sources: 
         row = _row(reading.line)
         if any(groups is not None for groups in takes.values()) and (len(row) < 8 or row not in text):
             reading.wrong = "the line that shows it stands nowhere"
+            continue
+        if row not in code and any(calm(groups, conditions) for groups in takes.values()):
+            reading.wrong = "a condition that shuts the flaw out, and no line of the code for it"
             continue
         reading.takes = {letter: takes[letter] for letter in letters}
     return out

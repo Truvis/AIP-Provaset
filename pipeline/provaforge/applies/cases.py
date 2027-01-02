@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from . import blocks, repairs
+from . import blocks, repair, repairs
 from .blocks import Block, File, Place, Sight
 from .pages import Page
 from .repairs import Repair
@@ -87,6 +87,7 @@ def touched(diff: str, sight: Sight) -> tuple[list[Spot], list[str]]:
         some = changes(diff)
     except ValueError:
         return [], ["the repair cannot be read"]
+    by_file = {path: t.names for path, t in repair.touched(diff).items()}
     for change in some:
         old = (change.old or "").partition("/")[2] or change.old
         new = (change.new or "").partition("/")[2] or change.new
@@ -106,8 +107,12 @@ def touched(diff: str, sight: Sight) -> tuple[list[Spot], list[str]]:
         for start, body, *_ in change.hunks:
             before = [row[1:] for row in body if row[0] != "+"]
             at = _anchor(file.lines, before, start - 1)
-            if at is None:
-                lost.append(f"{path} at line {start}")
+            if at is None:  # other lines than these. The function can be there all the same
+                mine = [b for name in sorted(by_file.get(path, by_file.get(old)) or ()) for b in file.named(name)]
+                for block in mine:
+                    spots.setdefault((block.path, block.name, block.first), Spot(block))
+                if not mine:
+                    lost.append(f"{path} at line {start}")
                 continue
             line = at
             for row in body:

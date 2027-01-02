@@ -64,7 +64,8 @@ A scanner has found programs with these flaws on servers. For each flaw, say wha
 5. "Off by default" is no condition until a question below can show that it is off. No question fits? Make a condition of the shape `person`. It can only say "Only if", and that is honest.
 6. Never take the answer of the flaw before. Neighbours in one file differ, and this was the cause of most mistakes so far.
 7. A repair called "a guess" was found by its words. Look whether it is about this flaw. If it is not, leave it aside.
-8. You cannot see it in these files? Then null.
+8. Is the code of a flaw not in one of the versions, because it came later? The answer for that letter is `package-has-the-newer-code`.
+9. You cannot see it in these files? Then null.
 
 ## Versions
 
@@ -78,7 +79,9 @@ A scanner has found programs with these flaws on servers. For each flaw, say wha
 
 ## Questions for a new condition
 
-Take one that exists when it says the same. {questions}
+Take one that exists when it says the same. Only these can be asked:
+
+{questions}
 
 ## The answer
 
@@ -282,15 +285,18 @@ def conditions_for(known: dict[str, dict[str, Any]], uses: dict[str, set[str]], 
     out = {}
     for name, c in known.items():
         fact = c.get("fact") or {}
+        if name == NOT_IN_IT:
+            out[name] = c
         if c["shape"].startswith("kernel") or uses.get(name) == {"linux"}:
             continue
-        general = c["shape"] in ("person", "accounts") and (len(uses.get(name, ())) > 1 or uses.get(name, set()) & mine)
+        general = c["shape"] in ("person", "accounts") and (len(uses.get(name, ())) > 2 or uses.get(name, set()) & mine)
         about = uses.get(name, set()) & mine or fact.get("name") in mine or any(re.fullmatch(p.replace("*", ".*"), b) for p in fact.get("names", ()) for b in binaries) or fact.get("fact") == "instances" and fact.get("name") in SERVERS and SERVERS[fact["name"]] in mine
-        if c["shape"] != "not-read-yet" and (general or about):
+        if c["shape"] not in ("not-read-yet", "build-part") and (general or about):
             out[name] = c
     return out
 
 
+NOT_IN_IT = "package-has-the-newer-code"  # a flaw that came with a later version. Nobody has proven it, so it says "Only if"
 # The program behind the name of a server in the fact "instances". A name that is not here is that of the program.
 SERVERS = {"sshd": "openssh"}
 
