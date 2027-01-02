@@ -171,7 +171,7 @@ The unit is one machine and one detection id. Version-only findings from row bun
 | Listed verdict, no finding yet | New finding, `open`, first seen now |
 | Listed verdict, finding is open | Update. A changed verdict, version or priority is an event in the history |
 | Listed verdict, finding was `resolved` or `retired` | `open` again, counted as reopened, first seen stays |
-| Evaluated, result `not_affected` or `not_applicable` | `resolved`, with the reason (fixed version installed, package gone, below the introduced version) |
+| Evaluated, result `not_affected` or `not_applicable` | `resolved`, with the reason (fixed version installed, package gone, below the introduced version). `ruled_out` when the machine is as it was: another content says so, or the version could be read for the first time. That is no repair, and no proof and no number of fixed things has it |
 | Detection was in the content but not evaluated here (failed, skipped, or no probe for a web target) | Nothing changes. The finding is marked "not checked in the last scan" |
 | Detection is no longer in the content (removed or revoked) | `retired`, not resolved, and shown as such |
 | Version data: the package was compared with a row of the release that it is from and has the fix, or it is gone | `resolved`, with the reason |

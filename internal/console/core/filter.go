@@ -339,7 +339,7 @@ func EncodeDetectionFilter(f DetectionFilter) url.Values {
 			q.Set(name, v)
 		}
 	}
-	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "probe": f.Probe, "conditions": f.Conditions, "found": f.Found} {
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "automatic": f.Automatic, "probe": f.Probe, "conditions": f.Conditions, "found": f.Found} {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
@@ -363,6 +363,7 @@ func ParseDetectionFilter(q url.Values, ignore ...string) (DetectionFilter, erro
 	one(&p, "attacks", &f.Attacks, model.Attacks())
 	p.flag("kev", &f.KEV)
 	p.flag("reviewed", &f.Reviewed)
+	p.flag("automatic", &f.Automatic)
 	p.flag("probe", &f.Probe)
 	p.flag("conditions", &f.Conditions)
 	p.flag("found", &f.Found)

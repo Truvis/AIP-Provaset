@@ -843,12 +843,15 @@ func (t *tx) VulnHistory(ctx context.Context, days []core.Day) ([]core.SeverityC
 }
 
 func (t *tx) FirstScanDay(ctx context.Context) (core.Day, error) {
-	var when time.Time
-	err := t.db.QueryRowContext(ctx, "SELECT coalesce(min(finished_at), 0) FROM scans INDEXED BY scans_finished WHERE finished_at > 0 AND kind = 'scan'").Scan(at{&when})
+	when, err := t.FirstScanAt(ctx)
 	if err != nil || when.IsZero() {
 		return "", err
 	}
 	return core.DayOf(when), nil
+}
+
+func (t *tx) FirstScanAt(ctx context.Context) (when time.Time, err error) {
+	return when, t.db.QueryRowContext(ctx, "SELECT coalesce(min(finished_at), 0) FROM scans INDEXED BY scans_finished WHERE finished_at > 0 AND kind = 'scan'").Scan(at{&when})
 }
 
 func (t *tx) RequestsOfFix(ctx context.Context, key string) ([]core.Request, error) {

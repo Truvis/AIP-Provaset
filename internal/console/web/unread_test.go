@@ -221,9 +221,51 @@ func TestAnOldAutomaticPartIsLate(t *testing.T) {
 	if p, _ := automaticRow(demo.Now, a); !p.Bad || !strings.HasPrefix(p.Sub, "Good until ") || !strings.HasSuffix(p.Sub, "nothing newer came.") || p.Value != "3" {
 		t.Errorf("%+v", p)
 	}
-	a.Status, a.Reason = model.BundleLastGood, "the source does not answer"
-	if p, _ := automaticRow(demo.Now, a); !p.Bad || !strings.HasSuffix(p.Sub, "The source does not answer") {
+	a.Status, a.Reason = model.BundleLastGood, `content pull from https://example.org: cannot fetch index.json: Get "https://example.org/index.json": dial tcp 192.0.2.1:443: connect: connection refused`
+	if p, _ := automaticRow(demo.Now, a); !p.Bad || !strings.HasSuffix(p.Sub, "The source does not answer.") {
 		t.Errorf("%+v", p)
+	}
+	// Before its date the line says which ones are in use, and no address and no raw error.
+	a.ExpiresAt = demo.Now.AddDate(0, 0, 9)
+	if p, _ := automaticRow(demo.Now, a); !p.Bad || !strings.HasPrefix(p.Sub, "The source does not answer. In use are those made ") || strings.Contains(p.Sub, "tcp") {
+		t.Errorf("%+v", p)
+	}
+	// Whoever has them in the first part already is told so, and gets a list of the others alone.
+	a = &model.AddedInfo{Status: model.BundleCurrent, GeneratedAt: demo.Now, DetectionsSkipped: []model.SkippedDetection{{ID: "CVE-1", Reason: "the part that persons have read answers for it, with CVE-1"}, {ID: "CVE-2", Reason: "lint: x"}}}
+	if p, _ := automaticRow(demo.Now, a); p.Value != "None" || p.Href != "" || p.Bad || !strings.HasSuffix(p.Sub, ". 1 more is in the content already") {
+		t.Errorf("%+v", p)
+	}
+	a.DetectionsLoaded = 2
+	if p, _ := automaticRow(demo.Now, a); p.Value != "2" || p.Href != "/settings/content/checks?automatic=true" {
+		t.Errorf("%+v", p)
+	}
+}
+
+// "Update now" says what it did to the daily checks: with the version of the first part alone it
+// said that everything is the newest, also when the source did not answer and when new ones came.
+func TestUpdateNowSaysWhatItDidToTheDailyChecks(t *testing.T) {
+	part := func(version int64, n int, status model.BundleStatus, reason string) *model.AddedInfo {
+		return &model.AddedInfo{ContentVersion: version, DetectionsLoaded: n, Status: status, Reason: reason}
+	}
+	had := part(1, 16, model.BundleCurrent, "")
+	for _, c := range []struct {
+		before, after *model.AddedInfo
+		lead          string
+		stop          bool
+	}{
+		{nil, nil, "", false},
+		{had, had, "", false},
+		{had, part(2, 18, model.BundleCurrent, ""), "2 new daily checks", false},
+		{had, part(2, 15, model.BundleCurrent, ""), "1 daily check was taken back", false},
+		{had, part(2, 16, model.BundleCurrent, ""), "The daily checks are new", false},
+		{nil, part(2, 1, model.BundleCurrent, ""), "1 new daily check", false},
+		{had, part(1, 16, model.BundleLastGood, "invalid index: it has 45 detections that the copy of 2027-01-01 does not have, and a program makes at most 36 in that time"), "The daily checks were not updated", true},
+		{nil, part(0, 0, model.BundleMissing, "index signature does not verify"), "The daily checks were not updated", true},
+	} {
+		f, ok := addedFlash(c.before, c.after)
+		if ok != (c.lead != "") || f.Lead != c.lead || f.Stop != c.stop || c.stop && f.Text == "" {
+			t.Errorf("%+v to %+v: %+v, %v", c.before, c.after, f, ok)
+		}
 	}
 }
 

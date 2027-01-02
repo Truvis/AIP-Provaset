@@ -289,7 +289,7 @@ func about(f *model.Finding, a model.AffectedPackage) bool {
 
 // onlyVersion is a flaw that takes nothing but the version, as somebody has found who studied it.
 func (j *Judge) onlyVersion(f *model.Finding) []item {
-	return append([]item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse)...)
+	return append([]item{j.own(f, model.ConditionThere, model.VersionHasIt, "", "", "", false)}, j.notThere(f.InUse)...)
 }
 
 // own is the condition that a finding has of its own. That of a detection which no person has read
@@ -342,7 +342,7 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 	case f.Verdict == model.VerdictPotential:
 		return []item{own(model.ConditionNotRead, "The machine has the version with the flaw", "Only seen from outside.", "", false)}
 	case f.Basis == model.BasisTriedOpen: // the test stands in front (trial)
-		return append([]item{own(model.ConditionThere, "The version has the flaw", "", "", false)}, proven...)
+		return append([]item{own(model.ConditionThere, model.VersionHasIt, "", "", false)}, proven...)
 	case f.Kind == model.FindingPlatform || f.Basis == model.BasisPlatformEOL || f.Basis == model.BasisRetired:
 		return []item{own(model.ConditionThere, "It gets no repairs any more", "", "", false)}
 	case f.Verdict == model.VerdictExposed && len(missing) > 0: // a setting can stand in the way, and nobody could look

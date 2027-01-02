@@ -497,6 +497,30 @@ func TestListsAboutAttacksAreMissing(t *testing.T) {
 	}
 }
 
+// When one of the two lists is there, what it names is known, and there can be more.
+type oneList struct{ core.Vulnerabilities }
+
+func (n oneList) List(ctx context.Context, p core.Principal, f core.VulnFilter, page int) (core.VulnList, error) {
+	l, err := n.Vulnerabilities.List(ctx, p, f, page)
+	l.AttacksMissing = model.AttackOneList
+	return l, err
+}
+
+func (n oneList) Home(ctx context.Context, p core.Principal) (core.Home, error) {
+	h, err := n.Vulnerabilities.Home(ctx, p)
+	h.AttacksMissing = model.AttackOneList
+	return h, err
+}
+
+func TestOneListAboutAttacksIsThere(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.s.opts.Services.Vulnerabilities = oneList{v.s.opts.Services.Vulnerabilities}
+	v.get("/").has(t, 200, "Used in attacks, or more").hasNot(t, "Used in attacks: not known", "no lists about attacks")
+	if a := v.get("/vulnerabilities").has(t, 200, "Only CISA's list of attacked flaws was read"); !strings.Contains(a.Body, `value="attacked"`) {
+		t.Error("the list does not offer what the list of CISA names")
+	}
+}
+
 // 5: who takes care of a part says so: "2 of 48 machines". Nobody has the rest.
 func TestCareOfAPart(t *testing.T) {
 	a := core.Assignee{Team: &core.TeamRef{ID: "x", Name: "Back office"}}

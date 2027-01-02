@@ -241,7 +241,9 @@ func (b *builder) headline() (string, []Span) {
 	}
 	add(b.filterWords())
 	if n.ToFix > 0 {
-		if missing := b.attacksMissing(); missing != "" {
+		if missing := b.attacksMissing(); missing != "" && n.Attacked > 0 {
+			add(num(n.Attacked) + " of " + num(n.ToFix) + " " + is(n.Attacked, "is", "are") + " used in attacks, and there can be more: " + core.AttacksMissingText(d.Content.AttacksMissing) + ".")
+		} else if missing != "" {
 			add(missing)
 		} else if n.ToFix == 1 {
 			add(is(n.Attacked, "It is used in attacks.", "It is not known to be used in attacks."))

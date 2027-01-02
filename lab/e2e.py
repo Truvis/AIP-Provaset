@@ -440,7 +440,6 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
     everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
     out = {"detections": list(detections), "fixtures": {}, "limits": load_limits(doc.get("limits"), path, detections)}
-    everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
     for name in fixture_names:
         entry = fixtures[name]
         if not isinstance(entry, dict) or not isinstance(entry.get("verdicts"), dict):

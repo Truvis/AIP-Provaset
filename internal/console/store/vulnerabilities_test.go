@@ -586,6 +586,20 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 	look("somebody names another version", "Not reviewed: Nothing to do", "1.5", false, 1, "1.5")
 	save(t, s, found(b, "CVE-2099-0001", "A flaw in openssh", "1.4"))
 	look("the version data has the flaw on another machine", "A flaw in openssh", "1.5", false, 1, "1.4", "1.5")
+	// The machines of each group of detections, all in one pass.
+	each := get(t, s, func(r core.Reader) ([]int, error) {
+		return r.MachinesWithEach(ctx, map[string][]int{"CVE-2099-0001": {0, 2}, "CVE-2099-0002": {2}, "CVE-2099-9999": {1}}, 4)
+	})
+	for i, ids := range [][]string{{"CVE-2099-0001"}, {"CVE-2099-9999"}, {"CVE-2099-0001", "CVE-2099-0002"}, nil} {
+		if n := get(t, s, func(r core.Reader) (int, error) {
+			return r.MachinesWith(ctx, func(id string) bool { return slices.Contains(ids, id) })
+		}); each[i] != n {
+			t.Errorf("group %d has %d machines at once and %d alone", i, each[i], n)
+		}
+	}
+	if !slices.Equal(each, []int{2, 0, 2, 0}) {
+		t.Errorf("%v machines", each)
+	}
 	update(t, s, func(tx core.Tx) error {
 		if err := tx.SaveUse(ctx, b.ID, map[string]core.SeenUse{"CVE-2099-0001": {Applies: &model.Applies{Answer: core.AnswerYes, Why: "it on. Not reviewed", Unread: true}}}); err != nil {
 			return err

@@ -267,6 +267,9 @@ func takenOf(f Finding, taken [][]model.ConditionRead, told bool) (out []Applies
 			continue
 		}
 		c := one[by]
+		if c.Shape == model.ShapeCheck && state == ConditionThere && c.Asks == model.UnreadTitle+model.VersionHasIt {
+			continue // the line about the version says it, and the answer says whose word it is
+		}
 		if c.Shape == model.ShapeTried {
 			continue // a page shows the tests themselves (Grounds.TriedFor)
 		}

@@ -1520,11 +1520,11 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 	}
 	if !t.FirstSeenAt.IsZero() {
 		e := VulnEvent{At: t.FirstSeenAt, Kind: VulnFound}
-		if first, err := r.FirstScanDay(ctx); err != nil {
+		first, err := r.FirstScanAt(ctx)
+		if err != nil {
 			return err
-		} else {
-			e.First = first == DayOf(e.At)
 		}
+		e.First = !first.IsZero() && !e.At.After(first) // a second scan on the same day is another one
 		d.Events = append(d.Events, e)
 	}
 	if !t.FixedAt.IsZero() {

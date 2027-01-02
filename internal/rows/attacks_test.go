@@ -155,7 +155,7 @@ func TestOldDataIsNoAnswer(t *testing.T) {
 	// One of the two lists alone is not enough, and neither is a content of
 	// version 1, which knows the exploited ones and nothing else.
 	only := data(nil, attackFileOf(t, model.FeedKEV, "2026-12-25", kevLine))
-	if m := only.AttacksAt(attackNow).Mark("CVE-2024-1111", true); m.Answer != model.AttackNotKnown || m.Missing != "no_data" {
+	if m := only.AttacksAt(attackNow).Mark("CVE-2024-1111", true); m.Answer != model.AttackNotKnown || m.Missing != "one_list" {
 		t.Errorf("%+v", m)
 	}
 	var none *Data

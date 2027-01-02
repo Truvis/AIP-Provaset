@@ -248,17 +248,76 @@ func automaticRow(now time.Time, a *model.AddedInfo) (row contentRow, ok bool) {
 	if a == nil {
 		return row, false
 	}
-	row = contentRow{Name: "Automatic checks", Sub: core.AutomaticDetection + ". Made " + momentIn(now, a.GeneratedAt), Value: num(a.DetectionsLoaded), Href: "/settings/content/checks"}
-	if a.Status == model.BundleMissing {
-		row.Sub, row.Value, row.Href = core.AutomaticDetection, "None", ""
+	made := momentIn(now, a.GeneratedAt)
+	row = contentRow{Name: "Daily checks", Sub: core.AutomaticDetection + ". Made " + made, Value: num(a.DetectionsLoaded), Href: "/settings/content/checks?automatic=true"}
+	if n := alreadyThere(a); n > 0 {
+		row.Sub += ". " + count(n, "more is", "more are") + " in the content already"
 	}
+	if a.DetectionsLoaded == 0 {
+		row.Value, row.Href = "None", ""
+	}
+	why := ""
 	if a.Status != model.BundleCurrent {
-		row.Bad, row.Sub = true, core.Visible(sentence(a.Reason), 300)
+		why = addedWords(a.Reason) + "."
+		if row.Bad, row.Sub = true, why; a.Status != model.BundleMissing {
+			row.Sub += " In use are those made " + made
+		}
 	}
 	if a.Stale || !a.ExpiresAt.IsZero() && now.After(a.ExpiresAt) {
-		row.Bad, row.Sub = true, strings.TrimSpace("Good until "+longDay(a.ExpiresAt)+", and nothing newer came. "+core.Visible(sentence(a.Reason), 300))
+		row.Bad, row.Sub = true, strings.TrimSpace("Good until "+longDay(a.ExpiresAt)+", and nothing newer came. "+why)
 	}
 	return row, true
+}
+
+// alreadyThere counts the checks of the part that may only add for which the first part has one.
+func alreadyThere(a *model.AddedInfo) (n int) {
+	for _, x := range a.DetectionsSkipped {
+		if strings.HasPrefix(x.Reason, "the part that persons have read answers for it") {
+			n++
+		}
+	}
+	return n
+}
+
+// addedWords says in a few words why the part that may only add is not the one of its source. The
+// log has the whole reason.
+func addedWords(reason string) string {
+	for _, x := range [][2]string{
+		{"it is being looked at", "They are being looked at"},
+		{"there is no added part at the source", "The source has none"},
+		{"is not trusted any more", "Their key is not trusted any more"},
+		{"a program makes at most", "The source has more new ones than a day brings, and a person lets them in: docs/RUNBOOK.md, section 7.3"},
+		{"it was good until", "Those at the source are out of date"},
+		{"index signature does not verify", "Their signature does not fit. Somebody may have changed them"},
+		{"index is signed with a key that is not trusted", "They are signed with a key that is not trusted here"},
+		{"cannot fetch", "The source does not answer"},
+	} {
+		if strings.Contains(reason, x[0]) {
+			return x[1]
+		}
+	}
+	return "The new ones were refused. The log of the console says why"
+}
+
+// addedFlash says what an update did to the daily checks, when that is the news of it.
+func addedFlash(before, after *model.AddedInfo) (f Flash, ok bool) {
+	switch {
+	case after == nil:
+		return f, false
+	case after.Status != model.BundleCurrent:
+		return Flash{Lead: "The daily checks were not updated", Text: addedWords(after.Reason) + ".", Stop: true}, true
+	case before == nil:
+		before = &model.AddedInfo{}
+	case before.ContentVersion == after.ContentVersion:
+		return f, false
+	}
+	switch n := after.DetectionsLoaded - before.DetectionsLoaded; {
+	case n > 0:
+		return Flash{Lead: count(n, "new daily check", "new daily checks"), Text: plural(n, "The next scan uses it.", "The next scan uses them.")}, true
+	case n < 0:
+		return Flash{Lead: count(-n, "daily check was", "daily checks were") + " taken back"}, true
+	}
+	return Flash{Lead: "The daily checks are new", Text: "The next scan uses them."}, true
 }
 
 // approvedBy names who has approved the version data, and how many files nobody has.
@@ -415,6 +474,11 @@ func (s *Server) contentPull(w http.ResponseWriter, r *Request) error {
 		}
 	case after.Info.ContentVersion == before.Info.ContentVersion && before.Active:
 		f = Flash{Lead: "Version " + version + " is the newest"}
+		if x, ok := addedFlash(before.Info.Added, after.Info.Added); ok {
+			f = x
+		}
+	case after.Info.Added != nil && after.Info.Added.Status != model.BundleCurrent:
+		f.Text += " The daily checks were not updated: " + lowerFirst(addedWords(after.Info.Added.Reason)) + "."
 	}
 	return s.Done(w, r, "/settings/content", f)
 }

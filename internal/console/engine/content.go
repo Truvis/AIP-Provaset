@@ -469,6 +469,13 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		return problem
 	}
 	after := before
+	// After a change, and once after each start: then the log says what the part came to, and
+	// scripts/take-daily-checks.sh waits for that line.
+	tellAdded := func() {
+		if x := set.Info(c.now()).Added; x != nil {
+			c.log.Info("automatic detections", "status", x.Status, "reason", x.Reason, "detections", x.DetectionsLoaded, "skipped", len(x.DetectionsSkipped), "key", x.KeyID)
+		}
+	}
 	fetched := func() *content.Catalogue {
 		if now := c.active.Load(); now != nil && now != before && now.catalogue != nil && now.sameFirst(set) {
 			return now.catalogue // early has it
@@ -481,14 +488,16 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		if told == nil || !told.sameFirst(set) {
 			c.tell(after)
 		}
-		if x := set.Info(c.now()).Added; x != nil {
-			c.log.Info("automatic detections", "status", x.Status, "reason", x.Reason, "detections", x.DetectionsLoaded, "skipped", len(x.DetectionsSkipped), "key", x.KeyID)
+		tellAdded()
+	} else {
+		if !c.asked.Load() {
+			tellAdded()
 		}
-	} else if before.catalogue == nil {
-		// The same content as before, which came without its catalogue.
-		if cat := fetched(); cat != nil {
-			before = c.use(before.set, before.since, cat)
-			after = before
+		if before.catalogue == nil { // the same content as before, which came without it
+			if cat := fetched(); cat != nil {
+				before = c.use(before.set, before.since, cat)
+				after = before
+			}
 		}
 	}
 	c.useDeviceRules(ctx, after, true)

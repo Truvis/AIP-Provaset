@@ -628,6 +628,15 @@ func (t *deskTx) FirstScanDay(ctx context.Context) (core.Day, error) {
 	return core.DayOf(first), nil
 }
 
+// FirstScanAt is the end of that day: the sample has no scan of its own behind its oldest findings.
+func (t *deskTx) FirstScanAt(ctx context.Context) (time.Time, error) {
+	day, err := t.FirstScanDay(ctx)
+	if err != nil || day == "" {
+		return time.Time{}, err
+	}
+	return day.Time().AddDate(0, 0, 1).Add(-time.Millisecond), nil
+}
+
 func (t *deskTx) RequestsOfFix(ctx context.Context, key string) ([]core.Request, error) {
 	w, done := t.open(ctx)
 	defer done()

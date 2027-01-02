@@ -20,7 +20,7 @@ func TestContentPage(t *testing.T) {
 	const page = "/settings/content"
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get(page).has(t, 200, "Version 42", "Up to date", "Checks", "Approved byVersion dataNobody yet", "From", "Sources 7", "CISA, known exploited", "Used in attacks", "24 Dec", "Links to own reports 4", "Versions of before, and the key", "Only content that one of these keys has signed is used.")
-	a.hasNot(t, "Update now", "Add a link", "Does it apply here", "Automatic checks")
+	a.hasNot(t, "Update now", "Add a link", "Does it apply here", "Daily checks")
 	v.checkPage(a)
 	v.post(page+"/pull", nil).has(t, 403)
 	v.post(page+"/threat-reports", url.Values{"threat_reports": {"on"}}).has(t, 403)

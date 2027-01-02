@@ -174,7 +174,7 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		page.Five.Outline = true
 		page.Waits = num(n.Waiting) + " " + waitWords(n.Waiting, page.WaitsFor)
 	}
-	if page.AttacksMissing == "" {
+	if knowsAttacks(page.AttacksMissing, n.Attacked) {
 		page.Attacked = num(n.Attacked)
 	}
 	if len(page.Home.Trend) > 1 && !page.Calm {
@@ -191,6 +191,12 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "dashboard", "Dashboard", page)
+}
+
+// knowsAttacks reports whether a number of things that attackers use says something: every list was
+// read, or some of them were and name n. Then there can be more.
+func knowsAttacks(missing string, n int) bool {
+	return missing == "" || n > 0 && missing != model.AttackNoData && missing != model.AttackNoContent
 }
 
 // trendWords compares today with the first week of the picture.
