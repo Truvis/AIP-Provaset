@@ -336,8 +336,11 @@ def load_fixtures(path: Path) -> list[dict]:
     return out
 
 
-def load_feed(feed, where: str) -> dict | None:
-    """The expected findings of version rows, or None when the content has no rows."""
+def load_feed(feed, where: str, everywhere: list[str]) -> dict | None:
+    """The expected findings of version rows, or None when the content has no rows.
+
+    everywhere are the reasons that the content itself gives on each machine.
+    """
     if feed is None:
         return None
     known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete", "not_checked", "live"}
@@ -355,6 +358,8 @@ def load_feed(feed, where: str) -> dict | None:
     out["live"] = {"absent": texts(live.get("absent"), f"{where}: feed.live.absent")}
     for key in ("incomplete", "not_checked"):
         out["live"][key] = texts(live[key], f"{where}: feed.live.{key}") if key in live else out[key]
+    for part in (out, out["live"]):
+        part["incomplete"] = [*part["incomplete"], *everywhere]
     unknown = sorted(set(out["live"]["absent"]) - {*affected, *out["undetermined"], *out["not_affected"]})
     if unknown:
         raise LabError(f"{where}: feed.live.absent names {', '.join(unknown)}, which is expected nowhere")
@@ -395,12 +400,13 @@ def as_missing_facts(value, where: str) -> dict[str, dict]:
     {any_of: [...]} asks for at least one. A mapping with live, user or rootfs
     gives one of the two forms per view, and a view that is left out only has
     to name some fact.
+    A path 'a or b' is named by either of the two: the lab host decides which.
     """
 
     def one(node, at: str) -> dict:
         kind, paths = ("any_of", node["any_of"]) if isinstance(node, dict) and set(node) == {"any_of"} else ("all_of", node)
         if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
-            raise LabError(f"{at} must be a non-empty list of fact paths")
+            raise LabError(f"{at} must be a non-empty list of fact paths. Where the lab host decides which one is missing, write 'a or b'")
         return {kind: list(paths)}
 
     if isinstance(value, dict) and value and set(value) <= set(VIEWS):
@@ -428,6 +434,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     extra = [n for n in fixtures if n not in fixture_names]
     if missing or extra:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
+    everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
     out = {"detections": list(detections), "fixtures": {}, "limits": load_limits(doc.get("limits"), path, detections)}
     for name in fixture_names:
         entry = fixtures[name]
@@ -479,7 +486,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
             raise LabError(f"{path}: {name}: 'other' must map the id of a finding to its verdict")
         out["fixtures"][name] = {
             "verdicts": verdicts, "facts": facts, "requested": requested, "other": other,
-            "feed": load_feed(entry.get("feed"), f"{path}: {name}"), "secrets": bool(entry.get("secrets", False)),
+            "feed": load_feed(entry.get("feed"), f"{path}: {name}", everywhere), "secrets": bool(entry.get("secrets", False)),
         }
     return out
 
@@ -601,7 +608,7 @@ def missing_facts_problem(finding: dict, wanted: dict) -> str:
         return "missing_facts is empty, and this verdict has to name the facts it lacks"
     if "any_of" in wanted:
         return "" if set(wanted["any_of"]) & set(got) else f"missing_facts {got} names none of {wanted['any_of']}"
-    absent = [p for p in wanted.get("all_of", []) if p not in got]
+    absent = [p for p in wanted.get("all_of", []) if not set(p.split(" or ")) & set(got)]
     return f"missing_facts {got} does not name {absent}" if absent else ""
 
 

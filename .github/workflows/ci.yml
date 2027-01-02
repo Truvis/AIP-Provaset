@@ -159,6 +159,30 @@ jobs:
             echo "no signed index in content/ yet"
           fi
 
+  # The set-up of Windows over SSH against a played machine: PowerShell 7 and the
+  # SSH server of OpenSSH in a container without a network. Not a real Windows.
+  windows-scripts:
+    name: Windows set-up on a played machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the test program and the image with PowerShell
+        run: |
+          python -m pip install pytest
+          docker pull -q mcr.microsoft.com/powershell:7.4-alpine-3.20
+      - name: Test the scripts for Windows
+        # As root, because files that the container made in the folder of a test belong to root.
+        run: sudo --preserve-env=PATH env "PATH=$PATH" python -m pytest -q -ra scripts/windows/tests
+
   e2e:
     name: Lab end to end
     if: github.event_name == 'workflow_dispatch' && inputs.e2e
@@ -177,7 +201,7 @@ jobs:
       # The harness needs PyYAML, and "make e2e" signs a copy of the content
       # with a throwaway key first, which is the pipeline's release stage.
       - name: Install the pipeline
-        run: python -m pip install -e ./pipeline
+        run: python -m pip install -e "./pipeline[dev]"
       - name: Build the scanner image
         run: make docker
       # Both scan only containers and files they make themselves.
