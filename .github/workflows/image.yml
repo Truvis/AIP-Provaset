@@ -105,14 +105,14 @@ jobs:
           persist-credentials: false
       - name: Install
         run: |
-          scripts/install.sh --yes >"$RUNNER_TEMP/install.log" 2>&1 || { cat "$RUNNER_TEMP/install.log"; exit 1; }
+          scripts/install.sh --yes --no-start >"$RUNNER_TEMP/install.log" 2>&1 || { cat "$RUNNER_TEMP/install.log"; exit 1; }
           tail -n 25 "$RUNNER_TEMP/install.log"
           if grep -q "Building them here" "$RUNNER_TEMP/install.log"; then
             echo "::warning::The ready images could not be fetched, so they were built. Is the package ghcr.io/truvis/provaset public?"
           fi
       - name: Start the console for the network
         run: |
-          scripts/start-console.sh --yes --open "$(hostname -I | awk '{print $1}')" >"$RUNNER_TEMP/start.log" 2>&1 || { cat "$RUNNER_TEMP/start.log"; exit 1; }
+          scripts/start-console.sh --yes --open >"$RUNNER_TEMP/start.log" 2>&1 || { cat "$RUNNER_TEMP/start.log"; exit 1; }
           test -s /etc/sysctl.d/60-provaset-console.conf
       - name: The console answers
         run: |

@@ -92,7 +92,7 @@ func (w *World) feeds(attacks []model.BundleInfo) []core.FeedStatus {
 			{"maker-apple", "https://sofafeed.macadmins.io/v2/macos_data_feed.json", "Apache-2.0 for the project only", []string{}},
 			{"suse-oval-updates", "https://www.suse.com/security/cve/{id}/", "CC-BY-4.0, attribution: SUSE LLC", whole},
 		} {
-			out = append(out, core.FeedStatus{Feed: x.feed, Kinds: []model.BundleKind{model.BundleRows}, URL: x.url, Licence: x.licence, Oldest: feedsRead, Newest: feedsRead, ApprovedBy: []string{"R. Lindqvist"}, Platforms: []string{}, Files: 2, Problems: x.problems})
+			out = append(out, core.FeedStatus{Feed: x.feed, Kinds: []model.BundleKind{model.BundleRows}, URL: x.url, Licence: x.licence, Oldest: feedsRead, Newest: feedsRead, ApprovedBy: approvers(), Platforms: []string{}, Files: 2, Problems: x.problems})
 		}
 	}
 	for _, b := range attacks {

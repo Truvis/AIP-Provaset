@@ -16,7 +16,7 @@ from feedsite import ATTACK, DEBIAN, FEEDS, KEV, LATEST, NEW, OLD, REDHAT, RELEA
 from provaforge import cli, config, schemas
 from provaforge.approval import record, version_in_use
 from provaforge.bundles import attacks, files, report, summary
-from provaforge.bundles.build import MANIFEST, REPORT, build
+from provaforge.bundles.build import MANIFEST, REPORT, build, load_previous
 from provaforge.bundles.model import FeedError, ReleaseRows
 from provaforge.feeds import alpine
 from provaforge.release import SigningKey, release
@@ -788,14 +788,55 @@ def test_titles_that_nobody_asked_for_are_no_failure(run, tmp_path, capsys):
     assert "**These are new, and there is nothing to compare them with.**" in page and re.search(r"^\| Network devices and virtualisation, [0-9]+ files \| [0-9,]+ \| (about [0-9,]+|not known) \|$", page, re.M), page
 
 
-def test_titles_do_not_go_back_when_their_feed_changes(run, site, tmp_path):
-    """Debian's data is newer here. Titles dated by Red Hat after that would be refused by every scanner."""
+def ratings(run):
+    """The severity of each flaw that has a title, over all years."""
+    return {line["id"]: line.get("severity") for path in sorted((run.out / "meta").glob("*.gz")) for line in lines(run.out, f"meta/{path.name}")[1:]}
+
+
+def test_titles_from_a_better_list_replace_those_of_debian(run, site, tmp_path, capsys):
+    """Somebody tries one distribution first, and asks for all of them later the same day. Debian's list is newer than the
+    weekly one of Red Hat, and it has no severity: every finding stayed "Not rated" for up to a week."""
     edit(site, DEBIAN, lambda t: None, "Tue, 22 Dec 2026 10:00:00 GMT")
-    run(meta_from=("debian", "redhat"))
+    run(only=("debian", "kev"), meta_from=("debian",))
+    assert entry(run.out, "meta/2024.jsonl.gz")["feed"] == "debian-security-tracker" and not any(ratings(run).values())
     sign(run, tmp_path)
-    summary = run()
+    capsys.readouterr()
+    summary = run(accept_moves=["new"])
+    assert summary["feeds"]["titles"] == "new" and not [stop for stop in summary["stops"] if stop.startswith("meta")] and "titles" not in capsys.readouterr().err
+    # The scanner takes it: a file of another feed is not an older copy (docs/SPEC.md, rule 6).
+    head = entry(run.out, "meta/2024.jsonl.gz")
+    assert head["feed"] == "redhat-csaf-vex" and head["feed_time"] < "2026-12-22"
+    assert sum(map(bool, ratings(run).values())) > 3
+
+
+def test_debian_alone_takes_no_severity_away(run, site, tmp_path, capsys):
+    """The other way round: all lists first, and then a run for Debian alone."""
+    run()
+    before = ratings(run)
+    sign(run, tmp_path)
+    edit(site, DEBIAN, lambda t: t["openssh"].update({"CVE-2026-199999": {"description": "A new flaw", "releases": {
+        "bookworm": {"status": "open", "repositories": {"bookworm": "1:9.2p1-2+deb12u3"}, "urgency": "not yet assigned"}}}}), "Tue, 22 Dec 2026 10:00:00 GMT")
+    capsys.readouterr()
+    summary = run(only=("debian", "kev"), meta_from=("debian",))
+    assert ratings(run) == {**before, "2026-199999": None} and any(before.values())
+    assert summary["feeds"]["titles"].endswith("was not asked for in this run") and "titles" not in capsys.readouterr().err.replace("bundle: meta: the titles in use", "")
+    head = entry(run.out, "meta/2026.jsonl.gz")
+    assert head["feed"] == "redhat-csaf-vex" and "Red Hat" in head["licence"] and head["licence"].count("Debian") == 1
+
+
+def test_titles_of_the_same_list_do_not_go_back(run, site, tmp_path):
+    """A scanner refuses a file of the same feed that is older than its own."""
+    edit(site, DEBIAN, lambda t: None, "Tue, 22 Dec 2026 10:00:00 GMT")
+    run(only=("debian", "kev"), meta_from=("debian",))
+    sign(run, tmp_path)
+    previous = load_previous(run.content)
+    for entry_ in previous.index["bundles"]:
+        if entry_["kind"] == "meta":
+            entry_["feed_time"] = "2026-12-23T10:00:00Z"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("provaforge.bundles.build.load_previous", lambda _: previous)
+        summary = run(only=("kev", "debian"), meta_from=("debian",))
     assert summary["feeds"]["titles"].startswith("kept: ") and "must not go back" in summary["feeds"]["titles"]
-    assert entry(run.out, "meta/2019.jsonl.gz")["feed_time"] == "2026-12-22T10:00:00Z"
 
 
 def test_a_directory_that_is_something_else_is_not_replaced(run, tmp_path):

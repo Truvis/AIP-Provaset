@@ -7,7 +7,8 @@
 #   scripts/get-version-data.sh
 #
 # THIS DATA IS FOR TESTS. It comes from public lists, was put together by a
-# program, and no person has looked at it. Every report and every page says so.
+# program, and no person has looked at it. Every report says so, and the page
+# Settings, Detection content.
 # The version data of a signed release is another thing: one person has looked at
 # its changes and approved them. This script approves nothing.
 #
@@ -36,7 +37,9 @@
 #
 #   --for "NAMES"   only these: linux programs windows network, or single
 #                   distributions: debian ubuntu redhat alpine almalinux rocky
-#                   suse amazon azurelinux. The data of the others stays as it is
+#                   suse amazon azurelinux. The data of the others stays as it is.
+#                   Most severities come from the list of Red Hat: with debian
+#                   alone most flaws are not rated until the first run that has it
 #   --accept        use the data that the last run has held back
 #   --help          this text
 #
@@ -134,14 +137,17 @@ if [ "$accept" = yes ]; then
 fi
 if [ "$systems" != all ]; then
     for name in $systems kev; do set -- "$@" --only "$name"; done
-    # The titles come from the lists of Red Hat and Debian. The tool stops when
-    # one of them is asked for and not read.
-    case " $systems " in
-        "  ") ;; # no distribution: the titles in use stay, and those of the other kinds are put beside them
-        *" redhat "*) case " $systems " in *" debian "*) ;; *) set -- "$@" --meta-from redhat ;; esac ;;
-        *" debian "*) set -- "$@" --meta-from debian ;;
+    # The titles come from the lists of Red Hat, Debian and SUSE, the severities mostly from that of Red Hat. The tool
+    # keeps the old titles when one of them is asked for and not read, so it has to hear which ones are.
+    titles=''
+    for name in redhat debian suse; do
+        case " $systems " in *" $name "*) titles=$titles,$name ;; esac
+    done
+    case $titles,$systems in
+        ,) ;; # no distribution: the titles in use stay, and those of the other kinds are put beside them
+        ,redhat* | ,debian*) set -- "$@" --meta-from "${titles#,}" ;;
         *) say "The titles of the flaws come from the list of Debian, so it is read as well."
-            set -- "$@" --only debian --meta-from debian ;;
+            set -- "$@" --only debian --meta-from "debian$titles" ;;
     esac
 fi
 

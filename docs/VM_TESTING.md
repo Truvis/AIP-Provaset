@@ -80,10 +80,10 @@ Then make the first snapshot.
   sudo apt install -y unzip && unzip FILE.zip && mv REPO-main provaset && cd provaset
   ```
 
-- *With git*, which makes later updates easier. The repository is private, so the machine needs a key that may only read it. Type `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ''` and `cat ~/.ssh/id_ed25519.pub`. Add the printed line in the repository under "Settings", "Deploy keys", without write access. Then:
+- *With git*, which makes later updates easier:
 
   ```sh
-  sudo apt install -y git && git clone git@github.com:OWNER/REPO.git provaset && cd provaset
+  sudo apt install -y git && git clone https://github.com/Truvis/AIP-Provaset.git provaset && cd provaset
   ```
 
 All commands from here on are typed in the directory `provaset`.
@@ -220,10 +220,10 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 
 **Version data**
 
-- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Update now** under **Settings, Detection content**, then **Scan now**: some 20 more things to fix on the old target and about 10 that wait for the maker, with some 350 CVEs, most of them **Not checked**.
+- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Update now** under **Settings, Detection content**, then **Scan now**: some 20 more things to fix on the old target and about 10 that wait for the maker, with some 350 CVEs, most of them **Not checked** and **Not rated**.
 - [ ] **4.33 Without the internet.** Disconnect the adapter with the way to the internet and start the script again. It says `the older data stays in use`, exit code 1, and the findings stay.
 - [ ] **4.33a A kind that is missing.** After 4.32 alone the page **Settings, Detection content** has four lines under **What is in it**: three of them say **Nothing**. The page of the old target says that the content has no version data about programs and libraries that no distribution packages.
-- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Update now**, and the four lines of the page have numbers. After the first part it says `PART ONE IS DONE`, and a Linux machine can be scanned. Stop the script once after that with Ctrl-C and start it again: it says that the packages of Linux distributions are done, and goes on with the makers.
+- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Update now**, and the four lines of the page have numbers. After the first part it says `PART ONE IS DONE`, and a Linux machine can be scanned. Its flaws have a severity now. Stop the script once after that with Ctrl-C and start it again: it says that the packages of Linux distributions are done, and goes on with the makers.
 - [ ] **4.33c A recorded Windows.** `docs/WINDOWS_TESTING.md` section 0.
 
 **When something goes wrong**
@@ -345,11 +345,14 @@ The simplest way is to delete the virtual machines. To keep the scanner machine 
 
 ```sh
 scripts/stop-test-targets.sh --images
+scripts/start-console.sh --close
 scripts/stop-console.sh
 sudo docker compose -p provaset-host down --volumes
 sudo docker network rm provaset-console_default
 sudo docker image rm provaset:dev provaset-tools:dev provaset:last-console provaset-tools:last-console
 ```
+
+`--close` comes before the stop, because it also takes back the setting that `--open` has written into `/etc/sysctl.d`. The first line, and the one with `provaset-host`, have nothing to do when you started neither.
 
 Then delete the directories `provaset` and `provaset-data` in your home directory. The second one holds your reports, the console with its backups, and the keys. Docker stays installed. `sudo apt remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin` removes it.
 
@@ -371,6 +374,8 @@ On 26 December 2026 the program of version 0.4.0 was tried again. Three containe
 | Three machines together, on 26 December 2026: installation, all version data, and the console over the line with `ssh -L` in a real browser on another computer. Both targets added as the pages say, scanned, CVE-2024-6387 repaired and closed. The whole Debian updated and started again. Three reports, a backup, loss and restore, `update-console.sh` with the same version. The same way to the first report a second time without a browser and without a terminal | The three as virtual machines. The containers ran on the kernel of their host, and the two targets were made to name the kernel of their own system. A person at the browser: a program pressed the buttons. An update from an older version |
 | The installation with 3 GB of memory and no swap space. The programs that build took 1.4 GB, and 1.9 GB while the console ran. `get-version-data.sh` took 1.5 GB. With 1.7 GB, no swap space and the console running, building did not end within 7 minutes | Swap space. The machine had none |
 | An empty Debian 13 on 1 January 2027, a container with systemd, Docker of its own, 3 GB of memory and 2 processors, behind a proxy that inspects TLS: installation as the guide says (4 minutes), the console, all version data with one command, stopped with Ctrl-C in the second part and started again, an update in between. `docs/REVIEW.md` has the numbers | A virtual machine, and a first run on it that asks the makers for every notice. The 5,000 notices were put there from an earlier run, to ask nobody twice |
+| The steps of `README.md` on 2 January 2027, with the images from GitHub, on an empty Debian 13: a container with systemd, 2 processors and 4 GB of memory, behind a proxy that inspects TLS. Getting it took 17 seconds, the installation 71, the start of the console 13, and the version data for Linux 16 minutes. A Debian 12 was added with the block of commands that the page shows, and scanned. The key was tied to one address, and the access was taken away again. Then the page said "The login was refused", and every finding stayed | A virtual machine. A person at the browser: a program pressed the buttons. The version data of the makers, which takes one to two hours more |
+| The steps of `README.md` a second and a third time on 2 January 2027, after somebody had followed them and found 23 things. The third time the branch itself, with the images built there: installation 159 seconds, `--open` with one and with two addresses, a machine without a name, version data for Debian alone 50 seconds, a scan with 20 packages "Not rated", version data for Debian and Red Hat in 234 seconds, a scan that rated all of them, a report as PDF, and everything taken away as section 7 says, with no container, volume or image left | The same as in the line before. With the images from GitHub this state was not tried: they are made when it is on `main` |
 | The console with its scripts, as `lab/console_kit` plays it: installation, first sign-in, a machine with a finding, version data for Debian, backup, loss and restore, an update that works and one that does not, another master key, the port opened and closed, a wrong key, a port in use, a full disk, a lost password, a restart. With `curl` in the place of a browser. On 26 December 2026 again with this version, on both systems, each in one go and with version data. On 2 January 2027 with the pages of design A, on both systems on the computers of GitHub (the job "Console kit" of `ci`, started by hand), on Debian with version data | Lines 4.21 to 4.41 by a person with a browser. The way through SSH from another computer. More than one machine at a time in the kit |
 
 `make console-kit` plays the scripts of the console on both systems. `make check-scripts` repeats a part of this without Docker, and `make check-packaging` reads the scripts for things that they must never do.
