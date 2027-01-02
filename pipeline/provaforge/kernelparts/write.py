@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
 from dataclasses import asdict, dataclass
@@ -12,7 +13,7 @@ from .. import schemas
 from ..bundles import files
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError
-from ..util import info, parse_json, pretty_json
+from ..util import info, parse_json, pretty_json, write_bytes_atomic
 from . import builds, records
 from .kbuild import UNSURE, Rule
 from .parts import nearest, place
@@ -169,6 +170,38 @@ def build(work: Path, out: Path, *, offline: bool = False, only: list[str] | Non
         "path": str(out / PATH), "size": entry["size"], "raw_size": entry["raw_size"], "sha256": entry["sha256"], "cves": len(flaws["files"]), "rules": header["rules"],
         "lines": count - header["rules"], "trees": versions, "checked": [asdict(c) for c in checks], "not_checked": missing, "commit": flaws["commit"],
     }
+
+
+def check_again(path: Path, work: Path, only: list[str], *, offline: bool = False) -> dict[str, Any]:
+    """Compares the trees of a file that is there with the builds of BUILDS that it was not compared with, and writes what came of it into its first line.
+
+    A new release of a distribution needs this alone: the flaws and the rules stay as they are, and two source trees are fetched in place of twenty. A tree
+    has to have the version that the file names, or its rules are not the ones that the file has."""
+    kept = work / "extracts"
+    kept.mkdir(parents=True, exist_ok=True)
+    first, rest = gzip.decompress(path.read_bytes()).split(b"\n", 1)
+    header = parse_json(first)
+    trees = {t["name"]: t for t in header["trees"]}
+    downloads = Downloads(work / "feeds", offline=offline, pause_seconds=1)
+    done: list[builds.Check] = []
+    try:
+        for name, distro, release, suite in builds.BUILDS:
+            if name not in only or any((c["distro"], c["release"]) == (distro, release) for c in trees[name]["checked"]):
+                continue
+            tree, version = builds.source_tree(downloads, kept, name)
+            if version != trees[name]["version"]:
+                raise FeedError(f"{path} has the rules of {trees[name]['version']}, and the kernel developers offer {version}. Make the whole file again")
+            done.append((builds.debian_build if distro == "debian" else builds.ubuntu_build)(downloads, tree, release, suite))
+    finally:
+        downloads.close()
+    for c in done:
+        info("kernel parts: " + c.line())
+        if c.passed:
+            trees[c.tree]["checked"] = sorted([*trees[c.tree]["checked"], {k: v for k, v in asdict(c).items() if k not in ("tree", "settings")}], key=lambda one: (one["distro"], [int(n) for n in one["release"].split(".")]))
+    text = files.dump(header) + b"\n" + rest
+    read(text, str(path))
+    write_bytes_atomic(path, files.pack(text))
+    return {"path": str(path), "checked": [asdict(c) for c in done]}
 
 
 def _checks(downloads: Downloads, kept: Path, trees: dict[str, Tree]) -> tuple[list[builds.Check], list[str]]:

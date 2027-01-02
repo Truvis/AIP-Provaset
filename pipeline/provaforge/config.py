@@ -111,7 +111,7 @@ DEFAULT_UBUNTU_RELEASES = ("22.04", "24.04", "26.04")
 # A release that is added or taken out needs an entry in content/platforms.json.
 BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
     "debian": ("12", "13"),
-    "ubuntu": ("22.04", "24.04", "26.04", "26.10"),
+    "ubuntu": ("20.04", "22.04", "24.04", "26.04", "26.10"),
     "redhat": ("8", "9", "10"),
     "alpine": DEFAULT_ALPINE_RELEASES,
     "almalinux": ("8", "9", "10"),
@@ -132,10 +132,11 @@ BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
     "elts": ("9", "10", "11"),
 }
 # Releases that get rows although the support for everybody has ended. SUSE goes on for customers with a contract
-# and says in the same feed what these get. The feeds of the two others still hold what was fixed until the end.
+# and says in the same feed what these get, and so does Ubuntu with Ubuntu Pro. The feeds of the others still hold
+# what was fixed until the end.
 ROWS_AFTER_THE_END = {
     ("sles", "12.5"), ("sles", "15.5"), ("sles", "15.6"), ("sles_sap", "12.5"), ("sles_sap", "15.5"), ("sles_sap", "15.6"),
-    ("mariner", "2"), ("opensuse-leap", "15.6"), ("debian", "9"), ("debian", "10"), ("debian", "11"),
+    ("mariner", "2"), ("opensuse-leap", "15.6"), ("ubuntu", "20.04"), ("debian", "9"), ("debian", "10"), ("debian", "11"),
 }
 # No page of the maker was found that names a last day (looked at on 2026-12-25). A guess would be worse than a gap.
 NO_END_STATED = {("azurelinux", "3")}

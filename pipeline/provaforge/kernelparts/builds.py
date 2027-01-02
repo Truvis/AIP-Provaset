@@ -267,6 +267,7 @@ def ubuntu_build(downloads: Downloads, tree: Tree, release: str, suite: str) -> 
 # Which builds are looked at: tree, distribution, release, the part of the archive.
 BUILDS = (
     ("5.10", "debian", "11", "bullseye"), ("6.1", "debian", "12", "bookworm"), ("6.12", "debian", "13", "trixie"),
+    ("5.4", "ubuntu", "20.04", "focal-updates"), ("5.15", "ubuntu", "20.04", "focal-updates"),
     ("5.15", "ubuntu", "22.04", "jammy-updates"), ("6.8", "ubuntu", "24.04", "noble-updates"), ("6.11", "ubuntu", "24.04", "noble-updates"),
     ("6.14", "ubuntu", "24.04", "noble-updates"), ("6.17", "ubuntu", "24.04", "noble-updates"), ("7.0", "ubuntu", "26.04", "resolute-updates"),
     ("7.3", "ubuntu", "26.04", "resolute-updates"),

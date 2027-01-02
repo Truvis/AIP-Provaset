@@ -336,6 +336,8 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	switch {
 	case d.Extended(facts.OS):
 		later = "Flaws found after that day are in the version data as far as somebody still looks at the package. Their repairs are not in the repositories of the distribution."
+	case d.ForSubscribers(facts.OS):
+		later = "Flaws found after that day are in the version data as far as Ubuntu looks at the package. Nearly all repairs since then are for subscribers of Ubuntu Pro alone."
 	case facts.IsWindows():
 		later = "Microsoft publishes no repairs for this release any more, or only for customers who pay for them. Flaws found after that day are often not in the feeds, so the CVE results of this target are incomplete."
 	}
@@ -358,7 +360,9 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	}
 	f.Notes = append(f.Notes, attackedNote(p.Attacked)...)
 	if facts.OS.ID == "ubuntu" {
-		f.Notes = append(f.Notes, "Subscribers of Ubuntu Pro still get fixes for it.")
+		if !d.ForSubscribers(facts.OS) {
+			f.Notes = append(f.Notes, "Subscribers of Ubuntu Pro still get fixes for it.")
+		}
 		var paid []string
 		for name, fact := range facts.Pkg {
 			if origin.ForSubscribers(fact.Version) {
@@ -371,8 +375,11 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			if len(paid) > 1 {
 				packages = fmt.Sprintf("%d installed packages are", len(paid))
 			}
-			f.Notes = append(f.Notes, packages+" from the archive for subscribers, for example "+name+" "+facts.Pkg[name].Version+
-				". So this machine has had such fixes. Is it still attached to Ubuntu Pro, and up to date? The version data does not have the fixes of this release")
+			say := packages + " from the archive for subscribers, for example " + name + " " + facts.Pkg[name].Version + ". So this machine has had such fixes. Is it still attached to Ubuntu Pro, and up to date?"
+			if !d.ForSubscribers(facts.OS) {
+				say += " The version data does not have the fixes of this release"
+			}
+			f.Notes = append(f.Notes, say)
 			f.Evidence = append(f.Evidence, model.FactValue{Path: "pkg." + name + ".version", Value: facts.Pkg[name].Version})
 		}
 	}

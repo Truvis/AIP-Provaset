@@ -241,7 +241,8 @@ def test_the_list_in_the_scanner(tool):
     has = {(d, n): [r.partition("=")[0] for r in releases] for d, n, *releases in listed}
     # Whoever changes the releases with version data makes the list again.
     for distro in tool.DISTROS:
-        assert has.pop((distro, "*")) == sorted((r for r in config.BUNDLE_RELEASES[distro] if r[0].isdigit()), key=tool.order)
+        # One that its distribution has given up is no release that an upgrade leads to, also when it has rows.
+        assert has.pop((distro, "*")) == sorted((r for r in config.BUNDLE_RELEASES[distro] if r[0].isdigit() and (distro, r) not in config.ROWS_AFTER_THE_END), key=tool.order)
     assert (has["debian", "python2.7"], has["ubuntu", "php7.4"], has["alpine", "openssl1.1-compat"]) == (["11"], ["20.04"], ["3.18"])
     # One that a release does not have and the next one has again.
     # What a release of Alpine came out with, which its data does not say.
@@ -249,4 +250,4 @@ def test_the_list_in_the_scanner(tool):
     assert "24.04" not in has["ubuntu", "zabbix"] and {"22.04", "26.04"} < set(has["ubuntu", "zabbix"])
     # What every release has is not in it, unless the data of Ubuntu names no flaw there.
     assert not {("ubuntu", "openssl"), ("debian", "openssl")} & set(has)
-    assert set(config.BUNDLE_RELEASES["ubuntu"]) <= set(has["ubuntu", "postgresql-common"])
+    assert {r for r in config.BUNDLE_RELEASES["ubuntu"] if ("ubuntu", r) not in config.ROWS_AFTER_THE_END} <= set(has["ubuntu", "postgresql-common"])

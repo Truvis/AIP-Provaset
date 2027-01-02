@@ -254,6 +254,28 @@ func TestPlatformEOL(t *testing.T) {
 	}
 }
 
+// Ubuntu 20.04 has rows after its end, and they name what only subscribers of Ubuntu Pro get. The report
+// said that later flaws are not in the feeds, above a list of them.
+func TestRowsAfterTheEndOfARelease(t *testing.T) {
+	idx := &model.Index{Platforms: []model.PlatformSupport{{Distro: "ubuntu", Release: "20.04", EndOfSupport: "2025-05-31", URL: "https://ubuntu.com/about/release-cycle"}}}
+	host := hostWith("ID=ubuntu\nVERSION_ID=\"20.04\"\n", [3]string{"sudo", "1.8.31-1ubuntu1.5", "sudo"})
+	for _, c := range []struct {
+		files map[string][]string
+		want  string
+	}{
+		{map[string][]string{"ubuntu 20.04": {`{"package":"sudo","unfixed":["2026-155918"]}`}}, ": repairs of later flaws are for subscribers of Ubuntu Pro alone"},
+		{map[string][]string{"ubuntu 24.04": {`{"package":"sudo","unfixed":["2026-155918"]}`}}, ": later flaws are not in the feeds"},
+	} {
+		tr := scanOne(t, withRows(t, contentSet(t), idx, c.files), host, func(o *Options) { o.Now = func() time.Time { return time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC) } })
+		if !slices.Contains(tr.Incomplete, "ubuntu 20.04 has had no security fixes for everybody since 2025-05-31"+c.want) {
+			t.Errorf("incomplete %q", tr.Incomplete)
+		}
+		if (findingOf(tr, "CVE-2026-155918") != nil) != strings.Contains(c.want, "subscribers") || findingOf(tr, "PLATFORM-EOL") == nil {
+			t.Errorf("findings %+v", tr.Findings)
+		}
+	}
+}
+
 // The kernel fact is read when rows name a kernel and one is installed.
 func TestKernelIsAskedFor(t *testing.T) {
 	image := [3]string{"linux-image-6.1.0-13-amd64", "6.1.55-1", "linux-signed-amd64 (6.1.55+1)"}

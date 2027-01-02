@@ -401,6 +401,12 @@ func (d *Data) Extended(os *model.OSFact) bool {
 	return slices.ContainsFunc(d.tablesFor(os), func(t *table) bool { return extended[t.File.Entry.Feed] != "" })
 }
 
+// ForSubscribers reports whether the rows of a release go on after its end with what
+// subscribers of the distribution get: those of Ubuntu do, for Ubuntu Pro.
+func (d *Data) ForSubscribers(os *model.OSFact) bool {
+	return os != nil && os.ID == "ubuntu" && d.Covers(os)
+}
+
 // missingFor returns the bundles of the index that hold rows of a release and
 // have no usable copy.
 func (d *Data) missingFor(os *model.OSFact) []Loaded {

@@ -619,6 +619,46 @@ func TestPlatformFinding(t *testing.T) {
 	}
 }
 
+// Ubuntu 20.04 has version data although its support for everybody has ended. Its feed goes on with
+// what subscribers of Ubuntu Pro get, so a machine with every update that everybody can have is
+// open, and the note may not say that the data stops at the end of the support. The lines are those
+// of 1 January 2027.
+func TestAReleaseWithDataAfterItsEnd(t *testing.T) {
+	idx := &model.Index{Platforms: []model.PlatformSupport{{Distro: "ubuntu", Release: "20.04", EndOfSupport: "2025-05-31", URL: "https://a.example/"}}}
+	d := data(idx, published(t, "ubuntu", "20.04", "all",
+		`{"package":"linux","published":["5.4.0-216.236","5.4.0-218.238","5.4.0-259.279"],"fixed":{"5.4.0-216.236":["2099-0001"]},"fixed_subscription":{"5.4.0-218.238":["2099-0002"],"5.4.0-259.279":["2099-0003"]},"unfixed":["2099-0004"]}`,
+		`{"package":"sslh","published":["1.20-1","1.20-1+deb11u1build0.20.04.1"],"fixed_subscription":{"1.20-1+deb11u1build0.20.04.1":["2025-52936"]},"unfixed":["2022-4639"]}`,
+		`{"package":"sudo","published":["1.8.31-1ubuntu1","1.8.31-1ubuntu1.5","1.8.31-1ubuntu1.5+esm1","1.8.31-1ubuntu1.5+esm2"],"fixed":{"1.8.31-1ubuntu1.5":["2023-28486"]},"fixed_subscription":{"1.8.31-1ubuntu1.5+esm1":["2025-32462"],"1.8.31-1ubuntu1.5+esm2":["2026-96512"]},"unfixed":["2026-155918"]}`))
+	for _, c := range []struct{ name, binary, version, source, affected, clean string }{
+		{"every update for everybody", "sudo", "1.8.31-1ubuntu1.5", "sudo", "2025-32462 2026-155918 2026-96512", "2023-28486"},
+		{"a subscriber with every update", "sudo", "1.8.31-1ubuntu1.5+esm2", "sudo", "2026-155918", "2023-28486 2025-32462 2026-96512"},
+		{"a subscription that has ended", "sudo", "1.8.31-1ubuntu1.5+esm1", "sudo", "2026-155918 2026-96512", "2023-28486 2025-32462"},
+		// Nothing in its version says that only subscribers get this kernel.
+		{"the last kernel for everybody", "linux-image-5.4.0-216-generic", "5.4.0-216.236", "linux", "2099-0002 2099-0003 2099-0004", "2099-0001"},
+		{"a kernel for subscribers", "linux-image-5.4.0-259-generic", "5.4.0-259.279", "linux", "2099-0004", "2099-0001 2099-0002 2099-0003"},
+		{"a build without the mark that only subscribers get", "sslh", "1.20-1", "sslh", "2022-4639 2025-52936", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			facts := hostFacts("ubuntu", "20.04", map[string]model.PkgFact{c.binary: pkg(c.version, c.source, "")})
+			r := d.Host(facts)
+			expect(t, r, c.affected, c.clean, "")
+			if got := undecided(r); got != "" {
+				t.Errorf("undetermined: %q", got)
+			}
+			f := d.PlatformFinding(facts, time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC))
+			notes := strings.Join(f.Notes, "\n")
+			contains(t, "notes", notes, "ubuntu 20.04 has had no security fixes for everybody since 2025-05-31. Flaws found after that day are in the version data", "Nearly all repairs since then are for subscribers of Ubuntu Pro alone.")
+			if strings.Contains(notes, "incomplete") || strings.Contains(notes, "does not have the fixes of this release") || strings.Contains(notes, "Is it still attached") != strings.Contains(c.version, "esm") {
+				t.Errorf("notes %q", notes)
+			}
+		})
+	}
+	f := d.Finding(d.Host(hostFacts("ubuntu", "20.04", map[string]model.PkgFact{"sudo": pkg("1.8.31-1ubuntu1.5", "sudo", "")})), "CVE-2025-32462", nil)
+	if f.Affected[0].Subscription == "" || f.FixedVersion != "1.8.31-1ubuntu1.5+esm1" {
+		t.Errorf("who gets the repair: %+v", f.Affected)
+	}
+}
+
 // The table that is released. Its short names (alpine 3.1, rhel 6) must not
 // catch other releases.
 func TestReleasesOfThePlatformTable(t *testing.T) {

@@ -386,8 +386,11 @@ func (r *results) finish(tr *model.TargetReport, now time.Time) {
 	if f := r.data.PlatformFinding(r.facts, now); f != nil {
 		r.add(f)
 		later := ": later flaws are not in the feeds"
-		if r.data.Extended(r.facts.OS) {
+		switch {
+		case r.data.Extended(r.facts.OS):
 			later = ": repairs of later flaws are not in its repositories"
+		case r.data.ForSubscribers(r.facts.OS):
+			later = ": repairs of later flaws are for subscribers of Ubuntu Pro alone"
 		}
 		tr.Incomplete = append(tr.Incomplete, rows.FirstSentence(f)+later)
 	}

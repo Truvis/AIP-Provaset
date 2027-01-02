@@ -338,6 +338,29 @@ def test_the_file(tmp_path):
     assert files.raw_of(tmp_path, entry) == text
 
 
+def test_a_new_release_is_compared_without_making_the_file_again(tmp_path, monkeypatch):
+    """Ubuntu 20.04 got version data, and the rules for its kernel were in the file already. To fetch twenty source trees again only to compare two builds would change every flaw too."""
+    text, count, header = write.raw({"2099-0001": ["net/core/dev.c"]}, [small_tree("5.4"), small_tree("6.12")], {"5.4": "5.4.302", "6.12": "6.12.123"}, [builds.Check("6.12", "debian", "13", "6.12.117-1", 4230, 4226, 0, 6702)], "2026-12-24T00:00:00Z")
+    files.write(tmp_path, write.PATH, text, count, header)
+    path, asked = tmp_path / write.PATH, []
+    came = {"version": "5.4.302", "named": 5464}
+    monkeypatch.setattr(builds, "source_tree", lambda downloads, kept, name: (small_tree(name), came["version"]))
+    monkeypatch.setattr(builds, "ubuntu_build", lambda downloads, tree, release, suite: asked.append((tree.name, release, suite)) or builds.Check(tree.name, "ubuntu", release, "5.4.0-216.236", 5494, came["named"], 1, 7854))
+    came["named"] = 100
+    assert write.check_again(path, tmp_path / "work", ["5.4"])["checked"][0]["named"] == 100 and files.unpack_file(path) == text, "a build that the rules do not fit gives no right"
+    came["named"] = 5464
+    write.check_again(path, tmp_path / "work", ["5.4"])
+    first, rest = files.unpack_file(path).split(b"\n", 1)
+    trees = {t["name"]: t["checked"] for t in json.loads(first)["trees"]}
+    assert trees["5.4"] == [{"distro": "ubuntu", "release": "20.04", "build": "5.4.0-216.236", "parts": 5494, "named": 5464, "denied": 1}] and len(trees["6.12"]) == 1
+    assert rest == text.split(b"\n", 1)[1], "no flaw and no rule changes"
+    assert write.check_again(path, tmp_path / "work", ["5.4"])["checked"] == [] and asked == [("5.4", "20.04", "focal-updates")] * 2, "what was compared is not asked again"
+    came["version"] = "5.4.303"
+    files.write(tmp_path, write.PATH, text, count, header)
+    with pytest.raises(FeedError, match="Make the whole file again"):
+        write.check_again(path, tmp_path / "work", ["5.4"])
+
+
 def test_first_bytes(tmp_path):
     asked = []
 
@@ -427,5 +450,5 @@ def test_the_file_that_comes_with_the_pipeline():
     contents = write.read(files.unpack_file(path))
     checked = {(c["distro"], c["release"]): c for t in contents.header["trees"] for c in t["checked"]}
     assert len(contents) > 20_000
-    assert {("debian", "11"), ("debian", "12"), ("debian", "13"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"), ("rhel", "8"), ("rhel", "9"), ("rhel", "10")} <= set(checked)
+    assert {("debian", "11"), ("debian", "12"), ("debian", "13"), ("ubuntu", "20.04"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"), ("rhel", "8"), ("rhel", "9"), ("rhel", "10")} <= set(checked)
     assert all(c["named"] >= 0.97 * c["parts"] and c["denied"] <= 0.005 * c["parts"] for c in checked.values())
