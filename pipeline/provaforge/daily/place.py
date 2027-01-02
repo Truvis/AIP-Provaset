@@ -191,7 +191,9 @@ def proof(work: Path, cve: str, made: dict[str, Any], out: bytes, day: str) -> b
 
 def limits(made: dict[str, Any]) -> list[str]:
     """Machines that are not open and that it calls exposed all the same, as far as anybody knows them."""
-    out = ["It also says yes when the program is switched off and its settings are open."] if made["loud"] else []
+    off = [text for text in made["loud"] if text.startswith(gate.SWITCHED_OFF)]
+    out = ["It also says yes when the program is switched off and its settings are open."] if off else []
+    out += ["In a file system that does not run, an old kernel beside the repaired one counts as open."] if len(off) < len(made["loud"]) else []
     out += made["form"].get("known_limits", [])
     out += [f"{one['because'].rstrip('.')}." for one in made["attempts"] if one.get("says") == "safe" and one["truth"] == "open" and "exposed" in one["answers"].values()]
     return list(dict.fromkeys(out))[:16]

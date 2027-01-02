@@ -19,7 +19,7 @@ from .container import NOBODY_KNOWS, Lab
 from .kits import Kit
 from .library import outcome_of
 from .material import MaterialError, NoSafeValue, safe_value
-from .proof import SAFE, judge, worst
+from .proof import SAFE, judge, one_line, worst
 
 TEXTS = ("empty-value", "odd-spelling", "safe-then-vulnerable", "vulnerable-then-safe")  # states that a program can refuse
 Build = tuple[str, str, Case]  # the safe text of the base, running or stopped, and the change
@@ -263,7 +263,7 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                 entry["runs"] = [r for r in runs if r["view"] in state["answers"]][:8]
                 entry["outcome"] = worst([judge(result.truth or "exposed", r["answer"], wanted[r["view"]], limit=state["limit"] or bool(case.limit), never=state["never"]) for r in entry["runs"]])
         if entry["proven"] != "yes" and reasons:
-            entry["why_not"] = "; ".join(dict.fromkeys(reasons))[:300]
+            entry["why_not"] = one_line("; ".join(dict.fromkeys(reasons)))
         if entry.get("machine") is None:
             entry.pop("machine", None)
     return results

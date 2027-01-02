@@ -56,16 +56,20 @@ def alarms(proof: dict[str, Any], attacks: dict[str, Any], form: dict[str, Any])
 
     False is a "yes" about a repaired machine, about one without the program, about one that is shut by the condition
     itself, and about one of which nobody knows whether it is open. The other kind is a machine whose program is switched
-    off: its settings are open, and the next start opens it. Worked out from the answers, and never read from a score.
+    off: its settings are open, and the next start opens it. And an unpacked file system with an old kernel beside the
+    repaired one: nothing in it says which one runs, and the rows alone say the same. Worked out from the answers, and
+    never read from a score.
     """
     wrong, loud = [], []
+    kernel = str(form.get("shape", {}).get("id", "")).startswith("kernel-")
     setting = any(slot["slot"] in ("check", "clauses", "section", "rules", "first", "key", "modules") for slot in form["slots"])
     for result in proof["results"]:
         if not any(run["answer"] == "exposed" for run in result["runs"]):
             continue
         truth = result.get("truth")
         if result["proven"] == "yes" and truth in ("not_affected", "absent", "not_exposed"):
-            (loud if result["state"] in SWITCHED_OFF and setting else wrong).append(f"{result['state']} ({truth.replace('_', ' ')})")
+            at_rest = kernel and truth == "not_affected" and {run["view"] for run in result["runs"] if run["answer"] == "exposed"} == {"offline"}
+            (loud if result["state"] in SWITCHED_OFF and setting or at_rest else wrong).append(f"{result['state']} ({truth.replace('_', ' ')})")
         elif result["outcome"] == "not_known" and result["proven"] == "no" and result.get("machine"):
             wrong.append(f"{result['state']} (nobody knows whether it is open)")
     for group in attacks["classes"]:

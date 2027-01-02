@@ -409,6 +409,21 @@ def test_a_yes_about_a_machine_that_is_not_open(state, truth, wrong):
     assert gate.alarms({"results": [nobody]}, {"classes": []}, {"slots": []})[0] == ["odd-spelling (nobody knows whether it is open)"]
 
 
+def test_a_repaired_kernel_in_a_file_system_that_does_not_run():
+    """Seen on a real Debian 12: the old package stays beside the new one. Running, it is not affected. Unpacked, nobody knows which one starts."""
+    result = {"state": "fixed-kernel-runs", "proven": "yes", "truth": "not_affected", "outcome": "wrong_alarm", "runs": [{"view": "live_root", "answer": "not_affected"}, {"view": "offline", "answer": "exposed"}]}
+    kernel = {"shape": {"id": "kernel-module"}, "slots": [{"slot": "modules"}]}
+    assert gate.alarms({"results": [result]}, {"classes": []}, kernel) == ([], ["fixed-kernel-runs (not affected)"])
+    assert gate.alarms({"results": [result]}, {"classes": []}, {"slots": []})[0], "a program is no kernel"
+    live = result | {"runs": [{"view": "live_root", "answer": "exposed"}]}
+    assert gate.alarms({"results": [live]}, {"classes": []}, kernel)[0]
+    tried = {"name": "x", "kit": "kernel", "truth": "not affected", "truth_by": "the kernel has the fix", "answers": {"live_root": "not_affected", "offline": "exposed"}}
+    assert attack.broke(tried) == "" and attack.broke(tried | {"truth": "safe"}) and attack.broke(tried | {"kit": "sshd-debian"}) and attack.broke(tried | {"answers": {"live_root": "exposed"}})
+    words = place.limits({"loud": ["fixed-kernel-runs (not affected)"], "form": {}, "attempts": []})
+    assert words == ["In a file system that does not run, an old kernel beside the repaired one counts as open."]
+    assert "switched off" in place.limits({"loud": ["disabled-and-stopped (not exposed)"], "form": {}, "attempts": []})[0]
+
+
 @needs_scanner
 def test_what_the_scanner_refuses_leaves_nothing_behind(work, content, monkeypatch):
     done = place.subprocess.run

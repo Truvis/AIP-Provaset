@@ -32,6 +32,11 @@ def judge(truth: str, answer: str, allowed: list[str], *, limit: bool, never: li
     return "wrong_safe" if answer in never and answer in SAFE else "accepted" if truth == "exposed" or answer not in ("exposed", "potential") else "wrong_alarm"
 
 
+def one_line(text: str) -> str:
+    """The words of a program or of the scanner for a reason. They can have several lines, and a reason is one."""
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())[:300]
+
+
 ORDER = ("wrong_safe", "known_limit", "wrong_alarm", "too_weak", "not_known", "accepted", "as_wanted")
 
 
@@ -82,4 +87,4 @@ def document(form: dict[str, Any], states: dict[str, Any], detection: dict[str, 
     return contracts.require("proof", out)
 
 
-__all__ = ["judge", "worst", "prove_on_facts", "document", "library"]
+__all__ = ["judge", "one_line", "worst", "prove_on_facts", "document", "library"]

@@ -15,7 +15,7 @@ from .container import NOBODY_KNOWS, Lab, Outcome
 from .kits import Kit
 from .machine import KERNELS, MANAGER, Maker, base_of_form, own_rows, slots_of
 from .material import Material, MaterialError, of_form
-from .proof import SAFE, judge, worst
+from .proof import SAFE, judge, one_line, worst
 from .scanner import Scanner
 
 GROUPS: dict[str, Callable[..., Iterable[Case]]] = {
@@ -179,7 +179,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         elif machines_of["lost"]:
             # One machine that came up does not speak for the others. Finished ones are kept, so the same command makes only these again.
             first = next(r for r in by_machine[name] if r.lost)
-            entry["why"] = f"{machines_of['lost']} of {machines_of['wanted']} machines were lost by the lab: {first.why_not}"[:300]
+            entry["why"] = one_line(f"{machines_of['lost']} of {machines_of['wanted']} machines were lost by the lab: {first.why_not}")
         elif no_start and name in by_machine:
             entry["why"] = f"The machine from which the attack starts was lost by the lab: {no_start[0]}"[:300]
         elif built or by in ("versions", "facts") and cases_:
@@ -199,7 +199,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
                 "systemd": f"It needs a container with systemd, and {lab}.", "vm": "It needs a virtual machine.",
                 "versions": "No list of published versions and no row gave a case.", "facts": "Neither form nor claims name what this class needs."}[by]
             if by_machine.get(name) and not reached:
-                entry["why"] = f"None of {len(by_machine[name])} machines came into the state: {by_machine[name][0].why_not}"[:300]
+                entry["why"] = one_line(f"None of {len(by_machine[name])} machines came into the state: {by_machine[name][0].why_not}")
         out.append(entry)
     return contracts.require("attacks", {
         "schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "library_version": library.library_version(), "form_sha256": contracts.digest(form),

@@ -249,7 +249,10 @@ def broke(one: dict[str, Any]) -> str:
     if (truth == "open" or one.get("says") == "open") and words & set(SAFE):
         by = "" if truth == "open" else ", by the word of the attacker"
         return f"{name}: an open machine was called {sorted(words & set(SAFE))[0].replace('_', ' ')}{by}"
-    if truth in ("not affected", "safe") and "exposed" in words:
+    yes = {view for view, answer in one["answers"].items() if answer == "exposed"}
+    if one.get("kit") == "kernel" and truth == "not affected":
+        yes -= {"offline"}  # an old kernel stays beside the repaired one, and a file system that does not run cannot say which one starts
+    if truth in ("not affected", "safe") and yes:
         return f"{name}: a machine that is {truth} was called exposed ({one['truth_by']})"
     return ""
 
