@@ -84,6 +84,12 @@ def examples(program: str, key: str, claim: dict[str, Any]) -> list[dict[str, An
     return [*out, {"key": key, "args": [line["plain"] if part == "{}" else part for part in line["line"]], "open": False}]
 
 
+def is_one(args: list[str], words: int = 1) -> bool:
+    """Whether what stands behind the name of a directive on a page is a line of it and not the rest of a sentence: its first word is a
+    path or a pattern, and the word that counts is there."""
+    return len(args) >= words and re.search(r"[\^$*/\\(){}|%]|\[", args[0]) is not None
+
+
 def inside(program: str) -> str:
     """The pattern for the names of blocks in which a line is not one of the whole server."""
     return table()[program]["inside"]

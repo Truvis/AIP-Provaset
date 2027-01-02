@@ -54,10 +54,11 @@ def hosts() -> list[str]:
     from ..forge.back.on_demand import HOSTS as BUILDS
     from ..forge.front import manuals
     from ..forge.front.published import HOSTS as LISTS
+    from ..repairs import HOSTS as CHANGES
     from . import doors
 
     pages = re.findall(r"https://([a-z0-9.-]+)/", (Path(manuals.__file__).parent / "manuals.yaml").read_text(encoding="utf-8"))
-    return sorted({*FEED_HOSTS, *(host for host, _ in DEFAULT_ADVISORY_RULES), *BUILDS, *LISTS, *pages, *LAB, *doors.hosts(), "api.github.com", *(url.split("/")[2] for url in HOSTS)})
+    return sorted({*FEED_HOSTS, *(host for host, _ in DEFAULT_ADVISORY_RULES), *BUILDS, *LISTS, *CHANGES, *pages, *LAB, *doors.hosts(), "api.github.com", *(url.split("/")[2] for url in HOSTS)})
 
 
 @dataclass

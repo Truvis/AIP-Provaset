@@ -112,3 +112,28 @@ def test_the_module_of_a_line_is_said_once_and_needs_no_third_reading():
     other = [reading(flawed, rule(), loaded | {"module": "mod_proxy", "quote": MANUAL}, shape="rule-text")] * 2
     claims = compare.compare(CVE, [page("https://example.org/a", PAGE + " mod_proxy")], both(CVE, [page("https://example.org/a", PAGE + " mod_proxy")], *other), made_at=NOW, rows=ROWS)
     assert fill.fill(claims, ROWS, made_at=NOW)["not_read"], "another module is a condition of its own"
+
+
+def test_a_line_that_can_stand_in_an_htaccess_file_never_gives_not_exposed():
+    """The scanner does not read these files. "No such line" in the configuration of the server says nothing about them."""
+    words = "Only servers with a RewriteRule in server context whose substitution begins with a variable are affected, and a RewriteRule is required."
+    given = [page("https://example.org/a", f"{PAGE}\n\n{words}")]
+    for context, may in (("server", True), (None, False)):
+        one = rule(words, basis="quoted", completeness="complete", values=["<variable>"], context=context, module=None)
+        claims = compare.compare(CVE, given, both(CVE, given, reading(one, shape="rule-text"), reading(one, shape="rule-text")), made_at=NOW, rows=ROWS)
+        form = fill.fill(claims, ROWS, made_at=NOW)
+        assert form["shape"]["id"] == "rule-text" and form["complete_statement"]["value"] is may, (context, form["needs_person"])
+        assert may or any(".htaccess" in line for line in form["needs_person"])
+
+
+def test_a_sentence_about_a_line_is_no_line_and_a_line_on_a_page_is_tried():
+    """Red Hat writes "substitution rules used in the RewriteRule directive using backreferences". Taken for a line, its second word is "using"."""
+    sentence = "This issue affects configurations with substitution rules used in the RewriteRule directive using backreferences or variables."
+    shown = 'An open line is RewriteRule "^/html/(.*)$" "/$1.html" and nothing else.'
+    against = 'An open line is RewriteRule "^/html/(.*)$" "/srv/$1.html" and nothing else.'
+    for quote, fine in ((sentence, True), (shown, True), (against, False)):
+        given = [page("https://example.org/a", f"{PAGE}\n\n{quote}")]
+        claims = compare.compare(CVE, given, both(CVE, given, reading(rule(quote), shape="rule-text"), reading(rule(quote), shape="rule-text")), made_at=NOW, rows=ROWS)
+        form = fill.fill(claims, ROWS, made_at=NOW)
+        assert (form["shape"]["id"] == "rule-text") is fine, (quote, form["open"])
+        assert fine or "does not pass the lines that the pages give" in form["open"][0]["why"]

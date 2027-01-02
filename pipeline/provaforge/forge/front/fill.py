@@ -27,7 +27,7 @@ from . import compare, names, pages, vendor_rows
 from .steering import ADVICE
 
 FALSE_ALARM = "so it can call a machine exposed that is not"  # words for a person. What keeps a check back is the field not_read of the form
-RULES = "1.6"  # raised when the same claims would fill another form. Every form of an older version is then opened again
+RULES = "1.7"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
 OPPOSITE = {"is_on": "is_off", "is_off": "is_on", "is_set": "is_not_set", "equals": "not_equals", "contains": "contains_not", "is_not_empty": "is_not_set"}
@@ -438,8 +438,8 @@ def _rules(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], progr
             for key in sorted(keys):
                 for args in _lines_in(claim, key):
                     example = {"key": key, "args": args, "open": claim["kind"] == "precondition"}
-                    if lines.of_a_line(claim) and len(args) < claim["argument"]:
-                        continue  # the quote names the directive in a sentence and shows no whole line
+                    if any(lines.of_a_line(c) for c in conditions) and not lines.is_one(args, claim.get("argument") or 1):
+                        continue  # "the RewriteRule directive using variables" is a sentence about such a line and none itself
                     if example not in examples:
                         examples.append(example)
                         used.append(claim["id"])
@@ -885,6 +885,9 @@ def _rule_text(f: _Filler) -> None:
     else:
         f.lines.append("The pattern for the dangerous lines was written by a reader and tried on the lines of the pages only.")
     f.needed = [("setting", k) for k in sorted({_key(c) or "" for c in conditions})]
+    if (program or (f.file or {}).get("fact")) == "httpd" and not all(rule.get("context") == "server" for rule in rules):
+        # No line in what the server starts with does not mean that there is none.
+        f.apart = f.apart or "Such a line can stand in a file .htaccess too, and the scanner does not read these."
     f.carriers(program)
 
 
