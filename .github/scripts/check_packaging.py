@@ -1151,7 +1151,9 @@ DEVELOPING_PHRASES = ["make build", "make test", "make e2e", "make content-relea
 # The pictures of the README, each one light and dark (lab/console_ui/pictures.js).
 PICTURES = "docs/images"
 ONE_PICTURE, ALL_PICTURES = 250_000, 2_000_000
-PICTURE = re.compile(r'(?:<a href="([^"]+)">)?<picture>(.*?)</picture>', re.S)
+# The link stands on a line of its own: <source> begins a block for GitHub, and behind <a><picture> on one line it falls out
+# of the picture. Then nobody sees the dark one.
+PICTURE = re.compile(r'(?:^<a href="([^"]+)">\n)?<picture>(.*?)</picture>', re.S | re.M)
 # Top-level directories whose contents other builders own. A path under one
 # of these that does not exist yet is reported as a note, not a failure.
 OTHER_OWNERS = ("lab/", "pipeline/", "content/", "internal/", "cmd/", "bin/")
@@ -1180,7 +1182,7 @@ def check_readme_page() -> None:
         if not check(bool(dark and light), f"README.md: a picture needs a dark <source> and an <img> with src, width and alt: {block.strip()[:120]}"):
             continue
         check(dark[1] == light[1].replace("-light.", "-dark.") != light[1], f"README.md: {light[1]} and {dark[1]} are not the same picture in light and dark")
-        check(link == light[1], f"README.md: {light[1]}: GitHub makes it small and links no <picture>. Put it into <a href=\"{light[1]}\">")
+        check(link == light[1], f"README.md: {light[1]}: GitHub makes it small and links no <picture>. Put <a href=\"{light[1]}\"> on the line before it")
         check(len(light[2]) >= 60, f"README.md: {light[1]}: the text for people who cannot see it is too short")
         shown |= {dark[1], light[1]}
     check(len(re.findall(r"<img\b|!\[", text)) == len(PICTURE.findall(text)), "README.md: a picture stands outside of <picture>, so it has no dark one")

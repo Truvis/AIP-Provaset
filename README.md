@@ -2,10 +2,12 @@
 
 A vulnerability scanner for your own machines, in one container with a web console. It reads versions **and** settings, says what to fix first, and whether a flaw applies on that machine.
 
-<a href="docs/images/dashboard-light.webp"><picture>
+<a href="docs/images/dashboard-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.webp">
   <img src="docs/images/dashboard-light.webp" width="776" alt="The dashboard: 16 things to fix, 11 of them high and 5 medium, 3 used in attacks. Below it the six to fix first, each with the version to update to, the machines, how late it is and who does it.">
-</picture></a>
+</picture>
+</a>
 
 Sample data, as in all pictures. Click one to see it large. This is a prototype: read [what is not ready](#what-is-not-ready) before you rely on a result.
 
@@ -47,33 +49,41 @@ Leave it running and go on in the browser. Only to try it, add `--for debian`: o
 
 **6. Add the first machine:** Machines, Add a machine. Type its address. The first time press **Make a login**, which makes the SSH key. Then run the block of commands that the page shows on that machine.
 
-<a href="docs/images/let-it-in-light.webp"><picture>
+<a href="docs/images/let-it-in-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/let-it-in-dark.webp">
   <img src="docs/images/let-it-in-light.webp" width="700" alt="Step 2 of adding a machine, Let Provaset in: a block of commands that makes the user provaset without a password and lets one key in. Below it the lines for Red Hat, Rocky or Alma, for Alpine, and for a user that is there already.">
-</picture></a>
+</picture>
+</a>
 
 Compare its host key: run the next line there too, and paste the answer. Provaset logs in only when both are the same.
 
-<a href="docs/images/compare-the-key-light.webp"><picture>
+<a href="docs/images/compare-the-key-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-the-key-dark.webp">
   <img src="docs/images/compare-the-key-light.webp" width="700" alt="Step 3 of adding a machine, Compare the key: the fingerprint that the machine answered with, the command ssh-keygen that shows it on the machine itself, and a field for the answer.">
-</picture></a>
+</picture>
+</a>
 
 **7. Scan it.** Wait until the terminal says `PART ONE IS DONE`. Press **Update now** under Settings, Detection content. Then open the machine under Machines and press **Scan now**. It takes some seconds.
 
-<a href="docs/images/first-result-light.webp"><picture>
+<a href="docs/images/first-result-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/first-result-dark.webp">
   <img src="docs/images/first-result-light.webp" width="932" alt="The page of a machine after its scan: one thing to fix, the Linux kernel is out of date, severity high, update to 6.12.124-1. 105 of its 976 CVEs apply here. 51 packages wait for an update from Debian.">
-</picture></a>
+</picture>
+</a>
 
 These numbers are those of a real Debian 13 with the kernel 6.12.122-1, the one build whose flaws were read. With another kernel most of its flaws are "Not checked" ([why](#what-is-not-ready)).
 
 **8. Make a report:** Reports, **Make PDF**, then the button with PDF at the top right. There are five kinds, once or regularly, also as Word, Excel, CSV or text.
 
-<a href="docs/images/report-light.webp"><picture>
+<a href="docs/images/report-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.webp">
   <img src="docs/images/report-light.webp" width="1032" alt="A management summary as PDF: 16 vulnerabilities to fix, none is critical, with the numbers by severity, a chart of 12 weeks, and what needs a decision.">
-</picture></a>
+</picture>
+</a>
 
 | Afterwards | Do this |
 | --- | --- |
@@ -121,24 +131,30 @@ Then remove the machine in the console: its page, the pencil, **Remove it**. Wit
 
 **It says whether a flaw applies:** what the flaw takes, and what was read on the machine. One entry is one thing to fix.
 
-<a href="docs/images/vulnerability-light.webp"><picture>
+<a href="docs/images/vulnerability-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/vulnerability-dark.webp">
   <img src="docs/images/vulnerability-light.webp" width="884" alt="One vulnerability, Linux kernel is out of date, from 6.12.122-1 to 6.12.124-1: the commands, and the answer to Does it apply here. Yes for 105 of 976 CVEs, not checked 335, only if 51, protected 28, not in use 457. For one of them it lists what it takes and what was read, such as kernel.unprivileged_userns_clone 1, and the setting that shuts it out until the update is in.">
-</picture></a>
+</picture>
+</a>
 
 **It shows what runs on a machine,** with the version, the package, the account and who can reach it.
 
-<a href="docs/images/machine-light.webp"><picture>
+<a href="docs/images/machine-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/machine-dark.webp">
   <img src="docs/images/machine-light.webp" width="932" alt="Services and ports of one machine: sshd on 22, nginx on 443 and rsyslogd on 514 for the whole network, chronyd on 323 for this machine only, and the Linux kernel, cron and dockerd without a port.">
-</picture></a>
+</picture>
+</a>
 
 **You see what a scan does.** Each machine has its step, its result and its log, and **Stop** ends it within a second.
 
-<a href="docs/images/scan-light.webp"><picture>
+<a href="docs/images/scan-light.webp">
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/scan-dark.webp">
   <img src="docs/images/scan-light.webp" width="932" alt="A scan of 41 machines at 12 percent: four machines are being read, four are done with their number of things to fix, and each one has a log and a Stop button.">
-</picture></a>
+</picture>
+</a>
 
 **It loads only what is signed,** and says how old it is, what is missing and who has approved it: Settings, Detection content.
 
