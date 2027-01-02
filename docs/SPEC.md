@@ -371,7 +371,7 @@ Each finding about something installed has `in_use`: what the machine does with 
 | `on_disk` | It did not run and was not loaded when the scan looked, and that is proven | Only if |
 | `blocked` | It is on the disk, and `modprobe` is told not to load it, or the kernel loads nothing more until its next start | Protected, where the build rules are proven |
 | `not_installed` | This kernel was built with the part, and the package that brings it is not installed | Not in use |
-| `not_built` | This build of the kernel does not have the part or the file | Not in use |
+| `not_built` | This build of the kernel does not have the part or the file. Where the files are in no kernel at all (`no_kernel_file`), no program from the source of the kernel is installed either | Not in use |
 
 - **None of these says "not affected".** The verdict, the priority, the counts and the number of what an update has to end are the same with and without this section. It changes the order and the words.
 - **The state that makes a flaw less urgent needs a proof. "Not known" is what remains.** One doubt is enough, and it counts for everything that it could concern.
@@ -396,6 +396,7 @@ What a program needs that waits for connections is `needed` also when its times 
 - It is looked up by the source files that the record of the CVE names. A header belongs to the parts whose sources take it in, and one that more than 60 parts take in belongs to nobody: `not_known`.
 - **`not_built` needs proof for exactly this build**: its own settings (`/boot/config-<release>` of the installed package of the same version), a tree that is `proven` for the distribution and its release (section 7.5), and a rule whose conditions could all be read in this tree. For a part that is a file of its own, no list of the machine may have it either. A rule from another tree proves nothing. Neither does a setting that the configuration does not name at all when the tree is that of another minor release of Red Hat.
 - **A name is not enough.** When all settings of the rule are on in the kernel itself, the file is built in, also when a part on the disk has the same name.
+- **A flaw whose files are in no kernel** can be one of `perf`, `bpftool` or another program from the same source. When such a program is installed, the state is that of its package.
 - `on_disk` needs the lists of this build. When the next build of the same name lies on the disk already, what is not loaded is `not_known` until the restart.
 - **`can_start`, `loadable`**: the kernel loads a part when somebody asks for a socket of its family or protocol, for an algorithm of AF_ALG, for a line discipline, for a form of a program, or opens the file of a device that everybody may open. `modules.alias` says which part that is, and `modules.dep` which ones come with it. Where accounts may make user namespaces, file systems, netfilter, kinds of links, rules of traffic and IPsec are open too. Lines of `modprobe.d` (`install`, `blacklist`, `alias ... off`) are kept.
 
@@ -751,6 +752,7 @@ An index with such a file has schema version 1.3 and needs engine 0.5.0, as with
 - A **condition** has a `shape` that decides which facts it can ask (`SHAPES` in `provaforge/applies/rules.py`). `open` are the values that let a flaw in, `shut` those that shut it out, `loose` those that shut it out for the moment alone. `>3` and `<3` stand for numbers. No value stands in two lists. `word` is what the answer is called when it is proven and not there. The shapes `person` and `not-read-yet` have no fact and no proof.
 - The name of a condition is the name of the door of a real test, so it stays as it is. Tests and conditions are written by different people, so a condition can also name doors with another name in `doors`: whoever got through one of them has shown that the condition is there. A test of the project holds the tests in `content/tests` against the conditions of the flaws that they are for.
 - A **line of flaws** names the source package, the `versions` that were read or that code has carried it to, the `ids`, and in `all` every condition that has to be there. A list inside of `all` means "one of these".
+- **A flaw can have several lines for one package**, when a later version takes something else, such as one that has the repair. Each names its own versions, and none stands in two of them. The newest line stands last: in a version that nobody has read, the reason names that one. An engine of before 2 January 2027 refuses a file with such a flaw and keeps the last good one.
 - `read_by` and `checked_by` say what somebody is, "reader" or "checker", and never a name.
 
 ### 7.7 The part that may only add

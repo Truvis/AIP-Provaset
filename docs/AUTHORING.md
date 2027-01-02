@@ -767,6 +767,7 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - Once with the door open, when it has to work. Once with it shut, when it has to be refused. And a control that shows that the action works at all: a test that always says "refused" proves nothing.
 - Try to get around it: in a container, in a space of users of one's own, with a file in another directory, with an option on the command line.
 - Or show it by code: the setting of exactly this build, the list of files of a package.
+- For the kernel of Debian the lab is there: `lab/conditions/` has every door of the kernel as a harmless question, and the workflow `lab-conditions` asks all of them on a virtual machine with the build that you name (push a branch `lab-conditions/<build>`, about five minutes). A new condition gets a state in `guest/t-*.sh`, open and shut.
 - Write it into `proven`: `how` (`lab` or `code`), `where`, `on`, and the `states` with what came back. A proof that fails stays out.
 - `approved_by` is for a person. No program fills it in.
 
@@ -777,13 +778,13 @@ python -m provaforge.applies places provaforge/data/applies/debian-13.jsonl --re
 python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.jsonl
 ```
 
-**When you have read a flaw of the kernel, write down where it is.** `places` asks the kernel developers for the repair of each flaw, takes the names of the functions from its diff, and looks them up in the source of the build that you have read. The result is `data/applies/linux/places.jsonl`. With it code can follow the flaw into the next build. Where the file has another name in an older kernel, `places` finds it when all the functions are in one file. Where it does not (`"missing"`), write the file and the functions in by hand. `null` in place of the names means that nobody knows where in the file the flaw is.
+**When you have read a flaw of the kernel, write down where it is.** `places` asks the kernel developers for the repair of each flaw, takes the names of the functions from its diff, and looks them up in the source of the build that you have read. The result is `data/applies/linux/places.jsonl`. With it code can follow the flaw into the next build. Where the file has another name in an older kernel, `places` finds it when all the functions are in one file. Where it does not (`"missing"`), write the file and the functions in by hand. `null` in place of the names means that nobody knows where in the file the flaw is. The names that a repair touches can be those of a newer kernel. Put the ones of this source in their place when two readers name the same function: 34 of 103 flaws needed that in January 2027, and without it a flaw waits for a reader again with every build.
 
 **A new condition of the kernel needs its gate.** `data/applies/linux/gates.json` says for each condition which pieces of the kernel ask for it: for `kernel.unprivileged_bpf_disabled` the system call `bpf` and the functions behind it. When nothing asks, because a device is there or it is not, the list is empty and `asks` says so. A condition without an entry is never carried.
 
 ### 9.1 The next build of the kernel
 
-Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 235 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
+Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 235 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. Two people read the other 103 in one day. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
 
 **What is carried.** `provaforge/applies/same.py` shows for each flaw that every condition of it still holds, or says what is in the way:
 
@@ -808,10 +809,12 @@ python -m provaforge.applies follow provaforge/data/applies/debian-13.jsonl --le
 `work/left.jsonl` has one line for each flaw: its text, its repair, the old condition with its reasons, what is in the way, and the difference between the two builds in the files that matter. Two people read each of them, one after the other, and the second one does not see what the first one wrote:
 
 1. Is the old condition still right? Look at the difference first. Most of them touch something else in the same function.
-2. Then write the new build into `versions` of its line. Somebody who finds another condition writes a new line, for this build alone.
-3. A flaw that nobody can place stays as it is. "Not checked" is a good answer.
-4. "the gate of ... changed": every flaw behind this condition waits for one thing. Read the gate, prove it again in a machine with the new build, and write the build into `read_again` of the gate. The next run carries them all.
-5. `places` again, `check`, and a pull request. The file of the next batch has it.
+2. Then compare the two readings by code. What both say goes into the file, with `checked_by`. Where they differ, look at the source yourself, and take the one that lets more in: a way that one of them sees belongs in, and a condition that one of them does not need goes out. So the line says nothing that one of the two would call too calm. Otherwise the flaw stays unread.
+3. Is the old condition still right? Then write the new build into `versions` of its line. Is it wrong, and was it wrong in the older build too? Then change the line, for all its versions. Look it up in the older source first. Is another one right **since** this build, such as for a repair that Debian took over without saying so? Then the flaw gets a second line behind the first, with its own versions. No version stands in two lines of a flaw, and the line with the newest version stands last.
+4. A flaw that nobody can place stays as it is. "Not checked" is a good answer.
+5. "the gate of ... changed": every flaw behind this condition waits for one thing. Read the gate, prove it again in a machine with the new build, and write the build into `read_again` of the gate. The next run carries them all.
+6. The lab again, when a condition rests on it: `lab/conditions/compare.py` names every answer that is another one than in the build before. Write into `proven` what was tried.
+7. `places` again, `check`, and a pull request. The file of the next batch has it.
 
 **For another package** there is no list of places. `carry` adds the new version to the flaws whose files are the same in both sources, byte for byte, and names the others:
 
