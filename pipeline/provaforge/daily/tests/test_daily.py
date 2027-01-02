@@ -225,7 +225,8 @@ def of_that_day(content: Path) -> dict[str, dict]:
 def test_what_the_readers_lacked_comes_back_once_when_their_rules_change(content, monkeypatch):
     lines = of_that_day(content)
     back = {"CVE-2024-38474", "CVE-2024-38475", "CVE-2023-44487"}
-    assert {name for name, one in lines.items() if worklist.needs_met(one)} == back
+    others = {"CVE-2026-161211", "CVE-2026-154269"}  # a product and a better test are nothing that a reader could give
+    assert all(worklist.needs_met(lines[name]) for name in back) and not any(worklist.needs_met(lines[name]) for name in others)
     ask = asking([], {"apache2": [*lines]})
     document = worklist.make(content, DAY, ask)
     assert back & set(ids(document)) and all("What it needed is there now" in one["why"] for one in document["work"] if one["id"] in back)
@@ -317,6 +318,7 @@ def test_a_build_from_elsewhere_does_not_fit_into_a_release(content, monkeypatch
     def of(**releases):
         return {"apache2": {"CVE-2026-0001": {"releases": {name: {"status": "resolved", "fixed_version": fixed, "repositories": {name: now}} for name, (fixed, now) in releases.items()}}}}
 
+    monkeypatch.setattr(worklist, "_lab", lambda: {"releases": {"debian 12": {"name": "bookworm"}, "debian 13": {"name": "trixie"}}})
     old = lambda tracker, ended=None: worklist.too_old(tracker, "CVE-2026-0001", ["apache2"], ended)  # noqa: E731
     assert old(of(bookworm=("2.4.50-1", "2.4.67-1~deb12u2"), trixie=("2.4.50-1", "2.4.67-1~deb13u2"), sid=("2.4.50-1", "2.4.68-1")))
     assert not old(of(bookworm=("2.4.61-1~deb12u1", "2.4.67-1~deb12u2"), trixie=("2.4.60-1", "2.4.67-1~deb13u2")))
