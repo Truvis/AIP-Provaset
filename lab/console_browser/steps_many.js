@@ -122,6 +122,12 @@ const steps = {
     await p.look(); await p.shot("scan-result", { full: true });
     const result = await p.text();
     ok(/15 of 18 machines/.test(result) && ["kiosk-lobby-01", "print-gw-02", "backup-old"].every((n) => (result.split("New")[0]).includes(n)), "the three that nobody answers for are named first", result.slice(0, 700));
+    // Whoever installs what the news say has to be done with it: the page of the thing names the same version.
+    const news = await p.tab.locator("main .half .plain").first().locator("a[href*='/vulnerabilities/']").evaluateAll((links) => links.map((a) => [a.getAttribute("href"), a.closest("li, tr").innerText]));
+    const steps = news.map(([at, text]) => [at, /Update to (\S+)/.exec(text)?.[1]]).filter(([, version]) => version);
+    const other = [];
+    for (const [at, version] of steps) { await p.go(at); if (!(await p.text("main")).includes(version)) other.push([at, version]); }
+    ok(steps.length > 2 && !other.length, `the news and the pages of ${steps.length} things name the same version`, other.length ? other : news);
     for (const [at, name] of [["/", "dashboard"], ["/vulnerabilities", "vulnerabilities"], ["/machines", "machines"], ["/scans", "scans"], ["/reports", "reports-first"], ["/settings/logins/refused", "logins-refused"], ["/settings/logs", "logs"]]) { await p.go(at); await p.shot(name, { full: true }); }
     await p.go("/"); ok(/15 of 18 machines/.test(await p.text()), "the dashboard says of how many machines its numbers are", (await p.text()).slice(0, 900));
     const page = async (name) => { await p.go("/machines?q=" + name); await p.click(`main .ml a.row:has-text("${name}")`); return p.text(); };
