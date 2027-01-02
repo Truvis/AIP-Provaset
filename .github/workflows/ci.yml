@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@v6.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+      - uses: actions/setup-go@v6.1.0
         with:
           go-version-file: go.mod
       - name: Build
@@ -51,13 +51,13 @@ jobs:
       matrix:
         python: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@v6.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+      - uses: actions/setup-go@v6.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+      - uses: actions/setup-python@v6.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Install the pipeline and its test dependencies
@@ -80,13 +80,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@v6.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+      - uses: actions/setup-go@v6.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+      - uses: actions/setup-python@v6.1.0
         with:
           python-version: "3.12"
       - name: Install the checker's dependencies
@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@v6.0.1
         with:
           persist-credentials: false
       - name: Build the image
@@ -168,7 +168,8 @@ jobs:
           python -m pip install pytest
           docker pull -q mcr.microsoft.com/powershell:7.4-alpine-3.20
       - name: Test the scripts for Windows
-        run: python -m pytest -q -ra scripts/windows/tests
+        # As root, because files that the container made in the folder of a test belong to root.
+        run: sudo --preserve-env=PATH env "PATH=$PATH" python -m pytest -q -ra scripts/windows/tests
 
   e2e:
     name: Lab end to end
@@ -176,13 +177,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@v6.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+      - uses: actions/setup-go@v6.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+      - uses: actions/setup-python@v6.1.0
         with:
           python-version: "3.12"
       # The harness needs PyYAML, and "make e2e" signs a copy of the content
