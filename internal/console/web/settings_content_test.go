@@ -347,6 +347,18 @@ func reviewAnswers(t *testing.T, a answer, value string) url.Values {
 // TestReview: a file is approved by a person who has answered every question with yes, and only the
 // file that this person has read.
 func TestReview(t *testing.T) {
+	// The number is that of the files that somebody can decide about now. The others are named.
+	for want, x := range map[string][]core.ReviewItem{
+		"3 files wait for a review, 1 is not ready and 1 was rejected": {{Ready: true}, {Ready: true}, {Ready: true}, {}, {Ready: true, SHA256: "a", Last: &core.Review{Decision: core.ReviewRejected, SHA256: "a"}}},
+		"1 file waits for a review":                                    {{Ready: true}},
+		"2 are not ready":                                              {{}, {}},
+		"":                                                             {},
+	} {
+		if got := reviewsWait(x); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	visit(t, demo.Options{}, "r.lindqvist").get("/settings/content/checks?st=wait").has(t, 200, "3 files wait for a review, 1 is not ready and 1 was rejected")
 	const path, list = "/settings/content/review/CVE-2024-6387", "/settings/content/checks?st=wait"
 	v := visit(t, demo.Options{}, "r.lindqvist")
 	a := v.get(list).has(t, 200, "CVE-2024-6387", "CVE-2025-4598")

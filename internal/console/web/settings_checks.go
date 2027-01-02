@@ -33,13 +33,40 @@ type checksPage struct {
 	Platforms []platformRow
 	// Waiting are files that wait for a review, for who may decide.
 	Waiting []waitRow
-	Waits   int
+	Waits   string // "3 files wait for a review, 1 is not ready"
 	Off     string // why there is no review
 	Export  string
 }
 
 func (checksPage) Place() string { return "/settings/content" }
 func (checksPage) Alone() bool   { return true }
+
+// reviewsWait counts what somebody can read and decide now, and names the others apart: who
+// plans by this number looks for work.
+func reviewsWait(list []core.ReviewItem) string {
+	ready, unready, rejected := 0, 0, 0
+	for _, x := range list {
+		switch {
+		case x.Rejected():
+			rejected++
+		case x.Ready:
+			ready++
+		default:
+			unready++
+		}
+	}
+	var words []string
+	if ready > 0 {
+		words = append(words, plural(ready, "1 file waits for a review", "%s files wait for a review"))
+	}
+	if unready > 0 {
+		words = append(words, plural(unready, "1 is not ready", "%s are not ready"))
+	}
+	if rejected > 0 {
+		words = append(words, plural(rejected, "1 was rejected", "%s were rejected"))
+	}
+	return joinWords(words)
+}
 
 // checkRow is one check in the list. Numbers says that somebody has counted how often it was
 // wrong and had no answer, which is done for checks of their own only.
@@ -167,7 +194,7 @@ func (s *Server) checksShow(w http.ResponseWriter, r *Request) error {
 				page.Waiting = append(page.Waiting, newWaitRow(x))
 			}
 		}
-		page.Waits = len(list)
+		page.Waits = reviewsWait(list)
 	}
 	if page.Filters, err = s.checksFilters(ctx, r, q, reviews); err != nil {
 		return err

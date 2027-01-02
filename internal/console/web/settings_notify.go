@@ -38,7 +38,8 @@ func noticeKinds() []core.NoticeKind {
 
 // notificationsPage is the data of settings-notify.html.
 type notificationsPage struct {
-	Off   bool // the configuration names no network for messages
+	// Off is set while the configuration names no network for messages, with the lines that do.
+	Off   *Command
 	Start *Empty
 	Rows  []targetRow
 	Sends []sendRow
@@ -103,8 +104,11 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 	if err != nil {
 		return err
 	}
-	page := notificationsPage{Off: s.opts.NotificationsOff}
-	if len(list) == 0 {
+	var page notificationsPage
+	if s.opts.NotificationsOff {
+		c := newCommand("network:\n  notification_networks:\n    - 10.20.0.25/32")
+		page.Off = &c
+	} else if len(list) == 0 {
 		page.Start = &Empty{Icon: "inbox", Head: "Nobody gets a message yet", Actions: []Button{{Href: "/settings/notifications/new?kind=smtp", Text: "Add a mail server", Icon: "plus", Main: true}, {Href: "/settings/notifications/new?kind=webhook", Text: "Add a web address"}}}
 	}
 	for _, d := range list {
@@ -269,6 +273,10 @@ type sentRow struct {
 func eventID(k core.NoticeKind) string { return "event-" + strings.ReplaceAll(string(k), ".", "-") }
 
 func (s *Server) destinationNew(w http.ResponseWriter, r *Request) error {
+	if s.opts.NotificationsOff { // the list says what comes first
+		SeeOther(w, r, "/settings/notifications")
+		return nil
+	}
 	kind := core.DestinationKind(cmp.Or(r.URL.Query().Get("kind"), string(core.DestinationWebhook)))
 	if kind != core.DestinationWebhook && kind != core.DestinationSMTP {
 		return core.Invalidf("kind", "Choose mail or a web address.")
@@ -444,12 +452,16 @@ func destinationInput(form *Form, old core.Destination) (core.DestinationInput, 
 	secret := form.Values.Get("sec")
 	if d.Kind == core.DestinationSMTP {
 		secret = form.Values.Get("pw")
+		if host, port, err := net.SplitHostPort(form.Get("srv")); err == nil && host != "" && port != "" { // both in the one field
+			form.Values.Set("srv", host)
+			form.Values.Set("port", port)
+		}
 		port := form.Get("port")
 		if number(port, 0, 65536) < 1 || number(port, 0, 65536) > 65535 {
 			problems.Addf("port", "The port is a number from 1 to 65535.")
 			port = "587"
 			// The service is not asked now. What is empty is said all the same.
-			for _, x := range []struct{ field, name, text string }{{"name", "name", "Give the destination a name."}, {"srv", "address", "Name the mail server."}, {"from", "from", "Give the address that the mails come from."}, {"to", "recipients", "Give at least one address."}} {
+			for _, x := range []struct{ field, name, text string }{{"name", "name", "Give the destination a name."}, {"srv", "address", nameServer}, {"from", "from", "Give the address that the mails come from."}, {"to", "recipients", "Give at least one address."}} {
 				if !form.Has(x.field) {
 					problems.Addf(x.name, "%s", x.text)
 				}
@@ -505,6 +517,25 @@ func (s *Server) destinationCreate(w http.ResponseWriter, r *Request) error {
 	return s.saveDestination(w, r, form, core.Destination{Kind: kind, Enabled: true})
 }
 
+const nameServer = "Name the mail server, for example mail.example.com."
+
+// serverWords puts what the service says about a mail server into the words of this form. The
+// service knows one text, "server:port", and the form has two fields for it.
+func serverWords(err error) error {
+	e := core.AsError(err)
+	if e == nil || e.Code != core.CodeInvalid {
+		return err
+	}
+	var out core.Problems
+	for _, f := range e.FieldErrors() {
+		if f.Field == "address" {
+			f.Message = nameServer
+		}
+		out.Addf(f.Field, "%s", f.Message)
+	}
+	return out.Err()
+}
+
 // saveDestination stores the form and shows it again when it was refused.
 func (s *Server) saveDestination(w http.ResponseWriter, r *Request, form *Form, old core.Destination) error {
 	if form.Lead = "Nothing was saved."; old.ID != "" && !form.Rebase(destinationForm(old).Values, destinationShared(old)) {
@@ -528,6 +559,9 @@ func (s *Server) saveDestination(w http.ResponseWriter, r *Request, form *Form, 
 	}
 	if e := core.AsError(err); e != nil && e.Code == core.CodeNotImplemented { // switched off in the configuration
 		err = core.Invalidf("", "%s", e.Message)
+	}
+	if d.Kind == core.DestinationSMTP {
+		err = serverWords(err)
 	}
 	if form.Refuse(taken(err, "name")) {
 		return s.destinationForm(w, r, statusOf(err), form, old)

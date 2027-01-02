@@ -31,6 +31,8 @@ type duePage struct {
 	History []policyRow
 	// Other are rules of today that this form cannot show.
 	Other string
+	// Gone says what ends when the dates are switched off.
+	Gone string
 }
 
 // dueRow is one severity, with a field for every machine and for two kinds of them.
@@ -190,6 +192,16 @@ func (s *Server) duePage(w http.ResponseWriter, r *Request, status int, form *Fo
 	if preview != nil {
 		page.Say = duePreview(*preview)
 	}
+	if !page.Off {
+		x, err := targets.Preview(ctx, p, current.Rules, true)
+		if err != nil {
+			return err
+		}
+		page.Gone = "No date is set by these days."
+		if x.Removed > 0 {
+			page.Gone = plural(x.Removed, "The date of 1 CVE on a machine goes.", "The dates of %s CVEs on machines go.")
+		}
+	}
 	history, err := targets.History(ctx, p, core.Page{Limit: 20})
 	if err != nil {
 		return err
@@ -198,7 +210,8 @@ func (s *Server) duePage(w http.ResponseWriter, r *Request, status int, form *Fo
 	return s.Render(w, r, status, "settings-due", titleOf(form, "Due dates"), page)
 }
 
-// duePreview says what some days would do to the dates of today.
+// duePreview says what some days would do to the dates of today. A date belongs to a CVE on a
+// machine: those are more than the things to fix, which the dashboard counts.
 func duePreview(x core.TargetPreview) *Result {
 	var parts []string
 	for _, c := range []struct {
@@ -211,11 +224,13 @@ func duePreview(x core.TargetPreview) *Result {
 	}
 	out := &Result{Icon: "calendar", Lead: "No date would change"}
 	if len(parts) > 0 {
-		out.Lead = "Dates: " + joinWords(parts)
+		out.Lead = "Dates of CVEs on machines: " + joinWords(parts)
 	}
-	out.Text = "Nothing is saved yet. Late today: " + num(x.OverdueNow) + ". With these days: " + num(x.OverdueThen) + "."
+	out.Text = "Nothing is saved yet. Late today: " + cvesOn(x.OverdueNow) + ". With these days: " + cvesOn(x.OverdueThen) + "."
 	return out
 }
+
+func cvesOn(n int) string { return plural(n, "1 CVE on a machine", "%s CVEs on machines") }
 
 // policyRows lists the versions, the newest first.
 func policyRows(list []core.TargetPolicy) []policyRow {
@@ -274,7 +289,14 @@ func (s *Server) dueDatesSet(w http.ResponseWriter, r *Request) error {
 	if err == nil {
 		var n int
 		if _, n, err = targets.Set(ctx, p, rules, false); err == nil {
-			return s.Done(w, r, "/settings/due-dates", Flash{Lead: "Saved", Text: count(n, "finding has", "findings have") + " another date now."})
+			f := Flash{Lead: "Saved", Text: cvesOn(n) + plural(n, " has", " have") + " another date now."}
+			switch {
+			case n == 0:
+				f.Text = "No date has changed."
+			case current.Version == 0 || current.Off: // there was none before
+				f.Text = cvesOn(n) + plural(n, " has", " have") + " a date now."
+			}
+			return s.Done(w, r, "/settings/due-dates", f)
 		}
 	}
 	if form.Refuse(err) {

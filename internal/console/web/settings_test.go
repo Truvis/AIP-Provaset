@@ -225,6 +225,8 @@ func TestTokens(t *testing.T) {
 	for _, path := range []string{"/settings/api", "/settings/audit?when=any", "/settings/logs?of=console"} {
 		v.get(path).has(t, 200).hasNot(t, token)
 	}
+	// It asks once more, and says what stops.
+	v.get("/settings/api").has(t, 200, "Take away", "Programs that use Monitoring stop at once.", "Take it away")
 	gone := "/settings/api/tokens/" + demo.ID("token", "Monitoring") + "/revoke"
 	a = v.post(gone, nil).has(t, 200)
 	if _, list, ok := strings.Cut(a.text(), "No longer in use"); !ok || !strings.Contains(list, "Monitoring") {
@@ -259,12 +261,21 @@ func TestDueDates(t *testing.T) {
 	bad.Set("low-all", "0")
 	v.post("/settings/due-dates", bad).has(t, 400)
 	form.Set("do", "save")
-	v.post("/settings/due-dates", form).has(t, 200)
+	v.post("/settings/due-dates", form).has(t, 200, "Saved", "CVEs on machines have another date now.").hasNot(t, "findings have")
 	if got := formHaving(t, v.get("/settings/due-dates"), "/settings/due-dates", "critical-all"); got.Get("high-net") != "14" {
 		t.Errorf("after the change: %v", got)
 	}
 	v.get("/settings/audit?when=any").has(t, 200, "Set the due dates")
-	v.post("/settings/due-dates", url.Values{"do": {"off"}}).has(t, 200, "Switch on")
+	// Switching off asks once more, with what ends.
+	ask := v.get("/settings/due-dates").has(t, 200, "Switch off", "Switch them off")
+	if !regexp.MustCompile(`The dates of [\d,]+ CVEs on machines go\.`).MatchString(ask.text()) {
+		t.Error("nothing says what ends with the dates")
+	}
+	off := v.post("/settings/due-dates", url.Values{"do": {"off"}}).has(t, 200, "Switch on", "No due dates are set", "Dates of CVEs on machines:")
+	// The first dates after that are no other dates.
+	on := formHaving(t, off, "/settings/due-dates", "critical-all")
+	on.Set("do", "save")
+	v.post("/settings/due-dates", on).has(t, 200, "CVEs on machines have a date now.").hasNot(t, "another date")
 
 	// Rules that somebody has set through the API and that the page cannot show are named, not
 	// lost in silence.
@@ -308,10 +319,22 @@ func TestNotifications(t *testing.T) {
 		}
 	}
 	v.post(add, url.Values{"kind": {"fax"}}).has(t, 400)
+	// The help fits this form, which has a field for the port, and a server with its port is taken
+	// apart.
+	v.post(add, url.Values{"kind": {"smtp"}, "name": {"M"}, "srv": {""}, "port": {"465"}, "from": {"a@example.com"}, "to": {"b@example.com"}}).has(t, 400, "Name the mail server, for example mail.example.com.").hasNot(t, "with its port")
+	apart := v.post(add, url.Values{"kind": {"smtp"}, "name": {""}, "srv": {"mail.example.com:587"}, "port": {"465"}, "from": {"a@example.com"}, "to": {"b@example.com"}}).has(t, 400)
+	if got := formHaving(t, apart, add, "srv"); got.Get("srv") != "mail.example.com" || got.Get("port") != "587" {
+		t.Errorf("the server with its port became %q and %q", got.Get("srv"), got.Get("port"))
+	}
 	// Without a network for messages nothing is sent, and the page says it.
 	v.get("/settings/notifications").hasNot(t, "notification_networks")
 	v.s.opts.NotificationsOff = true
-	v.checkPage(v.get("/settings/notifications").has(t, 200, "No message leaves this server", "notification_networks"))
+	off := v.get("/settings/notifications").has(t, 200, "No message leaves this server", "notification_networks:", "then start the console again")
+	off.hasNot(t, "Add mail", "Add a web address") // a long form would end in "switched off"
+	v.checkPage(off)
+	if a := v.send("GET", add+"?kind=smtp", nil, nil); a.Status != 303 || a.Header.Get("Location") != "/settings/notifications" {
+		t.Errorf("the form is offered while messages are off: %d", a.Status)
+	}
 	v.s.opts.NotificationsOff = false
 	v.post(chat, url.Values{"do": {"off"}}).has(t, 200, "Switch on")
 	v.post(chat+"/delete", nil).has(t, 200).hasNot(t, ">Operations chat<")

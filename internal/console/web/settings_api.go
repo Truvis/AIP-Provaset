@@ -22,6 +22,7 @@ type apiPage struct {
 // accessItem is a token or a screen in its list. Soon is set when it ends within two weeks.
 type accessItem struct {
 	ID, Name, May, Sub, Used, From, Ends string
+	Gone                                 string // what ends when it is taken away
 	Soon                                 bool
 }
 
@@ -66,7 +67,7 @@ func (s *Server) apiShow(w http.ResponseWriter, r *Request) error {
 			page.OldTokens = append(page.OldTokens, name+", ended on "+longDay(t.ExpiresAt))
 			continue
 		}
-		x := accessItem{ID: t.ID, Name: name, May: tokenMay(t.Roles)}
+		x := accessItem{ID: t.ID, Name: name, May: tokenMay(t.Roles), Gone: "Programs that use " + name + " stop at once."}
 		by := core.Visible(t.UserName, core.MaxUserName)
 		if i := slices.IndexFunc(people, func(u core.User) bool { return u.ID == t.UserID }); i >= 0 {
 			by = nameOf(core.PersonRef{Name: people[i].Name, DisplayName: people[i].DisplayName})
@@ -95,7 +96,7 @@ func (s *Server) apiShow(w http.ResponseWriter, r *Request) error {
 			page.OldScreens = append(page.OldScreens, name+", ended on "+longDay(t.ExpiresAt))
 			continue
 		}
-		x := accessItem{ID: t.ID, Name: name, May: screenShows(t.Settings), Sub: "Names of machines: " + map[bool]string{true: "shown", false: "hidden"}[t.Settings.Names]}
+		x := accessItem{ID: t.ID, Name: name, May: screenShows(t.Settings), Gone: name + " goes dark within a minute.", Sub: "Names of machines: " + map[bool]string{true: "shown", false: "hidden"}[t.Settings.Names]}
 		switch {
 		case t.LastUsedAt.IsZero():
 		case r.Now.Sub(t.LastUsedAt) < 3*time.Minute:
