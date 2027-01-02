@@ -43,6 +43,7 @@ import re
 import shlex
 import shutil
 import signal
+import ssl
 import stat
 import subprocess
 import sys
@@ -292,6 +293,8 @@ def load_fixtures(path: Path) -> list[dict]:
         ready = fx.get("ready")
         if not (isinstance(ready, list) and ready and all(isinstance(a, str) for a in ready)):
             raise LabError(f"{where}: ready must be a non-empty argv list")
+        if not isinstance(fx.get("https", False), bool):
+            raise LabError(f"{where}: https must be true or false")
         build_args = fx.get("build_args") or {}
         if not isinstance(build_args, dict) or not all(isinstance(v, str) for kv in build_args.items() for v in kv):
             raise LabError(f"{where}: build_args must map names to strings")
@@ -316,6 +319,7 @@ def load_fixtures(path: Path) -> list[dict]:
                 "name": name,
                 "dockerfile": dockerfile,
                 "build_args": build_args,
+                "https": fx.get("https", False),
                 "family": fx["family"],
                 "proves": str(fx.get("proves", "")),
                 "stand_in": str(fx.get("stand_in", "")),
@@ -1261,6 +1265,10 @@ class Lab:
     def build_one(self, fx: dict, extra: list[str], context: Path, build_logs: Path):
         t0 = time.monotonic()
         own = [a for key, value in fx["build_args"].items() for a in ("--build-arg", f"{key}={value}")]
+        if fx["https"] and not any(a.startswith("id=lab_ca,") for a in extra):
+            # An archive of it answers over https alone, and its image has no certificates: it gets those of this computer.
+            ca = next((c for c in (ssl.get_default_verify_paths().cafile, "/etc/ssl/certs/ca-certificates.crt") if c and Path(c).is_file()), None)
+            own += ["--secret", f"id=lab_ca,src={ca}"] if ca else []
         argv = ["docker", "build", *extra, *own, "-f", str(context / fx["dockerfile"]), "-t", self.image(fx), str(context)]
         code, out, err = run(argv, timeout=self.args.build_timeout)
         seconds = time.monotonic() - t0
