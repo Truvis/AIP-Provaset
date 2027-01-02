@@ -14,12 +14,10 @@ func (w *tour) logsOnPages() {
 	last := c.want("/api/v1/logs?last=true&machine=" + debian)
 	run := fmt.Sprintf("/scans/%s/machines/%v/", text(last, "items.0.scan_id"), at(last, "items.0.position"))
 
-	c.page("/logs", "in the last 24 hours", "Offline, mounted disks")
-	c.page("/logs?group=detection&days=30", "Logs by detection")
-	c.page("/logs?group=cause", "Logs by cause", "The login was refused")
-	c.page("/logs?group=none&machine="+debian+"&days=30", "Machine: ")
-	c.page("/logs?group=scan&days=30", "Logs by scan", "Machines with the tag web")
-	c.page("/logs?group=none&scan="+text(last, "items.0.scan_id"), "Scan: ", "of one scan")
+	c.page("/logs", "web-01", "The login was refused", "Detection content", "Mounted disks")
+	c.page("/settings/logs?problems=true", "With a problem", "The login was refused")
+	c.page("/settings/logs?machine="+debian+"&days=30", "On web-01")
+	c.page("/settings/logs?scan="+text(last, "items.0.scan_id"), "Of one scan", "web-01")
 	for _, format := range []string{"csv", "json"} {
 		if a := c.send("GET", "/settings/logs/export?days=30&format="+format, "", nil); a.status != 200 || !strings.Contains(string(a.body), text(last, "items.0.id")) || !strings.Contains(a.header.Get("Content-Disposition"), "."+format) {
 			c.t.Errorf("the runs as %s: %d", format, a.status)
@@ -38,6 +36,6 @@ func (w *tour) logsOnPages() {
 	c.page("/machines/"+debian+"/why?cve=CVE-2024-6387", "web-01")
 	c.page("/machines/"+debian+"/why?cve=CVE-2099-99999", "Nobody knows yet")
 
-	c.page("/settings/log", "The last 2,000 lines").submit("/settings/log", url.Values{"level": {"steps"}}, 303, "/settings/log").follow("the level “steps” from now on").
-		submit("/settings/log", url.Values{"level": {"normal"}}, 303, "/settings/log")
+	c.page("/settings/logs?of=console", "The console").submit("/settings/logs", url.Values{"level": {"steps"}}, 303, "/settings/logs").follow("Saved").
+		submit("/settings/logs", url.Values{"level": {"normal"}}, 303, "/settings/logs")
 }

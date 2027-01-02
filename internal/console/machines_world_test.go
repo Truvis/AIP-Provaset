@@ -124,7 +124,7 @@ func aWorld(t *testing.T, machines []worldMachine) (*client, map[string]string) 
 	must(s.Close())
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", map[string][]string{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", map[string][]string{"token": {setupToken(r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	return c, at
 }
 

@@ -81,7 +81,7 @@ func desks(s services, all *core.Services, now func() time.Time) {
 		return core.NewAttackService(store, content{services: services{usual: w}}, vercmp.Compare, now)
 	}}
 	all.Logs = logs.New(logs.Options{Store: store, Engine: logEngine{services: s}, Sets: sampleSets{}, Lines: consoleLines(), Now: now})
-	all.Walls = walls{core.NewWallService(store, all.Start, all.Appearances, now), store, all.Start, all.Appearances}
+	all.Walls = walls{core.NewWallService(store, all.Start, all.Appearances, now).Counting(all.Vulnerabilities), store, all.Start, all.Appearances}
 }
 
 // pinned are the pins of a user, by the real service.

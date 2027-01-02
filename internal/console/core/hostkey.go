@@ -163,6 +163,9 @@ type HostKeyReader interface {
 	HostKey(ctx context.Context, id string) (HostKey, error)
 	HostKeysOf(ctx context.Context, machineID string) ([]HostKey, error)
 	WaitingHostKeys(ctx context.Context, page Page) (List[HostKey], error)
+	// ApprovedBefore is the key that was approved last for an SSH machine at an address, when
+	// that machine was deleted or has moved away since then. address is a part of Machine.Target, "10.0.0.5:22".
+	ApprovedBefore(ctx context.Context, address string) (HostKey, error)
 }
 
 // HostKeyWriter changes host keys and keeps Machine.HostKey in step.

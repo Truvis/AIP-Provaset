@@ -1,0 +1,31 @@
+{{/* The screen on a wall. It has no link and stands in a frame of its own: Server.wallRender. */}}
+{{define "content"}}{{end}}
+
+{{define "wall-frame"}}<!doctype html>
+<html lang="en" data-theme="{{.Look.Mode}}" data-accent="{{.Look.Accent}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} | {{.Product}}</title>
+<noscript><meta http-equiv="refresh" content="60"></noscript>
+<link rel="icon" href="{{asset "icons/logo.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset "console.css"}}">{{with .Look.Stylesheet}}
+<link rel="stylesheet" href="{{.}}">{{end}}
+<script src="{{asset "app.js"}}"></script>
+</head>
+<body class="wall">{{template "defs"}}
+{{template "wall-page" .}}
+</body>
+</html>
+{{end}}
+
+{{define "wall-page"}}{{$sample := .Sample}}{{with .Data}}<main class="wallp{{if .Over}} over{{end}}" id="main" data-wall="/wall">
+{{- if .Over}}<header>{{template "logo"}}<b>{{$.Product}}</b></header><div class="said-w"><h1>The key of this screen is over</h1><p>An administrator makes a new one in Settings, API and screens.</p></div>
+{{- else}}<header>{{template "logo"}}<b>{{.Name}}</b>{{with .Only}}<span class="only">{{.}}</span>{{end}}<span class="when">{{.When}}</span></header>
+<p class="lost" role="alert" data-wall-lost="The console does not answer. These numbers are old" hidden></p>{{range .Doubts}}<p class="doubt">{{template "i-alert"}}{{.}}</p>{{end}}
+{{if .Unseen}}<div class="said-w"><h1>{{.Unseen}}</h1></div>
+{{- else}}<section class="strip"><div class="sum"><span class="v">{{num .ToFix}}</span><span class="l">to fix{{with .Waiting}}<small>{{.}}</small>{{end}}</span></div><div class="five">{{range .Five.Places}}<div class="{{.Class}}{{if not .N}} z{{end}}"><span class="v">{{num .N}}</span><span class="bar"></span><span class="l">{{.Word}}</span></div>{{end}}</div><div class="atk"><span class="v">{{.Attacked}}</span><span class="l">{{template "i-aim"}}Used in attacks{{if eq .Attacked "?"}}<small>Not known</small>{{end}}</span></div></section>
+<div class="half{{if not .Trend}} one{{end}}">{{with .Trend}}<section class="plain"><div class="ph"><h2>Trend, {{$.Data.Since}}</h2></div>{{template "plot" .}}</section>{{end}}
+<section class="plain"><div class="ph"><h2>Machines</h2></div><p class="big">{{num .Read}} of {{num .All}}</p><p class="say">scanned, {{.Last}}{{if .Paused}}<br>{{num .Paused}} more paused{{end}}</p></section>
+{{with .First}}<section class="plain full"><div class="ph"><h2>Fix these first</h2></div><ol class="w-first">{{range .}}<li>{{template "sev" .Severity}}<b>{{.Title}}</b><span>{{.On}}</span>{{if .Attacked}}{{template "attacked"}}{{end}}</li>{{end}}</ol></section>{{end}}</div>{{end}}{{end}}{{with $sample}}<p class="sample">{{.}}</p>{{end}}</main>{{end}}{{end}}

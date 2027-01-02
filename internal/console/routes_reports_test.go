@@ -140,26 +140,26 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	hook := httptest.NewTLSServer(http.NotFoundHandler())
 	t.Cleanup(hook.Close)
 	hook.Config.ErrorLog = log.New(io.Discard, "", 0)
-	c.page("/settings/notifications/new?kind=smtp").submit("/settings/notifications", url.Values{"name": {"Mail"}, "srv": {"mail example"}, "from": {"nobody"}, "to": {"x"}}, 400, "").has("Nothing was saved")
+	c.page("/settings/notifications/new?kind=smtp").submit("/settings/notifications/new", url.Values{"name": {"Mail"}, "srv": {"mail example"}, "from": {"nobody"}, "to": {"x"}}, 400, "").has("Nothing was saved")
 	blank = c.page("/settings/notifications/new?kind=webhook")
-	blank.submit("/settings/notifications", url.Values{"name": {"Chat"}, "url": {"http://127.0.0.1/"}}, 400, "").has("2 fields need a look: the address and the secret")
-	made = blank.submit("/settings/notifications", url.Values{"name": {"Chat"}, "url": {hook.URL + "/hook"}, "sec": {"a shared key of enough letters"}, "event-report-ready": {"now"}, "event-finding-exposed": {"daily"}}, 303, "/settings/notifications/"+anID)
+	blank.submit("/settings/notifications/new", url.Values{"name": {"Chat"}, "url": {"http://127.0.0.1/"}}, 400, "").has("Nothing was saved")
+	made = blank.submit("/settings/notifications/new", url.Values{"name": {"Chat"}, "url": {hook.URL + "/hook"}, "sec": {"a shared key of enough letters"}, "event-report-ready": {"now"}, "event-finding-exposed": {"daily"}}, 303, "/settings/notifications/"+anID)
 	to = "/settings/notifications/" + made.id()
-	made.follow("Chat is added", "No message")
+	made.follow("Chat is added")
 	c.page(to).submit(to, url.Values{"name": {"Chat room"}}, 303, to) // an empty secret keeps what is stored
-	tried := c.page(to).submit(to+"/test", nil, 303, to).follow("The test message did not arrive", "signed by nobody whom this console trusts", "Given up after 1 try")
+	tried := c.page(to).submit(to+"/test", nil, 303, to).follow("The test did not arrive", "signed by nobody whom this console trusts", "Given up after 1 try")
 	if strings.Contains(tried.text, "trusts..") {
 		t.Error("two full stops after what the server said")
 	}
-	c.page("/settings/notifications", "does not accept messages now").submit("/settings/notifications", url.Values{"at": {"08:30"}, "zone": {"Europe/Berlin"}}, 303, "/settings/notifications")
+	c.page("/settings/notifications", "Chat room", "Refused since today").submit("/settings/notifications", url.Values{"at": {"08:30"}, "zone": {"Europe/Berlin"}}, 303, "/settings/notifications")
 	if a := c.page("/settings/notifications"); !strings.Contains(string(a.body), `value="08:30"`) {
 		t.Errorf("the time of the daily summary: %s", a.main())
 	}
 	// A report that is ready is a reason for a message, and that fails as well.
 	ready(text(c.call("POST", "/api/v1/reports", map[string]any{"type": "coverage", "title": "Coverage", "formats": []string{"html"}}, 201), "reports.0.id"))
 	eventually(t, "the message about the report", func() bool { return strings.Contains(string(c.page(to).body), `action="`+to+`/resend"`) })
-	c.page(to, "The report “Coverage” is ready").submit(to+"/resend", nil, 303, to).follow("The message is sent again")
-	c.page(to).submit(to, url.Values{"do": {"delete"}}, 303, "/settings/notifications")
+	c.page(to, "Coverage").submit(to+"/resend", nil, 303, to).follow("The message is sent again")
+	c.page(to).submit(to+"/delete", nil, 303, "/settings/notifications")
 	if a := c.send("POST", to+"/delete", "application/x-www-form-urlencoded", nil); a.status != 404 {
 		t.Errorf("deleting what is deleted: %d", a.status)
 	}

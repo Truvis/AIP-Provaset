@@ -315,7 +315,7 @@ func (r *run) setup() {
 	a := r.admin.do("GET", "/", "", nil)
 	check(a.status == 303 && a.next() == "/setup", "a console without a user answers %d", a.status)
 	check(r.admin.do("GET", "/api/v1/machines", "", nil).status == 503, "the API answers before the setup")
-	fields := url.Values{"token": {"guessed"}, "name": {"admin"}, "pw": {password}, "pw2": {password}}
+	fields := url.Values{"token": {"guessed"}, "dn": {"Anna Smith"}, "name": {"admin"}, "pw": {password}, "pw2": {password}}
 	page := r.admin.page("/setup")
 	page.submit("/setup", fields, 400)
 	time.Sleep(1100 * time.Millisecond) // the wait after a wrong token
@@ -323,10 +323,10 @@ func (r *run) setup() {
 	page.submit("/setup", fields, 303)
 	check(r.admin.cookies["__Host-session"] != "", "no session after the setup")
 	check(r.admin.do("GET", "/setup", "", nil).status != 200 && r.admin.raw("/setup", fields).status != 303, "the setup is still open")
-	r.admin.page("/", "Nothing is known yet", "Add the first machine") // and no green state
+	r.admin.page("/", "Add your first machine") // and no green state
 	r.secrets = append(r.secrets, password)
 	wait("the first content", 30*time.Second, func() bool { return at(r.admin.get("/api/v1/content"), "active") == true })
-	r.admin.page("/settings/content", "none skipped")
+	r.admin.page("/settings/content", "Up to date")
 }
 
 // idIn returns the id at the end of an address.
@@ -337,10 +337,10 @@ func idIn(address string) string {
 }
 
 func (r *run) keys() {
-	r.key = idIn(r.admin.page("/credentials/new").submit("/credentials/generate", url.Values{"name": {"fleet"}}, 303).next())
-	r.publicKey = r.admin.page("/credentials/" + r.key).read(`restrict ssh-ed25519 ([A-Za-z0-9+/=]+)`)
+	r.key = idIn(r.admin.page("/settings/logins/new").submit("/settings/logins/new", url.Values{"how": {"new"}, "name": {"fleet"}}, 303).next())
+	r.publicKey = r.admin.page("/settings/logins/" + r.key).read(`restrict ssh-ed25519 ([A-Za-z0-9+/=]+)`)
 
-	a := r.admin.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"e2e"}, "role": {"operator"}, "ends": {"30"}}, 200)
+	a := r.admin.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"e2e"}, "role": {"operator"}}, 200)
 	r.api = newClient(r.c.address(), r.c.roots, &transcript{}) // it never sees a page
 	r.api.seen = r.seen
 	r.api.token = a.read(`(provaset_[a-z0-9]{20,})`)
@@ -353,7 +353,7 @@ func (r *run) keys() {
 	for _, kind := range []string{"finding.exposed", "finding.known_exploited", "scan.failed", "machine.unreachable", "host_key.changed", "report.ready"} {
 		fields.Set("event-"+strings.ReplaceAll(kind, ".", "-"), "now")
 	}
-	to := "/settings/notifications/" + idIn(r.admin.page("/settings/notifications/new?kind=webhook").submit("/settings/notifications", fields, 303).next())
+	to := "/settings/notifications/" + idIn(r.admin.page("/settings/notifications/new?kind=webhook").submit("/settings/notifications/new", fields, 303).next())
 	r.admin.page(to).submit(to+"/test", nil, 303)
 	r.admin.page(to, "Delivered")
 	check(r.hook.count("destination.test") == 1, "the webhook has got no test message")
@@ -378,12 +378,17 @@ func (r *run) machines() {
 func (r *run) install(m *machine) {
 	page := r.admin.page("/machines/new?machine="+m.id+"&step=key", "Run this on "+m.name)
 	commands := regexp.MustCompile(`(?s)<div class="cmd[^"]*"><code[^>]*>(.*?)</code>`).FindAllStringSubmatch(string(page.body), -1)
-	check(len(commands) >= 2, "the page has no commands: %s", page.main())
-	for _, c := range commands[:2] {
+	done := ""
+	for _, c := range commands {
 		command := html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(c[1], ""))
-		check(strings.HasPrefix(command, "sudo "), "this is no command of the page: %q", command)
+		// The others are for Alpine, which has no sudo, and for systems with SELinux.
+		if !strings.HasPrefix(command, "sudo ") || strings.Contains(command, "restorecon") || strings.Contains(done, command) {
+			continue
+		}
 		m.sh(command)
+		done += command
 	}
+	check(strings.Contains(done, "useradd") && strings.Contains(done, "authorized_keys"), "the page does not make the account with its key: %s", page.main())
 }
 
 func (r *run) hostKeys() {
@@ -393,23 +398,25 @@ func (r *run) hostKeys() {
 }
 
 func (r *run) approve(m *machine) {
-	at0 := "/machines/" + m.id
-	step := "/machines/new?machine=" + m.id + "&step=identity"
-	r.admin.page(step).submit(at0+"/host-key/fetch", nil, 303)
-	page := r.admin.page(step, "Compare it with the machine")
-	fingerprint, approve := page.find(`name="fingerprint" value="([^"]+)"`), page.find(`action="(/host-keys/[a-z2-7]{26}/approve)"`)
+	at0 := "/api/v1/machines/" + m.id
+	r.admin.page("/settings/logins/host-keys", m.name, "Ask again").submit("/settings/logins/host-keys", url.Values{"silent": {m.id}}, 303)
+	wait("the host key of "+m.name, 30*time.Second, func() bool { return text(r.api.get(at0), "host_key") == "pending" })
+	key := "/settings/logins/host-keys/" + m.id
+	page := r.admin.page(key, "Compare it on "+m.name)
+	_, fingerprint, _ := strings.Cut(page.find(`name="shown" value="([^"]+)"`), "/")
 	scan := r.api.call("POST", "/api/v1/scans", map[string]any{"machine_ids": []string{m.id}}, 201)
 	r.ended(text(scan, "id"))
 	check(m.logins() == 0, "somebody has logged in to %s before its host key was approved", m.name)
-	refused := r.admin.raw(approve, url.Values{"fingerprint": {fingerprint}})
-	check(refused.status == 400 && strings.Contains(refused.text, "ompare"), "an approval without a comparison: %d %s", refused.status, refused.main())
+	// Another key than the one that waits cannot be approved.
+	page.submit(key+"/decide", url.Values{"do": {"compare"}, "line": {"256 SHA256:" + strings.Repeat("A", 43) + " root@lab (ED25519)"}}, 303)
+	refused := r.admin.raw(key+"/decide", url.Values{"do": {"approve"}, "shown": {page.find(`name="shown" value="([^"]+)"`)}})
+	check(refused.status == 303 && text(r.api.get(at0), "host_key") == "pending", "another key than the one of the machine is approved: %d %s", refused.status, refused.main())
 
-	kind := map[string]string{"ssh-ed25519": "ed25519", "ecdsa-sha2-nistp256": "ecdsa", "ssh-rsa": "rsa"}[page.read(`(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) Compare it with the machine`)]
-	printed := m.sh("ssh-keygen -l -f /etc/ssh/ssh_host_" + kind + "_key.pub")
+	printed := m.sh(page.read(`((?:sudo )?ssh-keygen -l -f /etc/ssh/ssh_host_[a-z0-9]+_key\.pub)`))
 	check(strings.Contains(printed, fingerprint), "the machine prints %s, the console shows %s", printed, fingerprint)
-	page.submit(strings.TrimSuffix(approve, "approve")+"compare", url.Values{"line": {printed}}, 303)
-	r.admin.page(step).submit(approve, nil, 303)
-	check(text(r.api.get("/api/v1"+at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
+	page.submit(key+"/decide", url.Values{"do": {"compare"}, "line": {printed}}, 303)
+	r.admin.page(key, "It is the right one").submit(key+"/decide", url.Values{"do": {"approve"}}, 303)
+	check(text(r.api.get(at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
 }
 
 // ended waits for the end of a scan and returns it.
@@ -520,10 +527,10 @@ func (r *run) stopped() {
 	check(text(f, "state") == "open" && text(f, "last_seen_at") == text(before, "last_seen_at"), "the finding of a machine that is off: %v", f)
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "last_error") != "" && text(m, "access.error_kind") == "unreachable" && text(m, "last_good_scan_at") != "", "the machine: %v", m)
-	r.admin.page("/access", "1 machine was not checked", "db-01", "No answer")
+	r.admin.page("/settings/logins/refused", "db-01", "No answer")
 	r.admin.page("/?view=management", "not checked, so the numbers may be higher")
 	r.admin.page("/?view=security", "1 of 2 machines was not checked", "No answer")
-	r.admin.page("/machines/"+r.stays.id, "Not checked since", "stay")
+	r.admin.page("/machines/"+r.stays.id, "It did not answer", "What stands here is from")
 	r.hook.expect("machine.unreachable")
 }
 
@@ -541,13 +548,15 @@ func (r *run) replaced() {
 	check(text(r.api.get("/api/v1/machines/"+r.stays.id), "host_key") == "changed", "the change is not visible")
 	r.hook.expect("host_key.changed")
 
-	r.admin.page("/host-keys", "1 changed key waits for a decision", "db-01")
-	page := r.admin.page("/machines/"+r.stays.id+"/host-key", "db-01 shows another host key", "Trusted key", "approved on", "Key shown now")
-	fingerprint, approve := page.find(`name="fingerprint" value="([^"]+)"`), page.find(`action="(/host-keys/[a-z2-7]{26}/approve-changed)"`)
-	check(r.admin.raw(strings.TrimSuffix(approve, "-changed"), url.Values{"fingerprint": {fingerprint}, "by": {"hand"}}).status == 409, "a changed key is approved like a first one")
-	page.submit(approve, url.Values{"what": {"keep"}}, 400) // nobody compared, no reason
-	to := page.submit(approve, url.Values{"what": {"keep"}, "why": {"The lab made new keys"}}, 303).next()
-	check(idIn(to) == r.stays.id, "the machine with its history: %s", to)
+	r.admin.page("/settings", "A host key has changed")
+	r.admin.page("/settings/logins/host-keys", "db-01", "Changed today")
+	key := "/settings/logins/host-keys/" + r.stays.id
+	page := r.admin.page(key, "db-01 shows another host key", "Until ", "Since today")
+	first := r.admin.raw(key+"/decide", url.Values{"do": {"approve"}, "shown": {page.find(`name="shown" value="([^"]+)"`)}})
+	check(first.status == 303 && text(r.api.get("/api/v1/machines/"+r.stays.id), "host_key") == "changed", "a changed key is approved like a first one: %d %s", first.status, first.main())
+	page.submit(key+"/change", url.Values{"what": {"keep"}}, 400) // nobody compared, no reason
+	page.submit(key+"/change", url.Values{"what": {"keep"}, "why": {"The lab made new keys"}}, 303)
+	check(text(r.api.get("/api/v1/machines/"+r.stays.id), "host_key") == "approved", "the changed key does not count")
 	scan = r.checkAgain(r.stays)
 	check(text(scan, "state") == "completed" && text(r.finding(r.stays), "state") == "open", "after the approval: %v", scan)
 }
@@ -650,7 +659,7 @@ func (r *run) messages() {
 }
 
 func (r *run) roles() {
-	page := r.admin.page("/settings/users/new").submit("/settings/users", url.Values{"name": {"vera"}, "dn": {"V. Example"}, "role": {"viewer"}}, 200)
+	page := r.admin.page("/settings/users/new").submit("/settings/users/new", url.Values{"name": {"vera"}, "dn": {"V. Example"}, "role": {"viewer"}}, 200)
 	first := page.read(`([a-z]{4}-[a-z]{4}-[0-9]{4}-[a-z]{4}-[a-z]{4})`)
 	viewer := newClient(r.c.address(), r.c.roots, r.seen)
 	viewer.page("/login").submit("/login", url.Values{"name": {"vera"}, "pw": {first}}, 303)
@@ -857,7 +866,7 @@ func (r *run) leaks() {
 	check(r.hook.count("destination.test") == first+1, "the webhook gets nothing after the rotation")
 	r.messages()
 
-	r.admin.page("/credentials/"+r.key, r.publicKey)
+	r.admin.page("/settings/logins/"+r.key, r.publicKey)
 	audit := r.admin.do("GET", "/settings/audit/export", "", nil)
 	check(audit.status == 200 && bytes.Count(audit.body, []byte("\n")) > 50, "the audit log: %d", audit.status)
 	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")

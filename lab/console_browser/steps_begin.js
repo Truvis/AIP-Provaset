@@ -29,7 +29,7 @@ async function signIn(p, state) {
   await p.go("/login");
   await p.fill({ name: p.name, pw: state.passwords[p.name] });
   await p.click("main button[type=submit]");
-  if (state.codes?.[p.name]) { await p.fill({ otp: await code(state, p.name) }); await p.press("Continue"); }
+  if (state.codes?.[p.name]) { await p.fill({ otp: await code(state, p.name) }); await p.press("Go on"); }
 }
 
 /* The page of somebody who is signed in, again when the session is over. */
@@ -59,15 +59,17 @@ const steps = {
     const command = await p.copied(p.tab.locator("main .cmd").first());
     const shown = execFileSync("sh", ["-c", command.replace("provaset-console", `${NAME}-console`)], { encoding: "utf8" });
     ok(shown.includes(lab.token()), "the command of the page shows the token", [command, shown]);
-    const who = { name: "m.okafor", pw: PASSWORD["m.okafor"], pw2: PASSWORD["m.okafor"] };
+    const who = { dn: "M. Okafor", name: "m.okafor", pw: PASSWORD["m.okafor"], pw2: PASSWORD["m.okafor"] };
     await p.fill({ token: "guessed", ...who, pw2: "another one entirely" });
-    await p.press("Create the admin");
+    await p.press("Go on");
     ok(p.answer.status() === 400, "a wrong form is refused", p.answer.status());
     await p.view("setup-refused");
     await sleep(1500);
     await p.fill({ token: lab.token(), ...who });
-    await p.press("Create the admin");
-    ok((await p.text()).includes("The first admin is made, and you are signed in."), "the first admin is signed in", (await p.text()).slice(0, 200));
+    await p.press("Go on");
+    ok(/^One-time code/m.test(await p.text()) && p.tab.url().includes("/account/totp"), "the first admin is signed in, and is offered the code at once", (await p.text()).slice(0, 200));
+    await p.view("first-code");
+    await p.follow("Later");
     await p.view("overview-none");
     state.passwords = { "m.okafor": PASSWORD["m.okafor"] };
     await p.go("/setup", { look: false, gone: true });
@@ -80,30 +82,30 @@ const steps = {
 
   async code({ person, state, ok, lab }) {
     const p = await signedIn(person, state, "m.okafor");
-    await p.go("/account");
+    await p.go("/account/totp");
     await p.press("Set it up");
     // A phone sees the picture and nothing else.
     const uri = readCode(await p.tab.locator("main svg.qr").screenshot({ scale: "device" }));
     ok(/^otpauth:\/\/totp\//.test(uri) && uri.includes("m.okafor"), "the QR code has the key for the app", uri.replace(/secret=\w+/, "secret=..."));
     await p.shot("one-time-code");
     await p.fill({ otp: "000000" });
-    await p.press("Continue");
+    await p.press("Go on");
     ok(p.answer.status() === 400, "a wrong code does not switch it on", p.answer.status());
     state.codes = { "m.okafor": readCode(await p.tab.locator("main svg.qr").screenshot({ scale: "device" })) };
     ok(state.codes["m.okafor"] === uri, "a wrong code keeps the same key");
     await p.fill({ otp: await code(state, "m.okafor") });
-    await p.press("Continue");
+    await p.press("Go on");
     const recovery = await p.tab.locator("main input[name=shown]").evaluateAll((l) => l.map((i) => i.value));
     ok(recovery.length === 10, "ten recovery codes", recovery.length);
-    const file = await p.download("main button:has-text('Save as a text file')");
+    const file = await p.download("main button:has-text('Save as a file')");
     ok(recovery.every((c) => fs.readFileSync(file, "utf8").includes(c)), "the file has all of them");
     await p.view("recovery-codes");
-    await p.tab.check("main input[name=saved]");
-    await p.press("Done");
-    ok((await p.text()).includes("10 of 10 recovery codes are left"), "the code is on", (await p.text()).slice(0, 900));
+    await p.tab.check("main .ck input");
+    await p.press("Go on");
+    ok((await p.text()).includes("On, 10 recovery codes left"), "the code is on", (await p.text()).slice(0, 900));
 
     // Signs out and in again, with the phone, and then without it.
-    const out = async () => { await p.go("/account"); await p.press("Sign out"); }; // behind the name
+    const out = async () => { await p.go("/account"); await p.click("main .acts button:has-text('Sign out')"); };
     await out();
     await p.view("signed-out");
     await signIn(p, state);
@@ -116,10 +118,10 @@ const steps = {
     await p.follow("Use a recovery code");
     await p.view("login-recovery");
     await p.fill({ rec: recovery[0] });
-    await p.press("Continue");
+    await p.press("Go on");
     ok(p.tab.url() === lab.base + "/", "signed in with a recovery code", p.tab.url());
     await p.go("/account");
-    ok((await p.text()).includes("9 of 10 recovery codes are left"), "the used one is gone");
+    ok((await p.text()).includes("On, 9 recovery codes left"), "the used one is gone");
     await p.view("account");
   },
 
@@ -128,24 +130,23 @@ const steps = {
     const first = {};
     for (const [name, shown, role] of [["j.hale", "J. Hale", "operator"], ["r.lindqvist", "R. Lindqvist", "reviewer"], ["l.costa", "L. Costa", "viewer"], ["t.nakamura", "T. Nakamura", "contributor"], ["e.sorensen", "E. Sorensen", "auditor"]]) {
       await admin.go("/settings/users");
-      await admin.follow("Add a user");
+      await admin.follow("Add a person");
       await admin.fill({ name, dn: shown });
-      if (role !== "viewer") await admin.tab.check(`main input[name=role][value=${role}]`);
-      await admin.press("Add the user");
+      await admin.tab.check(`main input[name=role][value=${role}]`);
+      await admin.press("Add");
       first[name] = await admin.copied(admin.tab.locator("main .cmd").first());
       if (role === "operator") await admin.view("user-made");
     }
-    await admin.follow("Done, back to the users");
+    await admin.go("/settings/users");
     await admin.view("users");
     // A team has the machines of the owner with its name, and somebody who works on them.
-    await admin.go("/settings/teams");
     await admin.follow("Add a team");
     await admin.view("team-new");
     await admin.fill({ tname: "Web team", towner: "Web team" });
     await admin.tab.locator("main label:has-text('T. Nakamura') input[type=checkbox]").check();
-    await admin.click("main form button.main[type=submit]");
+    await admin.press("Add");
     await admin.view("team");
-    await admin.go("/settings/teams"); await admin.view("teams");
+    await admin.go("/settings/users"); await admin.view("teams");
     ok(/Web team[\s\S]*T\. Nakamura|Web team[\s\S]*1/.test(await admin.text()), "the team has its member", (await admin.text()).slice(0, 400));
     for (const name of Object.keys(first)) {
       const p = await person(name);
@@ -158,7 +159,7 @@ const steps = {
         await p.view("password-first");
       }
       await p.fill({ new: PASSWORD[name], rep: PASSWORD[name] });
-      await p.press("Save it and go on");
+      await p.press("Go on");
       state.passwords[name] = PASSWORD[name];
       await p.go("/");
       ok(p.answer.status() === 200, `${name} is in`, p.tab.url());
@@ -185,9 +186,9 @@ const steps = {
       const kind = await box.evaluate((e) => e.tagName);
       if (kind === "SELECT") await box.selectOption("now"); else await box.check();
     }
-    await p.press("Add it");
+    await p.press("Add");
     state.hook = new URL(p.tab.url()).pathname;
-    await p.press("Send a test message");
+    await p.press("Send a test");
     await until("the test message", 30, () => lab.hooks.length > 0);
     const h = lab.hooks.at(-1);
     state.hookHeaders = h.headers;
@@ -201,9 +202,9 @@ const steps = {
 
     await p.go("/settings/notifications/new?kind=smtp");
     await p.fill({ name: "Mail to operations", srv: MAIL, port: String(MAIL_PORT), from: "provaset@example.com", to: "operations@example.com", usr: "provaset", pw: "mail-password-1" });
-    await p.press("Add it");
+    await p.press("Add");
     state.mail = new URL(p.tab.url()).pathname;
-    await p.press("Send a test message");
+    await p.press("Send a test");
     await until("the test mail", 30, () => lab.mails.length > 0);
     await p.go(state.mail);
     ok((await p.text()).includes("Delivered"), "the page says that the mail arrived", (await p.text()).slice(0, 600));
@@ -212,10 +213,10 @@ const steps = {
     await p.view("mail");
     await p.go("/settings/notifications"); await p.view("notifications");
     // What concerns the team goes to the chat.
-    await p.go("/settings/teams");
+    await p.go("/settings/users");
     await p.follow("Web team");
     await p.tab.locator("main #tdest").selectOption({ label: "Operations chat" });
-    await p.press("Save the team");
+    await p.press("Save");
     ok(/Operations chat/.test(await p.text()), "the team has an address", (await p.text()).slice(0, 400));
   },
 };

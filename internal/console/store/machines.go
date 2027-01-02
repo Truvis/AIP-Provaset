@@ -3,6 +3,8 @@ package store
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -459,6 +461,13 @@ func (t *tx) UpdateMachine(ctx context.Context, m core.Machine, by core.Actor, w
 		if err := t.sumHostKeys(ctx, m.ID); err != nil {
 			return err
 		}
+		if _, address, ok := strings.Cut(was.Target, "@"); ok { // it stays known there: see ApprovedBefore
+			if _, err := t.exec(ctx, `INSERT OR REPLACE INTO left_addresses (address, machine_name, type, key, fingerprint, last_seen_at, decided_by, decided_at, left_at)
+					SELECT ?, ?, type, key, fingerprint, last_seen_at, decided_by, decided_at, ? FROM host_keys WHERE machine_id = ? AND state = 'trusted' ORDER BY decided_at DESC LIMIT 1`,
+				address, was.Name, ms(when), m.ID); err != nil {
+				return err
+			}
+		}
 	}
 	if err := t.setTags(ctx, m.ID, m.Tags); err != nil {
 		return err
@@ -505,7 +514,9 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 		{"UPDATE findings SET state = 'removed' WHERE machine = ? AND state != 'removed'", []any{machine}},
 		{"DELETE FROM schedule_machines WHERE machine_id = ?", []any{id}},
 		{"UPDATE scan_targets SET state = 'cancelled', mark = 'n', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
-		{"DELETE FROM host_keys WHERE machine_id = ?", []any{id}},
+		// The approved key stays as long as the row of the machine: a new machine at the same
+		// address is compared with it. See ApprovedBefore.
+		{"DELETE FROM host_keys WHERE machine_id = ? AND state != 'trusted'", []any{id}},
 		{"UPDATE machines SET removed_at = ?, enabled = 0, credential_id = NULL WHERE seq = ?", []any{ms(when), machine}},
 	} {
 		if _, err := t.exec(ctx, q.sql, q.args...); err != nil {
@@ -677,6 +688,17 @@ func (t *tx) HostKey(ctx context.Context, id string) (core.HostKey, error) {
 
 func (t *tx) HostKeysOf(ctx context.Context, machineID string) ([]core.HostKey, error) {
 	return all(ctx, t, scanHostKey, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+" WHERE k.machine_id = ? ORDER BY k.first_seen_at DESC, k.id", machineID)
+}
+
+func (t *tx) ApprovedBefore(ctx context.Context, address string) (core.HostKey, error) {
+	k, err := scanHostKey(t.db.QueryRowContext(ctx, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+` WHERE k.state = 'trusted' AND m.removed_at > 0 AND m.kind = 'ssh'
+			AND substr(m.target, instr(m.target, '@') + 1) = ?1 AND m.removed_at >= coalesce((SELECT left_at FROM left_addresses WHERE address = ?1), 0) ORDER BY m.removed_at DESC, m.seq DESC LIMIT 1`, address))
+	if errors.Is(err, sql.ErrNoRows) { // no machine was deleted there, or another one has left it since then
+		k = core.HostKey{State: core.HostKeyTrusted}
+		err = t.db.QueryRowContext(ctx, "SELECT machine_name, type, key, fingerprint, last_seen_at, decided_by, decided_at FROM left_addresses WHERE address = ?", address).
+			Scan(&k.Machine.Name, &k.Type, &k.Key, &k.Fingerprint, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt})
+	}
+	return k, missing(err, "host key")
 }
 
 func (t *tx) WaitingHostKeys(ctx context.Context, page core.Page) (core.List[core.HostKey], error) {

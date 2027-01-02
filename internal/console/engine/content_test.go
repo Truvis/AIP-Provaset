@@ -156,9 +156,9 @@ func TestPull(t *testing.T) {
 	raw, err := os.ReadFile(index)
 	no(t, err)
 	no(t, os.WriteFile(index, append(raw, ' '), 0o644))
-	keep("a changed index", "did not pass the checks")
+	keep("a changed index", core.ContentUnsigned)
 	src.publish(40, sample...)
-	keep("a rollback", "did not pass the checks")
+	keep("a rollback", core.ContentRefused)
 	src.engine = "99.0.0"
 	src.publish(44, sample...)
 	keep("content for a newer engine", core.ContentTooNew+" Update the console, and it takes the content by itself.")
@@ -168,6 +168,9 @@ func TestPull(t *testing.T) {
 	keep("no index", "")
 
 	again := src.content(b)
+	if st, err := again.Status(bg, viewer); err != nil || st.Active || !st.Loading || st.Info.ContentVersion != 42 { // what a page says in the first seconds
+		t.Errorf("before the stored content is read: %+v, %v", st, err)
+	}
 	again.load(bg)
 	close(again.loaded)
 	if st, err := again.Status(bg, viewer); err != nil || !st.Active || st.Info.ContentVersion != 42 || st.LastError == "" {
@@ -180,7 +183,7 @@ func TestPull(t *testing.T) {
 	list := ask(b, func(r core.Reader) (core.List[core.AuditEntry], error) {
 		return r.AuditEntries(bg, core.AuditFilter{Action: core.ActionContentPull}, core.Page{})
 	}).Items
-	if len(list) != 8 || list[0].Outcome != core.OutcomeFailed || list[7].Outcome != core.OutcomeFailed || list[5].Outcome != core.OutcomeOK || list[5].Object.ID != "42" {
+	if len(list) != 8 || list[0].Outcome != core.OutcomeFailed || list[7].Outcome != core.OutcomeFailed || list[5].Outcome != core.OutcomeOK || list[5].Object.ID != "42" || list[5].Object.Name != "Version 42" || list[5].Details["key"] == "" {
 		t.Errorf("audit: %+v", list)
 	}
 	_, err = c.Pull(bg, viewer)

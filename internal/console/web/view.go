@@ -199,6 +199,14 @@ func moment(now, t time.Time) string {
 	return day(now, t) + ", " + t.UTC().Format("15:04")
 }
 
+// momentUTC is a time that stands alone. A list says it once, at the head of its column.
+func momentUTC(now, t time.Time) string {
+	if t.IsZero() {
+		return moment(now, t)
+	}
+	return moment(now, t) + " UTC"
+}
+
 // ago says how many days have passed.
 func ago(now, t time.Time) string {
 	switch n := -days(now, t); {

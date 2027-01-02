@@ -202,7 +202,7 @@ func (s *Server) machineNew(w http.ResponseWriter, r *Request) error {
 				return err
 			}
 		}
-		for _, name := range []string{"addr", "mname", "mtags", "kind"} { // from a search or a page that leads here
+		for _, name := range []string{"addr", "url", "mname", "mtags", "kind"} { // from a search or a page that leads here
 			if v := q.Get(name); v != "" {
 				form.Set(name, core.Visible(v, 253))
 			}
@@ -948,7 +948,7 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 	case core.TroubleLogin:
 		x := &addProblem{Lead: "The login was refused", Text: shown + " does not take the key of " + core.Visible(m.Account(), 60), Raw: raw}
 		more := newCommand("sudo journalctl -u ssh -u sshd -n 20 --no-pager")
-		why := addFold{"It still does not work", "The machine writes down why:", &more}
+		why := addFold{"It still does not work", "The machine writes down why. “Invalid user” means that the user is missing.", &more}
 		if m.CredentialID != "" {
 			c, err := services.Credentials.Get(ctx, p, m.CredentialID)
 			if err != nil && !errors.Is(err, core.ErrNotFound) {

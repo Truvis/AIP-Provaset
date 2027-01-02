@@ -214,6 +214,9 @@ func (s *MachineService) Create(ctx context.Context, p Principal, in NewMachine)
 		}
 		e := p.Entry(now, ActionMachineCreate, machineObject(d.machine))
 		e.Details = map[string]string{"target": d.machine.Target}
+		if err := keepHostKey(ctx, tx, d.machine, e.Details); err != nil {
+			return err
+		}
 		if err := tx.AddAudit(ctx, e); err != nil {
 			return err
 		}
@@ -368,6 +371,17 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 	}
 	if err := tx.UpdateMachine(ctx, m, p.Actor(), now); err != nil {
 		return false, err
+	}
+	if place(m.Target) != place(was) { // one without a confirmed key is compared with what was approved there, as a new one is
+		keys, err := tx.HostKeysOf(ctx, m.ID)
+		if err != nil {
+			return false, err
+		}
+		if _, ok := trustedKey(keys); !ok {
+			if err := keepHostKey(ctx, tx, m, details); err != nil {
+				return false, err
+			}
+		}
 	}
 	entry := p.Entry(now, ActionMachineUpdate, machineObject(m))
 	entry.Details = details

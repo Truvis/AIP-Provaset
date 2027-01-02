@@ -440,6 +440,9 @@ func (im *importer) insert(ctx context.Context, tx Tx, preview ImportPreview, nu
 		}
 		e := im.p.Entry(im.now, ActionMachineCreate, machineObject(m))
 		e.Details = map[string]string{"target": m.Target}
+		if err := keepHostKey(ctx, tx, m, e.Details); err != nil {
+			return err
+		}
 		if number != "" {
 			e.Details[number] = strconv.Itoa(line.Line)
 		}

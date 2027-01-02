@@ -81,18 +81,18 @@ func (s *Setup) CreateAdmin(ctx context.Context, in core.SetupRequest, c core.Cl
 	} else if !needed {
 		return core.SignIn{}, finished
 	}
-	keys := []key{makeKey(setupAddress, addressKey(c.Address))}
-	try, err := s.throttle.begin(keys...)
-	if err != nil {
-		e := core.AsError(err)
-		e.Field = "token"
-		return core.SignIn{}, e
-	}
+	// The right token has 130 random bits. Nobody finds it by guessing, so it does not wait for
+	// the wrong ones that somebody else sends from the same address, which can be a proxy.
 	if !s.right(in.Token) {
+		keys := []key{makeKey(setupAddress, addressKey(c.Address))}
+		if _, err := s.throttle.begin(keys...); err != nil {
+			e := core.AsError(err)
+			e.Field = "token"
+			return core.SignIn{}, e
+		}
 		s.record(ctx, core.AuditEntry{At: s.Now(), Address: c.Address, Action: core.ActionSetupFailed, Outcome: core.OutcomeFailed, Details: map[string]string{"why": "wrong setup token"}})
 		return core.SignIn{}, s.wrong(core.CodeInvalid, "token", "This is not the setup token of the running console. A restart makes a new one, so take the last one in the log.", keys)
 	}
-	try.succeeded()
 
 	if strings.TrimSpace(in.DisplayName) == "" {
 		in.DisplayName = firstDisplayName
