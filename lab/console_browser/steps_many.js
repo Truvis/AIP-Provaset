@@ -69,7 +69,7 @@ const steps = {
     await p.go("/settings/logins/host-keys");
     await until("the host keys of the new machines", 60, async () => { await p.tab.reload(); return await p.tab.locator(".t-key tbody tr").count() >= 12; });
     await p.shot("host-keys", { full: true });
-    ok(/12 machines wait/.test(await p.text()), "12 keys wait, and not the machines that have shown none", (await p.text()).slice(0, 200));
+    ok(/12 keys wait/.test(await p.text()), "12 keys wait, and not the machines that have shown none", (await p.text()).slice(0, 200));
     // The page has one command for all machines that somebody can log in to. Each machine runs its part here.
     const command = /ssh-keygen -l -f \S+\.pub/.exec(await p.copied(p.tab.locator("main .cmd").first()))[0];
     const printed = [];
