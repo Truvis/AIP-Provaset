@@ -373,7 +373,7 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 - **A program with the rights of root can give a part of them to everybody**: a network of its own (`firejail`), a mounted disk, a device. Mounts through `fstab`, `udisks2` and automount are looked at, others are not.
 - **Programs of BPF that root has loaded are counted and not read.** The flaws that such a program can touch are "Not checked" then.
 - **A condition says what has to be there, not that an attack works.** "Yes" means that nothing stands in the way that the reader of the flaw knew of.
-- **Readers make mistakes.** The reading of Debian 13 had 17 flaws with a wrong condition, found when they were checked a second time against the source. So a flaw with one reader never becomes "Protected" or "Not in use", and neither does a condition that nobody has tried.
+- **Readers make mistakes.** The first reading of Debian 13 had 56 of 1,178 flaws with a condition that was wrong or left a way open. They were found when they were checked a second time against the source and on a machine: 31 of them in BPF, where a program that root has loaded is enough. So a flaw with one reader never becomes "Protected" or "Not in use", and neither does a condition that nobody has tried.
 
 ### 7.5 What version rows from feeds cannot tell
 
