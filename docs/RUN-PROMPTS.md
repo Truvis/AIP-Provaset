@@ -48,7 +48,7 @@ python -m provaforge.daily worklist --run daily --write
 
 With threat reports of the owner at hand: `--reports PATH`. Only numbers of flaws are taken from them. Do not quote or name a report in this repository.
 
-The list has at most six flaws and says for each why it is there. What the lab can start and whose record speaks of a condition comes first. A door that can be tried without harm has two a day (`pipeline/provaforge/daily/doors.yaml`), a condition that decides about many has one a day about the kernel (`pipeline/provaforge/daily/conditions.yaml`). Take them from the top, and only three when the disk was weak or the lab is slow. What you leave out goes into the ledger with the reason.
+The list has at most six flaws and says for each why it is there. A door that can be tried without harm has two a day (`pipeline/provaforge/daily/doors.yaml`), a condition that decides about many has one a day about the kernel (`pipeline/provaforge/daily/conditions.yaml`). Take them from the top, and only three when the disk was weak or the lab is slow. Do not swap one for an easier one: what you leave out goes into the ledger with the reason.
 
 **Step 3. Get the pages and the versions**
 
