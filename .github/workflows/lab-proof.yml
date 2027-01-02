@@ -52,7 +52,8 @@ jobs:
         run: |
           set -o pipefail
           names=$NAMES
-          if [ -z "$names" ]; then names=$(cd lab/realtests/waiting && ls ./*.json | sed 's|^./||; s|.json$||'); fi
+          if [ -z "$names" ]; then names=$(find lab/realtests/waiting -name '*.json' -printf '%f\n' 2>/dev/null | sed 's|[.]json$||' || true); fi
+          if [ -z "$names" ]; then echo "nothing waits for a proof" | tee proof.log; exit 0; fi
           for n in $names; do
             [[ $n =~ ^[a-z0-9-]+$ ]] || { echo "no name of a test: $n"; exit 1; }
             if [ -f "lab/realtests/waiting/$n.json" ]; then mv "lab/realtests/waiting/$n.json" content/tests/; fi
