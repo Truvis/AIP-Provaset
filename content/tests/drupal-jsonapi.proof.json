@@ -1,0 +1,989 @@
+{
+  "schema_version": "1.0",
+  "test": "drupal-jsonapi",
+  "test_version": 1,
+  "test_sha256": "2ddfe7239b1c574dc5480b542944e8ba50fb58e790a356b6aec586a36d77d905",
+  "made_on": "2027-01-02",
+  "engine": "provaset 0.7.0, commit b9d06bd17023 with changes",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Drupal 10.6.23 with JSON:API",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost *:80>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same site without the module",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "rm -rf /var/www/drupal/sites/default && cp -a /root/without /var/www/drupal/sites/default",
+        "printf '<VirtualHost *:80>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "not_checked",
+      "got": "not_checked",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        }
+      },
+      "note": "Nobody can tell this answer from the one of a site whose Drupal lies in a directory. So it is no \"shut\"."
+    },
+    {
+      "kind": "open",
+      "name": "A proxy that hides /jsonapi alone",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost 127.0.0.1:8081>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && echo 'Listen 127.0.0.1:8081' > /etc/apache2/ports.conf && apache2ctl start 2>/dev/null",
+        "printf 'server { listen 80; location = /jsonapi { return 404; } location = /index.php/jsonapi { return 404; } location / { proxy_set_header Host $http_host; proxy_pass http://127.0.0.1:8081; } }\\n' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "open",
+      "name": "A proxy that hides /jsonapi and everything below it",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost 127.0.0.1:8081>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && echo 'Listen 127.0.0.1:8081' > /etc/apache2/ports.conf && apache2ctl start 2>/dev/null",
+        "printf 'server { listen 80; location /jsonapi { return 403; } location / { proxy_set_header Host $http_host; proxy_pass http://127.0.0.1:8081; } }\\n' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "403"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "403"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "open",
+      "name": "HTTPS, and port 80 sends everybody there",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost 127.0.0.1:8081>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && echo 'Listen 127.0.0.1:8081' > /etc/apache2/ports.conf && apache2ctl start 2>/dev/null",
+        "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lab.invalid -days 30 -keyout /etc/nginx/k.pem -out /etc/nginx/c.pem 2>/dev/null; printf 'server { listen 80; return 301 https://$host$request_uri; } server { listen 443 ssl; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; location / { proxy_set_header Host $http_host; proxy_pass http://127.0.0.1:8081; } }\\n' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "open",
+      "name": "Drupal in a directory",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "mkdir -p /var/www/empty && printf '<VirtualHost *:80>\\nDocumentRoot /var/www/empty\\nAlias /site /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride None\\nRequire all granted\\nRewriteEngine on\\nRewriteBase /site\\nRewriteCond %%{REQUEST_FILENAME} !-f\\nRewriteCond %%{REQUEST_FILENAME} !-d\\nRewriteRule ^ index.php [L]\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null && sleep 1 && curl -s -o /dev/null -w '%{http_code} %{content_type}' http://127.0.0.1/site/jsonapi | grep -q '200 application/vnd.api+json'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "not_checked",
+      "got": "not_checked",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        }
+      },
+      "note": "The door is open at /site/jsonapi, and the scanner does not know the directory. A test with \"shut\" would be wrong here."
+    },
+    {
+      "kind": "open",
+      "name": "Another page on port 80, and Drupal on port 8080",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost *:8080>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && echo 'Listen 8080' > /etc/apache2/ports.conf && apache2ctl start 2>/dev/null && mkdir -p /var/www/empty && printf 'server { listen 80; root /var/www/empty; }\\n' > /etc/nginx/sites-enabled/default && nginx && sleep 1 && curl -s -o /dev/null -w '%{http_code} %{content_type}' http://127.0.0.1:8080/jsonapi | grep -q '200 application/vnd.api+json'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "not_checked",
+      "got": "not_checked",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        }
+      },
+      "note": "One port is asked. The door is open on the other one. A test with \"shut\" would be wrong here."
+    },
+    {
+      "kind": "open",
+      "name": "Drupal under a name, and another page for the address",
+      "software": [
+        "Drupal 10.6.23",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "mkdir -p /var/www/empty && printf '<VirtualHost *:80>\\nDocumentRoot /var/www/empty\\n</VirtualHost>\\n<VirtualHost *:80>\\nServerName site.invalid\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null && sleep 1 && curl -s -o /dev/null -w '%{http_code} %{content_type}' -H 'Host: site.invalid' http://127.0.0.1/jsonapi | grep -q '200 application/vnd.api+json'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "not_checked",
+      "got": "not_checked",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "Drupal 10.6.24 with JSON:API",
+      "software": [
+        "Drupal 10.6.24",
+        "PHP 8.2.37 (cli) (built: Dec 16 2026 06:59:11) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.24.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost *:80>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "Another program that answers in the form of JSON:API",
+      "software": [
+        "nginx-light 1.22.1-9+deb12u12"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends nginx-light >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/*",
+        "printf 'server { listen 80; location = /jsonapi { default_type application/vnd.api+json; return 200 \"{}\"; } }\\n' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "404"
+            ],
+            "type": [
+              "text/html"
+            ]
+          }
+        }
+      },
+      "note": "A server of two lines. No Drupal is found, so a scan does not ask."
+    }
+  ],
+  "flaws_found": [
+    "CVE-2026-154269"
+  ],
+  "row": [
+    {
+      "state": "Drupal 10.6.23 with JSON:API",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/apache2/error.log",
+        "/var/log/apache2/access.log",
+        "/var/log/apache2/other_vhosts_access.log",
+        "/var/log/nginx/error.log",
+        "/var/log/nginx/access.log"
+      ],
+      "lines": [
+        {
+          "text": "ADDRESS:N ADDRESS - - [N/Jan/N:N:N:N +N] \"GET /jsonapi HTTP/N.N\" N N \"-\" \"provaset/N.N.N\"",
+          "count": 200
+        },
+        {
+          "text": "ADDRESS:N ADDRESS - - [N/Jan/N:N:N:N +N] \"GET /index.php/jsonapi HTTP/N.N\" N N \"-\" \"provaset/N.N.N\"",
+          "count": 200
+        },
+        {
+          "text": "ADDRESS:N ADDRESS - - [N/Jan/N:N:N:N +N] \"HEAD /jsonapi/user/user HTTP/N.N\" N N \"-\" \"provaset/N.N.N\"",
+          "count": 200
+        }
+      ],
+      "alarming": 0
+    },
+    {
+      "state": "The same site without the module",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/apache2/error.log",
+        "/var/log/apache2/access.log",
+        "/var/log/apache2/other_vhosts_access.log",
+        "/var/log/nginx/error.log",
+        "/var/log/nginx/access.log"
+      ],
+      "lines": [
+        {
+          "text": "ADDRESS:N ADDRESS - - [N/Jan/N:N:N:N +N] \"GET /jsonapi HTTP/N.N\" N N \"-\" \"provaset/N.N.N\"",
+          "count": 200
+        },
+        {
+          "text": "ADDRESS:N ADDRESS - - [N/Jan/N:N:N:N +N] \"GET /index.php/jsonapi HTTP/N.N\" N N \"-\" \"provaset/N.N.N\"",
+          "count": 200
+        },
+        {
+          "text": "ADDRESS:N ADDRESS - - [N/Jan/N:N:N:N +N] \"HEAD /jsonapi/user/user HTTP/N.N\" N N \"-\" \"provaset/N.N.N\"",
+          "count": 200
+        }
+      ],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 3,
+    "commands": 0,
+    "sent_bytes": 420,
+    "received_bytes": 8582,
+    "median_ms": 81.46,
+    "target_cpu_ms": 58.14,
+    "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
+  },
+  "not_proven": [
+    "Drupal 11 and 12. Their module has the same address and the same kind of answer by its source, and nobody has started them here.",
+    "A site whose JSON:API has an address of its own (the module JSON:API Extras), a site in a directory, under a name that the scan does not use, or on a port that is not asked. The test says \"not checked\" there, also when the door is open.",
+    "A proxy that lets only some addresses through.",
+    "Each question for a page that is not there is a line \"page not found\" in the log of Drupal itself."
+  ]
+}

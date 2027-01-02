@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "id": "drupal-jsonapi",
+  "version": 1,
+  "title": "Does Drupal answer JSON:API without a login?",
+  "door": "drupal-jsonapi-on",
+  "class": "asks",
+  "at": {
+    "place": "web",
+    "programs": ["apache2", "httpd", "nginx"],
+    "ports": [443, 80, 8080, 8443]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2026-154269",
+      "alone": false,
+      "needs": "The JSON:API module has to be installed in Drupal",
+      "source": {
+        "url": "https://www.drupal.org/sa-core-2026-020",
+        "quote": "Sites without the JSON:API module installed are not vulnerable."
+      }
+    }
+  ],
+  "steps": [
+    {"id": "entry", "step": "http", "method": "GET", "path": "/jsonapi"},
+    {"id": "script", "step": "http", "method": "GET", "path": "/index.php/jsonapi"},
+    {"id": "below", "step": "http", "method": "HEAD", "path": "/jsonapi/user/user"}
+  ],
+  "open_when": {
+    "any": [
+      {"all": [{"field": "entry.status", "has": ["200"]}, {"field": "entry.type", "has": ["application/vnd.api+json"]}]},
+      {"all": [{"field": "script.status", "has": ["200"]}, {"field": "script.type", "has": ["application/vnd.api+json"]}]},
+      {"all": [{"field": "below.status", "has": ["200"]}, {"field": "below.type", "has": ["application/vnd.api+json"]}]}
+    ]
+  },
+  "says": {
+    "open": "The server answers JSON:API without a login.",
+    "shut_by": "the JSON:API module uninstalled in Drupal"
+  },
+  "examples": [
+    {
+      "name": "Drupal 10.6.23 with the module",
+      "answers": {
+        "entry": {"outcome": "answered", "fields": {"status": ["200"], "type": ["application/vnd.api+json"]}},
+        "script": {"outcome": "answered", "fields": {"status": ["200"], "type": ["application/vnd.api+json"]}},
+        "below": {"outcome": "answered", "fields": {"status": ["200"], "type": ["application/vnd.api+json"]}}
+      },
+      "expect": "open"
+    },
+    {
+      "name": "A proxy hides /jsonapi and everything below it, and the address with index.php is open",
+      "answers": {
+        "entry": {"outcome": "answered", "fields": {"status": ["403"], "type": ["text/html"]}},
+        "script": {"outcome": "answered", "fields": {"status": ["200"], "type": ["application/vnd.api+json"]}},
+        "below": {"outcome": "answered", "fields": {"status": ["403"], "type": ["text/html"]}}
+      },
+      "expect": "open"
+    },
+    {
+      "name": "A proxy hides /jsonapi alone",
+      "answers": {
+        "entry": {"outcome": "answered", "fields": {"status": ["404"], "type": ["text/html"]}},
+        "script": {"outcome": "answered", "fields": {"status": ["404"], "type": ["text/html"]}},
+        "below": {"outcome": "answered", "fields": {"status": ["200"], "type": ["application/vnd.api+json"]}}
+      },
+      "expect": "open"
+    },
+    {
+      "name": "Not found at all three. The module can be off, and Drupal can lie in a directory",
+      "answers": {
+        "entry": {"outcome": "answered", "fields": {"status": ["404"], "type": ["text/html"]}},
+        "script": {"outcome": "answered", "fields": {"status": ["404"], "type": ["text/html"]}},
+        "below": {"outcome": "answered", "fields": {"status": ["404"], "type": ["text/html"]}}
+      },
+      "expect": "not_checked"
+    },
+    {
+      "name": "A page for everything, with 200",
+      "answers": {
+        "entry": {"outcome": "answered", "fields": {"status": ["200"], "type": ["text/html"]}},
+        "script": {"outcome": "answered", "fields": {"status": ["200"], "type": ["text/html"]}},
+        "below": {"outcome": "answered", "fields": {"status": ["200"], "type": ["text/html"]}}
+      },
+      "expect": "not_checked"
+    },
+    {
+      "name": "No connection",
+      "answers": {"entry": {"outcome": "refused"}},
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [{"url": "https://www.drupal.org/sa-core-2026-020", "seen": "2027-01-02"}]
+  }
+}
