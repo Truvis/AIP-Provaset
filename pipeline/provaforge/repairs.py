@@ -187,7 +187,8 @@ def _files(change: str) -> list[tuple[str, list[tuple[str, list[str]]]]]:
 
 def added(change: str) -> set[str]:
     """What is new in a change, without blanks: two branches get one repair, and it is read once."""
-    return {"".join(line[1:].split()) for name, hunks in _files(change) if not _TEST_FILE.search(name) for _, lines in hunks for line in lines if line.startswith("+") and len(line.strip()) > 8}
+    lines = ("".join(line[1:].split()) for name, hunks in _files(change) if not _TEST_FILE.search(name) for _, some in hunks for line in some if line.startswith("+"))
+    return {line for line in lines if len(line) > 4}
 
 
 def text(found: FetchResult) -> str:

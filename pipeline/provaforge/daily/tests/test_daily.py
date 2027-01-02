@@ -35,7 +35,7 @@ def content(tmp_path):
 # --- the work of the day --------------------------------------------------------------
 
 
-def asking(kev: list[tuple[str, str]], debian: dict[str, list[str]], ubuntu: dict[str, list[str]] = {}):  # noqa: B006
+def asking(kev: list[tuple[str, str]], debian: dict[str, list[str]], ubuntu: dict[str, list[str]] = {}, records: dict[str, dict] = {}):  # noqa: B006
     asked = []
 
     def ask(url: str):
@@ -44,6 +44,8 @@ def asking(kev: list[tuple[str, str]], debian: dict[str, list[str]], ubuntu: dic
             return {"vulnerabilities": [{"cveID": name, "dateAdded": day} for name, day in kev]}
         if url == DEBIAN_TRACKER_DATA_URL:
             return {package: {name: {} for name in names} for package, names in debian.items()}
+        if "UBUNTU-" not in url:
+            return records.get(url.rsplit("/", 1)[-1].removesuffix(".json")) if "cveawg" in url else None
         found = ubuntu.get(url.rsplit("UBUNTU-", 1)[1])
         return {"affected": [{"package": {"name": n}} for n in found]} if found else None
 
@@ -121,10 +123,14 @@ def test_every_attacked_flaw_whose_door_can_be_tried_is_offered(content):
     kev = [(name, "2026-12-20") for name in known]
     days = month(content, asking(kev, {}), 60)
     offered = [name for document in days for name in ids(document)]
-    phrase = {name for name, one in known.items() if one["test"] == "phrase"}
-    assert set(offered) >= set(known) - phrase and not set(offered) & phrase
+    device = {name for name, one in known.items() if one.get("device")}
+    phrase = {name for name, one in known.items() if one["test"] == "phrase"} - device
+    nowhere = {name for name, one in known.items() if not doors.found_by(one)} - device - phrase
+    assert set(offered) & known.keys() == known.keys() - phrase - device - nowhere and len(set(offered) & known.keys()) >= 15
     said = ledger.last(ledger.read(content / "ledger.jsonl"))
     assert all(said[name]["needs"] == [known[name]["needs"]] for name in phrase), "a step that the engine lacks is named, and takes no place"
+    assert all(said[name]["needs"] == ["a-device-for-the-lab"] for name in device), "no test is ever sent to a device (docs/REAL_TESTS.md, T5)"
+    assert all(said[name]["needs"][0].startswith("a-product-row-for-") for name in nowhere), "a flaw that the scanner finds nowhere can never be proven"
     assert not any("a-product-for-the-lab" in entry.get("needs", []) for entry in said.values())
     for document in days:
         boxes = ["get" not in known[name] for name in ids(document, "test")]
@@ -180,7 +186,7 @@ def test_what_was_put_off_comes_back_on_its_day(content, source):
     for name, more in (("CVE-2026-0003", {"again": "2027-01-05"}), ("CVE-2026-0004", {"again": "2027-06-01"}), ("CVE-2026-0005", {"again": "2027-06-01", "needs": ["a-recipe-for-postfix"]})):
         ledger.add(line(name, **{"from": source}, **more), content / "ledger.jsonl")
     attacked = [(f"CVE-2020-{n}", "2020-01-01") for n in range(1000, 1060)]
-    ask = asking(attacked, {"nginx": [name for name, _ in attacked]})
+    ask = asking(attacked, {"nginx": ["CVE-2026-0003", *(name for name, _ in attacked)]})
     assert ids(worklist.make(content, date(2027, 1, 4), ask))[:3].count("CVE-2026-0005") == 1, "what it needed is there, so it does not wait for its day"
     offered = worklist.make(content, date(2027, 1, 5), ask)
     assert {"CVE-2026-0003", "CVE-2026-0005"} <= set(ids(offered)) and "CVE-2026-0004" not in ids(offered)
@@ -201,6 +207,155 @@ def test_a_flaw_that_no_system_of_the_lab_ever_had_comes_last(content):
     got = worklist.make(content, DAY, lambda url: {"vulnerabilities": kev} if url == worklist.KEV else tracker, most=40)
     order = [name for name in ids(got, "attacked")]
     assert order[-1] == "CVE-2017-0001" and order.index("CVE-2020-0009") == len(order) - 2 and "came out with the repair" in worklist.text(got)
+
+
+# --- what was repaired brings its flaws back ------------------------------------------
+
+
+def of_that_day(content: Path) -> dict[str, dict]:
+    """The lines of 2 January 2027 about the flaws that a run worked on. None of them says by which rules its readers read."""
+    lines = [line("CVE-2024-38474", needs=["a-page-that-says-which-rules-are-unsafe"]), line("CVE-2024-38475", needs=["a-pattern-for-rewriterule"], **{"from": "attacked"}),
+             line("CVE-2023-44487", needs=["room-for-more-than-60-claims"], **{"from": "attacked"}), line("CVE-2026-161211", needs=["a-product-row-for-vnu"], **{"from": "test"}),
+             line("CVE-2026-154269", needs=["a-sure-sign-that-jsonapi-is-off"], **{"from": "test"}), line("CVE-2021-40438", needs=["a-recipe-for-apache-on-debian-11"], **{"from": "attacked"})]  # fmt: skip
+    for one in lines:
+        ledger.add(one, content / "ledger.jsonl")
+    return {one["id"]: one for one in lines}
+
+
+def test_what_the_readers_lacked_comes_back_once_when_their_rules_change(content, monkeypatch):
+    lines = of_that_day(content)
+    back = {"CVE-2024-38474", "CVE-2024-38475", "CVE-2023-44487"}
+    assert {name for name, one in lines.items() if worklist.needs_met(one)} == back
+    ask = asking([], {"apache2": [*lines]})
+    document = worklist.make(content, DAY, ask)
+    assert back & set(ids(document)) and all("What it needed is there now" in one["why"] for one in document["work"] if one["id"] in back)
+    # Read by the rules of today, and put off for the same thing: it waits for its day, until somebody raises the rules again.
+    for name in back:
+        ledger.add({**lines[name], "day": "2027-01-03", "rules": ledger.rules_of_today()}, content / "ledger.jsonl")
+    assert not any(worklist.needs_met(one) for name, one in worklist._book(content, []).items() if name in back)
+    assert not worklist.needs_met({"from": "kev", "rules": ledger.rules_of_today(), "needs": ["a-page-that-says-more"]})
+    monkeypatch.setattr(ledger, "rules_of_today", lambda: "99")
+    assert worklist.needs_met({"from": "kev", "rules": "3", "needs": ["a-page-that-says-more"]}) and not worklist.needs_met({"from": "test", "rules": "3", "needs": ["a-page-that-says-more"]})
+
+
+def test_what_the_lab_or_the_scanner_lacked_comes_back_when_it_is_there(content, monkeypatch):
+    """Code asks the recipes and the tables of the scanner. Nobody keeps a list of what was built for which flaw."""
+    lines = of_that_day(content)
+    assert not worklist.needs_met(lines["CVE-2021-40438"]) or "debian 11" in worklist._lab()["releases"]
+    monkeypatch.setattr(worklist, "_lab", lambda: {"releases": {"debian 12": {"name": "bookworm"}, "debian 11": {"name": "bullseye"}}})
+    assert worklist.needs_met(lines["CVE-2021-40438"]) and worklist.recipe_there("apache2") and worklist.recipe_there("postfix-on-debian-12")
+    assert not worklist.recipe_there("postfix-on-debian-10") and not worklist.recipe_there("exim-on-debian-11") and not worklist.recipe_there("vnu")
+    assert not worklist.needs_met(lines["CVE-2026-161211"]) and doors.product("drupal") == "program drupal" and doors.product("litellm") == "pypi litellm"
+    monkeypatch.setattr(doors, "product", lambda name: "program vnu" if name == "vnu" else "")
+    assert worklist.needs_met(lines["CVE-2026-161211"])
+
+
+def test_a_line_names_the_rules_of_its_readers(content):
+    worklist.put_off({"day": "2027-01-04", "by_code": [{"id": "CVE-2026-0001", "from": "kev", "needs": ["a-page-that-says-more"], "why": "No page says it in words."}]}, "daily", content)
+    assert ledger.read(content / "ledger.jsonl")[-1]["rules"] == ledger.rules_of_today()
+    from provaforge.forge import packets
+
+    assert ledger.rules_of_today() == packets.rules("reader").version and ledger.problems(line("CVE-2026-0001", rules=3)) == ["rules is no number"]
+
+
+# --- what a run can build comes first -----------------------------------------------
+
+
+def record(name: str, text: str, files: list[str] = ()) -> dict:  # type: ignore[assignment]
+    return {"cveMetadata": {"cveId": name, "state": "PUBLISHED"}, "containers": {"cna": {"providerMetadata": {"shortName": "x"}, "descriptions": [{"lang": "en", "value": text}], "affected": [{"vendor": "x", "product": "x", "programFiles": list(files)}]}}}
+
+
+@pytest.mark.parametrize(("text", "says"), [
+    ("This issue only affects configurations with unsafe rules used in the RewriteRule directive.", True),
+    ("Servers are vulnerable only if mod_proxy is enabled.", True),
+    ("Users may disable http2 endpoints to circumvent the flaw, because the module of the protocol can be switched off.", True),
+    ("An out-of-bounds write when user namespaces are enabled.", True),
+    ("Products that never had SSL-VPN enabled, are not impacted.", True),
+    ("This issue only affects Apache 2.4.49 and not earlier versions.", False),
+    ("A buffer overflow in the parser allows remote attackers to run code. Update to 7.2.", False),
+    ("posix-cpu-timers: fix race between handle_posix_cpu_timers() and posix_cpu_timer_del(). It may run with interrupts on an exiting task.", False),
+])  # fmt: skip
+def test_which_records_speak_of_a_condition(text, says):
+    one = worklist.Candidate("CVE-2026-0001", "kev", "x", lab=["httpd"])
+    worklist.look_at_the_record(one, asking([], {}, records={"CVE-2026-0001": record("CVE-2026-0001", text)}))
+    assert one.named is says
+
+
+def test_a_record_that_does_not_answer_says_nothing_against_a_flaw():
+    def busy(url: str):
+        raise worklist.PipelineError("503")
+
+    one = worklist.Candidate("CVE-2026-0001", "kev", "x", lab=["httpd"])
+    worklist.look_at_the_record(one, busy)
+    assert one.named is None and one.driver is False
+
+
+def test_what_can_be_built_comes_before_what_cannot(content):
+    """On 2 January a day of six ended with nothing. The lab has to have the program, and something besides the version has to decide."""
+    names = {"CVE-2026-0101": record("CVE-2026-0101", "A flaw in the parser. Update."), "CVE-2026-0102": record("CVE-2026-0102", "Only if the module is enabled."),
+             "CVE-2026-0103": record("CVE-2026-0103", "A flaw in exim if it is configured to use tls."), "CVE-2026-0104": record("CVE-2026-0104", "ALSA: usb-audio: fix a read", ["sound/usb/clock.c"]),
+             "CVE-2026-0105": record("CVE-2026-0105", "crypto: algif_aead: copy less", ["crypto/algif_aead.c"]), "CVE-2026-0106": record("CVE-2026-0106", "mm: fix a race", ["mm/memory.c"])}  # fmt: skip
+    ask = asking([(name, "2026-12-31") for name in names], {"apache2": ["CVE-2026-0101", "CVE-2026-0102"], "exim4": ["CVE-2026-0103"], "linux": ["CVE-2026-0104", "CVE-2026-0105", "CVE-2026-0106"]}, records=names)
+    document = worklist.make(content, DAY, ask, most=40)
+    order = [name for name in ids(document) if name in names]
+    assert order[:2] == ["CVE-2026-0102", "CVE-2026-0105"] and set(order[2:4]) == {"CVE-2026-0101", "CVE-2026-0106"} and set(order[4:]) == {"CVE-2026-0103", "CVE-2026-0104"}
+    text = worklist.text(document)
+    assert "speaks of a condition" in text and "names no condition" in text and "the kernel of the lab has no such driver" in text
+
+
+def test_a_flaw_put_off_for_a_recipe_that_is_still_missing_takes_no_place_of_one_that_can_be_built(content):
+    """Three flaws of 2 January come due on the 9th, for a recipe that nobody has written. They would have had both places of what is due."""
+    for name in ("CVE-2026-0201", "CVE-2026-0202"):
+        ledger.add(line(name, needs=["a-recipe-for-glpi"], again="2027-01-01"), content / "ledger.jsonl")
+    ledger.add(line("CVE-2026-0203", needs=["a-fact"], again="2027-01-01"), content / "ledger.jsonl")
+    order = ids(worklist.make(content, DAY, asking([], {"glpi": ["CVE-2026-0201", "CVE-2026-0202"], "nginx": ["CVE-2026-0203"]}), most=40))
+    assert order.index("CVE-2026-0203") < order.index("CVE-2026-0201") and order[-2:] == ["CVE-2026-0201", "CVE-2026-0202"]
+
+
+def test_a_build_from_elsewhere_does_not_fit_into_a_release(content, monkeypatch):
+    """2.4.49 of Apache was only ever in the development line. Every Debian that the lab starts came out with the repair."""
+    def of(**releases):
+        return {"apache2": {"CVE-2026-0001": {"releases": {name: {"status": "resolved", "fixed_version": fixed, "repositories": {name: now}} for name, (fixed, now) in releases.items()}}}}
+
+    old = lambda tracker, ended=None: worklist.too_old(tracker, "CVE-2026-0001", ["apache2"], ended)  # noqa: E731
+    assert old(of(bookworm=("2.4.50-1", "2.4.67-1~deb12u2"), trixie=("2.4.50-1", "2.4.67-1~deb13u2"), sid=("2.4.50-1", "2.4.68-1")))
+    assert not old(of(bookworm=("2.4.61-1~deb12u1", "2.4.67-1~deb12u2"), trixie=("2.4.60-1", "2.4.67-1~deb13u2")))
+    bullseye = of(bullseye=("2.4.51-1~deb11u1", "2.4.62-1~deb11u2"))
+    newer = of(bookworm=("2.4.50-1", "2.4.67-1~deb12u2"))
+    assert old(newer, bullseye), "the lab does not start this release"
+    monkeypatch.setattr(worklist, "_lab", lambda: {"releases": {"debian 12": {"name": "bookworm"}, "debian 11": {"name": "bullseye"}}})
+    asked = []
+    ended = worklist.older(newer, lambda url: asked.append(url) or bullseye | {"glibc": {}})
+    assert asked == [worklist.ELTS_TRACKER_DATA_URL] and list(ended) == ["apache2"] and not old(newer, ended)
+
+
+# --- a test is offered only when its flaw can be found ------------------------------
+
+
+def test_every_door_that_is_offered_belongs_to_something_that_the_scanner_reads():
+    """CVE-2026-161211 was offered with "test: today". The scanner knows no product of that name, so prove.py found no flaw and proved nothing."""
+    from provaforge.attacked import READABLE
+
+    offered = {name: one for name, one in doors.known().items() if one["test"] in ("today", "page") and doors.found_by(one) and not one.get("device")}
+    assert {"CVE-2026-154269", "CVE-2026-133968", "CVE-2026-129448", "CVE-2026-46300"} <= offered.keys()
+    assert not offered.keys() & {"CVE-2026-161211", "CVE-2025-4123", "CVE-2024-37152", "CVE-2026-90436", "CVE-2026-48356"}
+    for one in offered.values():
+        kind, _, name = doors.found_by(one).partition(",")[0].partition(" ")
+        assert kind == "package" and one["get"] == "debian" or (("program", name) in READABLE if kind == "program" else ("lib", kind) in READABLE), one["id"]
+    listed = [c.id for program in (True, False) for c in worklist.of_doors(set(), set(), program=program)]
+    assert set(listed) == offered.keys(), "the work list offers these and no others"
+    for name, one in doors.known().items():
+        if name not in offered and one["test"] != "phrase" and not one.get("device"):
+            entry = line(name) | doors.nobody_finds(one)
+            assert ledger.problems(entry) == [] and entry["needs"][0].startswith("a-product-row-for-"), one
+
+
+def test_a_device_is_marked_as_one():
+    """docs/REAL_TESTS.md, T5. The maker tells: a name of one of these without the mark is a mistake of whoever wrote the line."""
+    makers = re.compile(r"(?i)cisco|fortinet|sonicwall|zyxel|check point|pan-os|big-ip|routeros|barracuda|juniper|vcenter|esxi|switchvox|netscaler|citrix adc|ivanti connect")
+    for one in doors.known().values():
+        assert bool(one.get("device")) == bool(makers.search(one["program"])), one["id"]
+        assert not (one.get("device") and "get" in one)
 
 
 def test_a_recipe_is_found_by_the_name_of_the_program_and_of_its_package():

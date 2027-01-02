@@ -33,7 +33,8 @@
       }
     },
     "needs": {"description": "Work orders, lab recipes or facts that are missing.", "$ref": "#/$defs/names"},
-    "again": {"description": "The day on which the work list offers it again.", "$ref": "#/$defs/day"}
+    "again": {"description": "The day on which the work list offers it again.", "$ref": "#/$defs/day"},
+    "rules": {"description": "The number of the rules for readers on that day. What was missing on the pages is looked for once more when they are raised.", "type": "string", "pattern": "^[0-9]{1,6}$"}
   },
   "allOf": [
     {

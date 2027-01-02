@@ -11,6 +11,7 @@ prove.py, somebody who did not write it has attacked it, and the ledger names it
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 from datetime import date
 from functools import lru_cache
@@ -26,6 +27,7 @@ from ..util import PipelineError, read_json
 HERE = Path(__file__).resolve().parent
 ATTEMPTS = 6  # of the attacker of a test, half of them or more on a machine whose door is open
 ANSWERS = ("open", "shut", "not_checked")
+PRODUCT_ROW = "a-product-row-for-"  # what the ledger says when the scanner knows no product of this name
 
 
 LAYERS = {"ghcr.io": "pkg-containers.githubusercontent.com"}  # from where a registry gives the layers of its images, when that is another host
@@ -34,6 +36,51 @@ LAYERS = {"ghcr.io": "pkg-containers.githubusercontent.com"}  # from where a reg
 @lru_cache(maxsize=1)
 def known() -> dict[str, dict[str, str]]:
     return {one["id"]: one for one in yaml.safe_load((HERE / "doors.yaml").read_text(encoding="utf-8"))["doors"]}
+
+
+@lru_cache(maxsize=1)
+def _programs() -> list[Any]:
+    """The programs and libraries outside of packages whose version the engine reads, with the flaws that somebody typed for each."""
+    from ..attacked import READABLE
+    from ..programs import reader
+
+    return [p for path in (reader.TABLE, reader.LIBRARIES) for p in reader.load(path) if (("lib", p.kind) if p.kind else ("program", p.id)) in READABLE]
+
+
+def product(name: str) -> str:
+    """What the engine reads the version of under this name: "program drupal", "pypi litellm". "" when it is nothing that it knows."""
+    from ..forge.front import fill
+
+    wanted = name.lower()
+    for p in _programs():
+        if wanted in (p.id.lower(), p.id.lower().rsplit(":", 1)[-1], p.name.lower()):
+            return f"{p.kind or 'program'} {p.id}"
+    return f"program {wanted}" if wanted in fill.instance_programs() else ""
+
+
+def found_by(one: dict[str, str]) -> str:
+    """By what the scanner finds this flaw on a machine, or "": then it has no finding, the test never runs by itself, and prove.py has nothing to prove.
+
+    A flaw that somebody typed for a program or a library is found. So is one of a package, by the tracker of its distribution.
+    For some programs the engine takes every record of the maker, and they are known by the name of the image or of the program."""
+    short = one["id"].removeprefix("CVE-")
+    for p in _programs():
+        if short in p.typed:
+            return f"{p.kind or 'program'} {p.id}"
+    if one.get("get") == "debian":
+        return "package"
+    names = {one["program"].lower(), *(part.lower() for part in one.get("get", "").rstrip("/").split("/")[-1:] if part)}
+    spoken = one["program"].lower() if len(one["program"]) > 4 else "\0"  # CISA writes "NG/MF" for "PaperCut NG/MF", and "Core" for anything
+    return next((f"program {p.id}, by the records of its maker" for p in _programs()
+                 if p.records and not p.kind and short not in p.left_out and ({p.id.lower(), p.name.lower()} & names or p.name.lower().endswith(f" {spoken}"))), "")
+
+
+def nobody_finds(one: dict[str, str]) -> dict[str, Any]:
+    """The line for the ledger about a door whose flaw the scanner finds on no machine."""
+    image = one.get("get", "")
+    name = image.rstrip("/").split("/")[-1] if image and not image.startswith("https:") else one["program"]
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60]
+    return {"needs": [f"{PRODUCT_ROW}{slug}"], "why": f"A test without harm is possible ({one['door']}), and the scanner reads no version of {name[:60]}. So it finds no flaw on any machine, and a test of it can never be proven."}
 
 
 def hosts() -> list[str]:

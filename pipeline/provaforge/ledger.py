@@ -65,7 +65,7 @@ def problems(line: Any) -> list[str]:
     if not isinstance(line, dict):
         return ["it is no object"]
     out = []
-    known = {"id", "day", "run", "from", "state", "why", "check", "test", "needs", "again"}
+    known = {"id", "day", "run", "from", "state", "why", "check", "test", "needs", "again", "rules"}
     if extra := sorted(line.keys() - known):
         out.append(f"unknown fields: {', '.join(map(str, extra))[:100]}")
     for name, ok in (
@@ -80,6 +80,8 @@ def problems(line: Any) -> list[str]:
         out.append("again is no day")
     if line.get("state") == "put_off" and "again" not in line:
         out.append("what is put off names the day on which it is tried again, or nobody ever looks at it again")
+    if "rules" in line and not (isinstance(line["rules"], str) and re.fullmatch(r"[0-9]{1,6}", line["rules"])):
+        out.append("rules is no number")
     needs = line.get("needs", [])
     if not isinstance(needs, list) or len(needs) > 10 or not all(isinstance(n, str) and NAME_RE.match(n) for n in needs):
         out.append("needs is no list of names")
@@ -100,6 +102,12 @@ def problems(line: Any) -> list[str]:
     elif test is not None and (not isinstance(test, dict) or test.keys() != {"name", "sha256"} or not NAME_RE.match(str(test["name"])) or not re.fullmatch(r"[0-9a-f]{64}", str(test["sha256"]))):
         out.append("test names no test, or no digest")
     return out
+
+
+def rules_of_today() -> str:
+    """The number of the rules by which readers work now. It is raised when they are told more or get other pages (forge/rules/reader.md)."""
+    found = re.search(r'^version: "([0-9]+)"$', (Path(__file__).resolve().parent / "forge" / "rules" / "reader.md").read_text(encoding="utf-8"), re.M)
+    return found[1] if found else "0"
 
 
 def _is_day(value: Any) -> bool:
@@ -225,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
             line = {"id": args.id, "day": args.day or date.today().isoformat(), "run": args.run, "from": args.source, "state": args.state, "why": args.why}
             if args.state == "put_off" and not args.again:
                 args.again = (date.fromisoformat(line["day"]) + timedelta(days=1 if SESSION in (args.needs or []) else AGAIN)).isoformat()
-            add(line | ({"again": args.again} if args.again else {}) | ({"needs": args.needs} if args.needs else {}), path)
+            add(line | ({"again": args.again} if args.again else {}) | ({"needs": args.needs, "rules": rules_of_today()} if args.needs else {}), path)
             return 0
         lines = read(path)
         if args.command == "alive":

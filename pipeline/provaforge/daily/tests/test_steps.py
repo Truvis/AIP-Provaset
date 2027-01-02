@@ -191,7 +191,7 @@ def test_a_session_that_cannot_work_puts_a_flaw_off_until_tomorrow(tmp_path, cap
     def add(*more: str, why: str = "This session can start no agents."):
         code = ledger.main(["--content", str(tmp_path), "add", "--id", CVE, "--day", "2027-01-02", "--run", "daily", "--from", "kev", "--state", "put_off", "--why", why, *more])
         return code, ledger.read(tmp_path / "ledger.jsonl")[-1:]
-    assert add("--needs", "another-session") == (0, [{"id": CVE, "day": "2027-01-02", "run": "daily", "from": "kev", "state": "put_off", "why": "This session can start no agents.", "again": "2027-01-03", "needs": ["another-session"]}])
+    assert add("--needs", "another-session") == (0, [{"id": CVE, "day": "2027-01-02", "run": "daily", "from": "kev", "state": "put_off", "why": "This session can start no agents.", "again": "2027-01-03", "needs": ["another-session"], "rules": ledger.rules_of_today()}])
     assert add()[1][0]["again"] == "2027-04-02" and add("--needs", "another-session", "--again", "2027-02-01")[1][0]["again"] == "2027-02-01"
     capsys.readouterr()
     assert add(why="No lab")[0] == 1 and "why does not have its form: one line of 10 to 500 characters" in capsys.readouterr().err
