@@ -66,7 +66,8 @@ const steps = {
     await p.go("/settings/api");
     ok(!(await p.tab.content()).includes(token.trim()), "the token is not shown again");
     await p.view("tokens");
-    await p.press("Take away");
+    await p.tab.locator("main .sure > summary").first().click(); // it says what stops, and asks once more
+    await p.press("Take it away");
     ok(call("-o /dev/null -w '%{http_code}'").out === "401", "a revoked token is refused");
   },
 

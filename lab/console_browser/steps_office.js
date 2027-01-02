@@ -111,7 +111,7 @@ const steps = {
     ok(/Operations room[\s\S]*(Now|Today)/.test(await admin.text()), "the list says that the screen is on", (await admin.text()).slice(0, 600));
     // A television of 720 lines, and one that stands upright.
     for (const [w, h] of [[1280, 720], [1080, 1920], [3840, 2160]]) { await screen.tab.setViewportSize({ width: w, height: h }); await screen.go("/wall"); await screen.view(`wall-${w}`, { full: false }); ok(await screen.tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight + 1), `it fits ${w} x ${h}`, await screen.tab.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])); }
-    await admin.click("#screens button:has-text('Take away')");
+    await admin.tab.locator("#screens .sure > summary").first().click(); await admin.click("#screens .sure .btn.bad");
     if (await admin.tab.locator("main input[type=password]").count()) await password(admin, state);
     await screen.go("/wall"); await screen.view("wall-over", { full: false });
     ok(/The key of this screen is over/.test(await screen.text("main")) && !await screen.tab.locator(".strip").count(), "a revoked key shows no number", (await screen.text("main")).slice(0, 200));

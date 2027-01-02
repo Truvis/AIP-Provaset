@@ -530,7 +530,7 @@ func (r *run) stopped() {
 	r.admin.page("/settings/logins/refused", "db-01", "No answer")
 	r.admin.page("/?view=management", "not checked, so the numbers may be higher")
 	r.admin.page("/?view=security", "1 of 2 machines was not checked", "No answer")
-	r.admin.page("/machines/"+r.stays.id, "Not checked since", "stay")
+	r.admin.page("/machines/"+r.stays.id, "It did not answer", "What stands here is from")
 	r.hook.expect("machine.unreachable")
 }
 
