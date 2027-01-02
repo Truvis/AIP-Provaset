@@ -193,3 +193,32 @@ func TestStepsOfBothEntries(t *testing.T) {
 		t.Errorf("%+v", u)
 	}
 }
+
+// What a test found open says nothing about what somebody changed, and hides it neither. And a
+// test that was asked in an earlier scan keeps the time of that one.
+func TestChangedSettingBesideATest(t *testing.T) {
+	with := func(c model.ConditionRead) *MachineContents {
+		c.ID, c.Shape, c.Asks = "iouring-for-accounts", "kernel-setting", "Accounts may use io_uring"
+		return &MachineContents{Measured: true, Inventory: &model.Inventory{}, Conditions: []model.ConditionRead{c}}
+	}
+	shut := with(model.ConditionRead{State: ConditionNotThere, Read: "`kernel.io_uring_disabled 2`"})
+	open := with(model.ConditionRead{State: ConditionThere, Read: "`kernel.io_uring_disabled 0`", Value: "`kernel.io_uring_disabled 0`", Tried: model.TriedAutomatic})
+	for _, c := range []struct {
+		before, now *MachineContents
+		from, to    string
+	}{{shut, open, "kernel.io_uring_disabled 2", "kernel.io_uring_disabled 0"}, {open, shut, "kernel.io_uring_disabled 0", "kernel.io_uring_disabled 2"}} {
+		got := CompareContents(c.before, c.now)
+		if got == nil || len(got.Changes) != 1 || got.Changes[0] != (ContentsChange{Kind: ContentsSetting, Step: ContentsVersion, Name: "Accounts may use io_uring", From: c.from, To: c.to}) {
+			t.Errorf("%+v, want %s to %s", got, c.from, c.to)
+		}
+	}
+	if got := CompareContents(open, open); got != nil {
+		t.Errorf("nothing changed: %+v", got)
+	}
+	scanned, asked := time.Date(2027, 1, 2, 6, 0, 0, 0, time.UTC), time.Date(2027, 1, 2, 5, 3, 0, 0, time.UTC)
+	c := ContentsOf(&model.TargetReport{Inventory: &model.Inventory{}, Tried: []model.Tried{{Test: "new", At: scanned}, {Test: "old", At: asked, Kept: "a limit"}}}, "s", scanned)
+	all := Grounds{At: scanned, Tried: c.Tried}.All()
+	if len(all) != 2 || !c.Tried[0].At.IsZero() || !all[0].At.Equal(scanned) || !all[1].At.Equal(asked) {
+		t.Errorf("%+v", all)
+	}
+}

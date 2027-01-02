@@ -538,11 +538,17 @@ func (j *Judge) through(now *model.ConditionRead, c *Condition) *model.Condition
 		return now
 	}
 	out := *now
+	if now.State == model.ConditionThere || now.State == model.ConditionNotThere {
+		out.Value = now.Read
+	}
 	if now.State == model.ConditionThere { // what was read says the same, and it is what somebody can change
 		out.Tried = o.by()
 		return &out
 	}
 	if seen := strings.ReplaceAll(o.Seen, "`", ""); o.Reviewed || now.State != model.ConditionNotThere {
+		if out.Value != "" { // the setting says no, and the door was open all the same
+			seen = short(now.Read, 120) + " was read, and a test got in: " + seen
+		}
 		out.State, out.Read, out.Means, out.ShutBy, out.Keep, out.Tried = model.ConditionThere, seen, c.True, c.ShutBy, "", o.by()
 	} else {
 		out.State, out.Read, out.Means, out.Keep, out.Tried = model.ConditionNotRead, short(now.Read, 120)+" was read, and a test that no person has read got in: "+seen, "", "", o.by()

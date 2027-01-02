@@ -12078,6 +12078,8 @@ components:
           type: string
         tried:
           type: string
+        value:
+          type: string
         flaws:
           type: integer
     ConsoleAbout:
@@ -21910,6 +21912,8 @@ components:
             type: string
         reviewed:
           type: boolean
+        kept:
+          type: string
     TriedDoor:
       type: object
       required:

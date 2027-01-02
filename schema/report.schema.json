@@ -157,6 +157,7 @@
         "to": {"type": "string", "maxLength": 300},
         "at": {"$ref": "facts.schema.json#/$defs/timestamp"},
         "took_ms": {"$ref": "#/$defs/count"},
+        "kept": {"description": "Why it could not be asked again. The result and the time are then those of an earlier scan.", "type": "string", "minLength": 1, "maxLength": 500},
         "exchange": {
           "type": "array",
           "maxItems": 4,
@@ -453,6 +454,7 @@
         "proven": {"description": "Somebody has shown, in a lab or by code, that the flaw is shut out without the condition.", "type": "boolean"},
         "shut_by": {"description": "What shuts it.", "type": "string", "maxLength": 200},
         "keep": {"description": "What has to stay as it is.", "type": "string", "maxLength": 300},
+        "value": {"description": "What was read about the setting itself, when a real test went through it.", "type": "string", "minLength": 1, "maxLength": 400},
         "tried": {"description": "A real test went through it, and read is what the test says (SPEC section 7.8). reviewed: a person has read the test. automatic: nobody has.", "enum": ["reviewed", "automatic"]},
         "flaws": {"description": "How many findings of the machine take it.", "$ref": "#/$defs/count"}
       }

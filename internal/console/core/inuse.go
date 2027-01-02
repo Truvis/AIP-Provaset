@@ -119,8 +119,7 @@ func (g Grounds) TriedFor(flaws ...string) []model.Tried {
 	for _, t := range g.Tried {
 		t.Flaws = slices.DeleteFunc(slices.Clone(t.Flaws), func(id string) bool { return !slices.Contains(flaws, id) })
 		if len(t.Flaws) > 0 {
-			t.At = g.At
-			out = append(out, t)
+			out = append(out, g.timed(t))
 		}
 	}
 	SortTried(out)
@@ -131,10 +130,18 @@ func (g Grounds) TriedFor(flaws ...string) []model.Tried {
 func (g Grounds) All() []model.Tried {
 	out := slices.Clone(g.Tried)
 	for i := range out {
-		out[i].At = g.At
+		out[i] = g.timed(out[i])
 	}
 	SortTried(out)
 	return out
+}
+
+// timed gives a test the time of its scan, unless it has the one of an earlier scan.
+func (g Grounds) timed(t model.Tried) model.Tried {
+	if t.Kept == "" || t.At.IsZero() {
+		t.At = g.At
+	}
+	return t
 }
 
 // SortTried puts the tests that got through first, and those that were not possible last.
@@ -199,7 +206,9 @@ func ContentsOf(tr *model.TargetReport, scanID string, at time.Time) *MachineCon
 	}
 	c := &MachineContents{Measured: tr.Inventory != nil, At: at, ScanID: scanID, Inventory: tr.Inventory, Conditions: tr.Conditions}
 	for _, t := range tr.Tried {
-		t.At, t.TookMS = time.Time{}, 0
+		if t.TookMS = 0; t.Kept == "" { // the time is that of the scan, and only what is from before has its own
+			t.At = time.Time{}
+		}
 		c.Tried = append(c.Tried, t)
 	}
 	for _, t := range tr.ToFix {
@@ -454,7 +463,9 @@ func CompareContents(before, now *MachineContents) *ContentsChanges {
 	for _, x := range now.Conditions {
 		old, known := before.Condition(x.ID)
 		if known && x.ChangedFrom(old) {
-			add(ContentsChange{Kind: ContentsSetting, Step: ContentsVersion, Name: x.Asks, From: model.PlainRead(old.Read), To: model.PlainRead(x.Read)})
+			from, _ := old.ValueRead()
+			to, _ := x.ValueRead()
+			add(ContentsChange{Kind: ContentsSetting, Step: ContentsVersion, Name: x.Asks, From: model.PlainRead(from), To: model.PlainRead(to)})
 		}
 	}
 

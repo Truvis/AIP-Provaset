@@ -70,6 +70,7 @@ type answer struct {
 	rows       *model.RowData
 	inventory  *model.Inventory
 	toFix      []model.ToFix
+	tried      []model.Tried
 	conditions []model.ConditionRead
 }
 
@@ -222,7 +223,7 @@ func (b *bench) run(ctx context.Context, set *content.Set, targets []string, o s
 	}
 	tr := model.TargetReport{Target: target, Transport: model.TransportSSH, Error: a.err}
 	if a.err == "" {
-		tr.Containers, tr.RowData, tr.Inventory, tr.ToFix, tr.Conditions = a.containers, a.rows, a.inventory, a.toFix, a.conditions
+		tr.Containers, tr.RowData, tr.Inventory, tr.ToFix, tr.Conditions, tr.Tried = a.containers, a.rows, a.inventory, a.toFix, a.conditions, a.tried
 		tr.FactsSummary = &model.FactsSummary{OS: &model.OSFact{ID: "debian", VersionID: "12", PrettyName: "Debian GNU/Linux 12"}, Packages: 1, Facts: []string{"os", "pkg", "sshd"}, CollectedAt: b.time()}
 		for _, u := range a.unknown {
 			tr.Unknown = append(tr.Unknown, model.UnknownFact{Path: u, Reason: "permission denied"})

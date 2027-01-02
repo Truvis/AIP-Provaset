@@ -197,11 +197,11 @@ func TestAnOpenDoorCountsMore(t *testing.T) {
 		read   string
 		why    string
 	}{
-		{what: "a setting says shut, and a read test got in", a: "1", open: Opened{Door: "a-proven", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
+		{what: "a setting says shut, and a read test got in", a: "1", open: Opened{Door: "a-proven", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 1` was read, and a test got in: " + seen, why: "The door a-proven is open"},
 		{what: "the same with a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerNotChecked, state: model.ConditionNotRead, read: "`a-proven 1` was read, and a test that no person has read got in: " + seen},
 		{what: "the setting says the same", a: "0", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 0`"},
 		{what: "nobody could read the setting", a: "", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: seen},
-		{what: "a door that the condition names", a: "1", open: Opened{Door: "a-way-in", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
+		{what: "a door that the condition names", a: "1", open: Opened{Door: "a-way-in", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 1` was read, and a test got in: " + seen, why: "The door a-proven is open"},
 		{what: "another door", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true}, answer: model.AnswerProtected, state: model.ConditionNotThere, read: "`a-proven 1`"},
 		{what: "the flaw itself has answered", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerYes, state: model.ConditionNotThere, read: "`a-proven 1`", why: seen},
 		{what: "it has answered to a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerNotChecked, state: model.ConditionNotThere, read: "`a-proven 1`", why: "A test that no person has read got in, and what was read says no"},
@@ -218,6 +218,9 @@ func TestAnOpenDoorCountsMore(t *testing.T) {
 		i := slices.IndexFunc(read, func(x model.ConditionRead) bool { return x.ID == "a-proven" })
 		if i < 0 || read[i].State != c.state || read[i].Read != c.read {
 			t.Errorf("%s: the condition is %+v", c.what, read)
+		}
+		if value, _ := read[i].ValueRead(); c.a != "" && value != "`a-proven "+c.a+"`" { // the history compares it
+			t.Errorf("%s: the value of the setting is lost: %q", c.what, value)
 		}
 		if a := findings[1].Applies; a.Answer != model.AnswerNotInUse {
 			t.Errorf("%s: another flaw is not opened by it: %+v", c.what, a)

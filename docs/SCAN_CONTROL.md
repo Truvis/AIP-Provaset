@@ -283,7 +283,7 @@ Every one can be read by everybody ("Rules here", 4.2) and changed by the role o
 
 The places and the order are those of 4.1 and 4.2, without the places that do not exist yet. Of two values at one place "off" counts. A tag on which `tests.touch` hangs is a protected one (4.9): an admin sets it and takes it away, with the password. A rule that checks less or risks more needs a reason, and one with an end goes back by itself. On the command line the rules are one file (`examples/rules.yaml`), in the console `GET` and `POST /api/v1/test-rules`, and every change stands in the audit log. **Settings, Detection content, Real tests** lists them all, and an admin switches `tests.touch` on and off there for a tag or a network. The other changes have no page yet. Machine controls, printers and addresses of `lists-only` get neither, whatever a rule says.
 
-Limits beside those of section 5: 24 tests, 60 seconds and 30 commands for a machine, 5 connections to one address in 10 minutes over all scans, one connection for a step, 64 KB for an answer, 10 seconds for a step, 2 seconds of rest between two connections. The connections count in the same book as `connections_without_login`.
+Limits beside those of section 5: 24 tests, 60 seconds and 30 commands for a machine, 5 connections to one port and 10 to one address in 10 minutes over all scans, one connection for a step, 64 KB for an answer, 10 seconds for a step, 2 seconds of rest between two connections. The connections count in the same book as `connections_without_login`.
 
 ### 4.9 Finding devices, and tags
 
@@ -356,7 +356,8 @@ every_level:
   connections_to_one_device: 1
   logins_in_one_scan: 1
   pause_between_connections_s: 10      # not for a person who waits in front of a page
-  connections_without_login: {number: 5, in_minutes: 10}    # one address, any port, whoever asks
+  connections_without_login: {number: 5, in_minutes: 10}    # one port of an address, whoever asks
+  connections_without_login_address: {number: 10, in_minutes: 10}    # all of its ports together: a second scan after a repair can ask the same again
   one_question_s: 15
   package_list: {without_a_byte_s: 15, in_all_minutes: 10}
   time_limits_until_the_scan_ends: 2
