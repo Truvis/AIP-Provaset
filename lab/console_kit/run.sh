@@ -46,7 +46,10 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$system" ] || { echo "name a system: ubuntu or debian" >&2; exit 2; }
 for given in "$from" "$to"; do
-    case " console work data key open close faults after-restart end " in *" ${given:-end} "*) ;; *) echo "there is no part $given. Try --help" >&2; exit 2 ;; esac
+    case $given in
+        '' | console | work | data | key | open | close | faults | after-restart | end) ;;
+        *) echo "there is no part $given. Try --help" >&2; exit 2 ;;
+    esac
 done
 name=provaset-kit-$system
 work=$(mktemp -d "${TMPDIR:-/tmp}/provaset-kit.XXXXXX")
