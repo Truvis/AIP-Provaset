@@ -7,14 +7,14 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// attackDataAndAccess switches the links to threat reports off and on, and sends each owner the list of
-// machines that cannot be read.
+// attackDataAndAccess switches the links to threat reports off and on, and opens the list of machines
+// that cannot be read.
 func (w *tour) attackDataAndAccess() {
 	c := w.c
-	const content, refused = "/settings/content", "/settings/logins/refused"
+	const content = "/settings/content"
 	c.page("/settings/attacks", "Sources", "Threat reports").submit(content+"/threat-reports", url.Values{"threat_reports": {}}, 303, content).follow("Threat reports are off").
 		submit(content+"/threat-reports", url.Values{"threat_reports": {"on"}}, 303, content).follow("Threat reports are on")
-	c.page("/access", "Send each owner the list").submit(refused+"/ask", nil, 303, refused)
+	c.page("/access", "Try all again").hasNot("Send each owner")
 }
 
 // changedHostKey lets a machine show another key.
@@ -40,7 +40,7 @@ func (w *tour) changedHostKey() {
 		t.Fatalf("the changed key: %s", changed.main())
 	}
 	// The way of a first key does not lead around the admin.
-	if a := c.send("POST", "/host-keys/"+waiting+"/approve", "application/x-www-form-urlencoded", strings.NewReader(url.Values{"fingerprint": {fingerprint}, "by": {"hand"}}.Encode())); a.status != 409 {
+	if a := c.send("POST", "/machines/"+sshID+"/host-key", "application/x-www-form-urlencoded", strings.NewReader(url.Values{"hostkey": {waiting}, "fingerprint": {fingerprint}, "by": {"hand"}}.Encode())); a.status < 300 {
 		t.Errorf("a changed key as a first one: %d %s", a.status, a.main())
 	}
 	if a := c.send("POST", page+"/decide", "application/x-www-form-urlencoded", strings.NewReader(url.Values{"shown": {shown}, "do": {"approve"}}.Encode())); a.status != 303 || !strings.HasPrefix(a.header.Get("Location"), page) {
@@ -55,7 +55,7 @@ func (w *tour) changedHostKey() {
 	}
 	// The steps of a new machine have forms of their own for the same things.
 	machine := url.Values{"machine": {rebuilt}}
-	for path, want := range map[string]string{"/access/check": "/settings/logins/refused/" + rebuilt, "/access/acknowledge": "/settings/logins/refused/" + rebuilt, "/credentials/generate": "/machines/new"} {
+	for path, want := range map[string]string{"/access/check": "/settings/logins/refused/" + rebuilt, "/credentials/generate": "/machines/new"} {
 		machine.Set("name", "fleet-2")
 		if a := c.send("POST", path, "application/x-www-form-urlencoded", strings.NewReader(machine.Encode())); a.status != 303 || !strings.HasPrefix(a.header.Get("Location"), want) {
 			t.Errorf("%s: %d to %q %s", path, a.status, a.header.Get("Location"), a.main())

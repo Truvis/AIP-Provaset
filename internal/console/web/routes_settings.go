@@ -98,7 +98,6 @@ func (s *Server) settingsOfLogins() []Route {
 		{Method: get, Pattern: "/settings/logins/refused/{id}", Access: viewer, Handler: s.repairShow},
 		{Method: post, Pattern: "/settings/logins/refused/check", Access: operator, Handler: s.refusedCheck}, // tries the login again
 		{Method: post, Pattern: "/settings/logins/refused/fine", Access: operator, Handler: s.refusedFine},
-		{Method: post, Pattern: "/settings/logins/refused/ask", Access: operator, Handler: s.refusedAsk}, // each owner gets the list of the own machines
 
 		// The id is that of the machine.
 		{Method: get, Pattern: "/settings/logins/host-keys", Access: viewer, Handler: s.hostKeyList},
@@ -115,11 +114,8 @@ func (s *Server) settingsOfLogins() []Route {
 func (s *Server) formsOfNewMachine() []Route {
 	return []Route{
 		{Method: post, Pattern: "/credentials/generate", Access: admin, Proof: true, Handler: s.credentialGenerate},
-		{Method: post, Pattern: "/host-keys/{id}/compare", Access: operator, Handler: s.hostKeyCompare},
-		{Method: post, Pattern: "/host-keys/{id}/approve", Access: operator, Handler: s.hostKeyApprove},
 		{Method: post, Pattern: "/host-keys/{id}/reject", Access: operator, Handler: s.hostKeyReject},
 		{Method: post, Pattern: "/access/check", Access: operator, Handler: s.refusedCheck},
-		{Method: post, Pattern: "/access/acknowledge", Access: operator, Handler: s.refusedFine},
 	}
 }
 

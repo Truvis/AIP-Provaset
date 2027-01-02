@@ -49,11 +49,15 @@ func (s *Server) settingMarks(ctx context.Context, r *Request, state *core.DataS
 			for _, c := range counts {
 				n[core.Trouble(c.Key)] = c.Machines
 			}
+			// A key waits also on a machine without a login, whose trouble is another one. So it
+			// is counted in the list that somebody finds there.
+			_, waiting, err := s.waitingKeys(ctx, r, 0)
+			said("the host keys that wait", err)
 			switch {
 			case n[core.TroubleKeyChanged] > 0:
 				mark("/settings/logins", "A host key has changed")
-			case n[core.TroubleKeyWaits] > 0:
-				mark("/settings/logins", plural(n[core.TroubleKeyWaits], "1 host key to confirm", "%s host keys to confirm"))
+			case waiting > 0:
+				mark("/settings/logins", plural(waiting, "1 host key to confirm", "%s host keys to confirm"))
 			case n[core.TroubleLogin] > 0:
 				mark("/settings/logins", plural(n[core.TroubleLogin], "1 login refused", "%s logins refused"))
 			}

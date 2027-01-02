@@ -819,7 +819,7 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 	}
 	switch trouble {
 	case core.TroubleLogin:
-		x := &addProblem{Lead: "The login was refused", Text: shown + " does not take the key of " + core.Visible(m.Account(), 60), MoreHead: "It still does not work", MoreSay: "The machine writes down why:", Raw: raw}
+		x := &addProblem{Lead: "The login was refused", Text: shown + " does not take the key of " + core.Visible(m.Account(), 60), MoreHead: "It still does not work", MoreSay: "The machine writes down why. “Invalid user” means that the account is missing: run the command of the step before.", Raw: raw}
 		more := newCommand("sudo journalctl -u ssh -u sshd -n 20 --no-pager")
 		x.More = &more
 		if m.CredentialID != "" {

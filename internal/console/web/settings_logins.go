@@ -293,6 +293,14 @@ var refusedSays = map[core.Trouble]string{
 	core.TroubleNoFacts: "The account cannot run anything", core.TroubleNotSetUp: "The key is not on it yet", core.TroubleOther: "Another error",
 }
 
+// answerOf says why nothing was read, "" when that is not for who repairs logins.
+func answerOf(t core.Trouble, m core.Machine) string {
+	if t == core.TroubleNotSetUp && m.CredentialID == "" {
+		return "It has no login yet"
+	}
+	return refusedSays[t]
+}
+
 // refusedMachines are all machines that could not be read, those that refuse the login first.
 func (s *Server) refusedMachines(ctx context.Context, r *Request) ([]core.Machine, error) {
 	enabled := true
@@ -322,7 +330,7 @@ func (s *Server) refusedRows(ctx context.Context, r *Request, list []core.Machin
 	for _, m := range list {
 		t := core.TroubleOf(m)
 		issue, _ := m.Issue(time.Time{})
-		x := refusedRow{ID: m.ID, Name: core.Visible(m.Name, core.MaxMachineName), Login: names[m.CredentialID], Answer: refusedSays[t], Href: "/settings/logins/refused/" + m.ID, Owner: core.Visible(m.Owner, 60)}
+		x := refusedRow{ID: m.ID, Name: core.Visible(m.Name, core.MaxMachineName), Login: names[m.CredentialID], Answer: answerOf(t, m), Href: "/settings/logins/refused/" + m.ID, Owner: core.Visible(m.Owner, 60)}
 		if issue.Port > 0 && (t == core.TroubleNoAnswer || t == core.TroubleRefused) {
 			x.Answer += " on port " + itoa(issue.Port)
 		}
@@ -340,6 +348,8 @@ type refusedPage struct {
 	Total    int
 	Foot     PageOf
 	Operator bool
+	// None says what an empty list means, Untried how many machines nobody has tried.
+	None, Untried string
 	// Less are machines that got a login and are read less well than before.
 	Less []lessRow
 }
@@ -364,6 +374,11 @@ func (s *Server) refusedShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	page.Foot = listQuery{path: "/settings/logins/refused", q: r.URL.Query()}.pageOf(at, refusedOnPage, len(page.Rows), len(all))
+	if len(all) == 0 {
+		if page.None, page.Untried, err = s.nothingRefused(ctx, r); err != nil {
+			return err
+		}
+	}
 	enabled := true
 	less, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.Machine], error) {
 		return s.opts.Services.Machines.List(ctx, p, core.MachineFilter{ReadLess: true, Enabled: &enabled}, core.SortMachineName, core.Ascending, page)
@@ -383,6 +398,37 @@ func (s *Server) refusedShow(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "settings-refused", "Login refused", page)
 }
 
+// nothingRefused says what it means that no login was refused: nobody reads "every login
+// works" when nobody has tried them all.
+func (s *Server) nothingRefused(ctx context.Context, r *Request) (none, untried string, err error) {
+	enabled := true
+	counts, err := s.opts.Services.Machines.Count(ctx, r.Principal, core.MachineFilter{Enabled: &enabled}, core.GroupTrouble)
+	if err != nil {
+		return "", "", err
+	}
+	state, err := s.opts.Services.Dashboard.State(ctx, r.Principal)
+	if err != nil {
+		return "", "", err
+	}
+	if state.Machines+state.Paused == 0 {
+		return "No machine yet", "", nil
+	}
+	n := 0
+	for _, c := range counts {
+		if t := core.Trouble(c.Key); t != core.TroubleNone && t != core.TroubleRepaired && !slices.Contains(refusedTroubles, t) {
+			n += c.Machines
+		}
+	}
+	var words []string
+	if n > 0 {
+		words = append(words, plural(n, "1 machine was not tried in the last 8 days", "%s machines were not tried in the last 8 days"))
+	}
+	if state.Paused > 0 {
+		words = append(words, plural(state.Paused, "1 is paused", "%s are paused"))
+	}
+	return "No login was refused", sentence(joinWords(words)), nil
+}
+
 // repairPage is the data of settings-repair.html: one machine, what it answered, and what
 // somebody can do about it.
 type repairPage struct {
@@ -392,15 +438,19 @@ type repairPage struct {
 	Answer string
 	Text   string
 	Steps  []repairStep
-	// More is what helps when the steps did not.
-	More []repairStep
-	Raw  string
+	// More is what helps when the steps did not. It is open after a try that did not get in.
+	More     []repairStep
+	MoreOpen bool
+	Raw      string
 	// Lost are parts that could be read before, Closed those that never were.
 	Lost, Closed []LostFact
 	Facts        []Pair
 	Operator     bool
 	CanLogin     bool
+	KeyText      string // what is with its host key
 	KeyHref      string // where a host key waits
+	KeyLook      string // where an admin finds the one that somebody has refused
+	KeyAsk       string // the button that asks the machine for its host key
 }
 
 type repairStep struct {
@@ -442,8 +492,14 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 		switch {
 		case !x.State.Ended():
 			page.Now = &Result{Icon: "again", Lead: "Trying the login", Follow: true}
+		case x.State == core.ScanCancelled || x.State == core.ScanInterrupted:
+			page.Now = &Result{Tone: "bad", Icon: "stop", Lead: "The try was stopped", Text: triedAt(r.Now, x)}
 		case t == core.TroubleRepaired || t == core.TroubleNone || t == core.TroubleNeverScanned || t == core.TroubleOutdated:
-			page.Now = &Result{Icon: "check", Lead: "The login works"}
+			page.Now = &Result{Icon: "check", Lead: "The login works", Text: triedAt(r.Now, x)}
+		case refusedSays[t] != "":
+			// The same answer as before. Without a word nobody could tell that it was tried.
+			page.MoreOpen = true
+			page.Now = &Result{Tone: "bad", Icon: "alert", Lead: cmp.Or(stillSays[t], "It still does not work"), Text: triedAt(r.Now, x)}
 		}
 	}
 	var key *core.Credential
@@ -457,7 +513,7 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	issue, _ := m.Issue(time.Time{})
-	if page.Answer = refusedSays[t]; page.Answer != "" && page.Operator {
+	if page.Answer = answerOf(t, m); page.Answer != "" && page.Operator {
 		limits, err := services.Machines.Limits(ctx, p)
 		if err != nil {
 			return err
@@ -470,11 +526,16 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 	}
 	switch t {
 	case core.TroubleKeyChanged, core.TroubleKeyWaits:
-		page.Answer, page.KeyHref = map[core.Trouble]string{core.TroubleKeyChanged: "It shows another host key", core.TroubleKeyWaits: "Its host key waits for you"}[t], "/settings/logins/host-keys/"+m.ID
+		page.hostKey(m, p.Roles.Has(core.RoleAdmin))
+		page.Answer = page.KeyText
+	case core.TroubleNotSetUp:
+		if m.Kind == core.AccessSSH && m.HostKey != core.HostKeyApproved {
+			page.hostKey(m, p.Roles.Has(core.RoleAdmin))
+		}
 	case core.TroubleRepaired:
 		page.Answer = "The login works again. The next scan reads it."
 	case core.TroubleNone, core.TroubleNeverScanned, core.TroubleOutdated:
-		page.Answer = "The login works"
+		page.Answer = loginWorked(r.Now, m)
 	}
 	needs := map[string][]string{}
 	overview, err := services.Machines.Access(ctx, p)
@@ -504,6 +565,59 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "settings-repair", "Login of "+page.Name, page)
 }
 
+// stillSays are the words for a try that had the same answer as before.
+var stillSays = map[core.Trouble]string{core.TroubleLogin: "Still refused", core.TroubleNoAnswer: "Still no answer", core.TroubleRefused: "Still no answer", core.TroubleTimeout: "Still too slow"}
+
+// triedAt says when a login was tried.
+func triedAt(now time.Time, x core.Scan) string {
+	return "Tried " + momentUTC(now, cmp.Or(x.FinishedAt, x.StartedAt, x.CreatedAt))
+}
+
+// loginWorked says since when nobody knows better that a login works.
+func loginWorked(now time.Time, m core.Machine) string {
+	last := m.LastGoodScanAt
+	if l := m.Access.Level; (l == core.AccessFull || l == core.AccessReduced) && m.AccessCheckedAt.After(last) {
+		last = m.AccessCheckedAt
+	}
+	text := "The login works"
+	switch {
+	case last.IsZero():
+		text = "Nobody has tried it yet"
+	case m.Outdated && now.Sub(last) > core.FreshDays*24*time.Hour, !m.Enabled:
+		text = "It worked on " + day(now, last)
+	}
+	if !m.Enabled {
+		text += ". Its scans are paused"
+	}
+	return text
+}
+
+// hostKey says what is with the host key of a machine that has no login because of it. The
+// trouble of the last scan stays until the next one. What somebody has decided since then
+// counts here.
+func (p *repairPage) hostKey(m core.Machine, admin bool) {
+	const keys = "/settings/logins/host-keys/"
+	switch m.HostKey {
+	case core.HostKeyChanged:
+		p.KeyText, p.KeyHref = "It shows another host key", keys+m.ID
+	case core.HostKeyWaiting:
+		p.KeyText, p.KeyHref = "Its host key waits for you", keys+m.ID
+	case core.HostKeyApproved:
+		p.KeyText = "Its host key is approved. The next scan logs in."
+	case core.HostKeyRefused:
+		if p.KeyText = "This host key was refused"; p.Operator {
+			p.KeyAsk = "Ask it for its key again"
+		}
+		if admin {
+			p.KeyLook = keys + m.ID
+		}
+	default:
+		if p.KeyText = "It has not shown a host key yet"; p.Operator {
+			p.KeyAsk = "Ask it for its key"
+		}
+	}
+}
+
 // accessFacts are how the console gets into a machine.
 func (s *Server) accessFacts(r *Request, m core.Machine, key *core.Credential) []Pair {
 	out := []Pair{{Name: "Address", Text: core.Visible(m.Address(), 120), Mono: true}}
@@ -525,31 +639,35 @@ func (s *Server) accessFacts(r *Request, m core.Machine, key *core.Credential) [
 // steps are what helps against a cause, in the order in which somebody does them.
 func (p *repairPage) steps(t core.Trouble, m core.Machine, port int, key *core.Credential, sources []string) {
 	where := strings.Join(sources, " or ")
-	again := func() *Command {
-		if key == nil {
-			return nil
-		}
-		setup, err := newKeySetup(m.Account(), *key)
-		if err != nil {
-			return nil
-		}
-		return &setup.Again
+	var setup *KeySetup
+	if key != nil {
+		setup, _ = newKeySetup(m.Account(), *key) // nil for a key that no command can install
 	}
 	log := step("Look at the last lines of its log", "sudo journalctl -u ssh -u sshd -n 20 --no-pager")
 	switch t {
 	case core.TroubleLogin, core.TroubleNotSetUp:
-		if c := again(); c != nil {
-			p.Steps = append(p.Steps, repairStep{Text: "Put the key on " + p.Name, Command: c})
-		} else {
+		if setup == nil {
 			p.Steps = append(p.Steps, repairStep{Text: "Choose a login for it", Href: machineHref(m.ID) + "/edit", Link: "Settings of the machine"})
+			p.More = []repairStep{log}
+			break
 		}
-		p.More = []repairStep{step("Red Hat, Rocky and Alma: label the new files", "sudo restorecon -R /home/"+m.Account()), log}
-		if m.Account() == "root" || m.Account() == "" {
-			p.More = p.More[1:]
+		account := core.Visible(m.Account(), 60)
+		var user *Command // that makes the account, nil for root
+		if len(setup.Main.Tasks) > 1 {
+			user = setup.Main.Tasks[0].Command
 		}
-		if again() != nil {
-			p.More = append(p.More, repairStep{Text: "Another login may fit", Href: machineHref(m.ID) + "/edit", Link: "Choose another login"})
+		if m.LastGoodScanAt.IsZero() && user != nil {
+			p.Steps = append(p.Steps, repairStep{Text: "Make the account " + account + " on " + p.Name + ". When it is there already, go on", Command: user})
 		}
+		p.Steps = append(p.Steps, repairStep{Text: "Put the key on " + p.Name, Command: &setup.Again})
+		if p.More = append(p.More, log); user != nil && !m.LastGoodScanAt.IsZero() {
+			p.More[0].Text += `. “Invalid user” means that the account ` + account + " is gone. This makes it again, and the key comes after it"
+			p.More = append(p.More, repairStep{Command: user})
+		}
+		if setup.Label != "" {
+			p.More = append(p.More, step("Red Hat, Rocky and Alma: label the new files", setup.Label))
+		}
+		p.More = append(p.More, repairStep{Text: "Alpine has commands of its own", Href: loginHref(key.ID), Link: "The commands for every system"}, repairStep{Text: "Another login may fit", Href: machineHref(m.ID) + "/edit", Link: "Choose another login"})
 	case core.TroubleNoAnswer, core.TroubleRefused:
 		p.Steps = []repairStep{step("Look whether it is on, and still has the address "+core.Visible(m.Address(), 120), ""), step("Look whether its SSH server listens", "sudo ss -lntp | grep sshd")}
 		if where != "" && port > 0 {
@@ -633,25 +751,4 @@ func (s *Server) refusedFine(w http.ResponseWriter, r *Request) error {
 		return s.Done(w, r, to, Flash{Lead: "Nothing was different"})
 	}
 	return s.Done(w, r, to, Flash{Lead: "Noted", Text: "What cannot be read stays not checked."})
-}
-
-// refusedAsk sends each owner the list of the machines that cannot be read in full.
-func (s *Server) refusedAsk(w http.ResponseWriter, r *Request) error {
-	x, err := s.opts.Services.Requests.AskAboutAccess(r.Context(), r.Principal)
-	if err != nil {
-		return err
-	}
-	f := Flash{Lead: plural(x.Owners, "One owner has the list now", "%s owners have the list now"), Text: sentence(count(x.Machines, "machine", "machines")) + "."}
-	if x.Owners == 0 {
-		f = Flash{Lead: "Nobody was asked", Text: "There is no owner who could be."}
-		if x.Before > 0 {
-			f.Text = "Everybody was asked in the last 24 hours already."
-		}
-	} else if x.Before > 0 {
-		f.Text += " " + plural(x.Before, "One other was", "%s others were") + " asked in the last 24 hours already."
-	}
-	if x.WithoutOwner > 0 {
-		f.Text += " " + plural(x.WithoutOwner, "One machine has", "%s machines have") + " no owner."
-	}
-	return s.Done(w, r, "/settings/logins/refused", f)
 }

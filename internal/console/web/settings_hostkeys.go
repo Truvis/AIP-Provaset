@@ -76,7 +76,7 @@ type keysPage struct {
 	Rows             []keyRow
 	Total            int
 	Foot             Pager
-	Silent           []keyRow // machines that have shown no key yet
+	Silent           []keyRow // machines without a key to compare: none was shown yet, or it was refused
 	SilentMore       int
 	List             Field
 	Example          Command
@@ -91,16 +91,24 @@ func (s *Server) hostKeyList(w http.ResponseWriter, r *Request) error {
 	return s.hostKeysForm(w, r, http.StatusOK, NewForm(nil))
 }
 
-// silentMachines are those that wait for their first host key.
-func (s *Server) silentMachines(ctx context.Context, r *Request) ([]core.Machine, int, error) {
+// silentMachines are those without a host key that somebody could confirm: the ones that
+// have refused, and the ones that have shown none yet.
+func (s *Server) silentMachines(ctx context.Context, r *Request) (out []core.Machine, n int, err error) {
+	const most = 20
 	enabled := true
-	f := core.MachineFilter{Kind: core.AccessSSH, HostKey: core.HostKeyNone, Enabled: &enabled, Problem: core.ProblemNeverScanned}
-	list, err := s.opts.Services.Machines.List(ctx, r.Principal, f, core.SortMachineName, core.Ascending, core.Page{Limit: 20})
-	if err != nil {
-		return nil, 0, err
+	for _, f := range []core.MachineFilter{{HostKey: core.HostKeyRefused}, {HostKey: core.HostKeyNone, Problem: core.ProblemNeverScanned}} {
+		f.Kind, f.Enabled = core.AccessSSH, &enabled
+		list, err := s.opts.Services.Machines.List(ctx, r.Principal, f, core.SortMachineName, core.Ascending, core.Page{Limit: most})
+		if err != nil {
+			return nil, 0, err
+		}
+		counts, err := s.opts.Services.Machines.Count(ctx, r.Principal, f, core.GroupNothing)
+		if err != nil {
+			return nil, 0, err
+		}
+		out, n = append(out, list.Items...), n+oneCount(counts).Machines
 	}
-	n, err := s.opts.Services.Machines.Count(ctx, r.Principal, f, core.GroupNothing)
-	return list.Items, oneCount(n).Machines, err
+	return out[:min(len(out), most)], n, nil
 }
 
 func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
@@ -128,7 +136,7 @@ func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, for
 		return err
 	}
 	for _, m := range silent {
-		page.Silent = append(page.Silent, keyRow{Name: core.Visible(m.Name, core.MaxMachineName), Href: "/settings/logins/refused/" + m.ID, Value: m.ID, Address: core.Visible(m.Address(), 120), Since: dueDay(r.Now, m.CreatedAt)})
+		page.Silent = append(page.Silent, keyRow{Name: core.Visible(m.Name, core.MaxMachineName), Href: "/settings/logins/refused/" + m.ID, Value: m.ID, Address: core.Visible(m.Address(), 120), State: map[bool]string{true: "Refused", false: "No answer yet"}[m.HostKey == core.HostKeyRefused]})
 	}
 	page.SilentMore = n - len(page.Silent)
 	if len(names) == 0 {
@@ -280,7 +288,16 @@ func (s *Server) hostKeysDecide(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.Done(w, r, back, Flash{Lead: plural(n, "1 host key is approved", "%s host keys are approved"), Text: "The next scan logs in there."})
+	var machines []string
+	for _, k := range chosen {
+		machines = append(machines, k.Machine.ID)
+	}
+	f, err := s.afterApproval(r, machines)
+	if err != nil {
+		return err
+	}
+	f.Lead = plural(n, "1 host key is approved", "%s host keys are approved")
+	return s.Done(w, r, back, f)
 }
 
 func (s *Server) confirmKeys(w http.ResponseWriter, r *Request, status int, form *Form, chosen []core.HostKey, seen []core.SeenKey) error {
@@ -305,7 +322,7 @@ func (s *Server) hostKeysFetch(w http.ResponseWriter, r *Request, machines, befo
 	defer cancel()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	slots, same, other, silent := make(chan struct{}, atOnce), 0, 0, 0
+	slots, same, other, refused, silent := make(chan struct{}, atOnce), 0, 0, 0, 0
 	for i, id := range machines {
 		wg.Go(func() {
 			slots <- struct{}{}
@@ -316,6 +333,8 @@ func (s *Server) hostKeysFetch(w http.ResponseWriter, r *Request, machines, befo
 			switch {
 			case err != nil:
 				silent++
+			case now.State == core.HostKeyRejected:
+				refused++
 			case i < len(before) && now.Fingerprint == before[i]:
 				same++
 			default:
@@ -331,10 +350,42 @@ func (s *Server) hostKeysFetch(w http.ResponseWriter, r *Request, machines, befo
 	if other > 0 {
 		words = append(words, plural(other, "1 shows a new key", "%s show a new key"))
 	}
+	if refused > 0 {
+		words = append(words, plural(refused, "1 still shows the key that was refused", "%s still show the key that was refused"))
+	}
 	if silent > 0 {
 		words = append(words, plural(silent, "1 did not answer", "%s did not answer"))
 	}
-	return s.Done(w, r, back, Flash{Stop: silent == len(machines), Lead: sentence(joinWords(words))})
+	f := Flash{Stop: silent+refused == len(machines), Lead: sentence(joinWords(words))}
+	if refused > 0 {
+		f.Text = "An administrator can still approve it."
+	}
+	return s.Done(w, r, back, f)
+}
+
+// afterApproval says what comes after the approval of host keys. A machine without a login
+// has nothing to log in with.
+func (s *Server) afterApproval(r *Request, machines []string) (Flash, error) {
+	var without []core.Machine
+	for _, id := range machines {
+		m, err := s.opts.Services.Machines.Get(r.Context(), r.Principal, id)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			return Flash{}, err
+		}
+		if err == nil && m.CredentialID == "" {
+			without = append(without, m)
+		}
+	}
+	switch n := len(without); {
+	case n == 0:
+		return Flash{Text: "The next scan logs in there."}, nil
+	case len(machines) == 1:
+		return Flash{Text: "It has no login yet.", Href: machineHref(without[0].ID) + "/edit", Link: "Choose a login for it"}, nil
+	case n == len(machines):
+		return Flash{Text: "They have no login yet.", Href: "/machines", Link: "Choose one for them"}, nil
+	default:
+		return Flash{Text: plural(n, "1 of them has no login yet.", "%s of them have no login yet.")}, nil
+	}
 }
 
 // ---------- one machine ----------
@@ -357,8 +408,11 @@ type hostKeyPage struct {
 	Keep     Choice
 	New      Choice
 	// May is true for who can decide: an operator about a first key, an admin about a changed
-	// one. Operator can compare.
+	// one and about one that somebody has refused. Operator can compare.
 	May, Operator bool
+	// Refused is a key that somebody has refused before, Another what a comparison says: it is
+	// not this one, so the way on is to refuse it.
+	Refused, Another bool
 }
 
 func (*hostKeyPage) Place() string { return "/settings/logins" }
@@ -397,19 +451,43 @@ func (s *Server) keysOf(r *Request, machine string) (trusted, shown *core.HostKe
 	return trusted, shown, nil
 }
 
+// refusedKey is the last key of a machine that somebody has refused, nil without one.
+func (s *Server) refusedKey(r *Request, machine string) (*core.HostKey, error) {
+	keys, err := s.opts.Services.HostKeys.List(r.Context(), r.Principal, machine)
+	if err != nil {
+		return nil, err
+	}
+	var out *core.HostKey
+	for i := range keys {
+		if k := &keys[i]; k.State == core.HostKeyRejected && (out == nil || k.LastSeenAt.After(out.LastSeenAt)) {
+			out = k
+		}
+	}
+	return out, nil
+}
+
 func (s *Server) hostKeyForm(w http.ResponseWriter, r *Request, status int, m core.Machine, form *Form) error {
 	p, now := r.Principal, r.Now
 	trusted, shown, err := s.keysOf(r, m.ID)
 	if err != nil {
 		return err
 	}
+	refused := false
+	if shown == nil && m.HostKey == core.HostKeyRefused && p.Roles.Has(core.RoleAdmin) { // an admin can take it back
+		if shown, err = s.refusedKey(r, m.ID); err != nil {
+			return err
+		}
+		refused = shown != nil
+	}
 	if shown == nil { // nothing waits: somebody has decided, or the machine has not answered yet
 		SeeOther(w, r, "/settings/logins/refused/"+m.ID)
 		return nil
 	}
 	name := core.Visible(m.Name, core.MaxMachineName)
-	page := &hostKeyPage{Form: form, ID: m.ID, Name: name, Title: "Confirm the host key of " + name, Text: "Provaset logs in as soon as you have confirmed it.", Value: shown.ID + "/" + shown.Fingerprint, Changed: trusted != nil, Print: printCommand(shown.Type), Operator: p.Roles.Has(core.RoleOperator)}
-	page.May = page.Operator
+	page := &hostKeyPage{Form: form, ID: m.ID, Name: name, Title: "Confirm the host key of " + name, Text: "Provaset logs in as soon as you have confirmed it.", Value: shown.ID + "/" + shown.Fingerprint, Changed: trusted != nil, Refused: refused, Print: printCommand(shown.Type), Operator: p.Roles.Has(core.RoleOperator)}
+	if page.May = page.Operator; m.CredentialID == "" {
+		page.Text = "It has no login yet. Choose one when the key is confirmed."
+	}
 	seen := Pair{Name: "It shows", Text: core.Visible(shown.Fingerprint, 200), Mono: true}
 	if trusted != nil {
 		page.May = p.Roles.Has(core.RoleAdmin)
@@ -419,11 +497,16 @@ func (s *Server) hostKeyForm(w http.ResponseWriter, r *Request, status int, m co
 		page.Rows = append(page.Rows, Pair{Name: "Until " + lowerDay(sentence(day(now, until))), Text: core.Visible(trusted.Fingerprint, 200), Mono: true, Sub: "approved by " + core.Visible(cmp.Or(trusted.DecidedBy.Public(), "somebody"), 60)})
 		seen.Name = "Since " + moment(now, shown.FirstSeenAt)
 	}
+	if refused {
+		page.Title, page.Text = "The host key of "+name+" was refused", "Approve it only when "+name+" prints the same one."
+		seen.Sub = "refused by " + core.Visible(cmp.Or(shown.DecidedBy.Public(), "somebody"), 60) + " " + moment(now, shown.DecidedAt)
+	}
 	page.Rows = append(page.Rows, seen)
 	form.Name("line", "text", "the line")
 	form.Name("why", "reason", "the reason")
 	page.Line = form.Field(Field{ID: "line", Label: "What it prints", InputClass: "mono", Plain: true, Placeholder: "SHA256:", Autocomplete: "off"})
-	if c := shown.Compared; c != nil {
+	if c := shown.Compared; c != nil && !refused {
+		page.Another = !c.Match
 		who := core.Visible(cmp.Or(c.By.Public(), "Somebody"), 60) + " compared it " + moment(now, c.At)
 		switch page.Same = c.Match; {
 		case c.Match:
@@ -443,8 +526,9 @@ func (s *Server) hostKeyForm(w http.ResponseWriter, r *Request, status int, m co
 }
 
 // shownKey reads which key a form of one machine is about, and makes sure that it is the one
-// that waits now.
-func (s *Server) shownKey(r *Request, form *Form) (m core.Machine, k core.HostKey, seen core.SeenKey, err error) {
+// that waits now. refused takes one that somebody has refused too, while the machine has no
+// other one.
+func (s *Server) shownKey(r *Request, form *Form, refused bool) (m core.Machine, k core.HostKey, seen core.SeenKey, err error) {
 	if m, err = s.machineOfKey(r); err != nil {
 		return
 	}
@@ -456,7 +540,8 @@ func (s *Server) shownKey(r *Request, form *Form) (m core.Machine, k core.HostKe
 	if k, err = s.opts.Services.HostKeys.Get(r.Context(), r.Principal, id); err != nil {
 		return
 	}
-	if k.Machine.ID != m.ID || k.State != core.HostKeyPending {
+	back := refused && k.State == core.HostKeyRejected && m.HostKey == core.HostKeyRefused
+	if k.Machine.ID != m.ID || k.State != core.HostKeyPending && !back {
 		err = core.Conflictf("This host key does not wait any more. Somebody has decided about it.")
 	}
 	return
@@ -469,7 +554,7 @@ func (s *Server) hostKeyDecide(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	m, k, seen, err := s.shownKey(r, form)
+	m, k, seen, err := s.shownKey(r, form, false)
 	if err != nil {
 		return err
 	}
@@ -516,7 +601,12 @@ func (s *Server) hostKeyDecide(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.Done(w, r, "/settings/logins", Flash{Lead: "The host key of " + name + " is approved", Text: "The next scan logs in there."})
+	f, err := s.afterApproval(r, []string{m.ID})
+	if err != nil {
+		return err
+	}
+	f.Lead = "The host key of " + name + " is approved"
+	return s.Done(w, r, "/settings/logins", f)
 }
 
 // hostKeyChange is the decision of an admin about a changed key.
@@ -525,7 +615,7 @@ func (s *Server) hostKeyChange(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	m, k, seen, err := s.shownKey(r, form)
+	m, k, seen, err := s.shownKey(r, form, true)
 	if err != nil {
 		return err
 	}
@@ -540,11 +630,17 @@ func (s *Server) hostKeyChange(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	f := Flash{Lead: "The new host key counts now"}
-	if choice == core.HistoryNew {
+	if k.State == core.HostKeyRejected {
+		if f, err = s.afterApproval(r, []string{id}); err != nil {
+			return err
+		}
+		f.Lead = "The host key of " + core.Visible(shortName(m.Name), 60) + " is approved"
+	} else if choice == core.HistoryNew {
 		f = Flash{Lead: "A new machine begins at this address", Text: "The old " + core.Visible(shortName(m.Name), 60) + " is retired."}
 	}
 	// A scan says what is true now. It is no fault of the decision when it cannot start.
-	if scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}}); err == nil {
+	if f.Href != "" { // it has no login
+	} else if scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}}); err == nil {
 		f.Href, f.Link = "/scans/"+scan.ID, "It is scanned now"
 	}
 	return s.Done(w, r, "/settings/logins", f)
@@ -552,8 +648,8 @@ func (s *Server) hostKeyChange(w http.ResponseWriter, r *Request) error {
 
 // ---------- in the steps of "Add a machine" ----------
 
-// These three answer the forms of the steps of a new machine, which show a key and its
-// comparison in a page of their own.
+// The steps of a new machine compare and approve a key in a page of their own, and refuse one
+// here.
 
 // oneKey is the host key that a route names, with its machine.
 func (s *Server) oneKey(r *Request) (core.HostKey, core.Machine, error) {
@@ -570,54 +666,6 @@ func (s *Server) oneKey(r *Request) (core.HostKey, core.Machine, error) {
 	}
 	m, err := s.opts.Services.Machines.Get(r.Context(), r.Principal, k.Machine.ID)
 	return k, m, err
-}
-
-func (s *Server) hostKeyCompare(w http.ResponseWriter, r *Request) error {
-	form, err := FormOf(r)
-	if err != nil {
-		return err
-	}
-	k, m, err := s.oneKey(r)
-	if err != nil {
-		return err
-	}
-	form.Lead = "Nothing was compared."
-	if form.Has("line") {
-		_, err = s.opts.Services.HostKeys.Compare(r.Context(), r.Principal, k.ID, form.Get("line"))
-	} else {
-		err = core.Invalidf("text", "Paste the line that the machine printed.")
-	}
-	if form.Refuse(err) {
-		return s.wizard(w, r, http.StatusBadRequest, m.ID, stepIdentity, form, nil)
-	}
-	if err != nil {
-		return err
-	}
-	SeeOther(w, r, wizardHref(m.ID, stepIdentity))
-	return nil
-}
-
-// hostKeyApprove trusts the first key of a machine. The check of the access follows at once.
-func (s *Server) hostKeyApprove(w http.ResponseWriter, r *Request) error {
-	form, err := FormOf(r)
-	if err != nil {
-		return err
-	}
-	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	k, m, err := s.oneKey(r)
-	if err != nil {
-		return err
-	}
-	if _, err := services.HostKeys.ApproveFirst(ctx, p, core.FirstApproval{Keys: []core.SeenKey{{ID: k.ID, Fingerprint: form.Get("fingerprint")}}, ByHand: form.Is("by", "hand"), Reason: form.Get("why")}); err != nil {
-		return err
-	}
-	if m.CredentialID != "" {
-		if _, err := services.Machines.CheckAccessMany(ctx, p, core.MachineSelection{IDs: []string{k.Machine.ID}}); err != nil && !errors.Is(err, core.ErrConflict) {
-			return err
-		}
-	}
-	SeeOther(w, r, wizardHref(k.Machine.ID, stepAccess))
-	return nil
 }
 
 func (s *Server) hostKeyReject(w http.ResponseWriter, r *Request) error {

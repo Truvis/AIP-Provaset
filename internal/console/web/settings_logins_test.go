@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html"
 	"net/url"
 	"regexp"
@@ -127,7 +128,8 @@ func TestHostKeysAtOnce(t *testing.T) {
 func TestRefusedLogins(t *testing.T) {
 	const page = "/settings/logins/refused"
 	v := visit(t, demo.Options{}, "j.hale")
-	a := v.get(page).has(t, 200, "Login refused, or no answer", "4 machines", "print-gw-02", "The key is not accepted", "No answer on port 22", "Read less than before", "db-primary-01", "Try all again", "Send each owner the list")
+	a := v.get(page).has(t, 200, "Login refused, or no answer", "4 machines", "print-gw-02", "The key is not accepted", "No answer on port 22", "Read less than before", "db-primary-01", "Try all again")
+	a.hasNot(t, "Send each owner") // no page shows the owner that list
 	v.checkPage(a)
 	gw := page + "/" + machineOf("print-gw-02")
 	v.get(gw).has(t, 200, "Put the key on print-gw-02", "authorized_keys", "Try the login again", "Try again", "What the machine said")
@@ -136,13 +138,11 @@ func TestRefusedLogins(t *testing.T) {
 	v.post(page+"/check", url.Values{"which": {"all"}}).has(t, 200)
 	v.post(page+"/fine", url.Values{"machine": {machineOf("print-gw-01")}}).has(t, 200, "Noted", "What cannot be read stays not checked.")
 	v.get(page).has(t, 200).hasNot(t, "print-gw-01")
-	v.post(page+"/ask", nil).has(t, 200, "the list now")
-	v.post(page+"/ask", nil).has(t, 200, "Nobody was asked", "Everybody was asked in the last 24 hours already.")
 	// A viewer sees the state, and no command, no error of a machine and no button.
 	v.as("l.costa")
-	v.get(page).has(t, 200, "print-gw-02").hasNot(t, "Try all again", "Send each owner")
+	v.get(page).has(t, 200, "print-gw-02").hasNot(t, "Try all again")
 	v.get(gw).has(t, 200, "The key is not accepted").hasNot(t, "authorized_keys", "What the machine said", "Try again")
-	for _, do := range []string{"/check", "/fine", "/ask"} {
+	for _, do := range []string{"/check", "/fine"} {
 		v.post(page+do, url.Values{"which": {"all"}}).has(t, 403)
 	}
 }
@@ -298,4 +298,180 @@ func TestApprovedKeyWaitsForTheScan(t *testing.T) {
 	if got := accessMark(m).Text; got != "Host key waits" {
 		t.Errorf("a new key: %q", got)
 	}
+}
+
+// TestStillRefused: after a try that did not get in the page says so, with the time, and opens what
+// helps then.
+func TestStillRefused(t *testing.T) {
+	v := visit(t, demo.Options{Pace: time.Millisecond}, "j.hale")
+	id := machineOf("print-gw-02")
+	page := "/settings/logins/refused/" + id
+	before := v.get(page).has(t, 200, "Put the key on print-gw-02").hasNot
+	before(t, "Still refused")
+	scan := v.post("/settings/logins/refused/check", url.Values{"machine": {id}})
+	time.Sleep(20 * time.Millisecond)
+	// The sample always gets in at the second try. Here it stays refused.
+	s := v.s.opts.Services.Machines
+	v.s.opts.Services.Machines = stillRefused{s, id}
+	defer func() { v.s.opts.Services.Machines = s }()
+	a := v.get(scan.Path).has(t, 200, "Still refused", "Tried today, ", " UTC", "The key is not accepted")
+	if !strings.Contains(a.Body, `<details class="more" open><summary>`) {
+		t.Error("what helps then is folded")
+	}
+	v.checkPage(a)
+	// It was read before: the word to look for, and the command that makes the account again.
+	a.has(t, 200, "“Invalid user” means that the account provaset is gone", "useradd", "The commands for every system")
+	inOrder(t, a.text(), "What to do", "authorized_keys", "It still does not work?", "useradd")
+}
+
+type stillRefused struct {
+	core.Machines
+	id string
+}
+
+func (s stillRefused) Get(ctx context.Context, p core.Principal, id string) (core.Machine, error) {
+	m, err := s.Machines.Get(ctx, p, id)
+	if id == s.id {
+		m.LastError, m.Access.Level, m.Access.ErrorKind = "ssh: unable to authenticate", core.AccessNone, core.ErrorLogin
+	}
+	return m, err
+}
+
+// TestAccountFirst: on a machine that was never read the account comes before the key. Without it
+// the key helps nobody.
+func TestAccountFirst(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	s := v.s.opts.Services.Machines
+	id := machineOf("print-gw-02")
+	v.s.opts.Services.Machines = neverRead{stillRefused{s, id}}
+	defer func() { v.s.opts.Services.Machines = s }()
+	a := v.get("/settings/logins/refused/"+id).has(t, 200, "Make the account provaset on print-gw-02", "Put the key on print-gw-02")
+	inOrder(t, a.text(), "Make the account", "sudo useradd --no-create-home", "Put the key on", "authorized_keys", "Try the login again")
+	v.checkPage(a)
+}
+
+type neverRead struct{ stillRefused }
+
+func (s neverRead) Get(ctx context.Context, p core.Principal, id string) (core.Machine, error) {
+	m, err := s.stillRefused.Get(ctx, p, id)
+	m.LastGoodScanAt = time.Time{}
+	return m, err
+}
+
+// TestNobodyTried: nobody reads "every login works" when nobody has looked, and a last contact of
+// long ago is one of long ago.
+func TestNobodyTried(t *testing.T) {
+	const page = "/settings/logins/refused"
+	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get(page).has(t, 200, "No machine yet").hasNot(t, "works", "was refused")
+	v := visit(t, demo.Options{Size: demo.One}, "m.okafor")
+	a := v.get(page).has(t, 200, "No login was refused")
+	a.hasNot(t, "Every login works", "not tried")
+	one := regexp.MustCompile(`href="(/machines/` + aID + `)"`).FindStringSubmatch(v.get("/machines").Body)[1]
+	id := strings.TrimPrefix(one, "/machines/")
+	v.get(page+"/"+id).has(t, 200, "The login works")
+	off := false
+	if _, err := v.s.opts.Services.Machines.Update(demo.With(t.Context(), v.w), v.who, id, core.MachineChange{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	v.checkPage(v.get(page).has(t, 200, "No login was refused", "1 is paused"))
+	v.get(page+"/"+id).has(t, 200, "It worked on ", "Its scans are paused").hasNot(t, "The login works")
+	s := v.s.opts.Services.Machines
+	v.s.opts.Services.Machines = longAgo{s}
+	v.get(page+"/"+id).has(t, 200, "It worked on 13 Dec").hasNot(t, "The login works")
+}
+
+type longAgo struct{ core.Machines }
+
+func (s longAgo) Get(ctx context.Context, p core.Principal, id string) (core.Machine, error) {
+	m, err := s.Machines.Get(ctx, p, id)
+	m.Enabled, m.Outdated, m.LastGoodScanAt, m.AccessCheckedAt = true, true, demo.Now.AddDate(0, 0, -12), demo.Now.AddDate(0, 0, -12)
+	return m, err
+}
+
+// TestDecidedHostKey: after a decision the page of a machine says what was decided, and each of its
+// doors leads on. Before, it said "waits for you" in every state and led to itself.
+func TestDecidedHostKey(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	const keys, refused = "/settings/logins/host-keys", "/settings/logins/refused/"
+	add := func(name, address string) string {
+		t.Helper()
+		a := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {address}, "mname": {name}})
+		m := regexp.MustCompile(`machine=(` + aID + `)`).FindStringSubmatch(a.Path)
+		if m == nil {
+			t.Fatalf("%s was not added: %s %.300s", name, a.Path, a.text())
+		}
+		return m[1]
+	}
+	id := add("cache-07", "10.20.1.77")
+	// The key of this machine has not been asked for. It has no login yet.
+	v.get(refused+id).has(t, 200, "cache-07")
+	v.post(keys, url.Values{"silent": {id}}).has(t, 200, "1 shows a new key", "cache-07")
+	k := pendingKey(t, v, id)
+	page := v.get(keys+"/"+id).has(t, 200, "Confirm the host key of cache-07", "It has no login yet. Choose one when the key is confirmed.")
+	page.hasNot(t, "Provaset logs in as soon as")
+	v.checkPage(page)
+
+	// Another key than the one that the machine prints: the way on is to refuse it.
+	wrong := "256 SHA256:" + strings.Repeat("A", 43) + " root@cache-07 (ED25519)"
+	shown := k.ID + "/" + k.Fingerprint
+	a := v.post(keys+"/"+id+"/decide", url.Values{"do": {"compare"}, "shown": {shown}, "line": {wrong}}).has(t, 200, "It is another key", "Refuse it")
+	a.hasNot(t, "It is the right one")
+	if !strings.Contains(a.Body, `<button class="btn main" type="submit" name="do" value="refuse">`) {
+		t.Error("the main button is not the one that refuses")
+	}
+	v.checkPage(a)
+	v.post(keys+"/"+id+"/decide", url.Values{"do": {"refuse"}, "shown": {shown}}).has(t, 200, "The host key is refused")
+
+	a = v.get(refused+id).has(t, 200, "This host key was refused", "Ask it for its key again", "It has no login yet", "Choose a login for it")
+	a.hasNot(t, "waits for you", "Compare it")
+	v.checkPage(a)
+	v.checkPage(v.get(keys).has(t, 200, "No key to compare", "cache-07", "Refused", "Ask again"))
+	v.post(keys, url.Values{"silent": {id}}).has(t, 200, "1 still shows the key that was refused", "An administrator can still approve it.")
+	if a := v.send("GET", keys+"/"+id, nil, nil); a.Status != 303 {
+		t.Errorf("an operator gets the refused key with %d", a.Status)
+	}
+
+	// An admin can take the refusal back, with a reason.
+	v.as("m.okafor")
+	v.get(refused+id).has(t, 200, "Look at the refused one")
+	a = v.get(keys+"/"+id).has(t, 200, "The host key of cache-07 was refused", "refused by J. Hale", "It is the right one")
+	v.checkPage(a)
+	v.post(keys+"/"+id+"/change", url.Values{"what": {"keep"}, "shown": {shown}}).has(t, 400, "The new key does not count.")
+	v.post(keys+"/"+id+"/change", url.Values{"what": {"keep"}, "shown": {shown}, "why": {"Read from its screen"}}).has(t, 200, "The host key of cache-07 is approved", "It has no login yet.", "Choose a login for it")
+	v.get(refused+id).has(t, 200).hasNot(t, "waits for you", "was refused", "Compare it")
+
+	// The last scan ended at the host key, and somebody has approved it since then.
+	s := v.s.opts.Services.Machines
+	v.s.opts.Services.Machines = stoppedAtKey{s, core.HostKeyApproved}
+	v.get(refused+id).has(t, 200, "Its host key is approved. The next scan logs in.").hasNot(t, "waits for you", "Compare it")
+	v.s.opts.Services.Machines = stoppedAtKey{s, core.HostKeyNone}
+	v.get(refused+id).has(t, 200, "It has not shown a host key yet", "Ask it for its key").hasNot(t, "waits for you", "Compare it")
+	v.as("l.costa")
+	v.get(refused+id).has(t, 200, "It has not shown a host key yet").hasNot(t, "Ask it for its key")
+}
+
+type stoppedAtKey struct {
+	core.Machines
+	state core.HostKeyStatus
+}
+
+func (s stoppedAtKey) Get(ctx context.Context, p core.Principal, id string) (core.Machine, error) {
+	m, err := s.Machines.Get(ctx, p, id)
+	m.HostKey, m.LastGoodScanAt, m.LastError, m.Access = s.state, demo.Now.AddDate(0, 0, -2), "the host key is not approved", core.AccessState{Level: core.AccessNone, ErrorKind: core.ErrorHostKey}
+	return m, err
+}
+
+// TestMarkOfHostKeys: the entry of the settings counts the host keys that its page lists, also one
+// of a machine without a login.
+func TestMarkOfHostKeys(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.One}, "m.okafor")
+	v.get("/settings").has(t, 200).hasNot(t, "to confirm")
+	a := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.20.1.77"}, "mname": {"cache-07"}})
+	m := regexp.MustCompile(`machine=(` + aID + `)`).FindStringSubmatch(a.Path)
+	if m == nil {
+		t.Fatalf("cache-07 was not added: %s", a.Path)
+	}
+	v.post("/settings/logins/host-keys", url.Values{"silent": {m[1]}}).has(t, 200, "1 shows a new key")
+	v.get("/settings/users").has(t, 200, "Logins and keys1 host key to confirm")
+	v.get("/settings/logins").has(t, 200, "Host keys to confirm 1")
 }

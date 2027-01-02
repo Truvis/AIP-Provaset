@@ -58,7 +58,6 @@ GET    /settings/logins/refused                      viewer
 GET    /settings/logins/refused/{id}                 viewer
 POST   /settings/logins/refused/check                operator
 POST   /settings/logins/refused/fine                 operator
-POST   /settings/logins/refused/ask                  operator
 GET    /settings/logins/host-keys                    viewer
 POST   /settings/logins/host-keys                    operator
 POST   /settings/logins/host-keys/compare            operator
@@ -83,11 +82,8 @@ GET    /settings/content/links/{id}                  operator
 POST   /settings/content/links/{id}                  operator
 POST   /settings/content/links/{id}/delete           operator
 POST   /credentials/generate                         admin proof
-POST   /host-keys/{id}/compare                       operator
-POST   /host-keys/{id}/approve                       operator
 POST   /host-keys/{id}/reject                        operator
 POST   /access/check                                 operator
-POST   /access/acknowledge                           operator
 GET    /discovery                                    operator
 GET    /discovery/{id}                               operator
 GET    /credentials                                  operator
