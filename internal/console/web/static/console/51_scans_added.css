@@ -37,6 +37,9 @@ form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked
 .steps-l{display:grid;gap:4px} .steps-l li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:9px;align-items:start;min-height:0;padding:3px 0;border:0;font-size:13px} .steps-l svg{width:14px;height:14px;margin-top:3px;color:var(--ink3)} .steps-l code{font-size:12.5px}
 .drawer form.df{flex-direction:row;max-height:none} .sup .raw{white-space:pre;max-width:100%} .sup .more>div{padding-left:0;min-width:0} .sup .form{padding-left:0} .sup details>div{display:grid;grid-template-columns:minmax(0,1fr)} .sup .more>summary .mono{color:var(--ink)}
 
+/* what has the focus, and what a page goes to, does not end below the navigation of a phone */
+@media (max-width:720px){:root{scroll-padding-bottom:84px}}
+
 @media (max-width:720px){
   .run .under form{flex:1 0 100%;margin:0} .run .under form .btn{width:100%} .nl li{flex-wrap:wrap} .nl li>div{flex:1 1 60%} dialog.drawer .df .btn{width:100%} .st4 .steps4{width:96px} .t-sm td.right:has(.do2){margin-left:auto}
   .head:has(.acts form){flex-wrap:wrap} .head .acts:has(form),.head .acts form,.head .acts form .btn.main{display:flex;width:100%;justify-content:center} .ask-go{flex-wrap:wrap} .ask-go>div{flex:1 0 calc(100% - 40px)} .ask-go .btn{flex:1} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .t-s td:nth-child(2){flex:1 0 60%} .t-s .of{display:inline;margin:0 0 0 10px} .t-now tr:has(.scale) td:nth-child(2),table.st td:is(.nil,.zero){display:none} .band>span{flex:1 0 calc(100% - 30px)} .band .btn{margin-left:30px} .log .w{display:inline} .log details>.let{margin-left:0} .log .let>:is(p,b){margin-left:30px}
