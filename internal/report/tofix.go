@@ -116,7 +116,7 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 			t.Kind = model.ToFixRelease
 		case f.FixedVersion != "":
 			t.Kind = model.ToFixUpdate
-		case setting(f.ID) || f.Basis == model.BasisConditionMet:
+		case setting(f.ID) || f.Basis == model.BasisConditionMet || f.Basis == model.BasisTriedOpen:
 			t.Kind = model.ToFixSetting
 		}
 		count(&t, []*model.Finding{f})

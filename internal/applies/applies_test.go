@@ -199,6 +199,7 @@ func TestAnOpenDoorCountsMore(t *testing.T) {
 	}{
 		{what: "a setting says shut, and a read test got in", a: "1", open: Opened{Door: "a-proven", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
 		{what: "the same with a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerNotChecked, state: model.ConditionNotRead, read: "`a-proven 1` was read, and a test that no person has read got in: " + seen},
+		{what: "the setting says the same", a: "0", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 0`"},
 		{what: "nobody could read the setting", a: "", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: seen},
 		{what: "another door", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true}, answer: model.AnswerProtected, state: model.ConditionNotThere, read: "`a-proven 1`"},
 		{what: "the flaw itself has answered", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerYes, state: model.ConditionNotThere, read: "`a-proven 1`", why: seen},

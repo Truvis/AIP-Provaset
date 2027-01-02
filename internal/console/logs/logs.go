@@ -614,12 +614,15 @@ func (s *Service) view(w whole, q core.LogQuery, may rights) core.MachineLog {
 	return out
 }
 
-// quiet reports whether a line says that a look at a name went well. A search for a
-// program has a hundred of them, and none explains a problem.
+// quiet reports whether a line says that a look at a name went well, or that two versions
+// were compared. A search for a program has a hundred of them, and none explains a problem:
+// what the comparisons of a row mean stands in the line of the row.
 func quiet(e *model.TraceEvent) bool {
 	switch e.Event {
 	case model.TraceStat, model.TraceDir, model.TraceLink, model.TraceFile:
 		return e.Result == model.TraceRead || e.Result == model.TraceAbsent || e.Result == model.TraceOK
+	case model.TraceCompare:
+		return !e.Problem()
 	}
 	return false
 }

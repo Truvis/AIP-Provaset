@@ -323,7 +323,7 @@ func TestRolesOfSection5(t *testing.T) {
 		adminOnly := changes && begins(page, "/credentials") || page == "/settings/logins/new" || page == "/settings/logins/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/api", "/settings/notifications", "/settings/due-dates") || page == "/settings/reports" ||
 			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
 			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour", "/settings/log", "/settings/logs/console", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
-			changes && (page == "/attacks/settings" || page == "/settings/attacks") ||
+			changes && (page == "/attacks/settings" || page == "/settings/attacks" || begins(page, "/settings/content/tests")) ||
 			r.Method == remove && page == "/comments/{id}"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
@@ -348,7 +348,7 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Fresh proof of identity. Taking a right away needs none: it must be
 		// quick.
-		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/settings/walls" || page == "/host-keys/{id}/approve-changed" ||
+		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/settings/walls" || page == "/host-keys/{id}/approve-changed" || page == "/settings/content/tests" ||
 			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
 		if proof != r.Proof {
 			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)

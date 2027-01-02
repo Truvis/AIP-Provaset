@@ -355,7 +355,7 @@ func TestTriedOnThePages(t *testing.T) {
 		{Class: "y", Said: "Open", Answer: "It answered.", About: "Today, 14:00. A person has read this test."},
 		{Class: "q", Said: "Open", Answer: "It answered. The machine does not say which program has port 80.", About: "Today, 14:00. Made automatically, not reviewed."},
 		{Class: "u", Said: "Shut for us", Answer: "It refused.", About: "Today, 14:00. Made automatically, not reviewed."},
-		{Class: "q", Said: "Not checked", Answer: "Switched off.", About: "Made automatically, not reviewed."},
+		{Class: "q", Answer: "Not checked: switched off.", About: "Made automatically, not reviewed."},
 	} {
 		if x := rows[i]; x.Class != want.Class || x.Said != want.Said || x.Answer != want.Answer || x.About != want.About {
 			t.Errorf("row %d is %+v, want %+v", i, x, want)

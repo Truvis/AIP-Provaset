@@ -13,7 +13,7 @@ import (
 
 // TriedRow is one test on one machine.
 type TriedRow struct {
-	Class, Icon, Said string // Open, Shut or Not checked
+	Class, Icon, Said string // Open, or Shut for us. "" when the answer says it
 	Asked, Answer     string
 	About             string
 	// For has the CVEs that it answers for, where a page is about several of them.
@@ -40,7 +40,7 @@ const maxTriedFlaws = 4
 // anyway, "" for none.
 func triedRows(now time.Time, list []model.Tried, one string) (out []TriedRow) {
 	for _, t := range list {
-		x := TriedRow{Class: "q", Icon: "c-q", Said: "Not checked", Asked: core.Visible(t.Title, 200), Answer: fullStop(t.Reason, 300)}
+		x := TriedRow{Class: "q", Icon: "c-q", Asked: core.Visible(t.Title, 200), Answer: "Not checked: " + lowerFirst(fullStop(t.Reason, 300))}
 		switch t.Result {
 		case model.TryOpen:
 			x.Class, x.Icon, x.Said, x.Answer = "y", "c-y", "Open", fullStop(t.Text, 400)

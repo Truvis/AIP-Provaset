@@ -492,6 +492,10 @@ func (j *Judge) through(now *model.ConditionRead, c *Condition) *model.Condition
 		return now
 	}
 	out := *now
+	if now.State == model.ConditionThere { // what was read says the same, and it is what somebody can change
+		out.Tried = o.by()
+		return &out
+	}
 	if seen := strings.ReplaceAll(o.Seen, "`", ""); o.Reviewed || now.State != model.ConditionNotThere {
 		out.State, out.Read, out.Means, out.ShutBy, out.Keep, out.Tried = model.ConditionThere, seen, c.True, c.ShutBy, "", o.by()
 	} else {
