@@ -123,7 +123,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 ### 3.2 In the repository, with the release key
 
 1. Finish section 1, with the variable `PROVAFORGE_RELEASE_ENABLED` as its last step, and section 2.2. The public key must be merged as `content/keys/<key id>.json` before the first signing run. The run stops when the key in the secret has no reviewed public key in the repository.
-2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
+2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The 19 detections name nobody today, so the first real release needs their review first.
 3. Start the release: merge a change under `content/detections/`, of `content/intel/tti.json` or of `content/intel/provaset.json`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
@@ -567,6 +567,61 @@ A candidate is `blocked` when the two drafting runs disagree. The pipeline recor
 A candidate is `no_rows` when the structured feeds give no version row for a package in scope. The pipeline never invents one.
 
 Set `PROVAFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the workflow cannot be started by mistake.
+
+### 7.1 The detection engine, by hand-off
+
+This is how the engine is run today. An agent in a session, or a person, answers the questions. No key and no money is needed. `docs/DETECTION_ENGINE.md` is the contract, `pipeline/README.md` has every option.
+
+```sh
+make build && export PROVASET_BIN=$PWD/bin/provaset
+provaforge research --id CVE-2023-51764 --work work --scope my-scope.yaml     # pages and feeds
+provaforge rows --id CVE-2023-51764 --work work --scope my-scope.yaml
+cd pipeline
+python -m provaforge.forge read --work ../work --id CVE-2023-51764 --way handoff --dir ../../readers --apart --other-builds --check-names
+```
+
+1. The last command makes two folders and stops with exit status 3: `readers/a/<CVE>/reading-a` and `readers/b/<CVE>/reading-b`.
+2. **Start one fresh agent for each folder, with this order and no more:** "In the folder below there is one task. The README.md in it says how." Give it the folder and nothing else. It must not see the repository, the other folder, or an earlier discussion of the flaw. Two agents that know what the other wrote are one reader. Do not tell them what you expect.
+3. Run the same command again. It checks the answers and compares them. When it stops with exit status 3 again, a question for a third reading stands in `readers/third/<CVE>/question-qNN`. A third fresh agent answers it. Repeat until the exit status is 0.
+4. Build, attack and prove:
+
+```sh
+python -m provaforge.forge build --work ../work --id CVE-2023-51764
+python -m provaforge.forge dates ../work/CVE-2023-51764/forge/rows.json --lists ../work/lists      # days of fixes, change logs of CentOS Stream
+python -m provaforge.forge back CVE-2023-51764 --work ../work --lists ../work/lists --lab
+```
+
+5. Read `work/<CVE>/forge/review.md`. Its list for a person comes first: open differences (`decide` settles one), what the readers say is missing, settings that the manual does not know. The decision is in `score.json`.
+
+| Decision | What to do |
+| --- | --- |
+| `accept_for_review` | The check stands in `detection/accepted/`. Review it with `docs/AUTHORING.md` section 8, then put it into `content/detections` on a branch. A person fills `reviewed_by` |
+| `fall_back` | The version rows stand in `detection/fallback/` and can be used. The reason says what kept the condition back. Mostly it is a program that the lab has no recipe for |
+| `refuse` | Not even the rows can be used. The reason names the build or the row. Repair the feed or ask a person |
+
+**The lists have to be complete before `back` runs.** `--other-builds` reads snapshot.debian.org, api.launchpad.net and gitlab.com. `back --lists` reads files. `lab/tools/published_versions.py --cache work/lists` fetches those of Debian and Ubuntu, `dates` the rest.
+
+**After a change of the rules for readers** old answers are void, and `read` asks again. `--older-rules` takes them all the same, to measure the engine. A check for a release needs answers to the rules of today, and the page says so.
+
+**After a new class of attacks** run it against the checks that exist: `python -m provaforge.forge attack --lists ../work/lists --lab --out ../work/attacked.json`. Exit status 1 means that a released check calls an open machine safe. For builds between two minor releases of Red Hat, `widen` adds the missing rows.
+
+### 7.2 The detection engine alone, every day
+
+Not set up. The parts exist, and nobody has let them run without a person. What is needed, in this order:
+
+| Needed | Why | State |
+| --- | --- | --- |
+| **A key of a provider**, in a secret of its own that no other job can read | `--way batch` and `--way api` | The code was tried with the SDK over a transport in memory. No live call was made. The account needs 30-day data retention for Claude Opus 5.6 |
+| **A second blind trial over the API** | The readings so far came from agents in a session. The same rules can give other answers over the API | Not done. About 10 dollars for 20 flaws |
+| **Limits on money** | A queue that repeats an error can spend without end | A monthly limit in the console of the provider, which the engine cannot raise. The engine has no counter of its own for a day, and one has to be built: the number of flaws per run, and a stop when the token counts in `readings/*.json` pass a sum |
+| **A lab machine** with Docker, 4 cores, 16 GB of memory and 60 GB of disk, that does nothing else | Proof and attacks. `back --lab` waits while the load is above 12, so on a shared machine a flaw can take hours | None. It needs no key, no way into the network of a customer, and no signing key |
+| **A timer** | `discover`, `research` and `rows` for new flaws, then `read --way batch` (sends), some hours later the same command (fetches), then the questions, `build`, `back` | The commands exist, the job does not. Exit status 3 means "come back later" |
+| **A place for the results** | Pull requests with the check and `review.md` | `provaforge publish` knows the files of the older way only |
+| **A person, every working day** | Reads the pages, settles differences, fills `reviewed_by`, looks at `queue` and at the work orders | Nobody is named |
+
+**What it costs, estimated and not measured.** The packets of the 21 flaws of both trials have about 50,000 characters each, that is about 12,000 tokens, and the answers about 4,000. With the prices of December 2026 (4 dollars for a million tokens in, 20 out) and as much thinking as answer, two readings and the usual one or two questions come to about 0.50 dollars for a flaw, or 0.25 in a batch. Ten flaws a day are then about 75 dollars a month in batches. The largest packet of the trial had twice the size of the average one. Read the real numbers in `readings/*.json` before you raise a limit.
+
+**What must stay as it is:** the model gets text and a form, and no tool, network, shell or key. The job that calls the model has no right to write to the repository, the job that opens the pull request has no key of the provider, and neither can sign. Nothing is released without the name of a person.
 
 ## 8. Operating a scanner
 

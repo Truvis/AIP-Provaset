@@ -83,14 +83,40 @@ type Taken struct {
 	// that is not here. Without one of these two words a proof is none.
 	Proven bool
 	Word   Answer
+	// Answered is set when the flaw itself has answered to a harmless test: the test got
+	// through, nobody doubts who answered, and the flaw needs nothing but the version and this
+	// (docs/REAL_TESTS.md section 6).
+	Answered Trial
 }
 
+// TriedBy says who has read a real test that got through.
+type TriedBy string
+
+const (
+	TriedReviewed  TriedBy = "reviewed"  // a person
+	TriedAutomatic TriedBy = "automatic" // nobody
+)
+
+// Trial says who has read the test that a flaw has answered to.
+type Trial int
+
+const (
+	TrialNone   Trial = iota
+	TrialUnread       // nobody: a program made it
+	TrialRead         // a person
+)
+
 // Decide is the one place that makes an answer, for the scanner and for the console. What
-// knows a condition (the files of the content, the look at what is in use, a detection)
-// fills in a Taken and nothing else. by is the one that decided, -1 for none.
+// knows a condition (the files of the content, the look at what is in use, a detection, a
+// real test) fills in a Taken and nothing else. by is the one that decided, -1 for none.
 //
 // The first line that fits counts:
 //
+//	the flaw has answered to a harmless test that a person has read
+//	                                   Yes, whatever a setting says
+//	it has answered to one that nobody has read
+//	                                   Yes, and Not checked when something is not there:
+//	                                   one of the two is wrong, and nobody knows which
 //	not there, and that is proven      Protected, or Not in use
 //	not there, and nobody has shown it Only if
 //	could not be read                  Not checked
@@ -99,9 +125,20 @@ type Taken struct {
 //
 // That something else may be needed, which nobody has read, is a Taken that could not be read.
 // So nothing at all is "not checked", and a version that has the flaw is not enough on its own.
+// A test that did not get through, that was not sure, or that was not made is no Taken at all:
+// it says nothing. And there is no way from a test to Protected or Not in use.
 func Decide(takes []Taken) (a Answer, by int) {
 	if len(takes) == 0 {
 		return AnswerNotChecked, -1
+	}
+	if i := slices.IndexFunc(takes, func(t Taken) bool { return t.Answered == TrialRead }); i >= 0 {
+		return AnswerYes, i
+	}
+	if i := slices.IndexFunc(takes, func(t Taken) bool { return t.Answered == TrialUnread }); i >= 0 {
+		if slices.ContainsFunc(takes, func(t Taken) bool { return t.State == ConditionNotThere }) {
+			return AnswerNotChecked, i
+		}
+		return AnswerYes, i
 	}
 	for _, line := range []struct {
 		is   func(Taken) bool
@@ -148,6 +185,15 @@ type Applies struct {
 	Checked bool `json:"-"`
 }
 
+// TriedPrefix begins the id of the condition that stands for a test which the flaw itself has
+// answered to. The name of the door follows.
+const TriedPrefix = "tried-"
+
+// Tried reports whether such a test is one of its grounds.
+func (a *Applies) Tried() bool {
+	return a != nil && slices.ContainsFunc(a.Takes, func(names []string) bool { return len(names) == 1 && strings.HasPrefix(names[0], TriedPrefix) })
+}
+
 // AnswerOf returns the answer, AnswerNotChecked for nil.
 func (a *Applies) AnswerOf() Answer {
 	if a == nil {
@@ -184,6 +230,13 @@ func (s ConditionState) Mark() string {
 	return "?"
 }
 
+// Reasons of "not checked" when something that no person has read says yes, and what was read on
+// the machine says no.
+const (
+	WhyTestAgainst  = "A test that no person has read got in, and what was read says no"
+	WhyCheckAgainst = "A check that no person has read says yes, and what was read says no"
+)
+
 // ConditionRead is one thing that flaws take, and what this machine says about it.
 type ConditionRead struct {
 	ID    string `json:"id"`
@@ -203,6 +256,9 @@ type ConditionRead struct {
 	// is not.
 	ShutBy string `json:"shut_by,omitempty"`
 	Keep   string `json:"keep,omitempty"`
+	// Tried says that a real test went through it, and who has read the test. Read is then
+	// what the test says.
+	Tried TriedBy `json:"tried,omitempty"`
 	// Flaws is how many findings of this machine take it.
 	Flaws int `json:"flaws"`
 }
@@ -210,14 +266,15 @@ type ConditionRead struct {
 // Setting reports whether the condition was read and can change on the machine, so that the
 // history can say from what to what.
 func (c ConditionRead) Setting() bool {
-	return (c.State == ConditionThere || c.State == ConditionNotThere) && !slices.Contains([]string{ShapeInUse, ShapeCheck, ShapeNotSorted, ShapePerson}, c.Shape)
+	return (c.State == ConditionThere || c.State == ConditionNotThere) && !slices.Contains([]string{ShapeInUse, ShapeCheck, ShapeNotSorted, ShapePerson, ShapeTried}, c.Shape)
 }
 
 // ChangedFrom reports whether somebody has changed it between two scans. Of a setting every
 // other value counts. Of the rest only that it has come or gone: whether a part of the kernel is
-// loaded or can be loaded by an account changes from hour to hour and says nothing new.
+// loaded or can be loaded by an account changes from hour to hour and says nothing new. What a
+// real test says is no setting, and a test that could not run this time has changed nothing.
 func (c ConditionRead) ChangedFrom(old ConditionRead) bool {
-	if c.Shape != old.Shape || !c.Setting() || !old.Setting() {
+	if c.Shape != old.Shape || !c.Setting() || !old.Setting() || c.Tried != "" || old.Tried != "" {
 		return false
 	}
 	return c.State != old.State || strings.HasSuffix(c.Shape, "-setting") && c.Read != old.Read
@@ -234,6 +291,9 @@ const (
 	ShapeNotSorted = "not-read-yet"
 	// ShapePerson has no fact.
 	ShapePerson = "person"
+	// ShapeTried is a door that a real test went through, for a flaw of which the content does
+	// not say more.
+	ShapeTried = "tried"
 )
 
 // AnswerCounts is how many flaws have each answer. The sum is the number of flaws.

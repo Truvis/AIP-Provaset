@@ -1,0 +1,161 @@
+"""The real tests on their way to the scanners: none without a proof, none that touches, and the real scanner takes them."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import shutil
+
+import pytest
+from conftest import REPO_ROOT
+from test_added import ADDS, ONE, content, first_release, ways  # noqa: F401 (fixtures)
+
+from provaforge import added, realtests, signing
+from provaforge.signing import SigningError
+from provaforge.util import PipelineError, pretty_json, read_json
+
+KERNEL = REPO_ROOT / "schema/testdata/valid/realtest.kernel.json"
+
+
+def state(kind, got, finding, name=None):
+    fields = {"answer": [{"open": "taken", "shut": "refused"}[got]]}
+    return {"kind": kind, "name": name or f"a machine, {kind}", "software": ["demo 1.0"], "made_with": ["docker: debian12"], "expected": got, "got": got, "finding": finding, "answers": {"ask": {"outcome": "answered", "fields": fields}}}
+
+
+def proof_of(raw):
+    test = json.loads(raw)
+    rows = [{"state": f"a machine, {kind}", "runs": 200, "same": 200, "logs": ["/var/log/demo"], "lines": [], "alarming": 0} for kind in ("open", "shut")]
+    return {
+        "schema_version": "1.0", "test": test["id"], "test_version": test["version"], "test_sha256": hashlib.sha256(raw).hexdigest(), "made_on": "2027-01-01", "engine": "0.5.0",
+        "states": [state("open", "open", True), state("repaired", "open", False), state("shut", "shut", True), state("other", "open", False)], "row": rows,
+        "cost": {"connections": 0, "commands": 1, "sent_bytes": 0, "received_bytes": 9, "median_ms": 4.5, "target_cpu_ms": None}, "not_proven": ["Everything else"],
+    }  # fmt: skip
+
+
+def put_test(where, document=None, proof=None):
+    document = document or read_json(KERNEL)
+    raw = pretty_json(document)
+    (where / "tests").mkdir(exist_ok=True)
+    (where / "tests" / f"{document['id']}.json").write_bytes(raw)
+    (where / "tests" / f"{document['id']}.proof.json").write_bytes(pretty_json(proof or proof_of(raw)))
+
+
+def test_every_test_of_the_repository_has_its_proof():
+    assert len(realtests.load(REPO_ROOT / "content")) >= 8
+
+
+def test_what_no_scanner_runs_is_not_packed():
+    test = read_json(REPO_ROOT / "schema/testdata/valid/realtest.web.json")
+    assert realtests.waits(test) == ""
+    for method, path, waits in (("OPTIONS", "/any/path", False), ("GET", "/", False), ("GET", "/maintenance/begin", True), ("HEAD", "/maintenance/begin", True)):
+        test["steps"][0].update(method=method, path=path)
+        assert bool(realtests.waits(test)) == waits, f"{method} {path}"
+    assert realtests.waits({**test, "class": "touches"})
+
+
+def test_the_judge_says_what_the_scanner_says():
+    """The examples of each test run in the scanner too, with the same results."""
+    seen = 0
+    for path in sorted((REPO_ROOT / "content/tests").glob("*.json")):
+        if not path.name.endswith(".proof.json"):
+            test = read_json(path)
+            for example in test["examples"]:
+                assert realtests.judge(test, example["answers"]) == example["expect"], f"{path.name}: {example['name']}"
+                seen += 1
+    assert seen > 40
+
+
+WRONG = [
+    (lambda p: p.update(test_sha256="0" * 64), "another version of the test"),
+    (lambda p: p.update(test_version=2), "another version of the test"),
+    (lambda p: p["states"].pop(1) and p["states"].append(state("open", "open", True, "one more")), "no machine of the kind repaired"),
+    (lambda p: p["states"][3].update(expected="shut", got="shut"), "open on no machine of the kind other"),
+    (lambda p: p["states"][0].update(finding=False), "no machine with the flaw on which the door was open"),
+    (lambda p: p["states"][2].update(got="open"), "open and not shut"),
+    (lambda p: p["states"][0].update(answers={"ask": {"outcome": "answered"}}), "the answers that stand there mean not_checked and not open"),
+    (lambda p: p["states"][0]["answers"]["ask"]["fields"].update(answer=["refused"]), "the answers that stand there mean shut and not open"),
+    (lambda p: p["row"][0]["lines"].append({"text": "named[N]: query (cache) denied", "count": 200}), "looks like an attack or a fault: named"),
+    (lambda p: p["states"][1].update(finding=True), "the scanner finds the flaw there"),
+    (lambda p: p["row"][0].update(same=199), "199 of 200"),
+    (lambda p: p["row"][0].update(runs=20, same=20), "20 of 20"),
+    (lambda p: p["row"][1].update(state="a machine, open"), "no row of runs on a machine whose door was shut"),
+    (lambda p: p["row"][1].update(alarming=3), "3 lines in the logs"),
+    (lambda p: p["row"].pop(), "has 1 entries"),
+    (lambda p: p.update(reviewed_by=["Jane Example"]), "unknown field"),
+    (lambda p: p.pop("not_proven"), "has no not_proven"),
+]
+
+
+@pytest.mark.parametrize("change,said", WRONG)
+def test_a_proof_that_does_not_stand(tmp_path, change, said):
+    raw = pretty_json(read_json(KERNEL))
+    proof = copy.deepcopy(proof_of(raw))
+    put_test(tmp_path, proof=proof)
+    assert list(realtests.load(tmp_path)) == ["kernel-bpf"]
+    change(proof)
+    put_test(tmp_path, proof=proof)
+    with pytest.raises(SigningError, match=said):
+        realtests.load(tmp_path)
+
+
+def test_a_test_without_a_proof_and_strange_files(tmp_path):
+    put_test(tmp_path)
+    for path, said in (("kernel-bpf.proof.json", "has no proof"), ("kernel-bpf.json", "a proof without a test")):
+        kept = (tmp_path / "tests" / path).read_bytes()
+        (tmp_path / "tests" / path).unlink()
+        with pytest.raises(SigningError, match=said):
+            realtests.load(tmp_path)
+        (tmp_path / "tests" / path).write_bytes(kept)
+    for name in ("run.sh", "A.json", "other.json"):
+        (tmp_path / "tests" / name).write_bytes((tmp_path / "tests/kernel-bpf.json").read_bytes())
+        with pytest.raises(SigningError):
+            realtests.load(tmp_path)
+        (tmp_path / "tests" / name).unlink()
+    (tmp_path / "tests/linked.json").symlink_to(tmp_path / "tests/kernel-bpf.json")
+    (tmp_path / "tests/linked.proof.json").symlink_to(tmp_path / "tests/kernel-bpf.proof.json")
+    with pytest.raises(SigningError, match="is no file"):
+        realtests.load(tmp_path)
+
+
+def test_what_is_packed(content, tmp_path):  # noqa: F811
+    assert realtests.pack(content, b"index") is None
+    put_test(content)
+    touches = {**read_json(KERNEL), "id": "one-that-touches", "class": "touches"}
+    touches["provenance"] = {**touches["provenance"], "reviewed_by": ["Jane Example"]}
+    put_test(content, touches)
+    raw = realtests.pack(content, b"index")
+    assert realtests.names(raw) == ["kernel-bpf"] and json.loads(raw)["index_sha256"] == hashlib.sha256(b"index").hexdigest()
+    schema = signing._schema(realtests.SCHEMA)
+    assert json.loads(raw).keys() <= schema["$defs"]["set"]["properties"].keys()
+    out = tmp_path / "part"
+    assert added.sign(content, out, ADDS)["tests"] == 1
+    signature = read_json(out / realtests.SIGNATURE)
+    assert signing.verify_signature((out / realtests.FILE).read_bytes(), signature, ADDS.public_document())
+    # The last test goes, and so does the file of the part before.
+    shutil.rmtree(content / "tests")
+    assert added.sign(content, out, ADDS)["tests"] == 0 and not (out / realtests.FILE).exists() and not (out / realtests.SIGNATURE).exists()
+
+
+def test_the_scanner_gets_them(ways):  # noqa: F811
+    first_release(ways)
+    assert ways.deliver_added(later=-20)["tests"] == 0
+    where = ways.clone("run")
+    put_test(where / "content")
+    ways.commit(where, "a real test")
+    # No detection has changed, and still there is something new.
+    result = ways.deliver_added(later=-10)
+    assert result["delivered"] is True and result["tests"] == 1
+    live = ways.live() / "added"
+    assert (live / realtests.FILE).is_file() and (live / realtests.SIGNATURE).is_file()
+    ways.pull()
+    assert (ways.root / "state/added" / realtests.FILE).is_file()
+    assert ways.deliver_added(later=-5)["delivered"] is False
+    # The scanner has the last word: a test that could do harm is not delivered, with whatever proof.
+    harm = read_json(KERNEL)
+    harm["steps"][0]["question"] = "reboot"
+    where = ways.clone("run")
+    put_test(where / "content", harm)
+    ways.commit(where, "a bad test")
+    with pytest.raises(PipelineError, match="does not take all of it"):
+        ways.deliver_added(later=-1)

@@ -146,6 +146,25 @@ else
 	$(BIN) lint $(DETECTIONS)
 endif
 
+.PHONY: lint-added lint-tests
+ADDED_PART := dist/added
+REAL_TESTS := $(sort $(filter-out %.proof.json,$(wildcard content/tests/*.json)))
+
+## lint-tests: check that no real test could do harm and that each one has its proof (docs/REAL_TESTS.md)
+lint-tests: build
+ifeq ($(strip $(REAL_TESTS)),)
+	@echo "lint-tests: no real tests in content/tests"
+else
+	$(BIN) lint-test $(REAL_TESTS)
+endif
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.realtests check --content content
+
+## lint-added: lint the detections that a program has made and the ledger, as they go into the part that may only add
+lint-added: build lint-tests
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.ledger --content content check
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.added build --content content --part $(ADDED_PART)
+	$(BIN) lint --only-add $(ADDED_PART)/detections/*.json
+
 ## lint-examples: lint the worked example detections in examples/detections
 lint-examples: build
 ifeq ($(strip $(EXAMPLES)),)
@@ -214,9 +233,11 @@ check-scripts:
 	$(PYTHON) scripts/tests/test_proxmox.py
 
 ## pytest: run the pipeline tests (no network, no API key)
-# Runs from the root, so that PYTHON=.venv/bin/python works.
+# Runs from the root, so that PYTHON=.venv/bin/python works. The tests of the
+# detection engine that ask the scanner need PROVASET_BIN and are skipped
+# without it.
 pytest:
-	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests
+	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests pipeline/provaforge/forge
 
 ## lock: rewrite the pinned requirements that the workflows with a secret install (needs uv)
 lock:

@@ -41,8 +41,11 @@ content/
       <ID>.json                         the check. Only this file is shipped
       research.md  states.yaml  break.md    its dossier
       expected.yaml                     its expected results in the lab
+  tests/<name>.json                     a real test (docs/REAL_TESTS.md), for one door and many flaws
+  tests/<name>.proof.json               on which machines it was proven
   keys/                                 public keys
 lab/
+  realtests/                            the machines for these proofs, and prove.py which makes them
   fixtures/<name>/                      one directory per fixture, with its own fixture.yaml
   observations/<name>/                  what the scanner saw there
   recordings/<name>.json                what real servers and devices say, byte by byte. Never shipped

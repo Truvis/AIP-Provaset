@@ -13,6 +13,8 @@ POST   /settings/tokens                              admin proof
 POST   /settings/tokens/{id}/revoke                  admin
 GET    /settings/content                             viewer
 POST   /settings/content/pull                        operator
+POST   /settings/content/tests                       admin proof
+POST   /settings/content/tests/off                   admin
 GET    /settings/due-dates                           admin
 POST   /settings/due-dates                           admin
 GET    /settings/reports                             admin

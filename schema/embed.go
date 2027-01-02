@@ -25,6 +25,7 @@ const (
 	CatalogueID = BaseURL + "catalogue.schema.json"
 	IntelID     = BaseURL + "intel.schema.json"
 	AttacksID   = BaseURL + "attacks.schema.json"
+	RealTestID  = BaseURL + "realtest.schema.json"
 )
 
 // References to definitions that have no schema file of their own.
@@ -41,6 +42,8 @@ const (
 	MetaLineRef    = BundleID + "#/$defs/meta_line"
 	SignalsRef     = BundleID + "#/$defs/signals"
 	AttackDefs     = AttacksID + "#/$defs/" // header, kev_line, ssvc_line, record_line, technique_line, mapping_line
+	RealTestSetRef = RealTestID + "#/$defs/set"
+	ProofRef       = RealTestID + "#/$defs/proof"
 )
 
 // Detection is schema/detection.schema.json (SPEC section 3 and 6).
@@ -89,6 +92,11 @@ var Intel []byte
 //go:embed attacks.schema.json
 var Attacks []byte
 
+// RealTest is schema/realtest.schema.json (docs/REAL_TESTS.md section 7).
+//
+//go:embed realtest.schema.json
+var RealTest []byte
+
 // All returns the embedded schemas keyed by $id.
 func All() map[string][]byte {
 	return map[string][]byte{
@@ -100,5 +108,6 @@ func All() map[string][]byte {
 		CatalogueID: Catalogue,
 		IntelID:     Intel,
 		AttacksID:   Attacks,
+		RealTestID:  RealTest,
 	}
 }

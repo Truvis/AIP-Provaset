@@ -90,6 +90,8 @@ type greeted struct {
 	seen []byte
 	done bool
 	err  error
+	// hello keeps the line and the first packet behind it.
+	hello helloTap
 }
 
 func unixOnly(line string) error {
@@ -109,6 +111,7 @@ func (g *greeted) Read(p []byte) (int, error) {
 	}
 	n, err := g.Conn.Read(p)
 	if g.done || n == 0 {
+		g.hello.more(p[:n])
 		return n, err
 	}
 	g.seen = append(g.seen, p[:n]...)
@@ -120,6 +123,7 @@ func (g *greeted) Read(p []byte) (int, error) {
 		g.seen = rest
 		if text := strings.TrimRight(string(line), "\r"); strings.HasPrefix(text, "SSH-") {
 			g.done, g.seen = true, nil
+			g.hello.begin(text, rest)
 			look := g.look
 			if look == nil {
 				look = unixOnly

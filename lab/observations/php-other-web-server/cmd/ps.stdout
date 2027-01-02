@@ -1,0 +1,7 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           sleep infinity
+      9       1 root     php-fpm7.3      php-fpm: master process (/etc/php/7.3/fpm/php-fpm.conf)
+     10       9 www-data php-fpm7.3      php-fpm: pool www
+     11       9 www-data php-fpm7.3      php-fpm: pool www
+     26       1 www-data lighttpd        /usr/sbin/lighttpd -f /etc/lighttpd/lighttpd.conf
+    255       0 root     ps              ps -e -o pid,ppid,user,comm,args

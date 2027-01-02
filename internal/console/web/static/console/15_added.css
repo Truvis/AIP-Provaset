@@ -49,3 +49,4 @@ td .of,.per .of{display:block;color:var(--ink2);font-size:12.5px;line-height:1.3
 .fnr{fill:none;stroke:var(--edge);stroke-width:1}
 .chips .chip.nr b{color:var(--ink)}
 @media (max-width:1000px) and (min-width:721px){.side .sample{display:none}}
+.tried-h{margin:20px 0 0;font-size:14px;font-weight:600} .tried{list-style:none;margin:0;padding:0} .tried li{display:flex;gap:11px;padding:12px 0;border-bottom:1px solid var(--line)} .tried li:last-child{border-bottom:0} .tried li>svg{flex:none;width:19px;height:19px;margin-top:1px;color:var(--ink3)} .tried .y>svg{color:var(--ink)} .tried li>div{min-width:0;flex:1} .tried b{font-weight:550;overflow-wrap:anywhere} .tried p{margin:2px 0 0;line-height:1.45;overflow-wrap:anywhere} .tried .q{color:var(--ink2);font-size:13px} .tried details.more{margin-top:6px} .tried .cmd{margin-top:8px} .open-here .tried{padding:0 22px}

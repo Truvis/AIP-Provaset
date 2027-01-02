@@ -14,6 +14,8 @@ import (
 )
 
 const contentUsage = `usage: provaset content pull --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>]
+                            [--added-source <url-or-path>]
+       provaset content pull --only-added --source <url-or-path> --trust <dir> --state <dir>
        provaset content status --state <dir>
 
 pull fetches index.json and its signature, verifies them against the public
@@ -24,10 +26,18 @@ skipped and listed. A bundle with version rows that fails a check is not used:
 the last good copy of it stays, and every report on a host of that release says
 so.
 
+When the trust directory has a key in only-add/, the part that a program has made
+and that may only add is fetched as well (docs/SPEC.md section 7.7). What is wrong
+with that part costs that part alone, and the output says it.
+
   --source <url-or-path>       https:// base URL, file:// URL or directory that holds index.json
   --trust <dir>                directory of trusted public keys, one JSON file per key
   --state <dir>                where the active set and the rollback floor are kept
   --max-content-age <duration> refuse content that is past its expiry and was generated longer ago than this
+  --added-source <url-or-path> where the part that may only add is (default: added/ in the source)
+  --only-added                 the source is the part that may only add, and nothing else is pulled.
+                               Exits 3 as well when a detection or a real test in it was not taken. For
+                               whoever delivers it
 
 status prints the stored sets as JSON. It exits 0 when a set is active and 2
 when none is.
@@ -55,6 +65,8 @@ func (a *app) contentPull(ctx context.Context, args []string) (int, error) {
 	source := fs.String("source", "", "")
 	trust := fs.String("trust", "", "")
 	state := fs.String("state", "", "")
+	added := fs.String("added-source", "", "")
+	alone := fs.Bool("only-added", false, "")
 	var maxAge age
 	fs.Var(&maxAge, "max-content-age", "")
 	rest, err := fs.parse(args)
@@ -69,7 +81,21 @@ func (a *app) contentPull(ctx context.Context, args []string) (int, error) {
 			return 0, usagef("--%s is required", f.name)
 		}
 	}
-	set, err := content.Pull(ctx, pullOptions(*source, *trust, *state, time.Duration(maxAge), a.now))
+	if *alone {
+		if *added != "" {
+			return 0, usagef("with --only-added the part is named by --source")
+		}
+		set, err := content.PullAdded(ctx, pullOptions(*source, "", *trust, *state, time.Duration(maxAge), a.now))
+		if err != nil {
+			return 0, err
+		}
+		describeSet(a.stdout, set)
+		if t := set.TestsInfo; len(set.Skipped)+len(t.Skipped)+len(t.Problems) > 0 {
+			return model.ExitContent, nil
+		}
+		return model.ExitOK, nil
+	}
+	set, err := content.Pull(ctx, pullOptions(*source, *added, *trust, *state, time.Duration(maxAge), a.now))
 	if err != nil {
 		return 0, err
 	}
@@ -80,9 +106,9 @@ func (a *app) contentPull(ctx context.Context, args []string) (int, error) {
 	return model.ExitOK, nil
 }
 
-func pullOptions(source, trust, state string, maxAge time.Duration, now func() time.Time) content.PullOptions {
+func pullOptions(source, added, trust, state string, maxAge time.Duration, now func() time.Time) content.PullOptions {
 	return content.PullOptions{
-		Source: source, TrustDir: trust, StateDir: state,
+		Source: source, AddedSource: added, TrustDir: trust, StateDir: state,
 		Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(),
 		MaxContentAge: maxAge, Now: now,
 	}
@@ -98,6 +124,9 @@ func describeSet(w io.Writer, set *content.Set) {
 	for _, s := range set.Skipped {
 		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
 	}
+	info := set.Info(set.Index.GeneratedAt)
+	describeAdded(w, info.Added)
+	describeTests(w, info.Tests)
 	bundles := set.Rows.Bundles()
 	if len(bundles) == 0 {
 		return
@@ -117,6 +146,38 @@ func describeSet(w io.Writer, set *content.Set) {
 		for _, l := range b.Skipped {
 			fmt.Fprintf(w, "    skipped %s line %d %s: %s\n", oneLine(b.Path), l.Line, oneLine(l.Name), oneLine(l.Reason))
 		}
+	}
+}
+
+// describeAdded says what became of the part that may only add. Nothing when it is off.
+func describeAdded(w io.Writer, a *model.AddedInfo) {
+	if a == nil {
+		return
+	}
+	if a.Status == model.BundleMissing {
+		fmt.Fprintf(w, "  automatic   none: %s\n", oneLine(a.Reason))
+		return
+	}
+	fmt.Fprintf(w, "  automatic   %d detections that no person has read, made %s, signed by %s, %d skipped\n", a.DetectionsLoaded, a.GeneratedAt.UTC().Format(time.RFC3339), a.KeyID, len(a.DetectionsSkipped))
+	if a.Status == model.BundleLastGood {
+		fmt.Fprintf(w, "    an older copy stays in use: %s\n", oneLine(a.Reason))
+	}
+	for _, s := range a.DetectionsSkipped {
+		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
+	}
+}
+
+// describeTests says what became of the real tests of both parts. Nothing when there are none.
+func describeTests(w io.Writer, t *model.TestsInfo) {
+	if t == nil {
+		return
+	}
+	fmt.Fprintf(w, "  real tests  %d loaded, %d of the part that only adds, %d skipped\n", t.Loaded, t.Added, len(t.Skipped))
+	for _, s := range t.Skipped {
+		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
+	}
+	for _, p := range t.Problems {
+		fmt.Fprintf(w, "    %s\n", oneLine(p))
 	}
 }
 

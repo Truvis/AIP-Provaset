@@ -369,24 +369,26 @@ func (t *tx) ContentsOfMachine(ctx context.Context, machineID string) (*core.Mac
 	return c, err
 }
 
-func (t *tx) ConditionsOfMachine(ctx context.Context, machineID string) ([]model.ConditionRead, error) {
+func (t *tx) GroundsOfMachine(ctx context.Context, machineID string) (g core.Grounds, err error) {
 	var packed []byte
-	err := t.db.QueryRowContext(ctx, "SELECT contents FROM machine_contents WHERE machine = (SELECT seq FROM machines WHERE id = ?)", machineID).Scan(&packed)
+	err = t.db.QueryRowContext(ctx, "SELECT at, contents FROM machine_contents WHERE machine = (SELECT seq FROM machines WHERE id = ?)", machineID).Scan(at{&g.At}, &packed)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return core.Grounds{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return g, err
 	}
 	data, err := unpack(packed)
 	if err != nil {
-		return nil, err
+		return g, err
 	}
-	var c struct {
+	var c struct { // nothing else of it is decoded
 		Conditions []model.ConditionRead `json:"conditions"`
+		Tried      []model.Tried         `json:"tried"`
 	}
 	err = json.Unmarshal(data, &c)
-	return c.Conditions, err
+	g.Conditions, g.Tried = c.Conditions, c.Tried
+	return g, err
 }
 
 func (t *tx) contentsOf(ctx context.Context, where string, arg any) (c *core.MachineContents, digest string, err error) {

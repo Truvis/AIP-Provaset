@@ -132,8 +132,20 @@ func VerifyIndex(indexBytes, sigBytes []byte, trusted []model.PublicKey) (keyID 
 // private key file in the trust directory is an error: a scanner host holds
 // public keys only. The published RFC 8032 test key that signs
 // testdata/vectors is refused, because its private half is public.
-func LoadTrust(dir string) ([]model.PublicKey, error) {
-	return loadKeys(dir, true)
+//
+// A key that may only add is refused here, under its own name and under any other. Those
+// keys are read by LoadTrustAdded.
+func LoadTrust(dir string) ([]model.PublicKey, error) { return trustedKeys(dir, true) }
+
+func trustedKeys(dir string, refuseTestKey bool) ([]model.PublicKey, error) {
+	keys, err := loadKeys(dir, refuseTestKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := keysApart(dir, keys); err != nil {
+		return nil, err
+	}
+	return keys, nil
 }
 
 // loadKeys reads the public key files in dir. refuseTestKey is true when the

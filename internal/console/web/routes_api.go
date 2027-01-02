@@ -236,6 +236,8 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/scans/{id}/changes", Access: viewer, Handler: s.answer(s.apiScanChanges),
 			Doc: Doc{Summary: "What a scan changed on findings", Query: parameters([]string{"kind: opened, changed, resolved, reopened, retired, not_fixed and other events. Repeat it for several"}, pageParameters), Answer: core.ScanChanges{}}},
 		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: viewer, Handler: s.scanReport, Doc: Doc{Summary: "The JSON report of the scanner (docs/API.md)", File: "application/json"}},
+		{Method: get, Pattern: "/api/v1/test-rules", Access: viewer, Handler: s.answer(s.apiTestRules), Doc: Doc{Summary: "Where real tests run. Without a rule, tests that only ask a machine run, and those that touch the program with the flaw do not", Answer: core.TestRules{}}},
+		{Method: post, Pattern: "/api/v1/test-rules", Access: operator, Handler: s.answer(s.apiSetTestRules), Doc: Doc{Summary: "Put other rules for real tests in the place of all of them. Checking less for good needs the role admin. Switching tests.touch on needs a person with the password and no API token", Body: TestRulesBody{}, Answer: core.TestRules{}}},
 		{Method: post, Pattern: "/api/v1/scans/{id}/cancel", Access: operator, Handler: s.answer(s.apiCancelScan), Doc: Doc{Summary: "Cancel a scan. No finding changes because of it", Answer: core.Scan{}}},
 
 		{Method: get, Pattern: "/api/v1/fixes", Access: viewer, Handler: s.answer(s.apiFixes),

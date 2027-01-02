@@ -27,7 +27,7 @@ type openRow struct {
 // others. What the scan saw of a program, and what a person has to do, is not among them.
 func openHere(list []model.ConditionRead) (open, rest []openRow) {
 	list = slices.DeleteFunc(slices.Clone(list), func(c model.ConditionRead) bool {
-		return slices.Contains([]string{model.ShapeInUse, model.ShapeCheck, model.ShapeNotSorted, model.ShapePerson}, c.Shape) || c.State == model.ConditionPerson
+		return slices.Contains([]string{model.ShapeInUse, model.ShapeCheck, model.ShapeNotSorted, model.ShapePerson, model.ShapeTried}, c.Shape) || c.State == model.ConditionPerson
 	})
 	slices.SortStableFunc(list, func(a, b model.ConditionRead) int {
 		step := func(c model.ConditionRead) int { return btoi(c.ShutBy != "" && c.Proven) }

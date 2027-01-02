@@ -1,0 +1,229 @@
+{
+  "schema_version": "1.0",
+  "test": "web-http2",
+  "test_version": 1,
+  "test_sha256": "11cafcaa4eb7a66ec66f6be8c14db130359856fcb77f31c3fed5533d58496921",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Debian 12, nginx before the repair, with http2",
+      "software": [
+        "nginx 1.22.1-9"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20231101T000000Z bookworm main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades nginx=1.22.1-9 nginx-common=1.22.1-9 openssl >/dev/null 2>&1",
+        "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lab.invalid -days 30 -keyout /etc/nginx/k.pem -out /etc/nginx/c.pem 2>/dev/null",
+        "echo 'server { listen 443 ssl http2; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; root /var/www/html; }' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "alert": [
+              "none"
+            ],
+            "alpn": [
+              "h2"
+            ],
+            "cipher": [
+              "TLS_AES_256_GCM_SHA384"
+            ],
+            "version": [
+              "1.3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same without http2",
+      "software": [
+        "nginx 1.22.1-9"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20231101T000000Z bookworm main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades nginx=1.22.1-9 nginx-common=1.22.1-9 openssl >/dev/null 2>&1",
+        "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lab.invalid -days 30 -keyout /etc/nginx/k.pem -out /etc/nginx/c.pem 2>/dev/null",
+        "echo 'server { listen 443 ssl; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; root /var/www/html; }' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "alert": [
+              "none"
+            ],
+            "alpn": [
+              "http/1.1"
+            ],
+            "cipher": [
+              "TLS_AES_256_GCM_SHA384"
+            ],
+            "version": [
+              "1.3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "open",
+      "name": "The same with http2, asked in a scan over ssh",
+      "software": [
+        "nginx 1.22.1-9"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20231101T000000Z bookworm main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades nginx=1.22.1-9 nginx-common=1.22.1-9 openssl >/dev/null 2>&1",
+        "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lab.invalid -days 30 -keyout /etc/nginx/k.pem -out /etc/nginx/c.pem 2>/dev/null",
+        "echo 'server { listen 443 ssl http2; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; root /var/www/html; }' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "alert": [
+              "none"
+            ],
+            "alpn": [
+              "h2"
+            ],
+            "cipher": [
+              "TLS_AES_256_GCM_SHA384"
+            ],
+            "version": [
+              "1.3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "Debian 12 with every update, with http2",
+      "software": [
+        "nginx 1.22.1-9+deb12u12"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends nginx openssl >/dev/null 2>&1",
+        "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lab.invalid -days 30 -keyout /etc/nginx/k.pem -out /etc/nginx/c.pem 2>/dev/null",
+        "echo 'server { listen 443 ssl http2; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; root /var/www/html; }' > /etc/nginx/sites-enabled/default && nginx",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "alert": [
+              "none"
+            ],
+            "alpn": [
+              "h2"
+            ],
+            "cipher": [
+              "TLS_AES_256_GCM_SHA384"
+            ],
+            "version": [
+              "1.3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "HAProxy with HTTP/2 on Debian 12, which the flaw never touched",
+      "software": [
+        "haproxy 2.6.12-1+deb12u4"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends haproxy openssl >/dev/null 2>&1 && mkdir -p /etc/nginx",
+        "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lab.invalid -days 30 -keyout /etc/nginx/k.pem -out /etc/nginx/c.pem 2>/dev/null",
+        "cat /etc/nginx/c.pem /etc/nginx/k.pem > /etc/haproxy/lab.pem",
+        "printf 'defaults\\n mode http\\n timeout client 5s\\n timeout server 5s\\n timeout connect 5s\\nfrontend f\\n bind *:443 ssl crt /etc/haproxy/lab.pem alpn h2,http/1.1\\n http-request deny\\n' > /tmp/h.cfg && haproxy -D -f /tmp/h.cfg",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "tls": {
+          "outcome": "answered",
+          "fields": {
+            "alert": [
+              "none"
+            ],
+            "alpn": [
+              "h2"
+            ],
+            "cipher": [
+              "TLS_AES_256_GCM_SHA384"
+            ],
+            "version": [
+              "1.3"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "row": [
+    {
+      "state": "Debian 12, nginx before the repair, with http2",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/nginx/error.log",
+        "/var/log/nginx/access.log"
+      ],
+      "lines": [],
+      "alarming": 0
+    },
+    {
+      "state": "The same without http2",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/nginx/error.log",
+        "/var/log/nginx/access.log"
+      ],
+      "lines": [],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 1,
+    "commands": 0,
+    "sent_bytes": 1676,
+    "received_bytes": 1983,
+    "median_ms": 5.16,
+    "target_cpu_ms": 3.29,
+    "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
+  },
+  "not_proven": [
+    "Tomcat, H2O, Varnish and the other servers with the flaw. The same hello asks them",
+    "Names of servers (SNI) for which only some have HTTP/2. The scanner asks with the name of its target, or without one",
+    "How many requests nginx takes on one connection (keepalive_requests), on which the harm depends"
+  ]
+}

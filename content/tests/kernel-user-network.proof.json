@@ -1,0 +1,289 @@
+{
+  "schema_version": "1.0",
+  "test": "kernel-user-network",
+  "test_version": 1,
+  "test_sha256": "375de85bb08e82acc657620111b491aa4a18ffd99fdaf50ba8c682dea14a6ded",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Debian 12 with the kernel of October 2023, as it comes",
+      "software": [
+        "6.1.0-13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.55-1 (2023-09-29)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-old"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with kernel.unprivileged_userns_clone=0",
+      "software": [
+        "6.1.0-13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.55-1 (2023-09-29)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-old",
+        "sysctl -w kernel.unprivileged_userns_clone=0"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EPERM"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with user.max_user_namespaces=0",
+      "software": [
+        "6.1.0-13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.55-1 (2023-09-29)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-old",
+        "sysctl -w kernel.unprivileged_userns_clone=1 user.max_user_namespaces=0"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "ENOSPC"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "Debian 12 with its newest kernel, as it comes",
+      "software": [
+        "6.1.0-61-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.197-1 (2026-12-30)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-new"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "A container whose kernel is that of its host and of nobody that the content knows",
+      "software": [
+        "6.18.44-fc-v5796"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "note": "The kernel of this host gives an account a network of its own. The machine has no kernel of Debian, so no flaw is found and a scan does not ask."
+    }
+  ],
+  "row": [
+    {
+      "state": "Debian 12 with the kernel of October 2023, as it comes",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "journalctl --no-pager -o short-iso -b"
+      ],
+      "lines": [
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): deprecated reading of user environment enabled",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Received disconnect from ADDRESS port N:N: disconnected by user",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Disconnected from user root ADDRESS port N",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user root",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user scan(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user scan",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for root from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user root(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        }
+      ],
+      "alarming": 0
+    },
+    {
+      "state": "The same with kernel.unprivileged_userns_clone=0",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "journalctl --no-pager -o short-iso -b"
+      ],
+      "lines": [
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): deprecated reading of user environment enabled",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Received disconnect from ADDRESS port N:N: disconnected by user",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Disconnected from user root ADDRESS port N",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user root",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user scan(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user scan",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for root from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user root(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        }
+      ],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 0,
+    "commands": 3,
+    "sent_bytes": 103,
+    "received_bytes": 1478,
+    "median_ms": 980.33,
+    "target_cpu_ms": null,
+    "how": "median of 200 runs in an emulated virtual machine, where processor time says nothing"
+  },
+  "not_proven": [
+    "Red Hat and SUSE, where user.max_user_namespaces shuts it",
+    "Ubuntu from 23.10 on with its limit by AppArmor. There the question is not put, because each try leaves a line with DENIED in the log of the kernel",
+    "Programs with a profile of AppArmor or SELinux of their own, and containers that may do more than an account"
+  ]
+}

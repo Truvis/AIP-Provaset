@@ -183,22 +183,71 @@ func TestAnotherBuildIsNotRead(t *testing.T) {
 	}
 }
 
-// A door that a real test went through is open, whatever the settings say. Nothing that a
-// test says can shut one.
+// A door that a real test went through is open, whatever the settings say, when a person has
+// read the test. Nothing that a test says can shut one.
 func TestAnOpenDoorCountsMore(t *testing.T) {
 	file := testFile(t)
-	findings := []model.Finding{finding("CVE-2099-0001", nil), finding("CVE-2099-0008", nil)}
-	j := New(file, machine("1", "1", "1", ""), nil)
-	j.Open("a-proven", "an account has loaded a program")
-	read := j.Mark(findings)
-	if a := findings[0].Applies; a.Answer != model.AnswerYes {
-		t.Errorf("the door was open: %+v", a)
+	const seen = "an account has loaded a program"
+	for _, c := range []struct {
+		what   string
+		a      string // what kernel.a says
+		open   Opened
+		answer model.Answer
+		state  model.ConditionState
+		read   string
+		why    string
+	}{
+		{what: "a setting says shut, and a read test got in", a: "1", open: Opened{Door: "a-proven", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
+		{what: "the same with a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerNotChecked, state: model.ConditionNotRead, read: "`a-proven 1` was read, and a test that no person has read got in: " + seen},
+		{what: "nobody could read the setting", a: "", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: seen},
+		{what: "another door", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true}, answer: model.AnswerProtected, state: model.ConditionNotThere, read: "`a-proven 1`"},
+		{what: "the flaw itself has answered", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerYes, state: model.ConditionNotThere, read: "`a-proven 1`", why: seen},
+		{what: "it has answered to a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerNotChecked, state: model.ConditionNotThere, read: "`a-proven 1`", why: "A test that no person has read got in, and what was read says no"},
+		{what: "the same, and nothing says no", a: "", open: Opened{Door: "a-proven", Seen: seen, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerYes, state: model.ConditionNotRead, read: "This account may not read it.", why: seen},
+	} {
+		findings := []model.Finding{finding("CVE-2099-0001", nil), finding("CVE-2099-0008", nil)}
+		j := New(file, machine(c.a, "1", "1", ""), nil)
+		j.Open(c.open)
+		read := j.Mark(findings)
+		a := findings[0].Applies
+		if a.Answer != c.answer || c.why != "" && a.Why != c.why {
+			t.Errorf("%s: %+v, want %s: %s", c.what, a, c.answer, c.why)
+		}
+		i := slices.IndexFunc(read, func(x model.ConditionRead) bool { return x.ID == "a-proven" })
+		if i < 0 || read[i].State != c.state || read[i].Read != c.read {
+			t.Errorf("%s: the condition is %+v", c.what, read)
+		}
+		if a := findings[1].Applies; a.Answer != model.AnswerNotInUse {
+			t.Errorf("%s: another flaw is not opened by it: %+v", c.what, a)
+		}
 	}
-	if read[0].ID != "a-proven" || read[0].State != model.ConditionThere || read[0].Read != "an account has loaded a program" {
-		t.Errorf("%+v", read[0])
-	}
-	if a := findings[1].Applies; a.Answer != model.AnswerNotInUse {
-		t.Errorf("another door is not opened by it: %+v", a)
+}
+
+// A detection that no person has read and a line of the content that persons have read can say
+// the opposite. Then nobody knows, and neither of them wins.
+func TestACheckThatNobodyHasRead(t *testing.T) {
+	file := testFile(t)
+	for _, c := range []struct {
+		what   string
+		id     string
+		auto   bool
+		use    *model.Use
+		answer model.Answer
+		why    string
+	}{
+		{"read by persons", "CVE-2099-0001", false, nil, model.AnswerYes, ""},
+		{"read by nobody, against a setting that is proven to shut it", "CVE-2099-0001", true, nil, model.AnswerNotChecked, "A check that no person has read says yes, and what was read says no"},
+		{"read by nobody, and the content says nothing about the flaw", "CVE-2099-9999", true, nil, model.AnswerYes, ""},
+		{"this kernel does not have the part", "CVE-2099-0001", true, &model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: "net/x"}, model.AnswerNotInUse, ""},
+	} {
+		f := finding(c.id, c.use)
+		f.Basis = model.BasisConditionMet
+		if c.auto {
+			f.Automatic = &model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "It is on"}
+		}
+		if a := New(file, machine("1", "1", "1", ""), nil).Of(&f); a.Answer != c.answer || c.why != "" && a.Why != c.why {
+			t.Errorf("%s: %+v, want %s", c.what, a, c.answer)
+		}
 	}
 }
 

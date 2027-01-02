@@ -1,0 +1,22 @@
+Name        : webmin
+Version     : 1.881
+Release     : 1
+Architecture: noarch
+Install Date: Fri Dec 25 04:25:40 2026
+Group       : System/Tools
+Size        : 79779142
+License     : Freeware
+Signature   : DSA/SHA1, Fri Mar 16 04:33:07 2018, Key ID d97a3ae911f63c51
+Source RPM  : webmin-1.881-1.src.rpm
+Build Date  : Fri Mar 16 04:23:12 2018
+Build Host  : fudu.home
+Relocations : (not relocatable)
+Vendor      : Jamie Cameron
+Summary     : A web-based administration interface for Unix systems.
+Description :
+A web-based administration interface for Unix systems. Using Webmin you can
+configure DNS, Samba, NFS, local/remote filesystems and more using your
+web browser.
+
+After installation, enter the URL http://localhost:10000/ into your
+browser and login as root with your root password.

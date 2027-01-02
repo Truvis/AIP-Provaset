@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "id": "kernel-bpf",
+  "version": 1,
+  "title": "May accounts load BPF programs?",
+  "door": "bpf-for-accounts",
+  "class": "asks",
+  "at": {
+    "place": "machine"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2099-0002",
+      "alone": true,
+      "needs": "bpf() for accounts",
+      "source": {
+        "url": "https://example.org/advisory",
+        "quote": "unprivileged users can load programs"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "shell",
+      "command": "id"
+    }
+  ],
+  "open_when": {
+    "field": "ask.answer",
+    "has": [
+      "taken"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.answer",
+    "has": [
+      "refused"
+    ]
+  },
+  "says": {
+    "open": "Open.",
+    "shut": "Shut."
+  },
+  "examples": [
+    {
+      "name": "a",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "b",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EPERM"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "c",
+      "answers": {
+        "ask": {
+          "outcome": "not-asked",
+          "why": "root"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://example.org/advisory"
+      }
+    ]
+  }
+}

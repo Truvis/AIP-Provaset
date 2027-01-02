@@ -1,0 +1,18 @@
+Package: inetutils-ping
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 213
+Maintainer: Guillem Jover <guillem@debian.org>
+Architecture: amd64
+Source: inetutils
+Version: 2:2.4-2+deb12u1
+Provides: ping
+Depends: libc6 (>= 2.34), netbase
+Conflicts: ping
+Description: ICMP echo tool
+ Ping uses ICMP to send out echo requests, and uses the reply packets to
+ calculate latency between the sending and the destination hosts.
+ .
+ This is the portable GNU implementation of ping.
+Homepage: https://www.gnu.org/software/inetutils/

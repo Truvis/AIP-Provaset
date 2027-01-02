@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.0",
+  "id": "web-writes",
+  "version": 1,
+  "title": "Does the server take files from everybody?",
+  "door": "web-server-takes-files",
+  "class": "asks",
+  "at": {
+    "place": "web",
+    "programs": [
+      "java"
+    ],
+    "ports": [
+      8080
+    ],
+    "address": "10.0.0.1"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2099-0001",
+      "alone": false,
+      "needs": "PUT has to be allowed",
+      "source": {
+        "url": "https://example.org/advisory",
+        "quote": "writes enabled for the default servlet"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "http",
+      "method": "OPTIONS",
+      "path": "/"
+    }
+  ],
+  "open_when": {
+    "field": "ask.allow",
+    "has": [
+      "PUT"
+    ]
+  },
+  "shut_when": {
+    "all": [
+      {
+        "field": "ask.allow",
+        "has": [
+          "GET"
+        ]
+      },
+      {
+        "field": "ask.allow",
+        "has_none": [
+          "PUT"
+        ]
+      }
+    ]
+  },
+  "says": {
+    "open": "The server takes files from everybody.",
+    "shut": "The server says that it takes no files."
+  },
+  "examples": [
+    {
+      "name": "writes on",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "200"
+            ],
+            "allow": [
+              "GET",
+              "PUT"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "writes off",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "200"
+            ],
+            "allow": [
+              "GET",
+              "HEAD"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "no header",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "200"
+            ],
+            "allow": [
+              "none"
+            ]
+          }
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://example.org/advisory"
+      }
+    ]
+  }
+}

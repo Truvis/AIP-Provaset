@@ -102,6 +102,8 @@ type vulnHost struct {
 	Not                   string // why what stands here is not from today
 	Flaw                  string
 	Needs                 string // what somebody needs to use this flaw
+	Tried                 []TriedRow
+	Against               string // why it is open although a test got in
 	Others                []vulnOther
 }
 
@@ -680,7 +682,12 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		if total > 1 && h.Flaw != "" {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
-		x.Needs = h.Applies.Needs
+		x.Needs, x.Against = h.Applies.Needs, triedAgainst(h.Applies)
+		one := ""
+		if total == 1 {
+			one = h.Flaw
+		}
+		x.Tried = triedRows(now, h.Tried, one)
 		for _, y := range h.Others {
 			z := vulnOther{Answer: y.Answer, Text: core.Visible(y.ID, 60), Why: y.Why, Keep: core.Visible(y.Keep, 200)}
 			if y.ID == "" {

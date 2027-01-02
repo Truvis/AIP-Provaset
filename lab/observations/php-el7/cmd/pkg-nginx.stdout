@@ -1,0 +1,20 @@
+Name        : nginx
+Epoch       : 1
+Version     : 1.16.1
+Release     : 1.el7.ngx
+Architecture: x86_64
+Install Date: Fri Dec 25 05:21:33 2026
+Group       : System Environment/Daemons
+Size        : 2811768
+License     : 2-clause BSD-like license
+Signature   : RSA/SHA1, Tue Aug 13 16:16:59 2019, Key ID abf5bd827bd9bf62
+Source RPM  : nginx-1.16.1-1.el7.ngx.src.rpm
+Build Date  : Tue Aug 13 15:04:33 2019
+Build Host  : centos74-amd64-builder-builder.gnt.nginx.com
+Relocations : (not relocatable)
+Vendor      : Nginx, Inc.
+URL         : http://nginx.org/
+Summary     : High performance web server
+Description :
+nginx [engine x] is an HTTP and reverse proxy server, as well as
+a mail proxy server.

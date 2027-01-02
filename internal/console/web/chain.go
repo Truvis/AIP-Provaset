@@ -463,6 +463,12 @@ func newChain(in chainInput) []ChainLink {
 	gap, stop := false, false
 	c := ChainLink{Name: "Condition", Tone: live}
 	switch {
+	case f.Basis == model.BasisTriedOpen:
+		c.State, c.Text = "Tried, and open.", core.TriedOpen(r)
+		if exposure != nil {
+			c.Quote = said(exposure)
+		}
+		c.Reads, c.Also = readings(condition, missing, eco)
 	case exposure == nil:
 		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The detection names no setting that would prevent it."
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
@@ -502,6 +508,8 @@ func newChain(in chainInput) []ChainLink {
 		m.Quote = said(&x.Condition)
 		m.Reads, m.Also = readings(prevents, nil, eco)
 		switch {
+		case f.Basis == model.BasisTriedOpen && len(r.MitigationsApplied) > 0:
+			m.State, m.Text = "In place.", core.SetAndOpen
 		case f.Basis == model.BasisMitigationApplied:
 			m.State, m.Text, m.Tone = "In place.", cmp.Or(short(x.Met), shortly(x.Description)), "stop1"
 			after = "off"

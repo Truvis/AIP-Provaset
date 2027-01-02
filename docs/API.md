@@ -32,6 +32,8 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/kernelparts` | In which part of the kernel each flaw is: reading the file of the content, and the answer for one machine (section 8.3) |
 | `internal/inuse` | What a machine does with the thing that a flaw is in, and the list of what it runs and has (section 8.3) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
+| `internal/realtest`, `internal/realtest/ask` | Real tests: form, lint and rule, and the steps that are sent (docs/REAL_TESTS.md) |
+| `internal/policy` | The rules for which function is on for which machine |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
 | `cmd/provaset` | Command line, the `run` loop and its configuration |
@@ -580,6 +582,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
 - `SSHHostKey` runs before authentication. An error ends the connection before the server learns the user name or a key, and the error of `Open` wraps it. With it no host certificate is asked for, so the key is always a plain one. Together with `SSHInsecureHostKey` it is an error.
 - `OpenOptions` can hold a private key through `SSHSigner`. Never print it.
+- `Product[name].Others` holds the versions of further programs of a product in the known places. `product.<name>.others` is listed as unknown when there is one whose version cannot be read.
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
 
 ## 8. `internal/content`

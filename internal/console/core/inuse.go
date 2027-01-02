@@ -97,6 +97,52 @@ type MachineContents struct {
 	Users []PackageUsers `json:"users,omitempty"`
 	// Conditions are what the flaws of the machine take, each once, with what was read.
 	Conditions []model.ConditionRead `json:"conditions,omitempty"`
+	// Tried are the real tests that were meant for it (docs/REAL_TESTS.md): what was asked and
+	// what the machine answered. Their time is that of the scan, so that two scans with the same
+	// answers are equal.
+	Tried []model.Tried `json:"tried,omitempty"`
+}
+
+// Grounds are what the answers of a machine rest on: a part of its contents, for a page with many
+// machines.
+type Grounds struct {
+	// At is the time of the scan that read it.
+	At         time.Time
+	Conditions []model.ConditionRead
+	Tried      []model.Tried
+}
+
+// TriedFor are the real tests that answer for one of these flaws, each with the flaws of the list
+// alone. One that got through comes first, and one that was not possible last.
+func (g Grounds) TriedFor(flaws ...string) []model.Tried {
+	var out []model.Tried
+	for _, t := range g.Tried {
+		t.Flaws = slices.DeleteFunc(slices.Clone(t.Flaws), func(id string) bool { return !slices.Contains(flaws, id) })
+		if len(t.Flaws) > 0 {
+			t.At = g.At
+			out = append(out, t)
+		}
+	}
+	SortTried(out)
+	return out
+}
+
+// All are all tests in the order of a page.
+func (g Grounds) All() []model.Tried {
+	out := slices.Clone(g.Tried)
+	for i := range out {
+		out[i].At = g.At
+	}
+	SortTried(out)
+	return out
+}
+
+// SortTried puts the tests that got through first, and those that were not possible last.
+func SortTried(list []model.Tried) {
+	order := []model.TryResult{model.TryOpen, model.TryShut, model.TryNotChecked}
+	slices.SortStableFunc(list, func(a, b model.Tried) int {
+		return cmp.Or(slices.Index(order, a.Result)-slices.Index(order, b.Result), strings.Compare(a.Title, b.Title))
+	})
 }
 
 // Condition returns one of them.
@@ -145,10 +191,14 @@ type PackageUsers struct {
 
 // ContentsOf takes them from the entry of a machine in the report of a scan.
 func ContentsOf(tr *model.TargetReport, scanID string, at time.Time) *MachineContents {
-	if tr == nil || tr.Inventory == nil && len(tr.Conditions) == 0 {
+	if tr == nil || tr.Inventory == nil && len(tr.Conditions) == 0 && len(tr.Tried) == 0 {
 		return nil
 	}
 	c := &MachineContents{Measured: tr.Inventory != nil, At: at, ScanID: scanID, Inventory: tr.Inventory, Conditions: tr.Conditions}
+	for _, t := range tr.Tried {
+		t.At, t.TookMS = time.Time{}, 0
+		c.Tried = append(c.Tried, t)
+	}
 	for _, t := range tr.ToFix {
 		u := PackageUsers{t.Package, t.How, t.Part, t.Places, t.Programs, t.Reach, t.Restart, t.ShutBy}
 		if t.Package != "" && (u.How != "" || len(u.Places) > 0 || len(u.Programs) > 0 || u.Reach != "" || u.Restart != "" || len(u.ShutBy) > 0) && !slices.ContainsFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package }) {
@@ -385,8 +435,9 @@ type InUseReader interface {
 	CountToDo(ctx context.Context, f FindingFilter) (ToFixCounts, error)
 	// ContentsOfMachine returns nil when nothing was read yet.
 	ContentsOfMachine(ctx context.Context, machineID string) (*MachineContents, error)
-	// ConditionsOfMachine are MachineContents.Conditions alone, for a page with many machines.
-	ConditionsOfMachine(ctx context.Context, machineID string) ([]model.ConditionRead, error)
+	// GroundsOfMachine are the conditions and the real tests of MachineContents alone, for a page
+	// with many machines.
+	GroundsOfMachine(ctx context.Context, machineID string) (Grounds, error)
 	ContentsChanges(ctx context.Context, machineID string, page Page) (List[ContentsChanges], error)
 }
 

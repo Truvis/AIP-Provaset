@@ -477,6 +477,7 @@ func (s findings) Get(ctx context.Context, p core.Principal, id string) (core.Fi
 	}
 	out := core.FindingDetail{Finding: w.is(f), Result: f.result, Detection: load().detections[f.DetectionID]}
 	out.Conditions = core.Taken(w.conditionsOf(f.machine), f.Applies)
+	out.Tried = core.Grounds{At: f.machine.LastGoodScanAt, Tried: w.triedOn(f.machine)}.TriedFor(f.DetectionID)
 	for _, x := range w.exceptions {
 		if x.ID == f.ExceptionID && x.InForce(w.now()) {
 			out.Exception = &x.Exception

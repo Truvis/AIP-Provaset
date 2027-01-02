@@ -70,7 +70,7 @@ func verdicts(tr model.TargetReport) map[string]model.Verdict {
 
 func TestSampleContentLoads(t *testing.T) {
 	set := samples(t)
-	if len(set.Detections) != 7 || len(set.Skipped) != 0 {
+	if len(set.Detections) < 7 || len(set.Skipped) != 0 { // samples fails when a file cannot be read
 		t.Fatalf("%d sample detections load, %d skipped: %+v", len(set.Detections), len(set.Skipped), set.Skipped)
 	}
 }
@@ -310,12 +310,13 @@ func TestOfflineProductVerdicts(t *testing.T) {
 		"rootfs:/without": {offline: true, files: base},
 		"rootfs:/with":    {offline: true, files: withNginx},
 	}}
-	rep := run(t, samples(t), l, []string{"rootfs:/without", "rootfs:/with"})
+	set := samples(t)
+	rep := run(t, set, l, []string{"rootfs:/without", "rootfs:/with"})
 	if f := findingOf(rep.Targets[0], id); f != nil {
 		t.Errorf("without nginx: %s, want not_applicable (not listed)", f.Verdict)
 	}
-	if got := rep.Targets[0].Counts; got.NotApplicable != 7 {
-		t.Errorf("without nginx: counts %+v, want 7 not_applicable", got)
+	if got := rep.Targets[0].Counts; got.NotApplicable != len(set.Detections) {
+		t.Errorf("without nginx: counts %+v, want %d not_applicable", got, len(set.Detections))
 	}
 	f := findingOf(rep.Targets[1], id)
 	if f == nil || f.Verdict != model.VerdictVersionUnknown || !reflect.DeepEqual(f.MissingFacts, []string{"product.nginx"}) {

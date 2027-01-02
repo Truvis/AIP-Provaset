@@ -124,7 +124,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 
 | | Threat | Control | Gap |
 | --- | --- | --- | --- |
-| S | A modified binary or image is run | | The binary and the image are not signed and carry no build provenance |
+| S | A modified binary or image is run | The images are built by GitHub from the branch `main` only, in a job that no pull request can start, with a signed proof of where they come from. The scripts take an image only when it names the checksum of the source code of the checkout, and build it themselves otherwise (`--build` always does) | The scripts trust GitHub and its registry as they do for `git clone`, and do not check the signed proof. Whoever can write to `main` or to the package can publish an image. A binary that is built by hand is not signed |
 | T | The state directory is edited to swap content or reset the rollback floor | Files of the active set are checked against the stored index hashes when they are loaded | The state directory is trusted storage. Protect it with file permissions. The image keeps it in a volume owned by uid 65532 |
 | R | A report cannot be tied to the content that produced it | Every report records scanner version, content version and age, verified and stale flags, the strict flag, and detections loaded, evaluated and skipped | Reports are not signed |
 | I | A report or a facts dump exposes host secrets | No collector returns raw file content. `kv` holds parsed keys and tokens, `file` holds metadata. The facts with `keys` return only the settings a detection names, a secret one only as set or not set, and remove the credentials that programs accept inside other values: in URLs, connection strings, JSON, authentication headers, command lines, `cache_peer` lines and Postfix tables. A variable whose name says that it holds a secret is not filled in. Two lab fixtures have a marker in such fields, and the harness searches every output for it. Paths are limited to an allowlist. `/etc/shadow`, `/etc/gshadow`, SSH host private keys and files ending `.key` or `.pem` are always denied, and the deny list is checked again on the path a symlink resolves to | A configuration file under an allowed path can hold a password as an ordinary value. Values whose key names a secret are replaced, by a list of names and forms that is not complete. If content requests such a file, other tokens can appear as evidence. Reviewers must reject `kv` requests for files that hold secrets. `provaset facts` prints nginx directives with their arguments, a report never does. For facts that others will read, `--without-values` leaves out the values of all settings, and the file that `scripts/collect-results.sh` packs is made with it |
@@ -207,6 +207,23 @@ New since 2026-12-26. `docs/research/platforms/windows-ssh.md` has the reasons a
 
 An attacker looked at this way on 26 December 2026. What he found and what became of it stands in `docs/REVIEW.md`, "Windows over SSH".
 
+### 2.11 Real tests
+
+The scanner sends questions that come from signed content ([REAL_TESTS.md](REAL_TESTS.md), section 1 has the threats T1 to T10 with their controls and tests). In short:
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| E | Whoever has a signing key lets the scanner run what they like on every machine | A test holds no command, no address, no header and no bytes. It picks from a closed list of steps, and the engine builds what is sent. Its path for a web server may hold no action word, no query and no way up, and for a test that no person has read it is one of a closed list. The same question is put once for a machine | The worst that is left: many harmless questions, inside of the limits. For a test that a person has read, a GET for a page that does something although it should not |
+| E | The key of the daily run sends unusual input to every machine | The engine refuses the class `touches` from content that no person has read, and computes the class itself. A tag that switches `touches` on needs the same right as the rule | |
+| D | The key of the daily run pushes the tests of persons out | Its tests go last, and a test that was taken back stays so when the file that says it is missing | |
+| T | A test hides a flaw | No result closes a finding or lowers it. "Shut" stands beside it | A person can read "shut" as "safe". The text says for whom and from where, and the engine refuses sentences with words of calm |
+| T | A machine answers in a way that breaks the reader | Each answer has a limit in bytes and time and one form that it has to have. Anything else is "not checked". The readers have fuzz tests | |
+| S | A test for one machine reaches another one through a shared address or a jump host | The address that the machine itself saw in the login has to be the one that was dialled, and the machine has to say that a server listens there | A proxy that passes one port on to another machine is not recognised. When the machine does not name the program on the port, the result says so and changes no answer |
+| D | The questions stop a server that is easily disturbed | One connection for a step, five in ten minutes, a rest between them, ports of machine controls and printers never, each test tried 200 times in a row before it is released | Tried on Debian with ten programs and four kernels, and on no appliance |
+| R | An administrator sees strange requests and nobody can say what they were | Each result has the time, what was sent and what came back, and the log of the scan has a line for it | |
+
+**The proof of a test is a file beside it, and whoever writes the test writes the file.** GitHub checks that it fits to the test and is complete, and does not repeat it. `lab/realtests/prove.py` makes it again in some minutes.
+
 ## 3. The scanner's verification order
 
 The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `provaset content pull` then exits with code 3, and `provaset run` keeps the set it already has and tries again at the next interval.
@@ -218,6 +235,7 @@ The order is part of the contract (`docs/SPEC.md` section 7). Each step has a ne
 | 3 | Compare `expires_at` with the clock | Expired content is not rejected. It is used, marked stale in every report, and strict mode is forced. With `--max-content-age` set, stale content generated longer ago than that is refused |
 | 4 | For each entry: fetch the file, check size and sha256 before parsing, then validate against the schema and lint it | That detection is skipped and listed in the report. The pull continues |
 | 5 | Run the embedded tests of every detection in the new set. Activate the set atomically and keep the previous one as last known good | A detection whose tests fail is skipped. If activation fails, the previous set stays active |
+| 5a | Fetch `real-tests.json` and its signature. Verify, then compare the digest of the index that it names, then lint every test and run its examples | The tests are not used, and the report says why. Detections and rows are not touched |
 | 6 | Record content version, content age and the detections loaded, evaluated and skipped in every report | |
 
 Why this order:
@@ -248,7 +266,7 @@ The prototype proves the mechanics: detached signature, verify before parse, rol
 | Freeze and withholding | Bounded only by `expires_at` | A short-lived timestamp role exposes an origin that stops serving new content |
 | Transparency | Git history on one host | A public append-only release log |
 | Approval | One reviewer, if branch protection is configured. One person for version data, by decision of the product owner | Two-person approval, and fixtures written by someone other than the author for anything that can lower a finding |
-| Build provenance | None. Binary and image are unsigned | Signed build provenance for engine and content through the same chain, because a new fact type needs an engine release |
+| Build provenance | The images on `ghcr.io/truvis/provaset` have a signed proof (`gh attestation verify`), which no script checks. The binary alone has none | Signed build provenance for engine and content through the same chain, because a new fact type needs an engine release |
 | Origins | One | At least two independent origins |
 | Staging | Every scanner takes new content at its next pull | Rings, delay, pin and pause per channel. Revocations cannot be delayed or paused |
 | Content that loads but is wrong | Embedded tests and the self-test | Replay of verdict changes on reference fact stores before release, and a change budget that holds a release clearing more than a set share of open findings |

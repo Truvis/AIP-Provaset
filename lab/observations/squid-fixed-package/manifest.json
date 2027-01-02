@@ -1,0 +1,155 @@
+{
+  "fixture": "squid-fixed-package",
+  "family": "debian",
+  "proves": "fixed package with email_err_data on",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-squid",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "squid"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-squid.stdout"
+    },
+    {
+      "name": "pkg-squid-common",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "squid-common"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-squid-common.stdout"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 0,
+      "note": "the command in the SPEC fact catalogue",
+      "stdout": "cmd/ss-lntu.stdout"
+    },
+    {
+      "name": "ss-lntup",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntup"
+      ],
+      "exit_code": 0,
+      "note": "with process names (needs root)",
+      "stdout": "cmd/ss-lntup.stdout"
+    },
+    {
+      "name": "systemctl-is-enabled-squid.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "squid.service"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "systemctl is not installed in this fixture; enabled comes from the symlinks, active is unknown"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "unit-file-squid.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/squid.service\" ] && echo \"$p/squid.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-squid.service.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 123069,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/squid/squid.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 124,
+      "type": "regular file",
+      "copy": "files/etc/squid/squid.conf"
+    },
+    {
+      "path": "/etc/squid/conf.d/debian.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 230,
+      "type": "regular file",
+      "copy": "files/etc/squid/conf.d/debian.conf"
+    },
+    {
+      "path": "/etc/sysconfig/squid",
+      "exists": false
+    }
+  ]
+}

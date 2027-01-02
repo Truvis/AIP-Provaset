@@ -32,7 +32,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -40,16 +42,16 @@ import (
 	"sync"
 	"time"
 
-	"provaset/internal/applies"
 	"provaset/internal/collect"
 	"provaset/internal/content"
 	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/eval"
-	"provaset/internal/inuse"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 	"provaset/internal/probe"
-	"provaset/internal/report"
+	"provaset/internal/realtest"
+	"provaset/internal/realtest/ask"
 	"provaset/internal/rows"
 )
 
@@ -191,6 +193,29 @@ type Options struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
+	// NoTests switches every real test off for this scan (docs/REAL_TESTS.md).
+	NoTests bool
+	// Rules say where real tests run. Nil means the built-in values: tests that ask are on,
+	// and those that touch are off.
+	Rules *policy.Rules
+	// Subject tells what the caller knows about a target for the rules: its tags, its kind
+	// and its address. Nil means nothing but the target itself.
+	Subject func(target string) policy.Subject
+	// Dial opens the connections of real tests to web addresses. Tests about a machine with
+	// ssh:// go through Open.Dial. When HTTPClient is set and Dial is not, no real test asks a
+	// web address: the caller limits where the scanner may connect to, and gave no way.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// Lookup finds the addresses of a name for real tests, those alone that the scanner may
+	// connect to. Nil means the resolver of the system.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// OnTried, when set, is called for every real test that was meant for a target, also for
+	// one that was not run.
+	OnTried func(target string, t model.Tried)
+
+	// testLedger and testRest replace the shared ledger of connections and the rest between
+	// two of them in tests of this package.
+	testLedger *ask.Ledger
+	testRest   time.Duration
 	// openTransport and runProbes replace collect.Open and probe.Ask in this
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
@@ -204,6 +229,7 @@ type Step int
 const (
 	StepRead  Step = iota + 1 // connected and logged in, the facts are read
 	StepCheck                 // the detections are evaluated
+	StepTry                   // real tests are made
 )
 
 func (s *scanner) step(target string, step Step) {
@@ -268,6 +294,8 @@ type scanner struct {
 	// data is the feed data of the content set. Nil when it has none, which
 	// every report then says.
 	data *rows.Data
+	// tests are the real tests of the content.
+	tests []realtest.Loaded
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
@@ -276,6 +304,13 @@ type scanner struct {
 	// skipped holds the detections of the index that could not be loaded, with
 	// the reason.
 	skipped map[string]string
+	// What the part of the content that may only add brings (added.go): its detections,
+	// those that could not be loaded, whether all of it is missing, and which ids the
+	// first part has settled.
+	added        []*model.Detection
+	addedSkipped map[string]string
+	addedLost    bool
+	settled      func(id string) bool
 }
 
 // evalFor returns the options for the detections on one target. The rows of its
@@ -339,6 +374,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
 	s.data, s.started, s.skipped = set.Rows, started, map[string]string{}
+	s.tests, _ = set.AllTests()
 	for _, x := range set.Skipped {
 		if !takenBack(set.Index, x.ID) {
 			s.skipped[x.ID] = x.Reason
@@ -347,6 +383,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	if opts.NoThreatReports {
 		s.data = s.data.WithoutThreatReports()
 	}
+	s.useAdded(set)
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
@@ -413,6 +450,7 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	defer cancel()
 	log := s.trace(target)
 	var found answers
+	var x *seen
 	switch tr.Transport {
 	case model.TransportHTTP:
 		s.web(tctx, &tr, &found, log)
@@ -425,25 +463,14 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 		case device.Understands(target):
 			s.device(tctx, &tr, &found, log)
 		default:
-			s.host(tctx, &tr, &found, log)
+			x = s.host(tctx, &tr, &found, log)
 		}
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
 	}
-	if tr.Error == "" && tr.ToFix == nil {
-		inuse.MarkSystems(tr.Findings)
-		tr.Conditions = applies.New(nil, &model.Facts{}, nil).Mark(tr.Findings)
-		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil, shuts(tr.Conditions))
-		said := map[string]*model.Finding{}
-		for i := range tr.Findings {
-			said[tr.Findings[i].ID] = &tr.Findings[i]
-		}
-		for _, r := range found {
-			if f := r.Finding; f != nil && said[f.ID] != nil {
-				f.InUse, f.Applies = said[f.ID].InUse, said[f.ID].Applies
-			}
-		}
+	if tr.Error == "" {
+		s.answers(&tr, found, x)
 	}
 	s.lacking(&tr)
 	if tr.Error == "" && s.opts.OnResult != nil {

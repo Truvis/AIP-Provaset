@@ -119,7 +119,7 @@ Field rules:
 - `exposure` and `mitigations[]`: CEL expressions over the variables in section 4. `origin` is `quoted` (the observable is stated by the vendor) or `model` (the observable was supplied by the author or model). Every item needs at least one evidence quote with its URL. Optional texts for people, of at most 120 characters: `met` and `not_met` say in a sentence what it means that the expression is true and that it is false, and a mitigation can name the `setting` that a person writes, the `file` it belongs in and its `side_effect`. Reports and the console show them. No verdict depends on them.
 - `validation.tier`: `T1` lab-validated on fixtures listed in `fixtures`; `T2` authoritative structured data only (no exposure logic); `T3` advisory-derived and reviewed; `draft` never released. `may_lower` may be true only for `T1` with a non-empty `approved_by`.
 - `provenance.authored_by`: `human` (a person wrote it), `pipeline` (provaforge assembled it from its own recorded stages) or `ai-assisted` (a model drafted it outside the pipeline). `provenance.reviewed_by` names the people who reviewed the detection. A detection counts as reviewed when it names at least one. Unreviewed detections are not released (section 9), and a report says for every finding whether its detection was reviewed.
-- `tests`: mandatory. At least one test expecting `exposed` and one expecting `not_affected`. If `exposure` or `mitigations` exist: at least one test for each of `affected_not_exposed` and `affected_exposure_unknown`. Test `facts` use the facts shape in section 4; `unknown` lists unknown paths.
+- `tests`: mandatory. At least one test expecting `exposed` and one expecting `not_affected`. If `exposure` or `mitigations` exist: at least one test for each of `affected_not_exposed` and `affected_exposure_unknown`. A condition of the form `{true: true}[...]` can only be true or unknown. Without mitigations it needs no test for `affected_not_exposed`. Test `facts` use the facts shape in section 4; `unknown` lists unknown paths.
 
 ## 4. Facts
 
@@ -210,8 +210,8 @@ Rules:
 - `kv` is refused by the lint for files that are known to have sections, blocks or repeated keys.
 - `pkg[].vendor` says who built a package, where the package manager tells: the `VENDOR` of an rpm, the `Origin` of a deb, and `(none)` for an apk that names no commit of the package tree, as every package from Alpine's builders does. A mail address in it is cut off. It is absent when nothing is known. Section 5.2 uses it.
 - A package database that lists no package makes `pkg` unknown: every system has its base packages. So does an `rpm -qa` that reports an error on standard error, although it exits with 0.
-- A product is looked for in fixed places: its command names in the system command directories (`/usr/sbin/nginx`, `/usr/sbin/sshd`, `/usr/sbin/httpd`, `/usr/sbin/apache2` and the same names in `/usr/local/sbin`, `/usr/local/bin`, `/usr/bin`, `/sbin` and `/bin`) and the default prefixes of source builds (`/usr/local/nginx/sbin/nginx`, `/usr/local/apache2/bin/httpd`). A live target runs the version command. On a rootfs target nothing can run, so the engine looks whether the binary is there: none present means the product is absent, one present means its version is unknown, with the path in the reason. A build installed anywhere else is not seen, live or offline.
-- Every fact that could not be collected is listed in `unknown` with a canonical path (`listeners`, `sshd`, `nginx`, `unit.<name>.active`, `unit.<name>.enabled`, `kv.<path>`, `file.<path>`, `sysctl.<key>`, `proc.<name>`, `product.<name>`, `pkg`, `kernel.<field>`, `kmod.<name>.<field>`, `ini.<path>` and the same for the other facts with a path, `ini.<path>#<key>` for one setting, `httpd.<part>`, `httpd.directives.<name>`, `php`, `instances.<program>`, `instances.<program>.complete`) and a reason. A truncated or partly readable source makes the fact unknown, never empty. A path counts as absent only when the target says so. A path in a directory the account cannot enter is unknown.
+- A product is looked for in fixed places: its command names in the system command directories (`/usr/sbin/nginx`, `/usr/sbin/sshd`, `/usr/sbin/httpd`, `/usr/sbin/apache2` and the same names in `/usr/local/sbin`, `/usr/local/bin`, `/usr/bin`, `/sbin` and `/bin`) and the default prefixes of source builds (`/usr/local/nginx/sbin/nginx`, `/usr/local/apache2/bin/httpd`). A live target runs the version command. On a rootfs target nothing can run, so the engine looks whether the binary is there: none present means the product is absent, one present means its version is unknown, with the path in the reason. A build installed anywhere else is not seen, live or offline. When several programs of a product are in these places, `product[N].version` is that of the first one a command would find, and `others` holds the versions of the further ones that differ. Two names for one file count once. A further program whose version cannot be read, as offline, is listed as unknown under `product.<name>.others`, and live the product is unknown as well.
+- Every fact that could not be collected is listed in `unknown` with a canonical path (`listeners`, `sshd`, `nginx`, `unit.<name>.active`, `unit.<name>.enabled`, `kv.<path>`, `file.<path>`, `sysctl.<key>`, `proc.<name>`, `product.<name>`, `product.<name>.others`, `pkg`, `kernel.<field>`, `kmod.<name>.<field>`, `ini.<path>` and the same for the other facts with a path, `ini.<path>#<key>` for one setting, `httpd.<part>`, `httpd.directives.<name>`, `php`, `instances.<program>`, `instances.<program>.complete`) and a reason. A truncated or partly readable source makes the fact unknown, never empty. A path counts as absent only when the target says so. A path in a directory the account cannot enter is unknown.
 - Boolean logic over unknowns is three-valued (Kleene): `true || unknown` is true, `false && unknown` is false, anything else that touches an unknown is unknown. The evaluator returns the list of unknown paths an unknown result depended on.
 - An expression that fails at run time (a key the file does not set, text that is not a number) is unknown too, and never false. The path returned for it is the canonical path of the fact that the failing part of the expression read, although that fact was collected.
 - `not_applicable` lists the groups that this kind of target cannot have, as a Windows machine has no `pkg`. Only the engine puts a name there. Such a group is neither unknown nor empty.
@@ -239,7 +239,7 @@ Applicability for one detection on one target. A row matches when its `ecosystem
 - **"Not affected" by a fixed version holds for builds of the row's release.** Section 5.2 says what that means and what decides about every other build. A row that says the package never had the flaw is held to the same rule.
 - **A source row** compares every installed binary package built from that source, or only those in `binaries`, and the lowest version decides. When other packages of the source have the fix, a note names the one that does not, because an old release may have left it behind.
 - **`version_unknown`** is the answer when no package is affected and an installed package that a row names has no matching row for the target's distribution and release, a fact a row needs is unknown (listed in `missing_facts`), the package is an rpm module build and no row is for its stream, nobody can say whether a build that is not from the release has the fix (section 5.2), or the version of an rpm's source package is known without its epoch and the bound has one.
-- **A product row** is read after the package rows, wherever it stands. When a package row covers the build that ships the product, the product row is not used: a distribution fixes flaws without changing the version the program prints. For the same reason it may say `affected` only about a build that is not the distribution's: no installed package ships the product, or a row for this platform names a distribution package of the product that is not installed (a package from nginx.org looks like that). Otherwise the answer is `version_unknown`. "Not affected" from a product row holds for the program that printed the version. For a package it holds only when the package has that version too: a newer program in `/usr/local` says nothing about it. A package that a package row names and that another vendor built is compared with the product rows by its own version, `1.28.3` for `1.28.3-1~bookworm`, also when no program could be asked. Several rows for one product are several version ranges.
+- **A product row** is read after the package rows, wherever it stands. When a package row covers the build that ships the product, the product row says nothing about that build: a distribution fixes flaws without changing the version the program prints. It still decides every other build of the product on the target (`others`, or `version` when it is not that of the package). Such a build can make the target affected, and one whose version is unknown gives `version_unknown`. That it is fine says nothing about the package. For the same reason it may say `affected` only about a build that is not the distribution's: no installed package ships the product, or a row for this platform names a distribution package of the product that is not installed (a package from nginx.org looks like that). An rpm module build is always the distribution's. Otherwise the answer is `version_unknown`. "Not affected" from a product row holds for the program that printed the version. For a package it holds only when the package has that version too: a newer program in `/usr/local` says nothing about it. A package that a package row names and that another vendor built is compared with the product rows by its own version, `1.28.3` for `1.28.3-1~bookworm`, also when no program could be asked. Several rows for one product are several version ranges.
 - **A module stream** has fixed versions of its own. A row with a `module` is compared only with packages of that stream (the `module` of the package fact, from the `MODULARITYLABEL` of the rpm), and a row without one never with a module build, which is a package whose stream is known or whose release contains `.module`.
 - **A kernel** is compared by its image packages. Headers, tools and libraries from the same source do not run and never match, so a container without a kernel has no kernel findings. Signed images come from a source package of their own: `linux-signed-<arch>` of Debian counts as `linux`, with `6.1.195+1` read as `6.1.195-1`, and `linux-signed` and `linux-signed-<flavour>` of Ubuntu as `linux` and `linux-<flavour>`. The unified kernel image of Red Hat (`kernel-uki-virt`) is an image like `kernel-core`. What the `kernel` fact says decides which one is compared:
   - It names the running build: only that one, with its own version, source and vendor. A fixed kernel on disk does not make an old running one fixed, and an old one on disk does no harm. The package list has one kernel of an rpm system, the lowest, so `kernel.installed` has all of them with their vendors. An upgrade of Ubuntu puts a package of the same name in the place of the kernel that runs: `6.8.0-163.163~22.04.1` is from `linux-hwe-6.8` of 22.04, also when `linux-image-6.8.0-163-generic` on disk is from `linux` of 24.04.
@@ -318,7 +318,7 @@ A row of one release says "fixed from version X". A build of a newer release, of
 | --- | --- |
 | of the release | the version is in the `published` list of the release (section 7.1), carries its mark (`+deb12u3`, `ubuntu0.22.04.1`) in a form that the distribution uses for this package, is an update of the last version the release has (same stem, same kernel series), or is not above that version. For Red Hat: the vendor is `Red Hat, Inc.` and the tag is `el9` or a minor release that is not later than the host's, or it names a product (`el9fdp`) and the rows of the release for this package are all about builds with this tag. For the other rpm families the vendor is one of theirs, and the version names no other major release: `el9` for AlmaLinux (also built by `CloudLinux`), Rocky Linux and Oracle Linux, `amzn2023`, `fc45`, `azl3`. For SUSE it names no later service pack (`150700`, `lp156`, `160000`). Table in `internal/origin/rpmfamilies.go`. A package of Microsoft without the mark of Azure Linux is foreign: Microsoft builds more than its Linux |
 | elsewhere | it carries the mark of another release, another one has had this very version and the release has not (the lists say so, for Debian also by an update that carries on from it: `6.8.2-1+deb12u1` shows `6.8.2-1`), it is newer than everything the release has published, or the list is complete and the version is missing in it. Backports (`~bpo`) are always elsewhere |
-| foreign | the vendor field names somebody else (then the version does not matter), the version has a word in its revision that no version of the distribution has (`bookworm`, `pgdg`, `ssl`), it names a release of Ubuntu in a form that no version Ubuntu published has (`2.14.2-1+ubuntu22.04`), it belongs to a FIPS stream, something follows the mark that Debian ends its versions with, or its epoch is one that nobody has seen |
+| foreign | the vendor field names somebody else (then the version does not matter), the version has a word in its revision that no version of the distribution has (`bookworm`, `pgdg`, `ssl`), it names a release of Ubuntu in a form that no version Ubuntu published has (`2.14.2-1+ubuntu22.04`), it belongs to a FIPS stream, its release has the mark of another product of Red Hat (`ep6`, `ep7`, `jbcs`), something follows the mark that Debian ends its versions with, or its epoch is one that nobody has seen |
 | open | nothing speaks for the release and nothing against it. Without bundles that is the usual case for a version without a mark |
 
 **When "not affected" holds:**
@@ -413,10 +413,12 @@ What a program needs that waits for connections is `needed` also when its times 
 
 ### 5.6 Does it apply here?
 
-The version of a package says that a flaw is there. Whether somebody can get at it is decided by more: how the program was built, a setting, a device, an account, a person who opens something strange. Each of these is a **condition**. The content says which conditions a flaw takes (section 7.6), the machine is asked for them (section 4, `readings`), and both together give one of five answers in `applies` of a finding. The first line that fits counts:
+The version of a package says that a flaw is there. Whether somebody can get at it is decided by more: how the program was built, a setting, a device, an account, a person who opens something strange. Each of these is a **condition**. The content says which conditions a flaw takes (section 7.6), the machine is asked for them (section 4, `readings`), and for some flaws a harmless test tries the door itself (section 7.8). All of it together gives one of five answers in `applies` of a finding. One function makes it (`model.Decide`), for the scanner and for the console, and a test goes through every combination. The first line that fits counts:
 
 | | Answer |
 | --- | --- |
+| The flaw has answered to a harmless test that a person has read | `yes`, whatever a setting says |
+| It has answered to a test that nobody has read | `yes`, and `not_checked` when something is not there: one of the two is wrong, and nobody knows which |
 | A condition is not there, and that is proven | `protected` (a setting stands in the way), or `not_in_use` (nothing uses it) |
 | A condition is not there, and nobody has proven that it protects | `only_if` |
 | A condition could not be read, or nobody has read the flaw | `not_checked` |
@@ -433,9 +435,10 @@ The version of a package says that a flaw is there. Whether somebody can get at 
 - **A flaw that nobody has read** gets its answer from section 5.4 alone. What is proven for exactly this build of the kernel counts for read flaws too: a part that is not built, not installed or blocked.
 - **Inside of a container "nobody has the right" and "nothing is mounted" are true for the container alone.** So they count as not read, unless the scan has the first space of processes and of users.
 - **A value that is in no list counts as not read.** So does a list that was cut off, and a file that this account may not open. An ordinary account gets `not_checked` more often than root: it does not see what containers have mounted or how another sshd was started.
-- **A door that a real test went through is open**, also against a setting that says otherwise (`applies.Judge.Open`). The name of the door is the name of the condition. There is no way from a test to `protected` or `not_in_use`.
+- **A flaw has answered** when a test got through a door that is all that it takes besides its version (`alone`), and nobody doubts who answered. For a flaw that takes more, the door is one condition: the name of the door is the name of the condition (`applies.Judge.Open`). It is there then, also against a setting that says otherwise. When no person has read the test and the setting says no, the condition counts as not read.
+- **A test that found a door shut, was not sure, or did not run says nothing.** There is no way from a test to `protected` or `not_in_use`.
 
-`conditions` of a target has each of them once: `asks` is the condition as a statement, `state` is `there`, `not_there`, `not_read` or `person`, `read` what was read, `means` what follows, `proven`, `shut_by` how to shut it, `keep` what has to stay as it is, and `flaws` how many findings take it.
+`conditions` of a target has each of them once: `asks` is the condition as a statement, `state` is `there`, `not_there`, `not_read` or `person`, `read` what was read, `means` what follows, `proven`, `shut_by` how to shut it, `keep` what has to stay as it is, `tried` that a real test went through it (`reviewed`, or `automatic` when nobody has read the test), and `flaws` how many findings take it.
 
 **What the engine asks.** The list of facts is closed (`internal/applies/facts.go`).
 
@@ -749,19 +752,65 @@ An index with such a file has schema version 1.3 and needs engine 0.5.0, as with
 - A **line of flaws** names the source package, the `versions` that were read, the `ids`, and in `all` every condition that has to be there. A list inside of `all` means "one of these".
 - `read_by` and `checked_by` say what somebody is, "reader" or "checker", and never a name.
 
+### 7.7 The part that may only add
+
+A program writes checks every day, and GitHub publishes them without a person (`docs/RUN-PROMPTS.md`). What it signs can say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.**
+
+| Where | What |
+| --- | --- |
+| `<trust>/<key>.json` | A key that may do everything |
+| `<trust>/only-add/<key>.json` | A key that may only add. The same form of file. Its `key_id` begins with `add-` |
+| `<source>/added/` | The content base that such a key signs, in the form of the first one: `index.json`, `index.json.sig`, `detections/` |
+| `<state>/added/` | Its copy on the scanner, with a floor of its own against going back, and `last-pull.json` |
+
+**Keys.** The trust directory is refused when a key whose id begins with `add-` lies outside of `only-add/`, or when one key lies in both places, whatever its name. A key in `only-add/` without `add-` in its id switches the added part off. A file in `added/` is checked against the keys of `only-add/` alone, and the first part never against those.
+
+**Off and on.** Without a key in `only-add/` nothing is asked for, and a copy from before does not count any more. A copy whose key was taken out does not count either. The part can come from another place than the first one: `content.added_source` in the configuration, `--added-source` on the command line. So a scanner whose version data is made on its own machine can take the checks from GitHub.
+
+**The index** has empty `revoked`, `withdrawn`, `revoked_rows`, `bundles`, `platforms` and `retired`, at most 2,000 entries, and is valid for at most 31 days. Its `content_version` is the minute in which it was made (seconds since 1970, divided by 60), and it cannot be from the future by more than a day. So nobody who has the key for a while can take a version that no later index reaches. An index that breaks a rule is refused as a whole, and the last good copy stays in use.
+
+**A detection** in it is not loaded when its id is no CVE, when `reviewed_by` or `approved_by` names anybody, when `authored_by` is `human`, with `may_lower`, with tier `T1`, or with `probes`. It is not loaded either when the first part has an entry for the id, answers for it under an alias, or has taken it back. So a person settles a flaw by putting the detection into the first part, and stops an automatic one by revoking its id there.
+
+**What it may say about a machine.** It is judged after everything else, with facts of its own, so nothing that it asks for changes what another detection sees.
+
+| The detection says | The finding |
+| --- | --- |
+| `not_affected`, `not_applicable` | Nothing. Everything stays as if the detection was not there |
+| `affected_not_exposed` | `affected_exposure_unknown`, and `automatic.held_back` has the word |
+| `exposed`, `affected_exposure_unknown` | A finding. One that is there already keeps its package, versions, title and severity, and gets the more urgent of the two verdicts |
+| `version_unknown` | A finding only when nothing else in the content has an answer for the flaw on this machine |
+
+It answers for the CVE of its id and for no alias, it decides about no package, and it ends no finding of an earlier scan that rests on anything else. Findings that only such a detection makes have `reviewed: false` and `review: "made automatically, not reviewed"`. `automatic` of a finding has what the detection says, and `content.added` of a report says which copy was used.
+
+**Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes.
+
+**What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, and can take back what only the key itself has said.
+
+### 7.8 Real tests
+
+A real test asks a machine whether the door is open that a flaw needs, for example whether an account gets a network of its own. [REAL_TESTS.md](REAL_TESTS.md) is the contract: the closed list of steps, the limits, the classes `asks` and `touches`, what a result may say, the file and its proof. `schema/realtest.schema.json` is the form.
+
+Tests stand in `real-tests.json` beside `index.json`, with a signature of their own, and name the digest of the index they belong to. Nothing in the index names them, so a scanner that does not know them never asks for the file. What is wrong with it costs the tests and nothing else. The same file exists in `added/`, and what comes from there counts as read by nobody.
+
+A test runs only for a finding that the scan has made already. What it finds can make the finding more urgent and never less, and "not checked" is never "shut".
+
 ## 8. Scanner CLI
 
 ```
 provaset version
-provaset content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>]
+provaset content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>] [--added-source <url-or-path>]
+provaset content pull   --only-added --source <url-or-path> --trust <dir> --state <dir>   # section 7.7
 provaset content status --state <dir>
 provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 provaset test  <detection.json>...                 # run embedded tests only
+provaset lint-test <realtest.json>...              # schema, lint and examples of real tests (section 7.8)
+provaset try   --test <realtest.json> --target <target> [--touch] [--times <n>] [ssh options]   # run one real test, prints result, what was sent and its cost as JSON
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
 provaset facts --target <target> [--for <detection.json>...] [--facts-dir <dir>] [--devices <file>] [--without-values] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
              [--strict] [--no-threat-reports] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
              [--facts-dir <dir>] [--facts-max-age <duration>] [--devices <file>] [ssh options] [--probe-insecure-tls]
+            [--no-tests] [--rules <file>]          # real tests: none at all, or by the rules in examples/rules.yaml
 provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 provaset logins --config <file> [--forget <target> | --forget-all]   # devices that refused the scanner's login, and which of them to try again
 
@@ -772,7 +821,7 @@ Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path`
 
 Several targets are scanned at the same time, at most 4. The report lists them in the order given. A target or a detection that fails never stops the others.
 
-From one target the scanner reads `os` and `pkg` first, then the products that applicability rows still need, then the facts required by detections whose rows say "affected". No verdict depends on the others, so they are not read. `provaset facts` collects everything the named detections require.
+From one target the scanner reads `os` and `pkg` first, then the products that applicability rows still need, also when the package of the product is fixed, then the facts required by detections whose rows say "affected". No verdict depends on the others, so they are not read. `provaset facts` collects everything the named detections require.
 
 ### 8.1 Exit codes
 
@@ -801,9 +850,11 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `not_compared` of a target (version 1.3) lists the kinds of version data that say something about such a machine and that the content does not have at all: `linux`, `programs`, `windows` or `network`. A Linux machine needs the first two, a Windows machine `windows` and `programs`, a device `network`. `incomplete` says it in a sentence, so such a target is never a clean one. Version 1.4 added `in_use` to findings (section 5.4), and `to_fix` (section 5.5) and `inventory` to targets. `inventory` is the list for the page of a machine: `programs`, `ports`, `kernel`, and every installed package with version, architecture, source, maker (as the package says it, so not for Debian, Ubuntu and Alpine) and how it is used. `aliases` of a finding lists the other CVEs that its detection answers for. Version 1.5 added `applies` to findings and `conditions` to targets (section 5.6), and the severity and the order of `to_fix` follow the answers. Schema version 1.2 added `threat_reports` (publisher, report, title, address, activity, `last_reported`, `as_of`, proofs, `linked_by`, `read_at`) to findings. Version 1.3 added `unless` to findings, `place` and `newer_branch` to affected packages, `not_compared` to targets, and `device` and `parts` to the summary of the facts.
 
+Version 1.6 added `tried` to findings and targets and `content.tests`, for the real tests of section 7.8, and `automatic` and `content.added` for section 7.7. `tried` of a target has each test with its result, what was sent, what came back, as which account, from where, and a line that a person can type to see the same. `doubt` says why another program may have answered. `tried` of a finding has the door and the result in short. The basis `tried_open` says that an open door has decided the verdict.
+
 ### 8.3 `provaset run`
 
-The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `scan.threat_reports` true, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
+The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.added_source` is `added/` in the source, `rules_file` none, `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `scan.threat_reports` true, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
 
 - The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
 - `provaset run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.

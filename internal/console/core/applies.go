@@ -123,7 +123,7 @@ func AnswerOfLines(conditions []AppliesCondition) AppliesHere {
 // answer and never of another one.
 func Explain(f Finding, conditions []AppliesCondition) AppliesHere {
 	out := AnswerOfLines(conditions)
-	if answer := f.Answer(); out.Answer != answer || f.Applies != nil && f.Origin == OriginFeed {
+	if answer := f.Answer(); out.Answer != answer || f.Applies != nil && (f.Origin == OriginFeed || f.Applies.Tried()) {
 		out.Answer, out.Why = answer, ""
 		if f.Applies != nil {
 			out.Why = Visible(model.PlainRead(f.Applies.Why), 160)
@@ -229,6 +229,9 @@ func takenOf(f Finding, taken [][]model.ConditionRead, told bool) (out []Applies
 			continue
 		}
 		c := one[by]
+		if c.Shape == model.ShapeTried {
+			continue // a page shows the tests themselves (Grounds.TriedFor)
+		}
 		x := AppliesCondition{State: state, Proven: proven && shut}
 		if open := func(y model.ConditionRead) bool { return y.State != ConditionNotThere }; state == ConditionThere && c.Proven && !slices.ContainsFunc(one[by+1:], open) && !slices.ContainsFunc(one[:by], open) {
 			x.ShutBy = Visible(c.ShutBy, 200) // no other way is left open then

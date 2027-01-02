@@ -1,0 +1,32 @@
+{
+  "found": "stated",
+  "claims": [
+    {
+      "kind": "default",
+      "statement": "Without the setting Squid through 7.1 is open, as with on.",
+      "document": 1,
+      "quote": "All Squid up to and including 7.1 without `email_err_data` are vulnerable.",
+      "basis": "quoted",
+      "completeness": "complete",
+      "program": "squid",
+      "package": null,
+      "module": null,
+      "role": null,
+      "service": null,
+      "platform": null,
+      "setting": "email_err_data",
+      "place": null,
+      "test": null,
+      "group": null,
+      "joined": null,
+      "from_version": null,
+      "before_version": null,
+      "through_version": "7.1",
+      "values": [
+        "on"
+      ]
+    }
+  ],
+  "reason": "The advisory names the case without the setting.",
+  "instructions_found": []
+}

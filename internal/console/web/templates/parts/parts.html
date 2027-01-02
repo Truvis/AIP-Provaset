@@ -52,6 +52,9 @@ the parts shows every one of them in every state, for who builds a page (parts_p
 {{- with .ShutBy}}<p class="keep">{{template "i-lock"}}<span>{{with .Code}}<code>{{.}}</code>{{end}}{{.Rest}} shuts it out until the update is in.</span></p>{{end}}
 {{- with .Command}}<div class="let"><b>Let the scanner read it</b>{{template "cmd" .}}</div>{{end}}{{end}}
 
+{{/* Real tests on one machine: what was asked, the answer, when, and who has read the test: []TriedRow. */}}
+{{define "tried"}}<ul class="tried">{{range .}}<li class="{{.Class}}">{{template "icon" (mark "" .Icon "")}}<div><b>{{.Asked}}</b><p><span class="sr">{{.Said}}: </span>{{.Answer}}</p><p class="q">{{.About}}{{with .For}} For {{range $i, $x := .}}{{if $i}}, {{end}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}.{{end}}</p>{{with .Repeat}}<details class="more"><summary>{{template "i-fold"}}See it yourself</summary>{{template "cmd" .}}</details>{{end}}</div></li>{{end}}</ul>{{end}}
+
 {{/* How many of each answer, as a bar and as links that filter the list below: Split. */}}
 {{define "split"}}<div class="split"><svg class="usebar" width="100%" height="26" role="img" aria-label="{{.Words}}">{{range .Parts}}<rect class="{{.Class}}" x="{{.X}}" y="0" width="{{.W}}" height="26" rx="4"/>{{end}}</svg><div class="uses">{{range .Parts}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{template "answer" .Answer}}<b>{{num .N}}</b></a>{{end}}</div></div>{{end}}
 

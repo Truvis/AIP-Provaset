@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/proof.schema.json",
+  "title": "provaset forge: states proven",
+  "description": "What the lab showed for each state: that the machine is in it, and what the scanner said (F6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "states_sha256",
+    "detection_sha256",
+    "engine",
+    "results",
+    "left_the_lab",
+    "marker_found"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "states_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "detection_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "engine": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "provaset version, with the commit."
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "proven",
+          "proof",
+          "runs",
+          "outcome",
+          "why_not"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "proven": {
+            "enum": [
+              "yes",
+              "no",
+              "not_run"
+            ]
+          },
+          "proof": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "command",
+                "output",
+                "as_wanted"
+              ],
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "output": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "as_wanted": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "maxItems": 8
+          },
+          "truth": {
+            "enum": [
+              "exposed",
+              "not_exposed",
+              "not_affected",
+              "absent"
+            ]
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "view",
+                "by",
+                "answer"
+              ],
+              "properties": {
+                "view": {
+                  "$ref": "common.schema.json#/$defs/view"
+                },
+                "by": {
+                  "enum": [
+                    "facts",
+                    "tree",
+                    "container",
+                    "systemd",
+                    "vm",
+                    "windows",
+                    "device"
+                  ]
+                },
+                "answer": {
+                  "$ref": "common.schema.json#/$defs/verdict"
+                },
+                "missing_facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 320
+                  },
+                  "maxItems": 64
+                }
+              }
+            },
+            "maxItems": 8
+          },
+          "outcome": {
+            "enum": [
+              "as_wanted",
+              "accepted",
+              "wrong_safe",
+              "known_limit",
+              "wrong_alarm",
+              "not_run"
+            ],
+            "description": "as_wanted: the first answer of the list. accepted: another one on the list. wrong_safe: the check says safe or nothing about an open machine. known_limit: the same where the library names it as a limit of the engine, so that a person accepts it by name. wrong_alarm: exposed where the truth is safe. not_run: see why_not."
+          },
+          "cannot_exist": {
+            "type": "boolean",
+            "description": "No machine with this program can be in the state: the program refuses the text, or it has no such thing. why_not says which. The gate does not wait for a proof."
+          },
+          "why_not": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/line"
+              }
+            ]
+          },
+          "fixture": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 400
+    },
+    "left_the_lab": {
+      "const": false,
+      "description": "No packet left the network of the lab."
+    },
+    "marker_found": {
+      "type": "boolean",
+      "description": "A planted secret was in an output. That refuses the check."
+    }
+  }
+}

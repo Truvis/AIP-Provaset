@@ -1,0 +1,26 @@
+Name        : systemd
+Version     : 219
+Release     : 78.el7_9.9
+Architecture: x86_64
+Install Date: Fri Dec 25 05:09:09 2026
+Group       : Unspecified
+Size        : 24448450
+License     : LGPLv2+ and MIT and GPLv2+
+Signature   : RSA/SHA256, Wed Dec 13 15:05:09 2023, Key ID 24c6a8a7f4a80eb5
+Source RPM  : systemd-219-78.el7_9.9.src.rpm
+Build Date  : Thu Dec  7 14:51:54 2023
+Build Host  : x86-01.bsys.centos.org
+Relocations : (not relocatable)
+Packager    : CentOS BuildSystem <http://bugs.centos.org>
+Vendor      : CentOS
+URL         : http://www.freedesktop.org/wiki/Software/systemd
+Summary     : A System and Service Manager
+Description :
+systemd is a system and service manager for Linux, compatible with
+SysV and LSB init scripts. systemd provides aggressive parallelization
+capabilities, uses socket and D-Bus activation for starting services,
+offers on-demand starting of daemons, keeps track of processes using
+Linux cgroups, supports snapshotting and restoring of the system
+state, maintains mount and automount points and implements an
+elaborate transactional dependency-based service control logic. It can
+work as a drop-in replacement for sysvinit.

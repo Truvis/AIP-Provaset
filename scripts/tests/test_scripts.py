@@ -55,8 +55,9 @@ printf '%s\n' "docker $*" >>"$FAKE/calls"
 mounted() { printf '%s' "$*" | sed -n "s#.*source=\([^,]*\),target=$target.*#\1#p"; }
 case "$1 $2" in
     "image inspect")
-        case $* in *RootFS*) cat "$FAKE/image" ;; esac
+        case $* in *RootFS*) cat "$FAKE/image" ;; *io.provaset.source*) cat "$FAKE/source" ;; esac
         exit 0 ;;
+    "pull "*) [ -e "$FAKE/source" ]; exit ;; # the source code that the ready images say they come from
     "tag provaset:last-console") echo layer-one >"$FAKE/image"; echo 0 >"$FAKE/health" ;; # the old program gets its name back
     "container inspect")
         [ -e "$FAKE/console" ] || exit 1
@@ -291,6 +292,79 @@ class Install(ScriptTest):
     def test_a_question_without_a_terminal_is_a_no(self) -> None:
         self.assertRefused(self.box.run("install.sh"), "nobody can type one here")
         self.assertFalse([c for c in self.box.calls() if c.startswith("docker build ")])
+
+
+class ReadyImages(ScriptTest):
+    """The images that GitHub has built are taken only when they come from this source code."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name in (".dockerignore", "go.mod", "go.sum", "cmd/main.go", "internal/a.go", "schema/a.json", "pipeline/a.py", "docs/page.md"):
+            path = self.box.project / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("one\n")
+        (self.box.project / "scripts/try.sh").write_text('#!/bin/sh\nset -eu\nSCRIPTS_DIR=$(dirname "$0")\n. "$SCRIPTS_DIR/lib/common.sh"\nTEMP_DIR=$HOME\n"$@"\n')
+        (self.box.project / "scripts/try.sh").chmod(0o755)
+        self.git("init", "-q")
+        self.commit()
+        self.key = self.box.run("try.sh", "ready_key").stdout.strip()
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.box.project), "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True, capture_output=True)
+
+    def commit(self) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "one")
+
+    def got(self, *before: str) -> str:
+        """What get_images did: fetched, built, or both after one another."""
+        seen = len(self.box.calls())
+        script = self.box.project / "scripts/try.sh"
+        text = script.read_text()
+        script.write_text(text.replace('"$@"\n', "\n".join([*before, '"$@"\n'])))
+        result = self.box.run("try.sh", "get_images", "provaset:dev", "provaset-tools:dev")
+        script.write_text(text)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        calls = self.box.calls()[seen:]
+        built = [c for c in calls if c.startswith("docker build ")]
+        named = [c for c in calls if c.startswith("docker tag ghcr.io/truvis/provaset:")]
+        self.assertIn(len(built), (0, 2), calls)
+        self.assertEqual(len(named), 0 if built else 2, calls)
+        return ("asked, " if any(c.startswith("docker pull ") for c in calls) else "") + ("built" if built else "fetched")
+
+    def test_the_name_follows_the_source_code(self) -> None:
+        self.assertRegex(self.key, r"^[0-9a-f]{40}$")
+        (self.box.project / "docs/page.md").write_text("two\n")
+        self.commit()
+        self.assertEqual(self.box.run("try.sh", "ready_key").stdout.strip(), self.key)
+        for name in ("go.sum", "internal/a.go", "pipeline/a.py", "scripts/tools/Dockerfile", ".dockerignore"):
+            with self.subTest(changed=name):
+                path = self.box.project / name
+                path.write_text(path.read_text() + "# changed\n")
+                self.assertNotEqual(self.box.run("try.sh", "ready_key").returncode, 0)
+                self.commit()
+                key = self.box.run("try.sh", "ready_key").stdout.strip()
+                self.assertRegex(key, r"^[0-9a-f]{40}$")
+                self.assertNotEqual(key, self.key)
+                self.key = key
+        (self.box.project / "internal/new.go").write_text("one\n")
+        self.assertNotEqual(self.box.run("try.sh", "ready_key").returncode, 0)
+
+    def test_fetched_when_it_fits_and_built_when_not(self) -> None:
+        self.box.command("uname", "#!/bin/sh\necho x86_64\n")
+        source = self.box.fake / "source"
+        self.assertEqual(self.got(), "asked, built")  # nothing there, or no answer
+        source.write_text(self.key + "\n")
+        self.assertEqual(self.got(), "asked, fetched")
+        self.assertEqual(self.got("BUILD_HERE=yes"), "built")
+        source.write_text("0" * 40 + "\n")
+        self.assertEqual(self.got(), "asked, built")  # the name fits and the image does not
+        source.write_text(self.key + "\n")
+        self.box.command("uname", "#!/bin/sh\necho aarch64\n")
+        self.assertEqual(self.got(), "built")
+        self.box.command("uname", "#!/bin/sh\necho x86_64\n")
+        (self.box.project / "internal/a.go").write_text("changed here\n")
+        self.assertEqual(self.got(), "built")
 
 
 class Scans(ScriptTest):

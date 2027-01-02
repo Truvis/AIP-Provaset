@@ -147,7 +147,7 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 		c.unknown(model.UnknownNginx, reason)
 		return nil
 	}
-	if reason := c.otherBuild(ctx, "nginx", asked); reason != "" {
+	if reason, _ := c.otherBuild(ctx, "nginx", asked, nil); reason != "" {
 		fact.Version, versionReason, modulesReason = "", reason, reason
 	}
 	fact.Directives = parser.out

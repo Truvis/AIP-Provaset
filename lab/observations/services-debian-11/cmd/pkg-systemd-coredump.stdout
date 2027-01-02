@@ -1,0 +1,21 @@
+Package: systemd-coredump
+Status: install ok installed
+Priority: optional
+Section: admin
+Installed-Size: 264
+Maintainer: Debian systemd Maintainers <pkg-systemd-maintainers@lists.alioth.debian.org>
+Architecture: amd64
+Multi-Arch: foreign
+Source: systemd
+Version: 247.3-7+deb11u6
+Replaces: core-dump-handler
+Provides: core-dump-handler
+Depends: libc6 (>= 2.14), libdw1 (>= 0.158), libelf1 (>= 0.131), systemd (= 247.3-7+deb11u6), adduser
+Conflicts: core-dump-handler
+Conffiles:
+ /etc/systemd/coredump.conf 2ad769b57d77224f7a460141e3f94258
+Description: tools for storing and retrieving coredumps
+ This package provides systemd tools for storing and retrieving coredumps:
+  * systemd-coredump
+  * coredumpctl
+Homepage: https://www.freedesktop.org/wiki/Software/systemd

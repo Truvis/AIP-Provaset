@@ -1,0 +1,26 @@
+C:Q15IPq9bt32bfKeksP2zBfu3T2NS0=
+P:openssh-server-krb5
+V:9.9_p2-r0
+A:x86_64
+S:612990
+I:1382632
+T:OpenSSH server with krb5 support
+U:https://www.openssh.com/portable.html
+L:SSH-OpenSSH
+o:openssh
+m:Natanael Copa <ncopa@alpinelinux.org>
+t:1793869250
+c:bbdd8314c8fb57b71e9d29366b7b7820245d1ce7
+D:openssh-keygen=9.9_p2-r1 openssh-server-common=9.9_p2-r1 so:libc.musl-x86_64.so.1 so:libcrypto.so.3 so:libgssapi_krb5.so.2 so:libkrb5.so.3 so:libpam.so.0 so:libz.so.1
+p:cmd:sshd.krb5=9.9_p2-r1
+F:usr
+F:usr/lib
+F:usr/lib/ssh
+R:sshd-session.krb5
+a:0:0:755
+Z:Q1owYKcL7mu5Pk0ChBrpmGjZ2gMx4=
+F:usr/sbin
+R:sshd.krb5
+a:0:0:755
+Z:Q1ftTAOSIcOOvDHIKuAbW2SHozokQ=
+

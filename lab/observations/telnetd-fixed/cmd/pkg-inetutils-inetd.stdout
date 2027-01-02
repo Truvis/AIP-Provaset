@@ -1,0 +1,23 @@
+Package: inetutils-inetd
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 153
+Maintainer: Guillem Jover <guillem@debian.org>
+Architecture: amd64
+Source: inetutils
+Version: 2:2.4-2+deb12u2
+Provides: inet-superserver
+Depends: libc6 (>= 2.34), inetutils-syslogd | system-log-daemon, sysvinit-utils (>= 3.05-4~), tcpd, update-inetd
+Pre-Depends: init-system-helpers (>= 1.54~)
+Conflicts: inet-superserver
+Conffiles:
+ /etc/default/inetutils-inetd dfd56ac6ddd61a6a36cc8f707d96ba5a
+ /etc/init.d/inetutils-inetd 2283f781ae788672ce8ae094171cecc2
+Description: internet super server
+ Inetd is the daemon that listens on various TCP and UDP ports and spawns
+ programs that can't or won't do it for themselves.
+ .
+ This is the portable GNU implementation of inetd. The package supports
+ IPv6, tcpmux services and unlimited server arguments.
+Homepage: https://www.gnu.org/software/inetutils/

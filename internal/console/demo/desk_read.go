@@ -543,14 +543,14 @@ func (t *deskTx) ContentsOfMachine(ctx context.Context, id string) (*core.Machin
 	c := w.contentsOf(m)
 	return &c, nil
 }
-func (t *deskTx) ConditionsOfMachine(ctx context.Context, id string) ([]model.ConditionRead, error) {
+func (t *deskTx) GroundsOfMachine(ctx context.Context, id string) (core.Grounds, error) {
 	w, done := t.open(ctx)
 	defer done()
 	m, err := w.machine(id)
 	if err != nil {
-		return nil, err
+		return core.Grounds{}, err
 	}
-	return w.conditionsOf(m), nil
+	return core.Grounds{At: m.LastGoodScanAt, Conditions: w.conditionsOf(m), Tried: w.triedOn(m)}, nil
 }
 func (t *deskTx) FindingResult(ctx context.Context, id string) (*model.Finding, error) {
 	w, done := t.open(ctx)

@@ -775,6 +775,9 @@ func (p *detectionPage) facts(d core.DetectionDetail) {
 		if len(d.Row.ReviewedBy) > 0 {
 			reviewed.Text = "By " + core.Visible(strings.Join(d.Row.ReviewedBy, ", "), 200)
 		}
+		if d.Row.Automatic {
+			reviewed = Pair{Name: "Made", Text: core.AutomaticDetection, Sub: "It can find more and never hide anything."}
+		}
 		lab := Pair{Name: "Lab test", Text: "No"}
 		if d.Row.Tier == model.TierT1 {
 			lab = Pair{Name: "Lab test", Text: "Yes", Sub: "On vulnerable, fixed and switched-off machines"}

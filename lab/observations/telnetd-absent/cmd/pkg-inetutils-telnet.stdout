@@ -1,0 +1,17 @@
+Package: inetutils-telnet
+Status: install ok installed
+Priority: standard
+Section: net
+Installed-Size: 256
+Maintainer: Guillem Jover <guillem@debian.org>
+Architecture: amd64
+Source: inetutils
+Version: 2:2.4-2+deb12u1
+Provides: telnet, telnet-client
+Depends: libc6 (>= 2.34), libcom-err2 (>= 1.43.9), libk5crypto3 (>= 1.6.dfsg.2), libkrb5-3 (>= 1.13~alpha1+dfsg), libtinfo6 (>= 6), netbase
+Description: telnet client
+ The telnet command is used for interactive communication with another host
+ using the TELNET protocol.
+ .
+ This implementation supports Kerberos, for authentication and encryption.
+Homepage: https://www.gnu.org/software/inetutils/

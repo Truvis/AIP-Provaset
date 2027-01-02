@@ -199,11 +199,11 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 			d.Result.InUse, d.Result.Applies = d.Finding.InUse, d.Finding.Applies
 		}
 		if a := d.Finding.Applies; a != nil && len(a.Takes) > 0 {
-			list, err := r.ConditionsOfMachine(ctx, d.Finding.Machine.ID)
+			g, err := r.GroundsOfMachine(ctx, d.Finding.Machine.ID)
 			if err != nil {
 				return d, err
 			}
-			d.Conditions = Taken(list, a)
+			d.Conditions, d.Tried = Taken(g.Conditions, a), g.TriedFor(d.Finding.DetectionID)
 		}
 		if d.Finding.ExceptionID != "" && d.Finding.Status != d.Finding.State {
 			x, err := r.Exception(ctx, d.Finding.ExceptionID)

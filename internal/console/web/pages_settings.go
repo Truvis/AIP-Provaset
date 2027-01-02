@@ -41,6 +41,8 @@ type contentPage struct {
 	Files []contentFile
 	// Kinds has a line for each kind of version data, also for one that is missing.
 	Kinds []kindRow
+	// Tests says where real tests run.
+	Tests *testsPart
 }
 
 // kindRow is one kind of version data. From is empty for one that the content does not have.
@@ -98,6 +100,11 @@ func interval(d time.Duration) string {
 const maxContentFiles = 40
 
 func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
+	return s.contentPage(w, r, http.StatusOK, nil)
+}
+
+// contentPage shows the page. form is the one for real tests when it was refused.
+func (s *Server) contentPage(w http.ResponseWriter, r *Request, code int, form *Form) error {
 	ctx, p, content := r.Context(), r.Principal, s.opts.Services.Content
 	status, err := content.Status(ctx, p)
 	if err != nil {
@@ -119,6 +126,9 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		}
 		page.Facts = []Pair{{Name: "Version", Text: strconv.FormatInt(i.ContentVersion, 10)}, {Name: "Made", Text: i.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC", Sub: age(r.Now, i.GeneratedAt) + " ago"},
 			until, {Name: "In use since", Text: status.PulledAt.UTC().Format("2 January, 15:04") + " UTC"}, {Name: "Detections", Text: num(i.DetectionsLoaded) + " loaded, " + skipped, Href: "/detections"}}
+		if fact, ok := automaticFact(r.Now, i.Added); ok {
+			page.Facts = append(page.Facts, fact)
+		}
 		if v := status.Rows; v != nil {
 			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "platform", "platforms"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
 		}
@@ -188,7 +198,10 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 			page.Try = &c
 		}
 	}
-	return s.Render(w, r, http.StatusOK, "content", "Detection content", page)
+	if page.Tests, err = s.testsPart(r, form); err != nil {
+		return err
+	}
+	return s.Render(w, r, code, "content", "Detection content", page)
 }
 
 // attackListName is the name of a list about attacks for people.
@@ -578,4 +591,20 @@ func (s *Server) dueDatesSet(w http.ResponseWriter, r *Request) error {
 		return s.duePage(w, r, statusOf(err), form, nil)
 	}
 	return err
+}
+
+// automaticFact is the line about the part of the content that may only add. ok is false
+// when the console trusts no key for it.
+func automaticFact(now time.Time, a *model.AddedInfo) (p Pair, ok bool) {
+	if a == nil {
+		return p, false
+	}
+	p = Pair{Name: "Automatic detections", Text: num(a.DetectionsLoaded) + ", made " + sinceDay(now, a.GeneratedAt), Href: "/detections"}
+	if a.Status == model.BundleMissing {
+		p = Pair{Name: "Automatic detections", Text: "None"}
+	}
+	if a.Status != model.BundleCurrent {
+		p.Late, p.Sub = true, core.Visible(sentence(a.Reason), 300)
+	}
+	return p, true
 }

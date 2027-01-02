@@ -150,7 +150,7 @@ products:
   inetutils:
     label: GNU Inetutils
     group: remote-access
-    packages: [inetutils]
+    packages: [inetutils, inetutils-telnetd]
     subsystems:
       telnetd: The telnet server
   krb5:
@@ -238,7 +238,7 @@ products:
   samba:
     label: Samba
     group: directory
-    packages: [samba, samba-dc, samba4]
+    packages: [samba, samba-ad-dc, samba-dc, samba4]
     subsystems:
       domain-controller: Samba as an Active Directory or NT4 domain controller
       wins: The WINS server

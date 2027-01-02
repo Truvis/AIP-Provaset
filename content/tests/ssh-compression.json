@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.0",
+  "id": "ssh-compression",
+  "version": 1,
+  "title": "Does sshd take compressed packets?",
+  "door": "sshd-compression",
+  "class": "asks",
+  "at": {
+    "place": "service",
+    "programs": [
+      "sshd"
+    ],
+    "ports": [
+      22
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2026-106585",
+      "alone": false,
+      "needs": "sshd has to take compression, which OpenSSH begins after the login",
+      "source": {
+        "url": "https://cveawg.mitre.org/api/cve/CVE-2026-106585",
+        "quote": "there is no check for whether the maximum packet length is exceeded during decompression of highly compressed data"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "hello",
+      "step": "ssh-hello"
+    }
+  ],
+  "open_when": {
+    "field": "hello.compression",
+    "has": [
+      "zlib@openssh.com",
+      "zlib"
+    ]
+  },
+  "shut_when": {
+    "all": [
+      {
+        "field": "hello.compression",
+        "has": [
+          "none"
+        ]
+      },
+      {
+        "field": "hello.compression",
+        "has_none": [
+          "zlib@openssh.com",
+          "zlib"
+        ]
+      }
+    ]
+  },
+  "says": {
+    "open": "sshd offers compression.",
+    "shut": "In the login of this scan sshd offered no compression.",
+    "shut_by": "Compression no"
+  },
+  "examples": [
+    {
+      "name": "as OpenSSH comes",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compression": [
+              "none",
+              "zlib@openssh.com"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "compression before the login, as in old versions",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compression": [
+              "none",
+              "zlib@openssh.com",
+              "zlib"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "Compression no",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compression": [
+              "none"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "nothing was read",
+      "answers": {
+        "hello": {
+          "outcome": "not-asked"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://cveawg.mitre.org/api/cve/CVE-2026-106585",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://www.openssh.org/releasenotes.html",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

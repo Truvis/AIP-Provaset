@@ -28,8 +28,19 @@ type Judge struct {
 	// words has what a finding takes from a condition of the file that is not in read: its word
 	// and its short reason.
 	words map[string]*Condition
-	// open has the conditions that a real test found there, and what it saw.
-	open map[string]string
+	// open has the doors that a real test went through, by the name of the condition.
+	open map[string][]Opened
+}
+
+// Opened is a door of this machine that a real test went through (docs/REAL_TESTS.md section
+// 6). Nobody has to doubt that the program with the flaw has answered.
+type Opened struct {
+	// Door is the name of the condition, and Seen the sentence of the test.
+	Door, Seen string
+	// Reviewed is true when a person has read the test.
+	Reviewed bool
+	// Alone are the flaws that need nothing but this door. They have answered.
+	Alone []string
 }
 
 // New prepares the answers. file is nil when the content says nothing about the release, and
@@ -38,19 +49,51 @@ func New(file *File, facts *model.Facts, parts Parts) *Judge {
 	if parts == nil {
 		parts = func(string) ([]string, bool) { return nil, false }
 	}
-	j := &Judge{file: file, facts: facts, parts: parts, read: map[string]*model.ConditionRead{}, words: map[string]*Condition{}, open: map[string]string{}}
+	j := &Judge{file: file, facts: facts, parts: parts, read: map[string]*model.ConditionRead{}, words: map[string]*Condition{}, open: map[string][]Opened{}}
 	if b, ok := kernels.Running(facts); ok {
 		j.running = b.Version
 	}
 	return j
 }
 
+// by says who has read the test.
+func (o Opened) by() model.TriedBy {
+	if o.Reviewed {
+		return model.TriedReviewed
+	}
+	return model.TriedAutomatic
+}
+
 // Open says that a real test went through a door of this machine. The
 // name of the door is the name of the condition. It is there then, also against a setting
-// that says otherwise, because what was tried counts more than what was read. There is no
-// call for a door that was shut: that holds for one account, one place and one moment, and
-// it proves nothing. It has to come before Mark.
-func (j *Judge) Open(condition, seen string) { j.open[condition] = seen }
+// that says otherwise, because what was tried counts more than what was read. A test that no
+// person has read does not win against a setting that was read: one of the two is wrong, and
+// nobody knows which. There is no call for a door that was shut: that holds for one account,
+// one place and one moment, and it proves nothing. It has to come before Mark.
+func (j *Judge) Open(o Opened) { j.open[o.Door] = append(j.open[o.Door], o) }
+
+// answered is the test that got an answer from the flaw itself, one that a person has read
+// before any other.
+func (j *Judge) answered(id string) (o Opened, ok bool) {
+	for _, door := range slices.Sorted(maps.Keys(j.open)) {
+		for _, x := range j.open[door] {
+			if slices.Contains(x.Alone, id) && (!ok || x.Reviewed && !o.Reviewed) {
+				o, ok = x, true
+			}
+		}
+	}
+	return o, ok
+}
+
+// tried is the best test that went through a door.
+func (j *Judge) tried(door string) (o Opened, ok bool) {
+	for _, x := range j.open[door] {
+		if !ok || x.Reviewed && !o.Reviewed {
+			o, ok = x, true
+		}
+	}
+	return o, ok
+}
 
 // Wants returns the questions for a machine: what the conditions of these findings ask, each
 // once. Those that the package list or the version answers are not among them. Who can use
@@ -128,13 +171,18 @@ func (j *Judge) Mark(findings []model.Finding) []model.ConditionRead {
 
 // Of is the answer for one finding: the most urgent one of its packages.
 func (j *Judge) Of(f *model.Finding) *model.Applies {
+	trial := j.trial(f)
 	if items := j.ofFinding(f); items != nil {
-		return j.answer(items)
+		if !j.unreadCheck(f, items) {
+			return j.answer(append(trial, items...))
+		}
+		items[0].answered = model.TrialUnread
+		trial = append(trial, items[0])
 	}
 	var best *model.Applies
 	for _, a := range f.Affected {
 		if l, ok := j.file.Of(source(a), f.ID); ok && a.Place == "" {
-			answer := j.answer(j.ofLine(f, l, a))
+			answer := j.answer(append(slices.Clone(trial), j.ofLine(f, l, a, len(trial) > 0)...))
 			if answer.Needs = l.Needs; best == nil || answer.Answer.Rank() > best.Answer.Rank() {
 				best = answer
 			}
@@ -142,12 +190,21 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 	}
 	if best == nil && f.Kind == model.FindingDetection && f.Basis == model.BasisUnconditional {
 		// Somebody has studied this flaw, and it takes nothing but the version.
-		best = j.answer(append([]item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse)...))
+		best = j.answer(slices.Concat(trial, []item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse)))
 	}
 	if best == nil {
-		best = j.answer(j.ofUse(f.InUse, true))
+		best = j.answer(append(trial, j.ofUse(f.InUse, true)...))
 	}
 	return best
+}
+
+// unreadCheck reports whether a detection that no person has read has found its condition there,
+// while the content has a line about the flaw, which persons have read. Then neither wins: both
+// stand in the answer, and where they say the opposite nobody knows. What is proven for the
+// build of this kernel counts before the check, as for every detection.
+func (j *Judge) unreadCheck(f *model.Finding, items []item) bool {
+	return f.Automatic != nil && f.Verdict == model.VerdictExposed && f.Basis == model.BasisConditionMet && len(items) == 1 &&
+		slices.ContainsFunc(f.Affected, func(a model.AffectedPackage) bool { _, ok := j.file.Of(source(a), f.ID); return ok && a.Place == "" })
 }
 
 // own is the condition that a finding has of its own.
@@ -194,6 +251,8 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 		return []item{own(model.ConditionNotRead, "The machine has the version with the flaw", "The version could not be compared.", "", false)}
 	case f.Verdict == model.VerdictPotential:
 		return []item{own(model.ConditionNotRead, "The machine has the version with the flaw", "Only seen from outside.", "", false)}
+	case f.Basis == model.BasisTriedOpen: // the test stands in front (trial)
+		return append([]item{own(model.ConditionThere, "The version has the flaw", "", "", false)}, proven...)
 	case f.Kind == model.FindingPlatform || f.Basis == model.BasisPlatformEOL || f.Basis == model.BasisRetired:
 		return []item{own(model.ConditionThere, "It gets no repairs any more", "", "", false)}
 	case f.Verdict == model.VerdictExposed && len(missing) > 0: // a setting can stand in the way, and nobody could look
@@ -228,6 +287,8 @@ type item struct {
 	names []string
 	word  string
 	alone bool
+	// answered is set for a test that the flaw itself has answered to.
+	answered model.Trial
 }
 
 // ofLine reads the conditions of a line for one package.
@@ -235,7 +296,10 @@ type item struct {
 // A line holds for the versions that were read. What a flaw takes can change with the next
 // build, so another version gets the answer of a flaw that nobody has read, until somebody or
 // the pipeline has shown that the line still holds.
-func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage) []item {
+//
+// answered says that the flaw itself has answered to a test, which stands in front already. Then
+// what was read stays as it was read, so that both statements meet in the answer.
+func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answered bool) []item {
 	version, why := j.version(a), ""
 	switch {
 	case !slices.Contains(l.Versions, version):
@@ -280,6 +344,9 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage) []it
 				}
 			}
 			now := j.condition(id, c, r)
+			if !answered {
+				now = j.through(now, c)
+			}
 			for old := j.read[id]; old != nil && (old.State != now.State || old.Read != now.Read); old = j.read[id] {
 				id += "-2"
 				now.ID = id
@@ -395,10 +462,6 @@ func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.Condi
 		out.State, out.Read = model.ConditionNotRead, c.Unread
 		return out
 	}
-	if seen, tried := j.open[c.ID]; tried {
-		out.State, out.Read, out.Means, out.ShutBy = model.ConditionThere, strings.ReplaceAll(seen, "`", ""), c.True, c.ShutBy
-		return out
-	}
 	if len(r.Values) == 0 {
 		out.State, out.Read = model.ConditionNotRead, cmp.Or(r.Unread, c.Unread)
 		return out
@@ -418,6 +481,40 @@ func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.Condi
 		out.State = model.ConditionNotRead // a value that nobody has looked at
 	}
 	return out
+}
+
+// through changes what was read about a condition when a real test went through its door. What
+// was tried counts more than what was read. When nobody has read the test and the setting says
+// no, one of the two is wrong, and that is "could not be read".
+func (j *Judge) through(now *model.ConditionRead, c *Condition) *model.ConditionRead {
+	o, tried := j.tried(c.ID)
+	if !tried || c.Fact == nil {
+		return now
+	}
+	out := *now
+	if seen := strings.ReplaceAll(o.Seen, "`", ""); o.Reviewed || now.State != model.ConditionNotThere {
+		out.State, out.Read, out.Means, out.ShutBy, out.Keep, out.Tried = model.ConditionThere, seen, c.True, c.ShutBy, "", o.by()
+	} else {
+		out.State, out.Read, out.Means, out.Keep, out.Tried = model.ConditionNotRead, short(now.Read, 120)+" was read, and a test that no person has read got in: "+seen, "", "", o.by()
+	}
+	return &out
+}
+
+// trial is the test that the flaw itself has answered to, as the first condition. A potential
+// finding and one with an unknown version have none: a door says nothing about a version. And
+// where a check says no against a test that nobody has read, the verdict has both already.
+func (j *Judge) trial(f *model.Finding) []item {
+	o, ok := j.answered(f.ID)
+	if !ok || f.Verdict != model.VerdictExposed || f.Kind == model.FindingPlatform {
+		return nil
+	}
+	id := model.TriedPrefix + idOf(o.Door)
+	j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeTried, Asks: "A harmless test got in", Read: strings.ReplaceAll(o.Seen, "`", ""), State: model.ConditionThere, Tried: o.by()}
+	trial := model.TrialUnread
+	if o.Reviewed {
+		trial = model.TrialRead
+	}
+	return []item{{names: []string{id}, word: WordOnlyIf, answered: trial}}
 }
 
 // account is the condition of everything that an account does by itself, for content that has
@@ -519,12 +616,16 @@ func (j *Judge) answer(items []item) *model.Applies {
 			one = append(one, *j.read[name])
 		}
 		state, proven, k := model.StateOf(one)
-		if takes[i] = (model.Taken{State: state, Proven: proven && !it.alone, Word: model.Answer(it.word)}); k >= 0 {
+		if takes[i] = (model.Taken{State: state, Proven: proven && !it.alone, Word: model.Answer(it.word), Answered: it.answered}); k >= 0 {
 			by[i] = j.read[it.names[k]]
 		}
 	}
 	answer, i := model.Decide(takes)
 	switch out.Answer = answer; {
+	case i >= 0 && answer == model.AnswerNotChecked && takes[i].Answered != model.TrialNone:
+		if out.Why = model.WhyTestAgainst; by[i].Shape == model.ShapeCheck {
+			out.Why = model.WhyCheckAgainst
+		}
 	case i >= 0 && answer == model.AnswerOnlyIf && takes[i].State == model.ConditionNotThere:
 		// What would have to be so stands behind "Only if", and not what is so.
 		out.Why = short(lower(model.PlainRead(by[i].Asks)), maxWhy)
@@ -562,7 +663,7 @@ func (j *Judge) why(c *model.ConditionRead) string {
 			text = w.Short
 		}
 	case model.ConditionThere:
-		if setting && c.ShutBy != "" || c.Shape == model.ShapeInUse || c.Shape == model.ShapeCheck {
+		if setting && c.ShutBy != "" && c.Tried == "" || c.Shape == model.ShapeInUse || c.Shape == model.ShapeCheck || c.Shape == model.ShapeTried {
 			text = cmp.Or(c.Read, c.Asks)
 		}
 	}

@@ -72,7 +72,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"basis", schema.Detection, "/$defs/basis/enum", strs(
 			model.BasisVersion, model.BasisNoRow, model.BasisUnconditional, model.BasisConditionMet,
 			model.BasisPreconditionFalse, model.BasisMitigationApplied, model.BasisExposureUnknown,
-			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined, model.BasisRetired)},
+			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined, model.BasisRetired, model.BasisTriedOpen)},
 		{"level", schema.Detection, "/$defs/level/enum", strs(model.Levels()...)},
 		{"tier", schema.Detection, "/$defs/tier/enum", strs(model.TierT1, model.TierT2, model.TierT3, model.TierDraft)},
 		{"released tier", schema.Detection, "/$defs/released_tier/enum", strs(model.TierT1, model.TierT2, model.TierT3)},

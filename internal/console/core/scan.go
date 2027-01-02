@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/policy"
 )
 
 // ScanTrigger says what started a scan.
@@ -462,6 +463,11 @@ type Scans interface {
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	// GoOn lifts the stop and returns it. Nothing starts by that.
 	GoOn(ctx context.Context, p Principal) (Stop, error)
+	// TestRules says where real tests run. SetTestRules puts other rules in the place of
+	// all of them. It needs operator, and for some changes admin and a fresh proof: see
+	// MayChangeTestRules.
+	TestRules(ctx context.Context, p Principal) (TestRules, error)
+	SetTestRules(ctx context.Context, p Principal, rules []policy.Rule) (TestRules, error)
 }
 
 // ScanReader reads scans.

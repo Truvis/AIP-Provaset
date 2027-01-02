@@ -1,0 +1,241 @@
+{
+  "schema_version": "1.0",
+  "cve": "CVE-2025-62168",
+  "made_at": "2026-12-25T21:00:00Z",
+  "shape": "server-setting",
+  "inputs": {
+    "claims_sha256": "d8696d0a69b07eb7df4272d89238c32374040e74db55642241d161af4c406d7e",
+    "form_sha256": "908116bd67a6246f0773db3248904df7a304cb0dea6d660327cbbbf51b958012",
+    "states_sha256": "a1c2a0a86bc651e199b2ce8007b0724964410d47941dbec9e7f3e532345138ae",
+    "proof_sha256": "c0fdc5162a8777eb44377087b5b1a72143b3ac0eafae71c43f700cf31762ecfd",
+    "attacks_sha256": "9d66d93fdb542bf979ac3985a8701a3548dc454917c7f2132f4c422809083b4e",
+    "detection_sha256": "b3b3caaff34267d3499e454571151b5ac205d043d86ff39e8d7606e599b0cd68",
+    "rows_sha256": "470d588a7a5097131ac95d0663feb642015c7bca9d130c646a2266fb119d8a0a"
+  },
+  "decision": "fall_back",
+  "tier": "T2",
+  "tier_why": "The lab has not proven one state, so the condition is not used and the version rows stay.",
+  "may_say_not_exposed": false,
+  "gate": [
+    {
+      "line": "rows_match_feeds",
+      "passed": "not_run",
+      "detail": "The four rows were taken from batch 1 and not compared again."
+    },
+    {
+      "line": "flawed_package_named",
+      "passed": "yes",
+      "detail": "squid and squid-openssl."
+    },
+    {
+      "line": "claims_agreed",
+      "passed": "yes",
+      "detail": "One difference mattered and the third reading settled it."
+    },
+    {
+      "line": "quotes_found_again",
+      "passed": "yes",
+      "detail": "Every quote was found in the page of the day."
+    },
+    {
+      "line": "states_before_expression",
+      "passed": "yes",
+      "detail": "The hash of the states names the form and no expression."
+    },
+    {
+      "line": "lint",
+      "passed": "yes",
+      "detail": "No error and no warning."
+    },
+    {
+      "line": "test_for_every_state",
+      "passed": "no",
+      "detail": "16 of 31 states have an embedded test."
+    },
+    {
+      "line": "states_proven",
+      "passed": "not_run",
+      "detail": "No container was started for this example."
+    },
+    {
+      "line": "no_wrong_safe_answer",
+      "passed": "yes",
+      "detail": "None but the known limit of the old process without root."
+    },
+    {
+      "line": "attacks_run",
+      "passed": "no",
+      "detail": "15 classes need a container."
+    },
+    {
+      "line": "mutations_noticed",
+      "passed": "not_run",
+      "detail": "Not run."
+    },
+    {
+      "line": "no_finding_elsewhere",
+      "passed": "not_run",
+      "detail": "Not run."
+    },
+    {
+      "line": "no_secret",
+      "passed": "not_run",
+      "detail": "Not run."
+    },
+    {
+      "line": "nothing_left_the_lab",
+      "passed": "yes",
+      "detail": "Nothing ran on a network."
+    }
+  ],
+  "states": {
+    "total": 31,
+    "as_wanted": 24,
+    "accepted": 5,
+    "wrong_safe": 0,
+    "known_limit": 1,
+    "wrong_alarm": 0,
+    "not_run": 1
+  },
+  "attacks": {
+    "total": 30,
+    "as_wanted": 9,
+    "accepted": 5,
+    "wrong_safe": 0,
+    "known_limit": 1,
+    "wrong_alarm": 0,
+    "not_run": 15
+  },
+  "wrong_safe": [],
+  "wrong_alarms": [],
+  "unproven": [
+    {
+      "state": "fixed-package",
+      "needs": "container"
+    },
+    {
+      "state": "sibling-package-only",
+      "needs": "container"
+    },
+    {
+      "state": "package-removed",
+      "needs": "container"
+    },
+    {
+      "state": "program-without-a-package",
+      "needs": "container"
+    },
+    {
+      "state": "fixed-package-old-process",
+      "needs": "container"
+    },
+    {
+      "state": "set-to-vulnerable",
+      "needs": "container"
+    },
+    {
+      "state": "set-to-safe",
+      "needs": "container"
+    },
+    {
+      "state": "not-set",
+      "needs": "container"
+    },
+    {
+      "state": "safe-then-vulnerable",
+      "needs": "container"
+    },
+    {
+      "state": "vulnerable-then-safe",
+      "needs": "container"
+    },
+    {
+      "state": "safe-in-main-vulnerable-in-include",
+      "needs": "container"
+    },
+    {
+      "state": "safe-in-file-vulnerable-on-command-line",
+      "needs": "container"
+    },
+    {
+      "state": "odd-spelling",
+      "needs": "tree"
+    },
+    {
+      "state": "empty-value",
+      "needs": "tree"
+    },
+    {
+      "state": "refused-value-in-a-running-program",
+      "needs": "container"
+    },
+    {
+      "state": "file-closed",
+      "needs": "container"
+    },
+    {
+      "state": "file-missing",
+      "needs": "tree"
+    },
+    {
+      "state": "file-too-large",
+      "needs": "tree"
+    },
+    {
+      "state": "text-changed-after-start",
+      "needs": "container"
+    },
+    {
+      "state": "enabled-and-stopped",
+      "needs": "systemd"
+    },
+    {
+      "state": "disabled-and-stopped",
+      "needs": "systemd"
+    },
+    {
+      "state": "disabled-and-running",
+      "needs": "container"
+    },
+    {
+      "state": "old-process-of-a-listed-server",
+      "needs": "container"
+    },
+    {
+      "state": "second-instance-vulnerable",
+      "needs": "container"
+    },
+    {
+      "state": "second-instance-safe",
+      "needs": "container"
+    },
+    {
+      "state": "other-process-name",
+      "needs": "container"
+    },
+    {
+      "state": "started-on-demand",
+      "needs": "systemd"
+    }
+  ],
+  "for_a_person": [
+    {
+      "what": "accept_by_name",
+      "text": "An old Squid that still runs after the update is called not affected when the account has no root."
+    },
+    {
+      "what": "accept_by_name",
+      "text": "A Squid without a package gives no finding."
+    }
+  ],
+  "work_orders": [],
+  "cost": {
+    "requests": 0,
+    "input_tokens": 0,
+    "cached_tokens": 0,
+    "output_tokens": 0,
+    "model_seconds": 0,
+    "lab_seconds": 0
+  },
+  "reviewed_by": []
+}

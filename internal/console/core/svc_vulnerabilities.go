@@ -994,10 +994,13 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if err != nil {
 		return err
 	}
-	if h.taken, err = r.ConditionsOfMachine(ctx, h.Machine.ID); err != nil {
+	if h.grounds, err = r.GroundsOfMachine(ctx, h.Machine.ID); err != nil {
 		return err
 	}
-	h.Applies = Explain(f, ConditionsOf(f, result, det, m.Account(), Taken(h.taken, f.Applies)))
+	h.Applies = Explain(f, ConditionsOf(f, result, det, m.Account(), Taken(h.grounds.Conditions, f.Applies)))
+	if err := tried(ctx, r, h, d.Fix); err != nil {
+		return err
+	}
 	if reader, ok := s.content.(FlawReader); ok {
 		h.Applies.Needs = Visible(reader.Needs(f.Fix.Distro, f.Fix.Release, f.Fix.Package, f.DetectionID), 300)
 	}
@@ -1013,6 +1016,22 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 		}
 	}
 	return nil
+}
+
+// tried fills in the real tests that answer for a flaw of the thing on a machine.
+func tried(ctx context.Context, r Reader, h *VulnMachine, fix Fix) error {
+	var ids []string
+	for _, t := range h.grounds.Tried {
+		ids = append(ids, t.Flaws...)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	f := fix.Filter(FindingFilter{States: []FindingState{FindingOpen}, Machines: []string{h.Machine.ID}})
+	here, err := r.FirstFindings(ctx, f, GroupDetection, slices.Compact(ids), 1)
+	h.Tried = h.grounds.TriedFor(slices.Collect(maps.Keys(here))...)
+	return err
 }
 
 // others fills in the flaws of a machine with another answer than the one that it stands
@@ -1065,7 +1084,7 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 			if err != nil {
 				return err
 			}
-			conditions := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", Taken(h.taken, one.Applies))
+			conditions := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", Taken(h.grounds.Conditions, one.Applies))
 			x.Why = Explain(one, conditions).Why
 			for _, c := range conditions {
 				if c.State == ConditionNotThere {

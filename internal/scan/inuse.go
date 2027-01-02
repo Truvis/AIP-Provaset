@@ -25,16 +25,23 @@ type used struct {
 	depends  map[string][]string
 }
 
-// inUse finds out what the machine has in use and what the conditions of its flaws ask, writes
-// into the findings whether they apply, and makes the inventory for its page. Nothing of it is
-// needed for a verdict. So a look that takes too long or breaks leaves everything "not known"
-// and the scan good. An error is there only when the connection is lost: nothing of such a
-// scan counts, wherever it broke off.
-func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.Facts, tr *model.TargetReport, r *results) (users report.Users, err error) {
+// seen is what a look at a running target leaves for the answers that come last.
+type seen struct {
+	facts *model.Facts
+	use   *inuse.Judge
+	parts applies.Parts
+}
+
+// inUse finds out what the machine has in use and what the conditions of its flaws ask, and
+// makes the inventory for its page. Nothing of it is needed for a verdict. So a look that
+// takes too long or breaks leaves everything "not known" and the scan good. An error is there
+// only when the connection is lost: nothing of such a scan counts, wherever it broke off.
+func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.Facts, tr *model.TargetReport) (out *seen, err error) {
+	out = &seen{facts: facts}
 	defer func() {
 		if x := recover(); x != nil {
 			s.warnf("internal error while looking at what runs on %s: %v\n%s", tr.Target, x, debug.Stack())
-			users, err = nil, nil
+			out, err = &seen{facts: facts}, nil
 		}
 	}()
 	parts := inuse.New(facts, t.Live(), s.data.KernelParts(), nil).Parts
@@ -56,18 +63,82 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 	if got.depends != nil {
 		facts.Depends = got.depends
 	}
-	j := inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel)
-	j.Mark(tr.Findings)
-	judge := applies.New(s.data.Applies(facts.OS), facts, parts)
-	tr.Conditions = judge.Mark(tr.Findings)
-	for _, said := range r.said {
-		if f := said.Finding; f != nil && f.Verdict.Listed() {
-			f.InUse = j.Of(f)
-			f.Applies = judge.Of(f)
-		}
-	}
+	out.use, out.parts = inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel), parts
 	tr.Inventory = inuse.Inventory(facts)
-	return j.Users, nil
+	return out, nil
+}
+
+// answers says for every finding what the machine does with the thing that the flaw is in and
+// whether it applies, and lists what to fix first. It comes last, when the verdicts stand and
+// the real tests have been made: whatever is known about a flaw counts in one answer. x is
+// nil for a target that is no running Unix system.
+func (s *scanner) answers(tr *model.TargetReport, found answers, x *seen) {
+	var users report.Users
+	defer func() {
+		if x := recover(); x != nil {
+			s.warnf("internal error while answering what applies on %s: %v\n%s", tr.Target, x, debug.Stack())
+			tr.Conditions = nil
+			for i := range tr.Findings {
+				tr.Findings[i].Applies = nil
+			}
+		}
+		tr.ToFix = report.ToFix(tr.Findings, s.setting, users, shuts(tr.Conditions))
+	}()
+	var judge *applies.Judge
+	switch {
+	case x == nil:
+		inuse.MarkSystems(tr.Findings)
+		judge = applies.New(nil, &model.Facts{}, nil)
+	default:
+		if x.use != nil {
+			x.use.Mark(tr.Findings)
+			users = x.use.Users
+		}
+		judge = applies.New(s.data.Applies(x.facts.OS), x.facts, x.parts)
+	}
+	for _, door := range s.opened(tr) {
+		judge.Open(door)
+	}
+	tr.Conditions = judge.Mark(tr.Findings)
+	marked := map[string]*model.Finding{}
+	for i := range tr.Findings {
+		marked[tr.Findings[i].ID] = &tr.Findings[i]
+	}
+	for _, r := range found { // a detection has a copy of its own
+		f := r.Finding
+		if f == nil || !f.Verdict.Listed() || marked[f.ID] == f {
+			continue
+		}
+		if had := marked[f.ID]; had != nil {
+			f.InUse = had.InUse
+		} else if x != nil && x.use != nil {
+			f.InUse = x.use.Of(f)
+		}
+		f.Applies = judge.Of(f)
+	}
+}
+
+// opened are the doors of the target that a real test went through (docs/REAL_TESTS.md
+// section 6). One that carries a doubt is none: another program may have answered.
+func (s *scanner) opened(tr *model.TargetReport) (out []applies.Opened) {
+	for _, t := range tr.Tried {
+		if t.Result != model.TryOpen || t.Doubt != "" {
+			continue
+		}
+		door := applies.Opened{Door: t.Door, Seen: t.Text, Reviewed: t.Reviewed}
+		for _, test := range s.tests {
+			if test.ID != t.Test {
+				continue
+			}
+			for _, id := range t.Flaws {
+				if flaw := test.Flaw(id); flaw != nil && flaw.Alone {
+					door.Alone = append(door.Alone, id)
+				}
+			}
+		}
+		out = append(out, door)
+	}
+	return out
 }
 
 // look asks the target. What the conditions ask costs a second or two, and the look at

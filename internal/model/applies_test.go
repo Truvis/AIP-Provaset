@@ -34,13 +34,17 @@ func TestDecide(t *testing.T) {
 	for _, s := range append(ConditionStates(), "", "something new") {
 		for _, proven := range []bool{true, false} {
 			for _, word := range []Answer{AnswerProtected, AnswerNotInUse, AnswerOnlyIf, AnswerYes, ""} {
-				kinds = append(kinds, Taken{s, proven, word})
+				kinds = append(kinds, Taken{State: s, Proven: proven, Word: word})
 			}
 		}
 	}
+	for _, trial := range []Trial{TrialUnread, TrialRead} { // a door that was open is there
+		kinds = append(kinds, Taken{State: ConditionThere, Answered: trial})
+	}
 	check := func(list ...Taken) {
-		shut, away, unread, person := Answer(""), false, len(list) == 0, false
+		shut, away, unread, person, trial := Answer(""), false, len(list) == 0, false, TrialNone
 		for _, x := range list {
+			trial = max(trial, x.Answered)
 			switch x.State {
 			case ConditionThere:
 			case ConditionPerson:
@@ -55,6 +59,10 @@ func TestDecide(t *testing.T) {
 		}
 		want := AnswerYes
 		switch {
+		case trial == TrialRead:
+		case trial == TrialUnread && !away:
+		case trial == TrialUnread: // two statements stand against each other
+			want = AnswerNotChecked
 		case shut != "":
 			want = shut
 		case away:
@@ -67,6 +75,15 @@ func TestDecide(t *testing.T) {
 		got, by := Decide(list)
 		if got != want {
 			t.Fatalf("%+v: %s, want %s", list, got, want)
+		}
+		if trial != TrialNone && !got.Counts() {
+			t.Fatalf("%+v: the flaw has answered, and the answer is %s", list, got)
+		}
+		if trial != TrialNone {
+			if by < 0 || list[by].Answered != trial {
+				t.Fatalf("%+v: the test did not decide, but %d", list, by)
+			}
+			return
 		}
 		if (by >= 0) != (got != AnswerYes && len(list) > 0) || by >= 0 && list[by].State == ConditionThere {
 			t.Fatalf("%+v: %s because of %d", list, got, by)

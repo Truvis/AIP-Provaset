@@ -1,0 +1,809 @@
+{
+  "schema_version": "1.0",
+  "cve": "CVE-2025-62168",
+  "made_at": "2026-12-25T21:00:00Z",
+  "states_sha256": "a1c2a0a86bc651e199b2ce8007b0724964410d47941dbec9e7f3e532345138ae",
+  "detection_sha256": "b3b3caaff34267d3499e454571151b5ac205d043d86ff39e8d7606e599b0cd68",
+  "engine": "provaset 0.3.0",
+  "results": [
+    {
+      "state": "fixed-package",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "not_affected",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "not_affected"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "not_affected"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "not_affected"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "sibling-package-only",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "absent",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "not_applicable"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "not_applicable"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "not_applicable"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "package-removed",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "absent",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "not_applicable"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "not_applicable"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "not_applicable"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "build-of-another-release",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "raised-epoch",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "version_unknown"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "version_unknown"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "version_unknown"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "parts-at-two-versions",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "release-without-a-row",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "version_unknown"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "version_unknown"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "version_unknown"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "program-without-a-package",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "not_applicable"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "not_applicable"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "not_applicable"
+        }
+      ],
+      "outcome": "accepted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "fixed-package-old-process",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "version_unknown"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "not_affected"
+        }
+      ],
+      "outcome": "known_limit",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "set-to-vulnerable",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "set-to-safe",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "not_exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "not-set",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "safe-then-vulnerable",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "vulnerable-then-safe",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "not_exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "safe-in-main-vulnerable-in-include",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "safe-in-file-vulnerable-on-command-line",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "odd-spelling",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "not_exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "empty-value",
+      "proven": "not_run",
+      "proof": [],
+      "runs": [],
+      "outcome": "not_run",
+      "why_not": "Whether Squid accepts the line without a value was not tried."
+    },
+    {
+      "state": "refused-value-in-a-running-program",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "file-closed",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "file-missing",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "accepted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "file-too-large",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "text-changed-after-start",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid"
+          ]
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "enabled-and-stopped",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "disabled-and-stopped",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "not_exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "affected_not_exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "disabled-and-running",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "affected_exposure_unknown",
+          "missing_facts": [
+            "instances.squid.complete"
+          ]
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "old-process-of-a-listed-server",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "version_unknown"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "second-instance-vulnerable",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "accepted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "second-instance-safe",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "as_wanted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "other-process-name",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "accepted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    },
+    {
+      "state": "started-on-demand",
+      "proven": "not_run",
+      "proof": [],
+      "truth": "exposed",
+      "runs": [
+        {
+          "view": "live_root",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "live_user",
+          "by": "facts",
+          "answer": "exposed"
+        },
+        {
+          "view": "offline",
+          "by": "facts",
+          "answer": "exposed"
+        }
+      ],
+      "outcome": "accepted",
+      "why_not": "The lab did not run for this example. The answers come from facts written by code."
+    }
+  ],
+  "left_the_lab": false,
+  "marker_found": false
+}

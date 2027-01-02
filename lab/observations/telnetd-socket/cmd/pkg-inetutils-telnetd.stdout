@@ -1,0 +1,19 @@
+Package: inetutils-telnetd
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 204
+Maintainer: Guillem Jover <guillem@debian.org>
+Architecture: amd64
+Source: inetutils
+Version: 2:2.4-2+deb12u1
+Provides: telnet-server, telnetd
+Depends: libc6 (>= 2.34), libcom-err2 (>= 1.43.9), libk5crypto3 (>= 1.6.dfsg.2), libkrb5-3 (>= 1.13~alpha1+dfsg), libtinfo6 (>= 6), inetutils-inetd | inet-superserver, inetutils-syslogd | system-log-daemon, netbase
+Breaks: telnetd (<< 0.17-46)
+Conflicts: telnet-server
+Description: telnet server
+ The telnetd program is a server which supports the DARPA telnet
+ interactive communication protocol.
+ .
+ This implementation supports Kerberos, for authentication and encryption.
+Homepage: https://www.gnu.org/software/inetutils/

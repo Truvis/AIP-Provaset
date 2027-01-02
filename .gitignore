@@ -31,3 +31,4 @@ __pycache__/
 # Python packaging
 *.egg-info/
 .ruff_cache/
+lab/realtests/vm/images/

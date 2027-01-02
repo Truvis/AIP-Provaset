@@ -440,18 +440,22 @@ func (b *builder) notChecked() Section {
 	}
 	s.Note += " All names are in the report Coverage."
 	t := &Table{Cols: []Col{{Head: "Why", Share: 1.2}, {Head: "Machines", Right: true, Fit: true}, {Head: "For example", Share: 1}, {Head: "Oldest good scan", Right: true, Fit: true}}}
+	shown := 2
+	if len(d.NotChecked) > 3 { // each row on one line, or the summary needs a third page
+		shown = 1
+	}
 	for i, r := range d.NotChecked {
 		if i == 5 {
 			break
 		}
 		var names []Span
-		for k, m := range r.Machines[:min(len(r.Machines), 2)] {
+		for k, m := range r.Machines[:min(len(r.Machines), shown)] {
 			if k > 0 {
 				names = append(names, plain(", "))
 			}
 			names = append(names, Span{Text: shortName(d.MachineList[m].Name), Style: Strong | Loose})
 		}
-		if more := len(r.Machines) - 2; more > 0 {
+		if more := len(r.Machines) - shown; more > 0 {
 			names = append(names, plain(" and "+num(more)+" more"))
 		}
 		last := "Never"

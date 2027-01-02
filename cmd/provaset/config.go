@@ -26,6 +26,8 @@ type config struct {
 	Scan    scanConfig    `yaml:"scan"`
 	SSH     sshConfig     `yaml:"ssh"`
 	Report  reportConfig  `yaml:"report"`
+	// RulesFile says where real tests run (package policy).
+	RulesFile string `yaml:"rules_file"`
 	// DevicesFile says which identity of each device a person has approved, and where its
 	// secrets lie (device.ReadAccess).
 	DevicesFile string     `yaml:"devices_file"`
@@ -34,6 +36,7 @@ type config struct {
 
 type contentConfig struct {
 	Source        string   `yaml:"source"`
+	AddedSource   string   `yaml:"added_source"`
 	TrustDir      string   `yaml:"trust_dir"`
 	StateDir      string   `yaml:"state_dir"`
 	PullInterval  duration `yaml:"pull_interval"`
@@ -174,6 +177,11 @@ func parseConfig(data []byte) (*config, error) {
 	if strings.TrimSpace(c.Content.Source) != "" {
 		if err := content.CheckSource(c.Content.Source); err != nil {
 			problem("content.source: %v", err)
+		}
+	}
+	if strings.TrimSpace(c.Content.AddedSource) != "" {
+		if err := content.CheckSource(c.Content.AddedSource); err != nil {
+			problem("content.added_source: %v", err)
 		}
 	}
 	if c.Content.PullInterval <= 0 {

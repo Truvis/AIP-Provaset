@@ -37,6 +37,9 @@ func (s *Server) settingsOfConsole() []Route {
 
 		{Method: get, Pattern: "/settings/content", Access: viewer, Handler: s.contentState},
 		{Method: post, Pattern: "/settings/content/pull", Access: operator, Handler: s.contentPull},
+		// Unusual input for the program with the flaw takes a fresh proof. Switching it off must be quick.
+		{Method: post, Pattern: "/settings/content/tests", Access: admin, Proof: true, Handler: s.testsTouchOn},
+		{Method: post, Pattern: "/settings/content/tests/off", Access: admin, Handler: s.testsTouchOff},
 
 		// Target dates. Everybody sees the rule next to each date and can read
 		// the policy through the API.

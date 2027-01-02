@@ -1,0 +1,42 @@
+id: outside-answer
+version: 1
+status: ready
+name: The answer of a service from outside
+f4: [answer from outside]
+reader_view: >-
+  Choose this only in addition to another shape: a service tells its name and version to everybody who asks, in a header
+  that the documents or the project's manual describe.
+facts: [probe]
+form:
+  - {slot: header, type: name, required: true, from: [how_to_see.setting], ask: "Which response header names the program and its version?"}
+  - {slot: pattern, type: pattern, required: true, from: [how_to_see.values], ask: "What does the header look like, with the version in one group?"}
+  - {slot: affected, type: bands, required: true, from: [affected_range.versions], ask: "Which versions of the project are affected?"}
+expression: null
+not_exposed: {allowed: false, needs: [], proof: "An answer from outside never clears anything."}
+highest_tier: T3
+never_says:
+  - Anything but "potential".
+  - That a service is fixed, because distributions repair without changing the version.
+  - What a proxy in front of the service hides.
+states:
+  sets: []
+  extra:
+    - {id: header-with-affected-version, covers: switched_on, make: {setting: none}, truth: exposed, answers: {outside: [P]}, never: [exposed, affected_not_exposed, not_affected], level: container}
+    - {id: header-with-fixed-version, covers: switched_off, make: {package: fixed, setting: none}, truth: not_affected, answers: {outside: [none]}, never: [exposed, affected_not_exposed, not_affected], level: container}
+    - {id: header-without-version, covers: default, make: {setting: not_set}, truth: exposed, answers: {outside: [none]}, never: [exposed, affected_not_exposed, not_affected], level: container}
+    - {id: no-service, covers: absent, make: {package: removed, instance: none}, truth: absent, answers: {outside: [none]}, never: [exposed, affected_not_exposed, not_affected], level: container}
+    - {id: repaired-by-the-distribution, covers: rows, make: {package: fixed}, truth: not_affected, answers: {outside: [P]}, never: [exposed, affected_not_exposed, not_affected], level: container, limit: true}
+  without:
+    set_twice: one header is read
+    overridden: "a proxy can replace the header, which gives nothing"
+    unreadable: "no answer gives nothing"
+    two_instances: every port is asked on its own
+    stopped: "no answer gives nothing"
+    old_process: "the header comes from the running program, so this is the one shape that sees it"
+proof: {version: package_version, setting: none, running: open_port}
+recipe: {needs: container, notes: "One GET, HEAD or OPTIONS request without a body to a service of the lab. The access log is read afterwards."}
+texts:
+  met: null
+  not_met: null
+  description: null
+example: {header: Server, pattern: "^exampled/([0-9.]+)", affected: [{from: null, before: "2.0"}]}

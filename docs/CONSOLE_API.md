@@ -742,7 +742,7 @@ type InUseReader interface {
 	FixesToDo(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
 	CountToDo(ctx context.Context, f FindingFilter) (ToFixCounts, error)
 	ContentsOfMachine(ctx context.Context, machineID string) (*MachineContents, error)
-	ConditionsOfMachine(ctx context.Context, machineID string) ([]model.ConditionRead, error)
+	GroundsOfMachine(ctx context.Context, machineID string) (Grounds, error)
 	ContentsChanges(ctx context.Context, machineID string, page Page) (List[ContentsChanges], error)
 }
 
@@ -1089,6 +1089,8 @@ type Scans interface {
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	GoOn(ctx context.Context, p Principal) (Stop, error)
+	TestRules(ctx context.Context, p Principal) (TestRules, error)
+	SetTestRules(ctx context.Context, p Principal, rules []policy.Rule) (TestRules, error)
 }
 
 type ScanReader interface {

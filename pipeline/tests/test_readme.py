@@ -21,9 +21,20 @@ def commands() -> list[list[str]]:
 
 def test_every_documented_command_parses():
     found = [c for c in commands() if c != ["provaforge", "--version"]]
-    assert {c[1] for c in found} == {"run", "discover", "extract", "assemble", "publish", "release", "keygen", "bundle", "approve", "offer", "collect", "deliver", "gather", "sources", "lists", "research"}
+    assert {c[1] for c in found} == {"run", "discover", "extract", "assemble", "publish", "release", "keygen", "bundle", "approve", "offer", "collect", "deliver", "gather", "sources", "lists", "research", "rows"}
     for command in found:
         build_parser().parse_args(command[1:])  # exits when an option does not exist
+
+
+def test_every_documented_command_of_the_detection_engine_parses():
+    from provaforge.forge.__main__ import parser
+
+    start = "python -m provaforge.forge "
+    blocks = re.findall(r"```sh\n(.*?)```", README, flags=re.DOTALL)
+    found = [shlex.split(line, comments=True)[3:] for block in blocks for line in block.splitlines() if line.startswith(start)]
+    assert {c[0] for c in found} == {"read", "build", "queue", "dates", "back", "attack", "bench", "widen"}
+    for command in found:
+        parser().parse_args(command)
 
 
 def test_the_sign_in_line_is_exact():

@@ -1,0 +1,73 @@
+package engine
+
+import (
+	"testing"
+	"time"
+
+	"provaset/internal/console/core"
+	"provaset/internal/content"
+	"provaset/internal/model"
+)
+
+// withAutomatic puts detections of a program into the part of a set that may only add.
+func withAutomatic(s *content.Set, hour int, dets ...*model.Detection) *content.Set {
+	made := start.Add(time.Duration(hour) * time.Hour)
+	s.Added = &content.Set{Verified: true, KeyID: "add-1", IndexSHA256: made.String(), Detections: dets, Raw: map[string][]byte{},
+		Index: &model.Index{ContentVersion: content.AddedVersion(made), GeneratedAt: made, ExpiresAt: made.Add(14 * 24 * time.Hour)}}
+	for _, d := range dets {
+		s.Added.Index.Entries = append(s.Added.Index.Entries, model.IndexEntry{ID: d.ID, SHA256: d.Title})
+	}
+	s.AddedInfo = &model.AddedInfo{Status: model.BundleCurrent}
+	return s
+}
+
+func automaticCheck(id, pkg, fixed string) *model.Detection {
+	return &model.Detection{ID: id, Title: "Automatic " + id, Severity: model.Severity{Label: model.LevelLow}, Validation: model.Validation{Tier: model.TierT3}, Provenance: model.Provenance{AuthoredBy: model.AuthorAIAssisted},
+		Applicability: model.ApplicabilityRows{Rows: []model.Row{{ID: "debian-12", Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: pkg, PackageKind: model.PackageSource, Fixed: fixed, Status: model.StatusFixed,
+			Source: model.RowSource{Name: "test-feed", URL: "https://feed.example/", Licence: "CC0-1.0"}}}}}
+}
+
+// TestAutomaticDetections follows a machine through scans with detections that no person
+// has read. They open findings, and close none but their own.
+func TestAutomaticDetections(t *testing.T) {
+	files := map[string][]string{"debian 12": {`{"package":"openssl","unfixed":["2099-0001"]}`}, "meta": {`{"id":"2099-0001","title":"First flaw","severity":"critical"}`}, "programs": ofPrograms}
+	fine := automaticCheck("CVE-2099-0001", "openssl", "0.1-1") // says that everybody has the fix
+	editor := automaticCheck("CVE-2099-0100", "vim", "9.1-1")
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(feedSet(t, 1, files), 1, fine, editor)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "libssl3 openssl 3.0.11-1", "vim vim 9.0-1")
+	ssl, vim := "0001 open exposed_by_version no_fix", "0100 open exposed update"
+	b.scan(m)
+	b.says(m, "the first scan", ssl, vim)
+	if f := b.findings(m)["CVE-2099-0001"]; f.Title != "First flaw" || f.Severity != model.LevelCritical || f.Origin != core.OriginFeed {
+		t.Errorf("the finding of the version data: %+v", f)
+	}
+	detail, err := b.content.Detection(bg, viewer, "CVE-2099-0100")
+	no(t, err)
+	if !detail.Row.Automatic || detail.Row.Reviewed || detail.Detection == nil {
+		t.Errorf("%+v", detail.Row)
+	}
+	if st, err := b.content.Status(bg, viewer); err != nil || st.Info.Added == nil || st.Info.Added.DetectionsLoaded != 2 || st.Info.DetectionsLoaded != 0 {
+		t.Errorf("%+v, %v", st.Info, err)
+	}
+
+	lost := feedSet(t, 1, files) // the part could not be loaded
+	lost.AddedInfo = &model.AddedInfo{Status: model.BundleMissing, Reason: "index signature does not verify"}
+	b.pull(lost)
+	b.scan(m)
+	b.says(m, "without the automatic part", ssl, vim+" unchecked")
+
+	b.pull(withAutomatic(feedSet(t, 1, files), 2, fine, editor))
+	d.write("12", "libssl3 openssl 3.0.11-1", "vim vim 9.1-1")
+	b.scan(m)
+	b.says(m, "after the update", ssl, "0100 resolved exposed update fixed_version")
+
+	d.write("12", "libssl3 openssl 3.0.11-1", "vim vim 9.0-1")
+	b.scan(m)
+	b.says(m, "and back again", ssl, vim)
+	b.pull(withAutomatic(feedSet(t, 1, files), 3, fine))
+	b.scan(m)
+	b.says(m, "its detection is gone", ssl, "0100 retired exposed update")
+}

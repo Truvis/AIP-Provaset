@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "cve": "CVE-2025-62168",
+  "made_at": "2026-12-25T21:00:00Z",
+  "shape": {
+    "id": "server-setting",
+    "version": 1,
+    "sha256": "c213b7d9049930da70f4ad820b886080fffd6b486cf9f9148dc28a03780678ba"
+  },
+  "claims_sha256": "d8696d0a69b07eb7df4272d89238c32374040e74db55642241d161af4c406d7e",
+  "complete_statement": {
+    "value": true,
+    "claims": [
+      "c07"
+    ]
+  },
+  "origin": "quoted",
+  "slots": [
+    {
+      "slot": "program",
+      "value": "squid",
+      "claims": [
+        "c04"
+      ],
+      "by": "agreed"
+    },
+    {
+      "slot": "check",
+      "value": {
+        "key": "email_err_data",
+        "op": "is_on",
+        "values": [],
+        "safe_values": [],
+        "default": [
+          {
+            "from": null,
+            "before": null,
+            "value": "on"
+          }
+        ]
+      },
+      "claims": [
+        "c04",
+        "c05"
+      ],
+      "by": "third_reading"
+    },
+    {
+      "slot": "carriers",
+      "value": [
+        {
+          "package": "squid",
+          "manager": "dpkg",
+          "epoch": null
+        },
+        {
+          "package": "squid-openssl",
+          "manager": "dpkg",
+          "epoch": null
+        }
+      ],
+      "claims": [],
+      "by": "code"
+    }
+  ],
+  "open": [],
+  "fallback": "package-only",
+  "in_addition": [],
+  "needs_person": [
+    "Reader a says that the pages leave open: No document says in which other files the setting can stand."
+  ]
+}

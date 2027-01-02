@@ -1,0 +1,40 @@
+id: program-module
+version: 2
+status: ready
+name: A module of a program is loaded
+f4: [module loaded]
+reader_view: >-
+  Choose this when the flaw is in an optional module of a program and the documents say that a program without the
+  module is not affected. Modules of the operating system kernel have a shape of their own.
+facts: [httpd, nginx]
+form:
+  - {slot: module_of, type: module_host, required: true, from: [precondition.program], ask: "Which program loads the module?"}
+  - {slot: modules, type: names, required: true, from: [flawed_part.module], ask: "What is the module called in the configuration of the program?"}
+  - {slot: used_with, type: rules, required: false, from: [precondition.setting], ask: "By which lines of the configuration does the module come into use, when loading it is not enough?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_file: '({{modules_loaded}}){{and_used}}'
+not_exposed: {allowed: false, needs: [], proof: "The list of modules speaks for one instance. It becomes possible when instances tells the modules of each."}
+highest_tier: T3
+never_says:
+  - That a machine is not exposed because a module is missing.
+  - Whether a loaded module is used, unless the form has the lines that bring it into use.
+states:
+  sets: [rows, file]
+  extra:
+    - {id: module-loaded, covers: switched_on, make: {}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: module-loaded-and-not-used, covers: switched_off, make: {}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [exposed, not_affected], level: container}
+    - {id: module-not-loaded, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [exposed, not_affected], level: container}
+    - {id: packaged-modules, covers: default, make: {setting: not_set}, truth: by_test, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [not_affected], level: container}
+    - {id: module-built-in, covers: overridden, make: {setting: odd_spelling}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: load-line-in-a-block-that-does-not-hold, covers: overridden, make: {setting: safe}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [not_affected], level: tree}
+    - {id: load-line-twice, covers: set_twice, make: {setting: vulnerable_then_safe}, truth: by_test, answers: {live_root: [E, U], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: tree}
+    - {id: files-closed, covers: unreadable, make: {file: closed}, truth: exposed, answers: {live_root: [E], live_user: [U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+  without: {}
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: container, notes: "The module of the distribution switched on and off with its own tool."}
+texts:
+  met: "{{program_name}} has loaded {{module_names}}{{and_used_text}}."
+  not_met: null
+  description: "The configuration loads {{module_names}}{{and_used_text}}. Without it the answer is unknown, because another instance can load it."
+example: {module_of: httpd, modules: [dav_module], carriers: [{package: apache2-bin, manager: dpkg, epoch: null}]}

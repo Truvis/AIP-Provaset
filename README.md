@@ -1,6 +1,58 @@
 # Provaset
 
-A vulnerability scanner for Linux hosts that checks more than the installed version. The feeds of the distributions say which installed packages lack which security update, for tens of thousands of CVEs. Where a vendor states a condition, a detection looks further: it says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
+A vulnerability scanner for your network with a web console. It reads the versions **and** the settings of a machine, and says what to fix first.
+
+## Deploy it
+
+**You need** a machine with Debian 12, Debian 13 or Ubuntu 24.04, 2 processors, 4 GB of memory and 25 GB of free disk. A virtual machine is fine. Log in as a normal user who may use `sudo`.
+
+**1. Get Provaset.**
+
+```sh
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/Truvis/AIP-Provaset.git provaset
+cd provaset
+```
+
+**2. Install it.** This installs Docker when it is missing, and fetches the images that GitHub has built from this source code, about 100 MB. That takes one to three minutes.
+
+```sh
+scripts/install.sh --yes
+```
+
+**3. Get the version data.** It says which version of each package has the fix. About 700 MB the first time, 4 to 9 minutes.
+
+```sh
+scripts/get-version-data.sh
+```
+
+**4. Start the console** for the computers in your network. Read the warning and answer `y`.
+
+```sh
+scripts/start-console.sh --open "$(hostname -I | awk '{print $1}')"
+```
+
+It asks which networks may be scanned, and then shows the address of the console, the fingerprint of its certificate and a **setup token**. Keep a copy of the master key that it names.
+
+**5. Open the address** in your browser, for example `https://192.168.1.20:8443`. The browser warns, because the console made its certificate itself: compare the fingerprint, then go on. Type the setup token and choose a name and a password.
+
+**6. Add the first machine** in the console. It shows one block of commands for that machine, which makes a read-only account for the scanner.
+
+| Afterwards | |
+| --- | --- |
+| Update Provaset | `git pull` and then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
+| New version data | `scripts/get-version-data.sh`, best every night |
+| Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |
+| Open it only for yourself | Leave `--open` away in step 4. The script shows the way through SSH |
+| Something does not work | `scripts/check-machine.sh`, and `docs/CONSOLE_GUIDE.md` section 16 |
+
+Never open the console to the internet: it holds the keys to your machines. `docs/CONSOLE_GUIDE.md` is the guide for everything after this.
+
+**Only the image:** `ghcr.io/truvis/provaset:latest` is the scanner with the console, for x86-64. GitHub builds it from the branch `main`, and `gh attestation verify oci://ghcr.io/truvis/provaset:latest --repo Truvis/AIP-Provaset` proves where it comes from. The scripts above are still the way to go, because they also make the keys and sign the content that the scanner needs. On other processors they build the images themselves.
+
+## What it checks
+
+The feeds of the distributions say which installed packages lack which security update, for tens of thousands of CVEs. Where a vendor states a condition, a detection looks further: it says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
 
 Provaset is the product, `provaset` its scanner and console, `provaforge` the pipeline that drafts detections. This is a prototype: read `docs/LIMITS.md` before relying on any result.
 
@@ -28,17 +80,17 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 
 ## What this is not
 
-- **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The detections with a condition are a few samples. No scanner covers every CVE.
+- **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The single detections are 19. No scanner covers every CVE.
 - **Not proven on Windows and on devices.** The scanner reads a Windows machine over SSH after one script has set it up (`docs/WINDOWS_SSH.md`), or a file that the machine records about itself (`docs/WINDOWS_TESTING.md`), and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). Windows was tried on fresh machines of GitHub Actions and on none that people use, and the devices on written answers and simulators only (`docs/LIMITS.md` section 2). The web console can add Windows machines and no devices yet. macOS is not read at all.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
-- **Not production ready.** One signing key, one content origin, unsigned binaries, and seven sample detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
+- **Not production ready.** One signing key, one content origin, unsigned binaries, and 19 detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
 
 Scan only systems you are authorised to scan.
 
-## Quick start
+## For developers
 
-**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. `scripts/get-version-data.sh` gets the version data for everything that the scanner can judge: Linux, Windows, devices, programs and libraries. Run it every night. `scripts/start-console.sh` starts the web console, and `docs/CONSOLE_GUIDE.md` is its guide. The rest of this section is for developers.
+**To run Provaset, follow "Deploy it" above.** `docs/VM_TESTING.md` goes further: scans of this machine, of others over SSH, of images and web servers without the console, and a list of things to try. This section is for developers.
 
 You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and the lab.
 
@@ -251,7 +303,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
 - Linux first, with a closed catalogue of facts. Windows and devices by their version only, and never tried on a real server or appliance. A new kind of fact needs an engine release.
 - Microsoft's own update data is not connected yet. `docs/SOURCES.md` names every source with its licence: Debian's tracker states none, and the rows of Ubuntu and Alpine are share-alike files of their own (CC BY-SA 4.0).
-- AI-authored content must be reviewed by a person before release. None of the seven samples has been.
+- AI-authored content must be reviewed by a person before release. None of the 19 detections has been.
 - A third-party package with the same name as a distribution's package can be judged by the wrong row. A detection drafted by the pipeline can call a vulnerable nginx.org build `not_affected` for that reason.
 - No finding is lowered without lab validation and a named approver.
 - Content signing uses a single key. `docs/SECURITY.md` section 4 lists what a production design adds.

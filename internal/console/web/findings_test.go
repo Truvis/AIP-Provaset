@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"html"
 	"net/url"
 	"slices"
 	"strings"
@@ -305,6 +307,95 @@ func TestChainOfAFixForSubscribers(t *testing.T) {
 	fix.Distro = "example"
 	if w := core.WordsOfPaid(fix); strings.Contains(w.Where+w.Number+w.Do, "Ubuntu") {
 		t.Errorf("another vendor: %+v", w)
+	}
+}
+
+// A door that was tried and found open has decided the verdict. The page says so, and does not say
+// that a setting was met which the machine does not have.
+func TestChainOfAnOpenDoor(t *testing.T) {
+	det := &model.Detection{Exposure: &model.Condition{Description: "sshd takes compression", Met: "Compression is on.", NotMet: "Compression is off.", Expr: "kv.x == true"},
+		Mitigations: []model.Mitigation{{ID: "m", Condition: model.Condition{Description: "a limit", Met: "The limit is set.", NotMet: "No limit is set.", Expr: "kv.y == true"}}}}
+	r := &model.Finding{Verdict: model.VerdictExposed, Basis: model.BasisTriedOpen, MitigationsApplied: []string{"m"}, Evidence: []model.FactValue{{Path: "kv.x", Value: false}},
+		Tried: []model.TriedDoor{{Test: "a", Result: model.TryShut, Text: "Shut for us."}, {Test: "b", Result: model.TryOpen, Text: "sshd offers compression."}}}
+	f := core.Finding{Verdict: r.Verdict, Basis: r.Basis, Severity: model.LevelHigh, Priority: model.LevelHigh}
+	const want = "A real test found the door open. sshd offers compression. The test was made automatically and not reviewed."
+	for _, d := range []*model.Detection{det, nil} {
+		text := fmt.Sprintf("%+v", newChain(chainInput{detail: core.FindingDetail{Finding: f, Result: r, Detection: d}}))
+		if !strings.Contains(text, want) || strings.Contains(text, "Compression is on") || strings.Contains(text, "No limit is set") || d != nil && !strings.Contains(text, core.SetAndOpen) {
+			t.Errorf("the page says %s", text)
+		}
+		links := core.ChainOf(r, d, "").Links
+		if x := links[1]; x.Kind != core.LinkCondition || x.Outcome != core.ChainHolds || x.Short != want {
+			t.Errorf("the report says %+v", x)
+		}
+		if d != nil && (links[2].Short != core.SetAndOpen || links[2].Outcome != core.ChainOpen) {
+			t.Errorf("the report says %+v", links[2])
+		}
+	}
+	// The answer is that of the scan, and its reason what the test says.
+	f.Applies = &model.Applies{Answer: model.AnswerYes, Why: "sshd offers compression.", Takes: [][]string{{model.TriedPrefix + "sshd-compression"}, {"check-a"}}}
+	for _, d := range []*model.Detection{det, nil} {
+		if a := core.Explain(f, core.ConditionsOf(f, r, d, "", nil)); a.Answer != core.AnswerYes || !strings.HasPrefix(a.Why, "sshd offers compression") {
+			t.Errorf("the answer is %+v", a)
+		}
+	}
+}
+
+// What a real test has found stands on the page of the vulnerability, of the machine and of the
+// CVE: what was asked, the answer, when, and who has read the test.
+func TestTriedOnThePages(t *testing.T) {
+	now := time.Date(2026, 12, 26, 15, 0, 0, 0, time.UTC)
+	rows := triedRows(now, []model.Tried{
+		{Title: "Does it answer?", Result: model.TryOpen, Text: "It answered", At: now.Add(-time.Hour), Flaws: []string{"CVE-2099-0001"}, Reviewed: true, Repeat: "true"},
+		{Title: "Does it answer?", Result: model.TryOpen, Text: "It answered", Doubt: "The machine does not say which program has port 80.", At: now.Add(-time.Hour), Flaws: []string{"CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003", "CVE-2099-0004", "CVE-2099-0005", "CVE-2099-0006"}},
+		{Title: "Does it answer?", Result: model.TryShut, Text: "It refused", At: now.Add(-time.Hour), Flaws: []string{"CVE-2099-0001"}},
+		{Title: "Does it answer?", Result: model.TryNotChecked, Reason: "switched off", At: now, Flaws: []string{"CVE-2099-0002"}},
+	}, "CVE-2099-0001")
+	for i, want := range []TriedRow{
+		{Class: "y", Said: "Open", Answer: "It answered.", About: "Today, 14:00. A person has read this test."},
+		{Class: "q", Said: "Open", Answer: "It answered. The machine does not say which program has port 80.", About: "Today, 14:00. Made automatically, not reviewed."},
+		{Class: "u", Said: "Shut for us", Answer: "It refused.", About: "Today, 14:00. Made automatically, not reviewed."},
+		{Class: "q", Said: "Not checked", Answer: "Switched off.", About: "Made automatically, not reviewed."},
+	} {
+		if x := rows[i]; x.Class != want.Class || x.Said != want.Said || x.Answer != want.Answer || x.About != want.About {
+			t.Errorf("row %d is %+v, want %+v", i, x, want)
+		}
+	}
+	if len(rows[0].For) != 0 || len(rows[1].For) != maxTriedFlaws+1 || rows[1].For[maxTriedFlaws].Text != "2 more CVEs" || len(rows[3].For) != 1 || rows[0].Repeat == nil {
+		t.Errorf("the CVEs are %+v", rows)
+	}
+
+	v := visit(t, demo.Options{}, "j.hale")
+	vulns := demo.Services(v.w).Vulnerabilities
+	list, err := vulns.List(t.Context(), v.who, core.VulnFilter{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, x := range list.Items {
+		d, err := vulns.Get(t.Context(), v.who, x.Key, core.FlawFilter{}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range d.Hosts {
+			for _, y := range h.Tried {
+				if seen++; seen > 1 {
+					continue
+				}
+				for _, path := range []string{vulnHref(x.Key), "/machines/" + h.Machine.ID + "/services", "/cve/" + y.Flaws[0]} {
+					a := v.get(path)
+					page := html.UnescapeString(a.Body)
+					for _, want := range []string{core.Visible(y.Text, 400), map[bool]string{true: "A person has read this test", false: core.AutomaticDetection}[y.Reviewed]} {
+						if !strings.Contains(page, want) {
+							t.Errorf("%s does not say %q", path, want)
+						}
+					}
+				}
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("the sample has no real test")
 	}
 }
 

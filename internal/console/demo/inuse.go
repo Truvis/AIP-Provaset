@@ -148,7 +148,9 @@ func (m *machine) answer(r model.Finding) *model.Applies {
 		facts.Pkg[r.Package] = model.PkgFact{Version: r.InstalledVersion, Arch: "amd64", Source: "linux"}
 	}
 	list := []model.Finding{r}
-	for _, c := range applies.New(file, facts, nil).Mark(list) {
+	judge := applies.New(file, facts, nil)
+	judge.Open(applies.Opened{Door: sampleNetwork.Door, Seen: sampleNetwork.Text, Reviewed: sampleNetwork.Reviewed})
+	for _, c := range judge.Mark(list) {
 		if m.conditions == nil {
 			m.conditions = map[string]model.ConditionRead{}
 		}
@@ -178,6 +180,47 @@ func (w *World) conditionsOf(m *machine) (out []model.ConditionRead) {
 	return out
 }
 
+// The real tests of the sample. Their words are those of content/tests.
+var (
+	sampleNetwork = model.Tried{Test: "kernel-user-network", Version: 1, Title: "Does the kernel let an ordinary account be administrator of a network of its own?", Door: "own-networks-for-accounts", Class: model.ClassAsks, Result: model.TryOpen,
+		Text: "The kernel gave the account of the scan a network of its own, in which it is administrator.", ShutBy: "kernel.unprivileged_userns_clone=0", As: "the account of the scan (no rights of root)", From: "the machine itself", To: "the kernel of this machine",
+		Exchange: []model.Exchange{{Step: "kernel-ask", Sent: "unshare(CLONE_NEWUSER|CLONE_NEWNET)", Outcome: "answer"}}, Repeat: "unshare -Urn true && echo open", Reviewed: true}
+	sampleHTTP2 = model.Tried{Test: "web-http2", Version: 1, Title: "Does the web server offer HTTP/2?", Door: "http2-offered", Class: model.ClassAsks, Result: model.TryShut,
+		Text: "The server did not agree to HTTP/2 when the scanner offered it. Another name or port of it can have it.", ShutBy: "no http2 in the listen lines", As: "nobody (without a login)", From: "the scanner", To: "port 443",
+		Exchange: []model.Exchange{{Step: "tls-hello", Sent: "h2, http/1.1", Outcome: "answer"}}}
+	sampleRing = model.Tried{Test: "kernel-io-uring", Version: 1, Title: "Does the kernel let an ordinary account use io_uring?", Door: "io-uring-for-accounts", Class: model.ClassAsks, Result: model.TryNotChecked,
+		Reason: "the machine has neither perl nor python", Exchange: []model.Exchange{}}
+)
+
+// triedOn are the real tests that the last scan of a machine has made.
+func (w *World) triedOn(m *machine) (out []model.Tried) {
+	if m.LastGoodScanAt.IsZero() {
+		return nil
+	}
+	network, web, ring := sampleNetwork, sampleHTTP2, sampleRing
+	for _, f := range w.findings {
+		if f.machine != m || f.State != core.FindingOpen {
+			continue
+		}
+		switch {
+		case f.Applies != nil && slices.ContainsFunc(f.Applies.Takes, func(names []string) bool { return slices.Contains(names, network.Door) }):
+			network.Flaws = append(network.Flaws, f.DetectionID)
+		case f.Fix.Package == "nginx":
+			web.Flaws = append(web.Flaws, f.DetectionID)
+		case strings.HasPrefix(f.Fix.Package, "linux") && numberOf(f.DetectionID)%40 == 15:
+			ring.Flaws = append(ring.Flaws, f.DetectionID)
+		}
+	}
+	for _, t := range []model.Tried{network, web, ring} {
+		if len(t.Flaws) > 0 {
+			slices.Sort(t.Flaws)
+			t.Flaws = slices.Compact(t.Flaws)
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // contentsOf is what a machine of the sample has. A web address has nothing.
 func (w *World) contentsOf(m *machine) core.MachineContents {
 	if m.LastGoodScanAt.IsZero() || len(m.packages) == 0 {
@@ -189,7 +232,7 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 	if strings.HasPrefix(m.platform, "rhel") {
 		maker = "Red Hat, Inc."
 	}
-	c := core.MachineContents{Measured: true, At: m.LastGoodScanAt, Inventory: inv, Conditions: w.conditionsOf(m)}
+	c := core.MachineContents{Measured: true, At: m.LastGoodScanAt, Inventory: inv, Conditions: w.conditionsOf(m), Tried: w.triedOn(m)}
 	for name, p := range m.packages {
 		x := model.InventoryPackage{Name: name, Version: p[0], Arch: "amd64", Maker: maker}
 		if p[1] != name {

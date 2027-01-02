@@ -1,0 +1,17 @@
+total 10944
+-rw-r--r-- 1 root root  638976 Dec 25 05:09 Basenames
+-rw-r--r-- 1 root root    8192 Dec 25 05:09 Conflictname
+-rw-r--r-- 1 root root  159744 Dec 25 05:09 Dirnames
+-rw-r--r-- 1 root root    8192 Dec 25 05:09 Group
+-rw-r--r-- 1 root root    8192 Dec 25 05:09 Installtid
+-rw-r--r-- 1 root root   16384 Dec 25 05:09 Name
+-rw-r--r-- 1 root root    8192 Dec 25 05:09 Obsoletename
+-rw-r--r-- 1 root root 8372224 Dec 25 05:09 Packages
+-rw-r--r-- 1 root root  122880 Dec 25 05:09 Providename
+-rw-r--r-- 1 root root  110592 Dec 25 05:09 Requirename
+-rw-r--r-- 1 root root   28672 Dec 25 05:09 Sha1header
+-rw-r--r-- 1 root root   20480 Dec 25 05:09 Sigmd5
+-rw-r--r-- 1 root root    8192 Dec 25 05:09 Triggername
+-rw-r--r-- 1 root root  286720 Dec 25 05:09 __db.001
+-rw-r--r-- 1 root root   90112 Dec 25 05:09 __db.002
+-rw-r--r-- 1 root root 1318912 Dec 25 05:09 __db.003

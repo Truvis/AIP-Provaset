@@ -131,6 +131,10 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 | **Version unknown** | Nobody knows whether this version has the flaw. The page says why: no data for the system, a package that somebody else built or that is from another release, two sources that disagree, or an update that is installed while the old program still runs | Treat it as open. For an old program: restart it |
 | **Potential** | A web server says that it has an old version, or a library lies on the disk and nobody knows whether a program uses it. That may be wrong | Look at the machine |
 
+**"Does it apply here?"** Most flaws need more than the version: a setting, a program that runs, a device, an account. The scan reads these things, and each flaw on each machine gets one of five answers. **Yes**: everything that it needs is there. **Not checked**: something could not be read, or nobody has looked at this flaw yet. **Only if**: somebody has to do something first, and the page says what. **Protected**: a setting stands in the way, and the page says which one has to stay. **Not in use**: this kernel or this machine does not have the part with the flaw. No answer closes a flaw. Only the update does.
+
+**"Tried here."** For some flaws the scan asks the machine itself, with an ordinary and harmless request: does the web server offer HTTP/2, does Redis answer without a password. The page says what was asked, what came back, when, and whether a person has read the test. When the flaw itself has answered, that counts more than a setting that says no. "Shut for us" holds for the account and the place of the scan alone, and changes no answer. Tests with unusual input are off. An admin switches them on for a tag or a network on **Settings, Detection content, Real tests** (`docs/REAL_TESTS.md`).
+
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
 
 A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Machines, Access** names it with the next step. Its page then has the button **Check access again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
@@ -325,7 +329,7 @@ scripts/update-console.sh
 
 Nothing of yours is in the project directory. Your data is in `~/provaset-data`. When the new version works, delete `provaset-old`.
 
-The script builds the new program, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
+The script fetches the new program, or builds it when GitHub has none for this version, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
 
 ## 12. When you are locked out
 

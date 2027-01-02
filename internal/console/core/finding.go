@@ -636,6 +636,9 @@ type FindingDetail struct {
 	// Conditions are what the flaw takes, in the order of Finding.Applies, with what the last
 	// good scan read. All of them have to be there. Where several stand together, one is enough.
 	Conditions [][]model.ConditionRead `json:"conditions,omitempty"`
+	// Tried are the real tests that answer for the flaw on this machine, as the last good scan
+	// made them (docs/REAL_TESTS.md).
+	Tried []model.Tried `json:"tried,omitempty"`
 	// Detection is the active version of the detection, nil when it left the
 	// content. The chain of checks takes its conditions and quotes from it.
 	Detection *model.Detection `json:"-"`

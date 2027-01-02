@@ -13,6 +13,7 @@ import (
 	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 	"provaset/internal/report"
 	"provaset/internal/scan"
 )
@@ -94,6 +95,10 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
   --strict                  never lower the priority of a finding
   --no-threat-reports       leave out the links to published threat reports, and what they
                             say about the order of the findings
+  --no-tests                make no real test: read versions and settings only
+  --rules <file>            where real tests run and where not. examples/rules.yaml explains it.
+                            Without it, tests that only ask run, and those that touch the
+                            program with the flaw do not
   --format json|table       report format, default json
   --all                     with --format table: list every CVE of the version rows and
                             not only one line per update
@@ -209,6 +214,8 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	all := fs.Bool("all", false, "")
 	output := fs.String("output", "", "")
 	fs.BoolVar(&opts.ProbeInsecureTLS, "probe-insecure-tls", false, "")
+	fs.BoolVar(&opts.NoTests, "no-tests", false, "")
+	rulesFile := fs.String("rules", "", "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
 	if err != nil {
@@ -247,6 +254,9 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 
 	if opts.Devices, err = a.devices(*devices); err != nil {
 		return 0, err
+	}
+	if opts.Rules, err = readRules(*rulesFile); err != nil {
+		return 0, fmt.Errorf("--rules: %w", err)
 	}
 	set, err := a.loadSet(*contentDir, *stateDir, *trustDir, *allowUnsigned)
 	if err != nil {
@@ -292,6 +302,14 @@ func (a *app) devices(file string) (func(target string) (device.Access, error), 
 		return nil, nil
 	}
 	return device.ReadAccess(file, a.stderr)
+}
+
+// readRules reads the file of --rules. Without one the built-in values hold.
+func readRules(file string) (*policy.Rules, error) {
+	if file == "" {
+		return nil, nil
+	}
+	return policy.Read(file)
 }
 
 // loadSet loads the detections of a scan and lints them. A state directory
@@ -340,6 +358,9 @@ func (a *app) reportWarnings(rep *model.Report) {
 		if b.Status != model.BundleCurrent {
 			a.warnf("%s: %s", b.Path, bundleTrouble(b))
 		}
+	}
+	if x := rep.Content.Added; x != nil && x.Status != model.BundleCurrent {
+		a.warnf("the automatic detections are not those of today: %s", x.Reason)
 	}
 	for _, tr := range rep.Targets {
 		if tr.Error != "" {

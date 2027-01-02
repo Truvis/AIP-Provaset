@@ -14,15 +14,20 @@ import (
 	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
-	"provaset/internal/report"
 )
 
 // host scans a target that facts can be collected from.
-func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) {
+//
+// The stages, in this order: what the detections need is read and judged, and the rows with
+// it. Then come the detections that were made automatically, which can only add. Then the scan
+// looks at what runs and asks what the conditions of all these flaws ask. The real tests come
+// last, when it is known which flaws there are. What applies is answered by the caller, behind
+// all of it (answers), from what the look leaves in x.
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) (x *seen) {
 	t, err := s.open(ctx, tr.Target, log)
 	if err != nil {
 		tr.Error = err.Error()
-		return
+		return nil
 	}
 	defer t.Close()
 
@@ -34,7 +39,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	})
 	if err != nil {
 		tr.Error = err.Error()
-		return
+		return nil
 	}
 	if facts.Target != nil {
 		tr.ID = facts.Target.ID
@@ -43,7 +48,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	tr.Unknown = facts.Unknown
 	if blind(facts, t.Live()) {
 		tr.Error = "nothing on the target could be identified: " + reasons(facts, model.UnknownOS, model.UnknownPkg)
-		return
+		return nil
 	}
 	s.step(tr.Target, StepCheck)
 	begin := clock(log)
@@ -74,7 +79,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	j := newJudged(s)
 	if j.parts(ctx, facts); ctx.Err() != nil {
 		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
-		return
+		return nil
 	}
 	results.join(j, tr)
 	beside(tr, containers)
@@ -82,22 +87,27 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	if took != nil {
 		s.opts.OnTimes(tr.Target, took)
 	}
-	users, err := s.inUse(ctx, t, facts, tr, results)
-	if err != nil {
-		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
-		return
-	}
-	tr.ToFix = report.ToFix(tr.Findings, s.setting, users, shuts(tr.Conditions))
-	if s.opts.OnFacts != nil {
-		s.opts.OnFacts(tr.Target, facts)
-	}
+	var earlier []Earlier
 	if s.opts.OnResult != nil {
-		var earlier []Earlier
 		if s.opts.Earlier != nil {
 			earlier = s.opts.Earlier(tr.Target)
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
+	s.add(ctx, t, tr, facts, results, j, found, earlier, log)
+	if x, err = s.inUse(ctx, t, facts, tr); err != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
+		return nil
+	}
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
+	if t.Live() {
+		// The end of the time of the target releases a call that waits for the other side.
+		defer context.AfterFunc(ctx, func() { t.Close() })()
+		s.tries(ctx, tr, *found, s.hostPlace(t, tr, facts))
+	}
+	return x
 }
 
 // beside notes the containers of the target: their software was not checked, or
@@ -230,11 +240,29 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
 		return nil, nil, err
 	}
-	options := s.evalFor(facts)
+	served, err := s.ask(ctx, t, facts, s.dets, s.evalFor(facts), log)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.also(ctx, t, facts, served); err != nil {
+		return nil, nil, err
+	}
+	// Only now is it known that nothing else is asked, so the processes are
+	// listed once more.
+	containers, err := collect.Last(ctx, t, facts, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return facts, containers, nil
+}
+
+// ask collects what detections need: steps 3 and 4 of collect. served are the requests that
+// were answered behind the products.
+func (s *scanner) ask(ctx context.Context, t collect.Transport, facts *model.Facts, dets []*model.Detection, options eval.Options, log *model.Tracer) (served map[model.FactRequest]bool, err error) {
 	asked := map[string]bool{}
 	who := askers{}
 	var products []model.FactRequest
-	for _, det := range s.dets {
+	for _, det := range dets {
 		for _, r := range eval.Need(det, facts, options) {
 			who.add(log, r, det.ID)
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
@@ -246,15 +274,15 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 	log.SetAsked(who)
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	served := map[model.FactRequest]bool{}
+	served = map[model.FactRequest]bool{}
 	for {
 		who = askers{}
 		var rest []model.FactRequest
 		aside, wanted := map[string]bool{}, map[string]bool{}
-		for _, det := range s.dets {
+		for _, det := range dets {
 			for _, r := range eval.Need(det, facts, options) {
 				who.add(log, r, det.ID)
 				if !asked[r.ID()] && !served[r] {
@@ -280,7 +308,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 			}
 		}
 		if err := collect.Extend(ctx, t, facts, rest); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, r := range rest {
 			served[r] = true
@@ -289,16 +317,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		// nobody can say is no gap in what was read about the machine.
 		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
-	if err := s.also(ctx, t, facts, served); err != nil {
-		return nil, nil, err
-	}
-	// Only now is it known that nothing else is asked, so the processes are
-	// listed once more.
-	containers, err := collect.Last(ctx, t, facts, nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	return facts, containers, nil
+	return served, nil
 }
 
 // also reads what the caller wants besides. A target that is no running system has

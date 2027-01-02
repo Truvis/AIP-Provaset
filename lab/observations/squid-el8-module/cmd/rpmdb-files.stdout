@@ -1,0 +1,23 @@
+total 10356
+-rw-r--r-- 1 root root  577536 Dec 25 05:27 Basenames
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Conflictname
+-rw-r--r-- 1 root root  196608 Dec 25 05:27 Dirnames
+-rw-r--r-- 1 root root    8192 Dec 23 06:49 Enhancename
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Filetriggername
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Group
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Installtid
+-rw-r--r-- 1 root root   16384 Dec 25 05:27 Name
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Obsoletename
+-rw-r--r-- 1 root root 7819264 Dec 25 05:27 Packages
+-rw-r--r-- 1 root root   81920 Dec 25 05:27 Providename
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Recommendname
+-rw-r--r-- 1 root root   65536 Dec 25 05:27 Requirename
+-rw-r--r-- 1 root root   20480 Dec 25 05:27 Sha1header
+-rw-r--r-- 1 root root   16384 Dec 25 05:27 Sigmd5
+-rw-r--r-- 1 root root    8192 Dec 23 06:49 Suggestname
+-rw-r--r-- 1 root root    8192 Dec 23 06:49 Supplementname
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Transfiletriggername
+-rw-r--r-- 1 root root    8192 Dec 25 05:27 Triggername
+-rw-r--r-- 1 root root  311296 Dec 25 05:27 __db.001
+-rw-r--r-- 1 root root   90112 Dec 25 05:26 __db.002
+-rw-r--r-- 1 root root 1318912 Dec 25 05:27 __db.003

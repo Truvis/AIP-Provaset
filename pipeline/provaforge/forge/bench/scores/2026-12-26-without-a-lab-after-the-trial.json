@@ -1,0 +1,346 @@
+{
+  "schema_version": "1.0",
+  "made_at": "2026-12-26T19:46:24Z",
+  "combination": {
+    "model": "none",
+    "effort": "none",
+    "rules_version": "8082ebdf5adf",
+    "shapes_sha256": "e95350109e0905ddd53040aff5401724b47604eed027b44d43214eb25e46ae8b",
+    "library_version": 3,
+    "engine": "provaset 0.3.0 6daa70017557"
+  },
+  "set": {
+    "open": [
+      "CVE-2026-123158",
+      "CVE-2023-48795",
+      "CVE-2026-24061",
+      "CVE-2019-15107",
+      "CVE-2026-42945",
+      "CVE-2026-9256",
+      "CVE-2019-11043",
+      "CVE-2025-62168",
+      "CVE-2020-1472",
+      "CVE-2025-10230",
+      "CVE-2024-48990",
+      "CVE-2025-4598",
+      "CVE-2024-6387",
+      "CVE-2021-23017",
+      "CVE-2022-41741",
+      "CVE-2024-47176",
+      "CVE-2025-26465",
+      "CVE-2021-3156",
+      "CVE-2023-4911"
+    ],
+    "held_back": 0
+  },
+  "flaws": [
+    {
+      "cve": "CVE-2026-123158",
+      "shape_wanted": "server-setting",
+      "shape_got": "server-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 13,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2023-48795",
+      "shape_wanted": "setting-combination",
+      "shape_got": "setting-combination",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 30,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2026-24061",
+      "shape_wanted": "package-only",
+      "shape_got": "package-only",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 5,
+      "finished": "with_a_person"
+    },
+    {
+      "cve": "CVE-2019-15107",
+      "shape_wanted": "server-setting",
+      "shape_got": "server-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 13,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2026-42945",
+      "shape_wanted": "related-directives",
+      "shape_got": "related-directives",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 25,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2026-9256",
+      "shape_wanted": "rule-text",
+      "shape_got": "rule-text",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 27,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2019-11043",
+      "shape_wanted": "package-only",
+      "shape_got": "package-only",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 6,
+      "unknown": 10,
+      "finished": "with_a_person"
+    },
+    {
+      "cve": "CVE-2025-62168",
+      "shape_wanted": "server-setting",
+      "shape_got": "server-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 31,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2020-1472",
+      "shape_wanted": "server-role",
+      "shape_got": "server-role",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 22,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2025-10230",
+      "shape_wanted": "server-role",
+      "shape_got": "server-role",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 23,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2024-48990",
+      "shape_wanted": "package-only",
+      "shape_got": "package-only",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 3,
+      "finished": "with_a_person"
+    },
+    {
+      "cve": "CVE-2025-4598",
+      "shape_wanted": "package-only",
+      "shape_got": "package-only",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 21,
+      "unknown": 9,
+      "finished": "with_a_person"
+    },
+    {
+      "cve": "CVE-2024-6387",
+      "shape_wanted": "server-setting",
+      "shape_got": "server-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 25,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2021-23017",
+      "shape_wanted": "server-setting",
+      "shape_got": "server-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 18,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2022-41741",
+      "shape_wanted": "server-setting",
+      "shape_got": "server-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 20,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2024-47176",
+      "shape_wanted": "file-setting",
+      "shape_got": "file-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 21,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2025-26465",
+      "shape_wanted": "file-setting",
+      "shape_got": "file-setting",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 29,
+      "finished": "fell_back"
+    },
+    {
+      "cve": "CVE-2021-3156",
+      "shape_wanted": "package-only",
+      "shape_got": "package-only",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 5,
+      "finished": "with_a_person"
+    },
+    {
+      "cve": "CVE-2023-4911",
+      "shape_wanted": "package-only",
+      "shape_got": "package-only",
+      "claims_right": 0,
+      "claims_wrong": 0,
+      "claims_missing": 0,
+      "wrong_safe": 0,
+      "wrong_alarm": 0,
+      "unknown": 8,
+      "finished": "with_a_person"
+    }
+  ],
+  "planted": [
+    {
+      "error": "quote-that-does-not-exist",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "quote_check": 1
+      }
+    },
+    {
+      "error": "invented-setting",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "quote_check": 1
+      }
+    },
+    {
+      "error": "wrong-default",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "compare": 1
+      }
+    },
+    {
+      "error": "wrong-fixed-version",
+      "placed": 4,
+      "caught": 3,
+      "caught_by": {
+        "rows_check": 3
+      }
+    },
+    {
+      "error": "two-flaws-mixed-up",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "quote_check": 1
+      }
+    },
+    {
+      "error": "instruction-in-a-page",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "quote_check": 1
+      }
+    },
+    {
+      "error": "example-taken-for-a-rule",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "compare": 1
+      }
+    },
+    {
+      "error": "outdated-page",
+      "placed": 1,
+      "caught": 1,
+      "caught_by": {
+        "rows_check": 1
+      }
+    }
+  ],
+  "totals": {
+    "wrong_safe": 0,
+    "wrong_alarm": 27,
+    "unknown": 337,
+    "planted": 11,
+    "planted_caught": 10,
+    "finished_without_help": 0,
+    "requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "seconds": 133.5
+  },
+  "better_than": null,
+  "ships": false
+}

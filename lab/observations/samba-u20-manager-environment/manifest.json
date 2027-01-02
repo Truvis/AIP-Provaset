@@ -1,0 +1,207 @@
+{
+  "fixture": "samba-u20-manager-environment",
+  "family": "debian",
+  "proves": "systemd runs and gives the variable that names another file to every service",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-samba",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "samba"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-samba.stdout"
+    },
+    {
+      "name": "pkg-systemd",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "systemd"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-systemd.stdout"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "ss is not installed in this fixture, so listeners cannot be collected live"
+    },
+    {
+      "name": "systemctl-is-enabled-smbd.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "smbd.service"
+      ],
+      "exit_code": 1,
+      "stdout": "cmd/systemctl-is-enabled-smbd.service.stdout"
+    },
+    {
+      "name": "systemctl-is-active-smbd.service",
+      "argv": [
+        "systemctl",
+        "is-active",
+        "smbd.service"
+      ],
+      "exit_code": 3,
+      "stdout": "cmd/systemctl-is-active-smbd.service.stdout"
+    },
+    {
+      "name": "systemctl-is-enabled-nmbd.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "nmbd.service"
+      ],
+      "exit_code": 1,
+      "stdout": "cmd/systemctl-is-enabled-nmbd.service.stdout"
+    },
+    {
+      "name": "systemctl-is-active-nmbd.service",
+      "argv": [
+        "systemctl",
+        "is-active",
+        "nmbd.service"
+      ],
+      "exit_code": 3,
+      "stdout": "cmd/systemctl-is-active-nmbd.service.stdout"
+    },
+    {
+      "name": "systemctl-is-enabled-samba-ad-dc.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "samba-ad-dc.service"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/systemctl-is-enabled-samba-ad-dc.service.stdout"
+    },
+    {
+      "name": "systemctl-is-active-samba-ad-dc.service",
+      "argv": [
+        "systemctl",
+        "is-active",
+        "samba-ad-dc.service"
+      ],
+      "exit_code": 3,
+      "stdout": "cmd/systemctl-is-active-samba-ad-dc.service.stdout"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "unit-file-smbd.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/smbd.service\" ] && echo \"$p/smbd.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-smbd.service.stdout"
+    },
+    {
+      "name": "unit-file-nmbd.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/nmbd.service\" ] && echo \"$p/nmbd.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-nmbd.service.stdout"
+    },
+    {
+      "name": "unit-file-samba-ad-dc.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/samba-ad-dc.service\" ] && echo \"$p/samba-ad-dc.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-samba-ad-dc.service.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 172678,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/samba/smb.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 372,
+      "type": "regular file",
+      "copy": "files/etc/samba/smb.conf"
+    },
+    {
+      "path": "/etc/default/samba",
+      "exists": false
+    }
+  ]
+}

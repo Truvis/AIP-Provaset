@@ -209,6 +209,9 @@ func (s *MachineService) Create(ctx context.Context, p Principal, in NewMachine)
 		} else if ok {
 			return alreadyThere(old.Kind, old.Name)
 		}
+		if err := mayChangeTags(ctx, tx, p, now, nil, d.machine.Tags); err != nil {
+			return err
+		}
 		if err := tx.InsertMachine(ctx, d.machine); err != nil {
 			return err
 		}
@@ -320,7 +323,7 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 		}
 		e.credential = nil
 	}
-	was := m.Target
+	was, tags := m.Target, m.Tags
 	if e.user != nil || e.port != nil {
 		if m.Kind != AccessSSH {
 			return false, Invalidf("port", "Only a machine that is reached over SSH has an account and a port.")
@@ -342,6 +345,9 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 	}
 	if m.Target != was {
 		details["target"] = Visible(m.Target, 200)
+	}
+	if err := mayChangeTags(ctx, tx, p, now, tags, m.Tags); err != nil {
+		return false, err
 	}
 	if id := details["credential"]; id != "" {
 		c, err := tx.Credential(ctx, id)

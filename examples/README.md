@@ -4,6 +4,7 @@
 | --- | --- |
 | `provaset.yaml` | The reference configuration for `provaset run`, with every key explained and one target of each kind |
 | `devices.yaml` | The file for `devices_file` and `provaset scan --devices`: approved identities and places of secrets for firewalls, gateways, storage and VMware |
+| `rules.yaml` | The file for `rules_file` and `provaset scan --rules`: where real tests run and where not |
 | `console.yaml` | The reference configuration for `provaset console`, with every key explained. `provaset console init --dir <dir>` writes it with your paths |
 | `console/` | The web console in one container: `docker-compose.yml`, and `docker-compose.open.yml` for an address that others reach. `scripts/start-console.sh` makes what they need, `docs/CONSOLE_GUIDE.md` explains the use |
 | `host-rootfs/` | Scan the Docker host by mounting its root filesystem read-only at `/host` and using the `rootfs:` target |
@@ -30,6 +31,7 @@ Every compose file for the scanner mounts a content directory at `/content` (`PR
 | --- | --- | --- |
 | `version` | integer | Format version of the file. Always `1` |
 | `content.source` | string | `https://` base URL, directory path or `file://` URL of the content base |
+| `content.added_source` | string | Where the detections are that a program has made and that may only add, in the forms of `content.source`. Without it `added/` in the source. Asked for only when `content.trust_dir` has a key in `only-add/` (`docs/SPEC.md` section 7.5) |
 | `content.trust_dir` | path | Directory of trusted public keys |
 | `content.state_dir` | path | Content state, and the list of devices that refused their login (`provaset logins`). Must survive restarts |
 | `content.pull_interval` | duration | Time between pulls |
@@ -42,12 +44,13 @@ Every compose file for the scanner mounts a content directory at `/content` (`PR
 | `scan.threat_reports` | boolean | Show links to published threat reports that prove the exploitation of a CVE, and let them raise a finding in the order of work |
 | `ssh.key_file` | path | Private key for every `ssh://` target. Without it the agent at `SSH_AUTH_SOCK` is used |
 | `ssh.known_hosts_file` | path | Host keys the scanner accepts |
+| `rules_file` | path | Where real tests run (`docs/REAL_TESTS.md`), `rules.yaml` in this directory. May be left out |
 | `devices_file` | path | Approved identities and places of secrets of devices, `devices.yaml` in this directory. May be left out |
 | `report.dir` | path | One report file per scan round is written here |
 | `report.format` | `json` or `table` | Report format |
 | `targets` | list of strings | `local:`, `rootfs:/path`, `ssh://user@host[:port]`, `docker:<container>`, `http://host[:port]` or `https://host[:port]`, and the forms for devices in `docs/SPEC.md` section 8.5 |
 
-These keys may be left out: `content.pull_jitter` (default `0`), `content.max_content_age` (`0`), `scan.jitter` (`0`), `scan.on_start` (`true`), `scan.strict` (`false`), `scan.threat_reports` (`true`), `report.format` (`json`) and the `ssh` section when there is no `ssh://` target. All others are required.
+These keys may be left out: `content.added_source`, `content.pull_jitter` (default `0`), `content.max_content_age` (`0`), `scan.jitter` (`0`), `scan.on_start` (`true`), `scan.strict` (`false`), `scan.threat_reports` (`true`), `report.format` (`json`) and the `ssh` section when there is no `ssh://` target. All others are required.
 
 An interval counts from the end of one pull or round to the start of the next. Each round writes `report-<UTC start time>.json` (`.txt` for a table). `SIGINT` and `SIGTERM` stop the service with exit code 0, and a round that is interrupted leaves no report. `docs/SPEC.md` section 8.3 has the exact rules.
 

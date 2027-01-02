@@ -1,0 +1,8 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     systemd         /sbin/init
+     23       1 root     systemd-journal /lib/systemd/systemd-journald
+     39       1 systemd+ systemd-resolve /lib/systemd/systemd-resolved
+     41       1 message+ dbus-daemon     /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+     44       1 root     systemd-logind  /lib/systemd/systemd-logind
+     46       1 root     agetty          /sbin/agetty -o -p -- \u --noclear tty1 linux
+    379       0 root     ps              ps -e -o pid,ppid,user,comm,args

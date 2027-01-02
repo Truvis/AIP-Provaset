@@ -262,7 +262,7 @@ Format `provaset-control/1`, with networks, keys of tags, rules for tags, and po
 | B. What is read inside | 15 | Programs, ports, settings by program, variables of processes, paths nobody may read | All read, none can be switched |
 | C. Questions from outside | 12 | Greeting, certificate, web page, old encryption, ports, ports nobody may touch | Web checks. More on `platforms` |
 | D. Finding devices | 16 | Lists, ping, connect, how often, how large, what happens to a new device, when it counts as gone | Connect, CSV |
-| E. Checks | 12 | By version, with a condition, product groups, checks nobody has read, checks that were stopped | All on, none can be switched |
+| E. Checks | 14 | By version, with a condition, product groups, checks nobody has read, checks that were stopped, real tests that ask (`tests.ask`), real tests that touch (`tests.touch`) | All on. The two for real tests can be switched (4.8.1) |
 | F. Care | 9 | Level, budget, how many at once, groups, look first | Number at once, in the file |
 | G. Times | 6 | Plans, windows, forbidden hours, oldest answer that counts | Plans with a window |
 | H. When something happens | 8 | New content, flaw now attacked, "installed", new device | By hand |
@@ -271,6 +271,19 @@ Format `provaset-control/1`, with networks, keys of tags, rules for tags, and po
 | M, N. Attack data, work, exceptions | 12 | Sources, exceptions by tag, longest exception | In part |
 
 Every one can be read by everybody ("Rules here", 4.2) and changed by the role of 4.6. A switch for a single check on a single device is not offered: that is an exception with a reason and an end.
+
+#### 4.8.1 Real tests, the first two functions with a switch
+
+`docs/REAL_TESTS.md` section 4 and 5 is the contract, `internal/policy` the code.
+
+| Function | Without a rule | Risk | Where a rule may stand |
+| --- | --- | --- | --- |
+| `tests.ask`, an ordinary request as any program makes it | on | 1 | Everywhere. At a kind as soon as something knows the kind of a machine. Until then such a rule is refused |
+| `tests.touch`, unusual and harmless input | off | 3 | To switch it on: a network, a tag or a device. Never the organisation and never a kind |
+
+The places and the order are those of 4.1 and 4.2, without the places that do not exist yet. Of two values at one place "off" counts. A tag on which `tests.touch` hangs is a protected one (4.9): an admin sets it and takes it away, with the password. A rule that checks less or risks more needs a reason, and one with an end goes back by itself. On the command line the rules are one file (`examples/rules.yaml`), in the console `GET` and `POST /api/v1/test-rules`, and every change stands in the audit log. **Settings, Detection content, Real tests** lists them all, and an admin switches `tests.touch` on and off there for a tag or a network. The other changes have no page yet. Machine controls, printers and addresses of `lists-only` get neither, whatever a rule says.
+
+Limits beside those of section 5: 24 tests, 60 seconds and 30 commands for a machine, 5 connections to one address in 10 minutes over all scans, one connection for a step, 64 KB for an answer, 10 seconds for a step, 2 seconds of rest between two connections. The connections count in the same book as `connections_without_login`.
 
 ### 4.9 Finding devices, and tags
 
@@ -429,7 +442,7 @@ Order inside a scan: system, packages, kernel, running programs, listening ports
 | Findings | Stay | Stay |
 | Pages, sign-in, reports, alerts, content | Go on | Go on |
 
-The dialer is the one gate. No function opens a connection to a device without it. Mail and webhooks have a dialer of their own and go on.
+The dialer is the one gate. No function opens a connection to a device without it. Mail and webhooks have a dialer of their own and go on. Since the real tests it lets UDP through as well, to the same addresses, under the same stop and with the same list of open connections. Only the question to a name server uses it.
 
 ## 6. Situations and ladders
 

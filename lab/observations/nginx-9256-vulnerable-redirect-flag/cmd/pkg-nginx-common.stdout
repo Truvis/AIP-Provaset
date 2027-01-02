@@ -1,0 +1,40 @@
+Package: nginx-common
+Status: install ok installed
+Priority: optional
+Section: httpd
+Installed-Size: 332
+Maintainer: Debian Nginx Maintainers <pkg-nginx-maintainers@alioth-lists.debian.net>
+Architecture: all
+Multi-Arch: foreign
+Source: nginx
+Version: 1.22.1-9+deb12u7
+Replaces: nginx (<< 1.22.1-8)
+Depends: debconf (>= 0.5) | debconf-2.0
+Suggests: fcgiwrap, nginx-doc, ssl-cert
+Breaks: nginx (<< 1.22.1-8)
+Conffiles:
+ /etc/default/nginx 596fbc1f5712caaa02e8c799a4e2a01f
+ /etc/init.d/nginx 290f6f12a12bc8e882bc5af46c1bfe7c
+ /etc/logrotate.d/nginx b29112f9480a70fa7de2729ff39923e2
+ /etc/nginx/fastcgi.conf 74e91892a9e591cde6d65c3e8e7e5fb2
+ /etc/nginx/fastcgi_params d4fe70d397348c37f086219021ac9b0d
+ /etc/nginx/koi-utf 3e338aca6a53a5420fc791b5ef86f64c
+ /etc/nginx/koi-win bfa0b80381fed2b1dfcf617b0ba204ec
+ /etc/nginx/mime.types 60d17ef2cb190ea97b74947b5d1a0ad6
+ /etc/nginx/nginx.conf e5398edc0b51497dba606859fb13a86e
+ /etc/nginx/proxy_params f981a958660df0c24906c5260d7e401c
+ /etc/nginx/scgi_params 550f60006b87f280d3a1340396240d39
+ /etc/nginx/sites-available/default f1f26aef86f90a484f3a2f46ccc46ff6
+ /etc/nginx/snippets/fastcgi-php.conf 828e5bd1f3de7b3ef0e6856598b2a8c0
+ /etc/nginx/snippets/snakeoil.conf 0a8bff8a55d8ec9d002e1b8460d2d64f
+ /etc/nginx/uwsgi_params 0913e8f60373cfe818bc7402d4d5126d
+ /etc/nginx/win-utf 0f39cbfca77d4f3bb5d33f009a514c71
+ /etc/ufw/applications.d/nginx 3e24def79cf627acc2ab1b1bdfbc645c
+Description: small, powerful, scalable web/proxy server - common files
+ Nginx ("engine X") is a high-performance web and reverse proxy server
+ created by Igor Sysoev. It can be used both as a standalone web server
+ and as a proxy to reduce the load on back-end HTTP or mail servers.
+ .
+ This package contains base configuration files used by all versions of
+ nginx.
+Homepage: https://nginx.org

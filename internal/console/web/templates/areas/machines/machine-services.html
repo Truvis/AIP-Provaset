@@ -9,7 +9,8 @@
 {{end}}</tbody></table></section>{{end}}</div>{{end}}
 {{if or .Open .Shut}}<section class="card open-here" id="open"><div class="ch"><h2>What is open here <span class="n">{{num (len .Open)}}</span></h2></div>
 {{if .Open}}{{template "open-rows" .Open}}{{else}}<div class="empty"><span>Nothing that a known flaw needs</span></div>{{end}}
-{{with .Shut}}<details class="more"><summary>{{template "i-fold"}}Not open, or not read <span class="n">{{num (len .)}}</span></summary>{{template "open-rows" .}}</details>{{end}}</section>{{end}}{{end}}{{end}}
+{{with .Shut}}<details class="more"><summary>{{template "i-fold"}}Not open, or not read <span class="n">{{num (len .)}}</span></summary>{{template "open-rows" .}}</details>{{end}}</section>{{end}}
+{{with .Tried}}<section class="card open-here" id="tried"><div class="ch"><h2>Tried here <span class="n">{{num (len .)}}</span></h2></div>{{template "tried" .}}</section>{{end}}{{end}}{{end}}
 
 {{/* Settings, parts and accounts that flaws need: []openRow. */}}
 {{define "open-rows"}}<table class="conds opens"><colgroup><col class="c-x"><col class="c-read"><col class="c-n"></colgroup><thead><tr><th scope="col">What flaws need</th><th scope="col">Read</th><th scope="col"><span class="sr">CVEs</span></th></tr></thead><tbody>{{range .}}<tr class="{{.Class}}"><td>{{template "icon" (mark "" .Icon "")}}<span class="sr">{{.Said}}: </span><span>{{.Needs}}</span></td><td class="ct">{{if .Code}}<code>{{.Read}}</code>{{else}}{{.Read}}{{end}}{{with .Shut}}<div class="t2"><span>{{with .Code}}<code>{{.}}</code>{{end}}{{.Rest}} shuts it</span></div>{{end}}</td><td class="n-cve">{{num .Flaws}} {{if eq .Flaws 1}}CVE{{else}}CVEs{{end}}</td></tr>{{end}}</tbody></table>{{end}}

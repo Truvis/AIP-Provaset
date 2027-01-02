@@ -60,6 +60,9 @@ type ChainRead struct {
 	Value string `json:"value"`
 }
 
+// AutomaticDetection is what people read about a detection that a program has made.
+const AutomaticDetection = "Made automatically, not reviewed"
+
 // ChainOf puts the result of the scanner and the detection side by side: the
 // installed version against the fixed one, then the condition, then the
 // mitigation. det is nil when the detection left the content.
@@ -95,7 +98,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	var rest []ChainRead
 	for _, e := range f.Evidence {
 		read := ChainRead{Path: e.Path, Value: factText(FactInWords(e.Path, e.Value))}
-		if f.Kind == model.FindingRows || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
+		if f.Kind == model.FindingRows && f.Automatic == nil || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
 			version.Reads = append(version.Reads, read)
 		} else {
 			rest = append(rest, read)
@@ -136,6 +139,12 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	switch f.Kind {
 	case model.FindingRows:
 		condition.Text = "Only the version was compared. Nobody has looked at settings that could prevent the flaw."
+		if x := f.Automatic; x != nil { // a detection that no person has read, beside the version data
+			condition.Text = x.Text + ". (" + AutomaticDetection + ")"
+			if condition.Outcome = ChainUnknown; x.Verdict == model.VerdictExposed {
+				condition.Outcome = ChainHolds
+			}
+		}
 	case model.FindingPlatform:
 		condition.Text = "The distribution publishes no security fixes for this release for everybody any more."
 		if f.ID != model.PlatformEOLID { // a program or a model of a device
@@ -160,6 +169,9 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	if exposure != nil {
 		condition.Text, condition.Quotes, condition.Worded = exposure.Description, exposure.Evidence, exposure.Origin == model.OriginModel
 		switch {
+		case f.Basis == model.BasisTriedOpen:
+			// What was read is not what has decided, and can say the opposite.
+			condition.Outcome, condition.Short = ChainHolds, TriedOpen(f)
 		case f.Basis == model.BasisPreconditionFalse:
 			condition.Outcome, condition.Short = ChainStops, exposure.NotMet
 		case f.Basis == model.BasisExposureUnknown:
@@ -171,6 +183,8 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		// The detection left the content, or changed. The verdict still says
 		// how the condition came out.
 		switch f.Basis {
+		case model.BasisTriedOpen:
+			condition.Outcome, condition.Short = ChainHolds, TriedOpen(f)
 		case model.BasisPreconditionFalse:
 			condition.Outcome = ChainStops
 		case model.BasisExposureUnknown:
@@ -191,6 +205,8 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		mitigation.Text, mitigation.Quotes, mitigation.Worded = m.Description, m.Evidence, m.Origin == model.OriginModel
 		missing, undecided := f.MitigationUndecided(m.ID)
 		switch {
+		case f.Basis == model.BasisTriedOpen && len(f.MitigationsApplied) > 0:
+			mitigation.Outcome, mitigation.Short = ChainOpen, SetAndOpen
 		case f.Basis == model.BasisMitigationApplied:
 			mitigation.Outcome, mitigation.Short = ChainStops, m.Met
 		case undecided:
@@ -208,6 +224,26 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	}
 	c.Links = append(c.Links, condition, mitigation)
 	return c
+}
+
+// SetAndOpen is what a page says about a setting that should shut a door which was found open.
+const SetAndOpen = "It is set, and the door was open all the same."
+
+// TriedOpen says what a real test found when its open door has decided the verdict.
+func TriedOpen(f *model.Finding) string {
+	if f == nil {
+		return ""
+	}
+	for _, x := range f.Tried {
+		if x.Result == model.TryOpen {
+			out := "A real test found the door open. " + Visible(x.Text, 300)
+			if !x.Reviewed {
+				out += " The test was made automatically and not reviewed."
+			}
+			return out
+		}
+	}
+	return ""
 }
 
 // WhyNotCompared says why nobody can tell from its version whether an installed

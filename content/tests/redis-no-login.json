@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0",
+  "id": "redis-no-login",
+  "version": 2,
+  "title": "Does Redis take commands from the network without a login?",
+  "door": "redis-without-login",
+  "class": "asks",
+  "at": {
+    "place": "service",
+    "programs": [
+      "redis-server",
+      "valkey-server"
+    ],
+    "ports": [
+      6379
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2025-49844",
+      "alone": false,
+      "needs": "Commands without a login, and EVAL among them. It is by default, and an ACL or rename-command can take it away",
+      "source": {
+        "url": "https://www.wiz.io/blog/wiz-research-redis-rce-cve-2025-49844",
+        "quote": "The combination of no authentication and exposure to the internet is highly dangerous, allowing anyone to query the Redis instance and, specifically, send Lua scripts (which are enabled by default)."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ping",
+      "step": "tcp-ask",
+      "phrase": "redis-ping"
+    }
+  ],
+  "open_when": {
+    "field": "ping.reply",
+    "has": [
+      "pong"
+    ]
+  },
+  "shut_when": {
+    "field": "ping.reply",
+    "has": [
+      "login-needed",
+      "protected-mode"
+    ]
+  },
+  "says": {
+    "open": "The server answered a command of the scanner (PING) without a login.",
+    "shut": "The server took no command from the address of the scanner without a login. From the machine itself it can be another answer.",
+    "shut_by": "requirepass, or ACL users with passwords, and protected-mode yes"
+  },
+  "examples": [
+    {
+      "name": "no password, and open to the network",
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "pong"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "with a password",
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "login-needed"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "protected mode",
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "protected-mode"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a firewall",
+      "answers": {
+        "ping": {
+          "outcome": "silent"
+        }
+      },
+      "expect": "not_checked"
+    },
+    {
+      "name": "the port is closed",
+      "answers": {
+        "ping": {
+          "outcome": "refused"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://www.wiz.io/blog/wiz-research-redis-rce-cve-2025-49844",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://redis.io/blog/security-advisory-cve-2025-49844/",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}
