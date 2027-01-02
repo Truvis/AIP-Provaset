@@ -42,7 +42,7 @@ Leave its last lines on the screen: the address, the fingerprint of the certific
   <img src="docs/images/first-start-light.webp" width="360" alt="The first page of the console, Set up Provaset: fields for the token, your name, the name for the login and the password twice.">
 </picture>
 
-**5. Get the version data.** It says which version of each package has the fix. Linux comes first, in about half an hour. Programs, Windows and network devices follow, in one to two hours. Later runs take 10 to 30 minutes.
+**5. Get the version data.** It says which version of each package has the fix. Linux comes first, in 15 to 30 minutes. Programs, Windows and network devices follow, in one to two hours. Later runs take 10 to 30 minutes.
 
 ```sh
 scripts/get-version-data.sh
