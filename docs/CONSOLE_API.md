@@ -665,6 +665,7 @@ type HostKeyReader interface {
 	HostKey(ctx context.Context, id string) (HostKey, error)
 	HostKeysOf(ctx context.Context, machineID string) ([]HostKey, error)
 	WaitingHostKeys(ctx context.Context, page Page) (List[HostKey], error)
+	ApprovedBefore(ctx context.Context, address string) (HostKey, error)
 }
 
 type HostKeyWriter interface {

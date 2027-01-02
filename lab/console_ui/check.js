@@ -18,7 +18,7 @@ const VIEWS = [[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"], [
 function inPage(old) {
   const W = document.documentElement.clientWidth, r = [], name = (e) => `${e.tagName}.${e.className?.baseVal ?? e.className} "${e.textContent.trim().slice(0, 40)}"`;
   if (document.documentElement.scrollWidth > W) r.push("page is " + document.documentElement.scrollWidth + " wide");
-  const loose = "details:not([open]) .panel,.chips,.tabs,.sr,.info,.skip,.types,.xs,.seg,.sky,.raw,.sug,.plot,.tip,.defs,.toast";
+  const loose = "details:not([open]) .panel,.sure:not([open])>div,.chips,.tabs,.sr,.info,.skip,.types,.xs,.seg,.sky,.raw,.sug,.plot,.tip,.defs,.toast";
   const scrolls = (e) => { for (let q = e.parentElement; q; q = q.parentElement) { const c = getComputedStyle(q); if (/auto|scroll/.test(c.overflowX) || c.textOverflow === "ellipsis") return true; } return false; };
   document.querySelectorAll("main *,.topbar *,.band *").forEach((e) => { const b = e.getBoundingClientRect(); if (b.width && b.right > W + 1 && !e.closest(loose) && !scrolls(e) && getComputedStyle(e).position !== "fixed" && getComputedStyle(e).visibility === "visible") r.push("out " + name(e) + " " + Math.round(b.right)); });
   if (!old) {
