@@ -52,21 +52,27 @@ QUESTIONS: dict[str, tuple[str, str]] = {
     "file_mode": ("root only, accounts, none", 'who may open something: {"fact": "file_mode", "name": ...}: '),
     "net_setup": ("some, none", 'a tunnel or a card: {"fact": "net_setup", "name": ...}: '),
 }
+# What only a reader of the kernel is told. That a part is there and who can have it loaded is asked with `kernel-has-the-part`, which exists.
+OF_THE_KERNEL: dict[str, tuple[str, str]] = {
+    "kernel_config": ("y, m, not set, not named", 'how the kernel was built: {"fact": "kernel_config", "name": "SCHED_CORE"}, the name without CONFIG_ and as it stands in these files'),
+    "kernel_service": ("some, none", 'does a server of the kernel run: {"fact": "kernel_service", "name": ...}: '),
+}
+KERNEL = "linux"
 # The others are about the kernel, or about a version as a whole, which no reader of a program has to ask.
 _SETTINGS_OF_KERNEL = ("sysctl", "lsm", "file_mode")  # a program can need them too
 OF_KERNEL = ("kernel_config", "kernel_part", "kmod", "kernel_service", "bpf_programs", "build")
-_FOR = {"applets": {"busybox"}, "disk_options": {"e2fsprogs"}, "boot": {"grub2", "shim", "efivar", "dracut"}, "file_mode": set[str](), "net_setup": set[str](), "devices": {"bluez", "wpa", "alsa-lib", "cryptsetup", "lvm2", "qemu"}, "mounts": {"util-linux", "ntfs-3g", "nfs-utils", "squashfs-tools", "fuse3", "samba", "e2fsprogs"}}
+_FOR = {"applets": {"busybox"}, "disk_options": {"e2fsprogs", KERNEL}, "boot": {"grub2", "shim", "efivar", "dracut"}, "file_mode": {KERNEL}, "net_setup": {KERNEL}, "devices": {KERNEL, "bluez", "wpa", "alsa-lib", "cryptsetup", "lvm2", "qemu"}, "mounts": {KERNEL, "util-linux", "ntfs-3g", "nfs-utils", "squashfs-tools", "fuse3", "samba", "e2fsprogs"}}
 
 
 def shapes_of(fact: str) -> list[str]:
-    return [shape for shape, facts in rules.SHAPES.items() if fact in facts and (not shape.startswith("kernel") or fact in _SETTINGS_OF_KERNEL)]
+    return [shape for shape, facts in rules.SHAPES.items() if fact in facts and (not shape.startswith("kernel") or fact in _SETTINGS_OF_KERNEL or fact in OF_THE_KERNEL)]
 
 
 def questions(programs: Iterable[str]) -> str:
     """The questions that a reader of these programs can use."""
     mine = set(programs)
     out = ["No setting of a server can be asked that no question here names.", ""]
-    for fact, (values, words) in QUESTIONS.items():
+    for fact, (values, words) in (QUESTIONS | OF_THE_KERNEL if KERNEL in mine else QUESTIONS).items():
         if fact in _FOR and not _FOR[fact] & mine:
             continue
         names = ", ".join(rules.WORDS.get(fact, ()))
@@ -195,12 +201,12 @@ def condition(name: str, said: dict[str, Any], source: str, day: str) -> dict[st
     """A new condition in the form of the file, from the few words of a reader. ValueError when it breaks a rule."""
     asks, no = plain(said.get("asks"), 120).rstrip("."), plain(said.get("false"), 120)
     shape = said.get("shape")
-    if not _ID.fullmatch(name) or not asks or shape not in rules.SHAPES or shape == "not-read-yet" or shape.startswith("kernel") and (said.get("fact") or {}).get("fact") not in _SETTINGS_OF_KERNEL:
+    if not _ID.fullmatch(name) or not asks or shape not in rules.SHAPES or shape == "not-read-yet" or shape.startswith("kernel") and (said.get("fact") or {}).get("fact") not in (*_SETTINGS_OF_KERNEL, *OF_THE_KERNEL):
         raise ValueError(f"{name}: a condition needs a name of small letters, asks, and one of the shapes")
     out: dict[str, Any] = {"condition": name, "shape": shape}
     if shape != "person":
         fact = said.get("fact")
-        if not isinstance(fact, dict) or fact.get("fact") not in QUESTIONS or not all(isinstance(said.get(k), list) and said[k] and all(isinstance(v, str) for v in said[k]) for k in ("open", "shut")):
+        if not isinstance(fact, dict) or fact.get("fact") not in QUESTIONS | OF_THE_KERNEL or not all(isinstance(said.get(k), list) and said[k] and all(isinstance(v, str) for v in said[k]) for k in ("open", "shut")):
             raise ValueError(f"{name}: a condition that asks needs fact, open and shut")
         out |= {"fact": fact, "open": said["open"], "shut": said["shut"]}
     out["asks"] = asks

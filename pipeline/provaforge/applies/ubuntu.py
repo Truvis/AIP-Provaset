@@ -65,7 +65,7 @@ def _json(downloads: Downloads, url: str, every: timedelta | None = None) -> Any
         raise FeedError(f"{url} is no JSON") from None
 
 
-def _published(downloads: Downloads, url: str) -> dict[str, str]:
+def _published(downloads: Downloads, url: str, pockets: tuple[str, ...] = POCKETS) -> dict[str, str]:
     """A version to the address of what Launchpad says about it, for every version that machines have got."""
     found: dict[str, str] = {}
     for page in range(MAX_PAGES):
@@ -73,7 +73,7 @@ def _published(downloads: Downloads, url: str) -> dict[str, str]:
         try:
             for entry in got["entries"]:
                 version = entry.get("source_package_version") or entry["binary_package_version"]
-                if entry["pocket"] not in POCKETS or entry["status"] not in ("Published", "Superseded", "Obsolete"):
+                if entry["pocket"] not in pockets or entry["status"] not in ("Published", "Superseded", "Obsolete"):
                     continue
                 if not _BUILD.fullmatch(version) or not _LINK.fullmatch(entry["self_link"]):
                     raise FeedError(f"{url}: an entry about {version[:60]!r} has another form")
@@ -85,13 +85,14 @@ def _published(downloads: Downloads, url: str) -> dict[str, str]:
     raise FeedError(f"{url} has more than {MAX_PAGES} pages")
 
 
-def builds(downloads: Downloads, release: str, kernel: str = "", *, since: str = "") -> dict[str, debian.Build]:
+def builds(downloads: Downloads, release: str, kernel: str = "", *, since: str = "", pockets: tuple[str, ...] = POCKETS) -> dict[str, debian.Build]:
     """Every build of a series of the kernel that machines with a release have got, from one version on.
 
-    The source is the address of its .dsc with the digest. kernel is the series (6.8), for a release whose package had several."""
+    The source is the address of its .dsc with the digest. kernel is the series (6.8), for a release whose package had several.
+    pockets is for a build that is on its way: the one in "Proposed" comes to every machine some weeks later."""
     if (series := CODENAMES.get(release)) is None:
         raise FeedError(f"nobody here knows the name of Ubuntu {release}")
-    found = _published(downloads, f"{API}/+archive/primary?ws.op=getPublishedSources&source_name={PACKAGE}&exact_match=true&distro_series={API}/{series}")
+    found = _published(downloads, f"{API}/+archive/primary?ws.op=getPublishedSources&source_name={PACKAGE}&exact_match=true&distro_series={API}/{series}", pockets)
     out: dict[str, debian.Build] = {}
     for version in sorted(found, key=debian.order):
         if kernel and debian.series(version) != kernel or since and debian.order(version) < debian.order(since):
@@ -177,6 +178,17 @@ def difference(path: Path) -> patched.Difference:
                 raise FeedError(f"{path.name}: {name} has a line that is not known here: {line[:80]!r}")
             if step["gone"]:
                 out.gone.add(step["gone"])
+    return out
+
+
+def repaired(one: patched.Difference, after: str) -> set[str]:
+    """The flaws that the change log of a build calls repaired since an older one."""
+    text = b"".join(patched.after(None, one, name) or b"" for name in sorted(one.hunks) if re.fullmatch(r"debian\.[a-z0-9.-]+/changelog", name)).decode("utf-8", "replace")
+    out: set[str] = set()
+    for entry in re.split(rf"^(?={PACKAGE}[a-z0-9.-]* \()", text, flags=re.M):
+        head = re.match(r"\S+ \(([^)\s]+)\)", entry)
+        if head and _BUILD.fullmatch(head[1]) and debian.order(head[1]) > debian.order(after):
+            out.update(re.findall(r"\bCVE-([0-9]{4}-[0-9]{4,})\b", entry))
     return out
 
 

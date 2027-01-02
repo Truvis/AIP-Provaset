@@ -23,6 +23,7 @@ import subprocess
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,7 @@ class Record:
     repair: str  # the commit for the series of the kernel that was read when there is one, and else the one for the newest kernel
     files: tuple[str, ...]
     brought: tuple[str, ...] = ()  # the commits that brought the flaw in, as far as somebody has found them
+    reasons: tuple[str, ...] = ()  # why they rate it so: one sentence for who can reach it, what it takes, which right, and whether somebody has to act
 
 
 def records(work: Path, cves: Iterable[str], kernel: str, *, offline: bool = False) -> dict[str, Record]:
@@ -87,8 +89,22 @@ def records(work: Path, cves: Iterable[str], kernel: str, *, offline: bool = Fal
             continue
         files = sorted({f for a in cna.get("affected", []) for f in a.get("programFiles") or []})
         brought = {c[1] for c in commits if len(c) == 4 and (c[3] == commit or c[0].startswith(kernel + ".")) and _COMMIT.fullmatch(c[1]) and c[1] != _FIRST}
-        out[cve] = Record(cna.get("title", ""), (cna.get("descriptions") or [{"value": ""}])[0]["value"], commit, tuple(files), tuple(sorted(brought)))
+        out[cve] = Record(cna.get("title", ""), (cna.get("descriptions") or [{"value": ""}])[0]["value"], commit, tuple(files), tuple(sorted(brought)), _reasons(cna))
     return out
+
+
+def _reasons(cna: dict[str, Any]) -> tuple[str, ...]:
+    said = "\n".join(str(one.get("value", "")) for metric in cna.get("metrics") or [] for one in metric.get("scenarios") or [])
+    return tuple(" ".join(line.split()) for line in said.splitlines() if re.match(r"\s*(?:AV|AC|AT|PR|UI):", line))
+
+
+def younger_than(work: Path, days: int, now: datetime) -> set[str]:
+    """The flaws whose record came in the last days. The history of the repository says it: what it added since then, and nothing of what it had before."""
+    place = work / "vulns.git"
+    since = f"{now - timedelta(days=days):%Y-%m-%d}"
+    _git(place, "fetch", "-q", f"--shallow-since={since}", RECORDS, "+HEAD:refs/heads/young")
+    added = _git(place, "log", f"--since={since}", "--diff-filter=A", "--name-only", "--format=", "--no-renames", "refs/heads/young").decode()
+    return set(re.findall(r"cve/published/[0-9]{4}/CVE-([0-9]{4}-[0-9]+)\.json$", added, re.M))
 
 
 def _git(place: Path | None, *args: str, give: bytes | None = None) -> bytes:

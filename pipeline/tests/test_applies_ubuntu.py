@@ -104,11 +104,11 @@ def first_source(tree=FIRST):
     return gzip.compress(out.getvalue(), mtime=0)
 
 
-def whole_difference(version, *, gone=True):
+def whole_difference(version, *, gone=True, log=""):
     """Everything that Ubuntu changes, its own files, and the list of those that are gone."""
     tree = TREES[version]
     text = "".join(difference_of(path, FIRST.get(path, ""), tree[path]) for path in sorted(tree) if tree[path] != FIRST.get(path))
-    text += difference_of("debian.master/changelog", "", f"linux ({version}) noble; urgency=medium\n")
+    text += difference_of("debian.master/changelog", "", log or f"linux ({version}) noble; urgency=medium\n")
     if gone:
         text += difference_of("debian.master/reconstruct", "", "# Recreate any symlinks created since the orig.\nchmod +x 'debian/rules'\n# Remove any files deleted from the orig.\nrm -f 'net/old.c'\nexit 0\n")
     return gzip.compress(text.encode(), mtime=0)
@@ -118,20 +118,20 @@ def digest(body):
     return hashlib.sha256(body).hexdigest()
 
 
-def offer(site, versions, *, series="noble", differences=None):
-    """Launchpad with these builds. In front of them is one that was only ever proposed, and one that was taken back before machines had it."""
+def offer(site, versions, *, series="noble", differences=None, proposed=()):
+    """Launchpad with these builds. In front of them is one that is only proposed, and one that was taken back before machines had it."""
     api = ubuntu.API
-    entries = [{"self_link": f"{api}/+archive/primary/+sourcepub/90{n}", "source_package_version": v, "pocket": pocket, "status": status} for n, (v, pocket, status) in enumerate((("6.8.0-9.9", "Proposed", "Published"), ("6.8.0-8.8", "Updates", "Deleted")))]
+    entries = [{"self_link": f"{api}/+archive/primary/+sourcepub/90{n}", "source_package_version": v, "pocket": pocket, "status": status} for n, (v, pocket, status) in enumerate([("6.8.0-8.8", "Updates", "Deleted"), *([] if proposed else [("6.8.0-9.9", "Proposed", "Published")])])]
     first = first_source()
     site.put(f"{ubuntu.ARCHIVE}/pool/main/l/linux/{FIRST_NAME}", first)
-    for version in versions:
+    for version in (*versions, *proposed):
         number = version.rpartition(".")[2]
         difference = (differences or {}).get(version) or whole_difference(version)
         dsc = f"Format: 1.0\nSource: linux\nVersion: {version}\nChecksums-Sha1:\n 00 1 {FIRST_NAME}\nChecksums-Sha256:\n {digest(first)} {len(first)} {FIRST_NAME}\n {digest(difference)} {len(difference)} linux_{version}.diff.gz\nFiles:\n 00 1 {FIRST_NAME}\n".encode()
         where = f"{ubuntu.FILES}/+sourcefiles/linux/{version}"
         for name, body in ((f"linux_{version}.dsc", dsc), (f"linux_{version}.diff.gz", difference)):
             site.put(f"{where}/{name}", body)
-        entries += [{"self_link": f"{api}/+archive/primary/+sourcepub/{number}", "source_package_version": version, "pocket": pocket, "status": "Superseded"} for pocket in ("Security", "Updates")]
+        entries += [{"self_link": f"{api}/+archive/primary/+sourcepub/{number}", "source_package_version": version, "pocket": pocket, "status": "Superseded"} for pocket in (("Proposed",) if version in proposed else ("Security", "Updates"))]
         site.put(f"{api}/+archive/primary/+sourcepub/{number}?ws.op=sourceFileUrls&include_meta=true", json.dumps([{"url": f"{where}/linux_{version}.dsc", "size": 1, "sha256": digest(dsc)}, {"url": f"{where}/linux_{version}.diff.gz", "size": 1, "sha256": digest(difference)}]).encode())
         package = f"linux-buildinfo-6.8.0-{number}-generic"
         body = deb({f"usr/lib/linux/6.8.0-{number}-generic/config": settings_of(version).encode(), f"usr/lib/linux/6.8.0-{number}-generic/modules": b"thing\n"})

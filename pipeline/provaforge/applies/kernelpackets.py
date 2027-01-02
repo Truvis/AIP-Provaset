@@ -1,0 +1,259 @@
+"""Packets for the readers of flaws of the kernel: the same folders as for every other program (packets.py), made from other sources.
+
+    python -m provaforge.applies kernel --release ubuntu-24.04 --build 6.8.0-163.163 --rows DIR --work DIR --most 200
+
+What a flaw of the kernel is, who can reach it and which commit repairs it stands in the records of its developers. The code is
+the one of the build that is read. Nobody reads what code can say, or what will be gone before the next build:
+
+- a flaw that somebody has read for any release, one of a part that this kernel does not have, or of another processor
+- one that the build repairs which Ubuntu is about to bring ("Proposed"). On 2 January 2027 these were 276 of 640
+- one whose record is younger than 15 days. Four in five of these were repaired a week later. An attacked one is read at once
+
+What is left is put together by folder, those first that most of the other systems have open too. A change that stands before
+many flaws is found by follow, and not here.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from ..bundles.download import Downloads
+from ..bundles.model import FeedError
+from ..util import PipelineError, info
+from . import answers, blocks, carry, cases, choice, debian, known, packets, places, repair, repairs, same, ubuntu, whole
+from .blocks import Block, Sight
+from .cases import Case
+from .ccode import Code, Unreadable
+from .pages import Page
+from .sources import Tree
+
+PROGRAM = debian.PACKAGE
+DAYS = 15
+PASSES = 3  # over the source: the files of the repairs, those that name what leads there, and those that name these
+MOST_REASON = 420  # characters of one sentence of the developers
+# Said to every reader of the kernel, behind the versions. Each sentence stands for a mistake that readers of Debian 13 made.
+ABOUT = """
+
+This is the Linux kernel. An account on the machine can open sockets of any kind, call every system call and have the kernel load what it asks for by name. So none of that is a condition.
+
+- A filter of a socket is a program of BPF in the old form, and every account can attach one. A repair in the code that runs or frees programs is reached that way too.
+- Who makes a space of users of its own is root in there, over a network of its own. A check with `ns_capable` or `netlink_net_capable` lets him through: `["own-networks-for-accounts", "network-right-given"]` and `["user-namespaces-allowed", "network-right-given"]`. A check with `capable` or `netlink_capable` does not.
+- A packet from outside takes no account. Say who sends it, and leave `account-here` out.
+- `kernel-has-the-part` stands for the part of the kernel that the file is in. The machine says by itself whether the part is there and who can have it loaded. Use it when nothing else is needed but that the part runs, and one of the conditions for a device when a device has to be there.
+- What the developers say about a flaw is a good start and no proof. They rate the worst case."""
+
+
+@dataclass
+class Chosen:
+    """Which flaws are read, and why the others are not."""
+
+    flaws: list[str] = field(default_factory=list)
+    left_out: dict[str, int] = field(default_factory=dict)
+    folders: dict[str, int] = field(default_factory=dict)
+
+
+def built(rules: Iterable[dict[str, Any]], settings: dict[str, str]) -> bool:
+    """Whether a file with these build rules can be in a kernel with these settings. Yes when nobody can say."""
+    some = list(rules)
+    return not some or any(rule.get("unsure") or all(settings.get(need, "not set") != "not set" for need in rule.get("needs", ())) for rule in some)
+
+
+def folder(files: Iterable[str]) -> str:
+    """The folder of the kernel that most files of a flaw are in: net/core, drivers/net/wireless."""
+    def of(path: str) -> str:
+        parts = path.split("/")[:-1]
+        return "/".join(parts[: 3 if parts[:1] in (["drivers"], ["arch"], ["sound"]) else 2]) or path
+
+    found = list(files)
+    some = Counter(of(path) for path in found if not path.startswith("include/")) or Counter(of(path) for path in found)
+    return min(some, key=lambda name: (-some[name], name), default="")
+
+
+def choose(
+    fresh: Iterable[str], told: dict[str, places.Record], *, rules: dict[str, dict[str, list[dict[str, Any]]]], series: str, settings: dict[str, str] | None,
+    coming: set[str], young: set[str], attacked: set[str], others: Iterable[set[str]], most: int,
+) -> Chosen:
+    """Flaws that are worth a reading. fresh are open and read by nobody, others has the open flaws of each other system."""
+    out = Chosen()
+    others = list(others)
+    groups: dict[str, list[str]] = defaultdict(list)
+    dropped: Counter[str] = Counter()
+    for cve in fresh:
+        record = told.get(f"CVE-{cve}")
+        why = (
+            "repaired in the build that comes next" if cve in coming else
+            f"younger than {DAYS} days" if cve in young and cve not in attacked else
+            "no record of the developers, so nobody knows its repair" if record is None else
+            "for another processor alone" if record.files and all(same._X86.match(path) for path in record.files) else
+            "a part that this kernel does not have" if settings is not None and not built(rules.get(cve, {}).get(series) or [], settings) else "")
+        if why:
+            dropped[why] += 1
+        else:
+            assert record is not None
+            groups["" if cve in attacked else folder(record.files)].append(cve)
+    found = lambda cve: 1 + sum(cve in other for other in others)  # noqa: E731
+    order = sorted(groups, key=lambda name: (name != "", -sum(map(found, groups[name])), name))
+    for name in order:
+        mine = sorted(groups[name], key=lambda cve: (-found(cve), [int(n) for n in cve.split("-")]))[: most - len(out.flaws)]
+        out.flaws += mine
+        if mine:
+            out.folders[name or "attacked"] = len(mine)
+    left = sum(map(len, groups.values())) - len(out.flaws)
+    out.left_out = {**dict(dropped.most_common()), **({"for a later packet": left} if left else {})}
+    return out
+
+
+# --- the code around a flaw -----------------------------------------------------------------------
+
+
+def _leads(source: debian.Source, touched: dict[str, dict[str, repair.Touched]]) -> set[str]:
+    """What another file can name to get to a flaw: everything on its way in its own file that is no name of that file alone."""
+    out: set[str] = set()
+    names: dict[str, set[str]] = defaultdict(set)
+    for one in touched.values():
+        for path, what in one.items():
+            names[path] |= what.names
+    for path, mine in names.items():
+        try:
+            code = Code(source.text(path) or "")
+        except Unreadable:
+            continue
+        way = same._up(code, {i for i in code.named(mine) if same._runs(code.pieces[i])})
+        out |= {name for i in way if same._seen_outside(path, code.pieces[i], False) and same._runs(code.pieces[i]) for name in code.pieces[i].names}
+    return {name for name in out if len(name) > 3}
+
+
+def sight_of(read: Callable[[places.Keep], debian.Source], touched: dict[str, dict[str, repair.Touched]]) -> tuple[Sight, debian.Source, set[str]]:
+    """(the files of the repairs and everything that leads to them, the source, the names that nobody has looked for any more)."""
+    paths = {path for one in touched.values() for path in one}
+    source = read(lambda name, *_: name in paths)
+    asked, names = set[str](), _leads(source, touched)
+    for _ in range(PASSES - 1):
+        fresh = {name.encode() for name in names - asked}
+        if not fresh:
+            break
+
+        def keep(name: str, _: str, body: bytes, fresh: set[bytes] = fresh) -> bool:
+            if name not in source.raw and name.endswith((".c", ".h")) and not name.startswith(debian.OUTSIDE) and same._X86.match(name) is None and not fresh.isdisjoint(re.findall(rb"[A-Za-z_]\w*", body)):
+                source.raw[name] = body
+            return False
+
+        read(keep)
+        asked |= names
+        sight = Sight(source.text, source.raw)
+        names = {block.name for one in touched.values() for path, what in one.items() if (file := sight.file(path)) for name in what.names for block in _ends(sight, file.named(name)) if not block.static and len(block.name) > 3}
+    return Sight(source.text, source.raw), source, names - asked
+
+
+def _ends(sight: Sight, start: list[Block]) -> list[Block]:
+    return [block for _, block in sight.way(start)[0]]
+
+
+def _notes(record: places.Record, rules: list[dict[str, Any]], settings: dict[str, str] | None) -> list[str]:
+    out = [f"The developers about {line[:MOST_REASON]}" for line in record.reasons]
+    for rule in rules:
+        part = f"the part `{rule['part']}`" if rule.get("part") else "the kernel itself"
+        needs = ", ".join(f"{need}={(settings or {}).get(need, 'not set')}" for need in rule.get("needs", ()))
+        out.append(f"It is in {part}" + (f" ({needs})" if needs else ""))
+    return list(dict.fromkeys(out))
+
+
+def case_of(cve: str, release: str, record: places.Record, diff: str, rules: list[dict[str, Any]], settings: dict[str, str] | None, sight: Sight, unasked: set[str]) -> Case:
+    text = f"{record.title}\n{record.text.partition('has been resolved:')[2].strip() or record.text}"
+    found = Case(PROGRAM, cve, {release: PROGRAM}, Page(cve, "\n".join(line.rstrip() for line in text.splitlines()), notes=_notes(record, rules, settings)))
+    found.repairs = [repairs.Repair(repairs.SAID, places.PAGE.format(commit=record.repair), diff)]
+    cases.find(found, {release: sight})
+    place = found.places[release]
+    place.whole = place.whole and not any(block.name in unasked for block in (*place.touched, *(b for _, b in place.way)))
+    return found
+
+
+# --- the folders -----------------------------------------------------------------------------------
+
+
+def conditions_of(known_: dict[str, dict[str, Any]], users: dict[str, set[str]]) -> dict[str, dict[str, Any]]:
+    """The conditions that flaws of the kernel take."""
+    return {name: c for name, c in known_.items() if PROGRAM in users.get(name, ()) and c["shape"] != "not-read-yet"}
+
+
+def make(
+    release: str, build: str, work: Path, rows: Path, now: datetime, *, most: int = 200, only: list[str] | None = None, attacked: set[str] | None = None, name: str = "", data: Path = whole.DATA, say: Any = print,
+) -> list[packets.Made]:
+    """Choose flaws of one build, and write a folder for each reader of each packet."""
+    distro, _, number = release.partition("-")
+    head = {"distro": distro, "release": number}
+    statements = choice.rows(rows / f"{release}.jsonl.gz").get(PROGRAM)
+    if statements is None:
+        raise PipelineError(f"{rows} says nothing about the kernel of {release}")
+    fixed = {cve: version for version, cves in statements.get("fixed", {}).items() for cve in cves}
+    open_ = {*statements.get("unfixed", ()), *statements.get("undetermined", ()), *(cve for cve, version in fixed.items() if debian.order(build) < debian.order(version))}
+    read_ = {cve for program, cve in choice.read_by_somebody(whole.lines_of(r, data) for r in whole.releases(data)) if program == PROGRAM}
+    fresh = [cve for cve in only if cve in open_ - read_] if only is not None else sorted(open_ - read_, key=lambda cve: [int(n) for n in cve.split("-")])
+    say(f"{release}, {PROGRAM} {build}: {len(open_)} flaws are open, {len(open_ & read_)} of them were read for some release" + (f", {len(only) - len(fresh)} of the {len(only)} that were named are not to be read" if only is not None else ""))
+    series = debian.series(build)
+    told = places.records(work, (f"CVE-{cve}" for cve in fresh), series)
+    downloads = Downloads(work / "feeds", pause_seconds=1)
+    try:
+        archive = carry.archive_of([head], downloads, ubuntu.builds(downloads, number, series, since=build) if distro == "ubuntu" else debian.builds(downloads, number, series))
+        text = archive.settings(build)
+        settings = debian.read_settings(text) if text else None
+        coming: set[str] = set()
+        if distro == "ubuntu" and (later := ubuntu.builds(downloads, number, series, since=build, pockets=("Proposed",))):
+            newest = max(later, key=debian.order)
+            if debian.order(newest) > debian.order(build):
+                coming = ubuntu.repaired(ubuntu.difference(downloads.path(ubuntu.fetch(downloads, later[newest])[1])), build)
+                say(f"{newest} is on its way and repairs {len(coming & open_)} of them")
+        rules = same.read_rules()
+        others = []
+        for path in sorted(rows.glob("*.jsonl.gz")):
+            if path.name != f"{release}.jsonl.gz" and re.fullmatch(r"(?:debian|ubuntu|rhel)-[0-9.]+\.jsonl\.gz", path.name):
+                there = choice.rows(path)
+                others.append({cve for package in (PROGRAM, "kernel") for cve in there.get(package, {}).get("unfixed", ())})
+        young = places.younger_than(work, DAYS, now) if only is None else set()
+        chosen = choose(fresh, told, rules=rules, series=series, settings=settings, coming=coming, young=young, attacked=attacked or set(), others=others, most=most)
+        say(f"{len(chosen.flaws)} to read ({', '.join(f'{n} {name}' for name, n in chosen.folders.items())})")
+        for why, count in chosen.left_out.items():
+            say(f"  left out: {count} {why}")
+        diffs: dict[str, str] = {}
+        for cve in chosen.flaws:
+            try:
+                diffs[cve] = places.diff(work, downloads, told[f"CVE-{cve}"].repair)
+            except FeedError as exc:
+                info(f"CVE-{cve}: {exc}")
+        reader = places.reader(downloads, head, build)
+        touched = {cve: repair.touched(diff) for cve, diff in diffs.items()}
+        sight, _, unasked = sight_of(reader, touched)
+    finally:
+        downloads.close()
+    some = [case_of(cve, release, told[f"CVE-{cve}"], diffs[cve], rules.get(cve, {}).get(series) or [], settings, sight, unasked) for cve in diffs]
+    return write_all(release, build, some, sight, work, name or f"kernel-{release}", data=data, say=say)
+
+
+def write_all(release: str, build: str, some: list[Case], sight: Sight, work: Path, name: str, *, data: Path = whole.DATA, say: Any = print) -> list[packets.Made]:
+    """The packets of some cases, with hidden known answers when the one who leads the lane has any for this build."""
+    letters = {release: packets.LETTERS[0]}
+    writer = packets.Writer({(PROGRAM, release): sight}, letters, {})
+    known_, users = whole.known_conditions(data), whole.packages_of_conditions(data)
+    words = {
+        "what": f"the Linux kernel of {release.replace('-', ' ').capitalize()}", "versions": f"- {letters[release]}: {release.replace('-', ' ').capitalize()}, {PROGRAM} {build}{ABOUT}",
+        "conditions": packets.table(conditions_of(known_, users)), "questions": answers.questions([PROGRAM]),
+    }
+    tree = Tree(build, package=PROGRAM)
+    out = []
+    for number, group in enumerate(packets.divide(some, writer), 1):
+        made = packets.Made(f"{name}-{number}", [PROGRAM], sorted(group, key=lambda c: (c.files[:1], c.cve)), words=words)
+        made.parts = [packets.part(writer, neighbours) for neighbours in packets.neighbours(writer, made.cases)]
+        made.readme = packets.NOTE.format(n=len(group), files=", ".join(f"part-{n}.md" for n in range(1, len(made.parts) + 1)), **words)
+        made.texts = {f"CVE-{case.cve}": {"text": writer.flaw(case, {}), "code": writer.code([case])} for case in made.cases}
+        place = packets.write(made, work, {(PROGRAM, release): tree}, letters, {}, guarded=False)
+        say(f"{place}: {len(group)} flaws, {made.tokens} tokens in {len(made.parts)} parts")
+        out.append(made)
+    if known.shelf() is None:
+        say("No hidden known answers for this build: the first ten answers have to be proven on it (docs/READINGS.md)")
+    return out

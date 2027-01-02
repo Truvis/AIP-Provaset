@@ -12,7 +12,7 @@ from ..bundles import files
 from ..bundles.model import FeedError
 from ..util import PipelineError, parse_json
 from . import __doc__ as about
-from . import carry, join, lot, make, places, whole, work, write
+from . import carry, join, kernelpackets, lot, make, places, whole, work, write
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -67,6 +67,15 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--only", default="", metavar="A,B", help="read the sources of these programs alone, so that several runs can share the work, and make no packet of many programs")
     p.add_argument("--pack", action="store_true", help="read no source: make the packets of the programs that are done, and count")
     p.add_argument("--offline", action="store_true")
+    p = sub.add_parser("kernel", help="make the same folders for flaws of the kernel", description=kernelpackets.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--release", required=True, metavar="NAME", help="ubuntu-24.04")
+    p.add_argument("--build", required=True, metavar="VERSION", help="the build that is read, the newest one that machines have")
+    p.add_argument("--rows", required=True, type=Path, metavar="DIR", help="the version data: DIR/ubuntu-24.04.jsonl.gz and the other systems")
+    p.add_argument("--work", type=Path, default=Path("work/readings"))
+    p.add_argument("--most", type=int, default=200, help="how many flaws (default: %(default)s)")
+    p.add_argument("--only", type=Path, metavar="FILE", help="JSON: a list of flaws without CVE- in front. They are not asked for their age")
+    p.add_argument("--attacked", type=Path, metavar="FILE", help="JSON: a list of flaws that attackers use. They are read at once, whatever their age")
+    p.add_argument("--name", default="", help="how the packets are called (default: kernel-RELEASE)")
     p = sub.add_parser("join", help="compare what the readers of a packet said, and write it down", description=join.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("packet", help="its name, such as openssh-1")
     p.add_argument("--work", type=Path, default=Path("work/readings"))
@@ -131,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(entries, indent=2))
         elif args.command == "packets":
             return _packets(args, now)
+        elif args.command == "kernel":
+            only, attacked = (parse_json(path.read_bytes()) if path else None for path in (args.only, args.attacked))
+            kernelpackets.make(args.release, args.build, args.work, args.rows, now, most=args.most, only=only, attacked=set(attacked or ()), name=args.name)
         elif args.command == "join":
             return join.join(args.packet, args.work, now)
         elif args.command == "lot":
