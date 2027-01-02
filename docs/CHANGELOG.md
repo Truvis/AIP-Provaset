@@ -36,7 +36,12 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **openSUSE Leap and SLES after an upgrade:** the kernel that still runs is judged by the data of its own release. The number of findings can fall by thousands until the restart.
 - **RHEL on an older minor release:** a few more flaws are "version unknown", where Red Hat says "never affected" for the whole release and has a repair for a later minor one.
 - **The title of a finding about a device without support** is the same for every model, "This device gets no security fixes any more". The model stands in the finding.
-- **A scan sends more short commands** to a machine: 79 in place of 63 to a small one.
+- **A report begins with the things to fix**, not with the numbers of CVEs. One line is one update, one setting, or one package without an update yet. What is in something that is in use stands first. On a Debian 13 with 8,146 open flaws these are 23 lines. Something that lies in two directories is one line that names both.
+- **"In use" says what a machine does with the thing that a flaw is in:** whether the part of the kernel is loaded or built in, whether a program of the package runs, on which port it listens, whether a job, a connection or a login starts it. What every account of the machine can start with more rights, or have the kernel load, has a state of its own and counts the same. "Not running when we looked" is said only with a proof, and it is never "not affected". No finding closes because of it, and every number stays as it was. What is not proven is "not known" and counts like something in use. An account that may not look into the processes of others gets that answer for most packages.
+- **The console keeps what runs on a machine and what is installed there**, with versions, and what changed since the scan before. Pages and the API can show it (`/api/v1/to-fix`, `/api/v1/machines/{id}/contents`). Before the first scan with this version everything is "not known".
+- **A report has the version 1.4**, and the content has a new file about the parts of the kernel, 0.3 MB (index version 1.5). Content without the file works: the flaws of a kernel are then "not known".
+- **A scan sends more short commands** to a machine: 79 in place of 63 to a small one, and about 50 more for what runs, for what starts programs and for the parts of the kernel. On a Debian 13 with 364 packages and a kernel with open flaws that was 323 commands and 3.9 MB for the whole scan.
+- **The database** gets the migration 11. It grows by about 8 in 100.
 
 ### What changes for you after this update
 

@@ -288,6 +288,18 @@ func moduleFiles(text string, wanted map[string]bool) (found map[string]bool, an
 type modprobeConfig struct {
 	install   []modprobeInstall
 	blacklist map[string]bool
+	alias     []modprobeAlias
+}
+
+// modprobeAlias gives a part another name. "off" as the part means none.
+type modprobeAlias struct{ pattern, part string }
+
+// renames reports whether a line gives the name to something else than modules.alias does.
+func (m *modprobeConfig) renames(name string) bool {
+	return slices.ContainsFunc(m.alias, func(a modprobeAlias) bool {
+		ok, _ := path.Match(moduleName(a.pattern), moduleName(name))
+		return ok
+	})
 }
 
 type modprobeInstall struct{ pattern, command string }
@@ -400,6 +412,10 @@ func (m *modprobeConfig) parse(text string) error {
 			}
 		case "blacklist":
 			m.blacklist[moduleName(f[1])] = true
+		case "alias":
+			if len(f) > 2 {
+				m.alias = append(m.alias, modprobeAlias{f[1], f[2]})
+			}
 		}
 	}
 	return nil

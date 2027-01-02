@@ -29,7 +29,7 @@ provaforge = "provaforge.cli:main"
 include = ["provaforge*"]
 
 [tool.setuptools.package-data]
-provaforge = ["data/*.yaml", "data/*.json"]
+provaforge = ["data/*.yaml", "data/*.json", "data/kernel/*.gz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

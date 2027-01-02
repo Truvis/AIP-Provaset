@@ -75,3 +75,8 @@ GET    /api/v1/discoveries/{id}                      operator live
 POST   /api/v1/discoveries/{id}/cancel               operator
 GET    /api/v1/discoveries/{id}/hosts                operator
 GET    /api/v1/discoveries/{id}/record               operator
+GET    /api/v1/to-fix                                viewer
+GET    /api/v1/to-fix/counts                         viewer
+GET    /api/v1/machines/{id}/contents                viewer
+GET    /api/v1/machines/{id}/contents/changes        viewer
+GET    /api/v1/machines/{id}/contents/export         viewer

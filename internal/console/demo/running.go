@@ -77,10 +77,10 @@ func (t *deskTx) ServicesOf(ctx context.Context, id string) (core.MachineService
 	return w.servicesOf(m), nil
 }
 
-func (t *deskTx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]core.RunningProgram, error) {
+func (t *deskTx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]core.RestartProgram, error) {
 	w, done := t.open(ctx)
 	defer done()
-	out := map[string][]core.RunningProgram{}
+	out := map[string][]core.RestartProgram{}
 	for _, key := range fixKeys {
 		fix, err := core.ParseFixKey(key)
 		if err != nil {
@@ -95,7 +95,7 @@ func (t *deskTx) ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (
 
 // programsOf are the programs that run from the package of an update, on some machines
 // or on all that need it.
-func (w *World) programsOf(fix core.Fix, machineIDs []string) []core.RunningProgram {
+func (w *World) programsOf(fix core.Fix, machineIDs []string) []core.RestartProgram {
 	machines := map[string]bool{}
 	for _, id := range machineIDs {
 		machines[id] = true
@@ -107,7 +107,7 @@ func (w *World) programsOf(fix core.Fix, machineIDs []string) []core.RunningProg
 			}
 		}
 	}
-	var out []core.RunningProgram
+	var out []core.RestartProgram
 	for _, m := range w.machines {
 		if !machines[m.ID] {
 			continue
@@ -116,9 +116,9 @@ func (w *World) programsOf(fix core.Fix, machineIDs []string) []core.RunningProg
 			if p.Running == nil || !*p.Running || !slices.Contains(p.Names, fix.Package) {
 				continue
 			}
-			i := slices.IndexFunc(out, func(x core.RunningProgram) bool { return x.Name == p.Name && x.Unit == p.Unit })
+			i := slices.IndexFunc(out, func(x core.RestartProgram) bool { return x.Name == p.Name && x.Unit == p.Unit })
 			if i < 0 {
-				i, out = len(out), append(out, core.RunningProgram{Name: p.Name, Unit: p.Unit})
+				i, out = len(out), append(out, core.RestartProgram{Name: p.Name, Unit: p.Unit})
 			}
 			out[i].Machines++
 		}

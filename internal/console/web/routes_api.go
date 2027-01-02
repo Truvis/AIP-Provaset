@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 // Descriptions of parameters that several lists have.
@@ -44,6 +45,7 @@ var (
 		"detection: the id of a detection, for example a CVE",
 		"fix: the key of a group of /fixes",
 		"fix_kind: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several",
+		"use: what the machine does with the thing that the flaw is in: " + strings.Join(strs(model.UseStates()), ", ") + ". Repeat it for several",
 		"exception: accepted_risk or false_alarm. Repeat it for several",
 		"platform: the release that the update is for, such as debian 12. Repeat it for several",
 		"origin: detection, or feed for what only the version data has",
@@ -309,5 +311,5 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/content", Access: viewer, Handler: s.answer(s.apiContent), Doc: Doc{Summary: "The state of the detection content", Answer: core.ContentStatus{}}},
 		{Method: get, Pattern: "/api/v1/content/versions", Access: viewer, Handler: s.answer(s.apiContentVersions), Doc: Doc{Summary: "The versions that were in use, the last one first", Query: pageParameters, Answer: core.List[core.ContentVersion]{}}},
 		{Method: post, Pattern: "/api/v1/content/pull", Access: operator, Handler: s.answer(s.apiPullContent), Doc: Doc{Summary: "Fetch and verify the content now. An error leaves the active content in use", Answer: core.ContentStatus{}}},
-	}, s.discoveryAPI()...)
+	}, append(s.discoveryAPI(), s.inUseAPI()...)...)
 }

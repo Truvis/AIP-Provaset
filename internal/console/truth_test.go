@@ -96,8 +96,8 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 	for _, page := range []string{"/", "/vulnerabilities"} {
 		c.page(page, "Nothing could be compared", "What is open on the machine is not known.").hasNot("Nothing to fix")
 	}
-	c.page("/machines/"+id, "Not decided.", why, "Nothing could be compared").hasNot("Nothing open").hasNot("found no flaw")
-	c.page("/machines", "Shows no version")
+	c.page("/machines/"+id, "Not compared", why, "Nothing could be compared").hasNot("Nothing to fix").hasNot("Nothing open")
+	c.page("/machines", "One machine, not compared", "Not compared", "The server shows no version")
 	c.page("/machines?versions=undecided", "shop")
 	c.page("/scans/"+scan, "Not compared", "The server shows no version").hasNot("Nothing new")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "Nothing could be decided. 1 web address shows no version") || strings.Contains(r, "was checked with") || strings.Contains(r, "No open findings") {
@@ -115,7 +115,7 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 	if m := c.want("/api/v1/machines/" + fixed); text(m, "version_state") != "" {
 		t.Errorf("the other machine: %v", m)
 	}
-	c.page("/machines/"+fixed, "Nothing open in what was read")
+	c.page("/machines/"+fixed, "Nothing to fix", "Scanned today").hasNot("host key")
 	c.page("/", "Nothing to fix on 1 machine", "1 is paused.").hasNot("All 1 machines").hasNot("The machine was scanned.")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "The machine was checked with 1 detection.") {
 		t.Errorf("the executive report: %s", r)
@@ -176,11 +176,11 @@ func TestScansThatAreTooOld(t *testing.T) {
 		t.Errorf("the chart an hour before the end of the eighth day: %s", got)
 	}
 	back(2 * time.Hour)
-	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January 2006")
+	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January")
 	c.page(lead, looked, "Not scanned debian12 "+never, "Not scanned rocky9 "+never)
 	c.page("/vulnerabilities", looked, "2 machines were not scanned")
-	c.page("/machines/"+a, "Not checked since "+day+".", "The last scan was good and is more than 8 days ago. No scan has looked at it since.", "Check again").hasNot("A failed scan closes nothing")
-	c.page("/machines?checked=false", "debian12", "rocky9", "Last scan is old")
+	c.page("/machines/"+a, "Not scanned", "Nobody has scanned it for days", "What stands here is from "+day+".", "Scan now").hasNot("Scanned today")
+	c.page("/machines?checked=false", "debian12", "rocky9", "Not scanned", "Last on ")
 	c.page("/access", "2 machines were not checked.", "Not scanned lately: 2 machines", "Scan these again").hasNot("could be read.")
 	if got := checked(); got != "0 of 2" {
 		t.Errorf("the chart: %s", got)
@@ -239,7 +239,7 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 			t.Errorf("%s: %v", tt.hidden, m)
 		}
 		c.page("/machines/"+id, tt.why).hasNot("has no version data")
-		c.page("/machines?versions=unread", "debian12", "Packages not read")
+		c.page("/machines?versions=unread", "debian12", "Not compared", "The packages could not be read")
 		c.page("/", "Not compared debian12 The packages could not be read")
 		c.page("/vulnerabilities", "1 machine could not be compared")
 		c.page("/machines?versions=none").hasNot("debian12")
@@ -394,12 +394,12 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		}
 	}
 	open := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64))
-	c.page("/machines/"+id, fmt.Sprint(" of ", open, " findings")).hasNot("under an exception")
+	c.page("/machines/"+id, "OpenSSH is out of date").hasNot("Nothing is open")
 	c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": []string{detection}, "reason": "Only the lab can reach it", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
 	if n := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64)); n != open-1 {
 		t.Fatalf("%d are open, %d were", n, open)
 	}
-	c.page("/machines/"+id, fmt.Sprint(" of ", open-1, " findings"), "1 more is under an exception.")
+	c.page("/machines/" + id).hasNot("Nothing is open")
 	rest := map[string][]string{} // one exception for each flaw
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
 		rest[text(x, "detection_id")] = append(rest[text(x, "detection_id")], text(x, "id"))
@@ -407,7 +407,8 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 	for _, ids := range rest {
 		c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": ids, "reason": "The machine is replaced this week", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
 	}
-	c.page("/machines/"+id, "Nothing open but what an exception covers", fmt.Sprint(open, " findings are open, and exceptions cover all of them.")).hasNot("found no flaw").hasNot("Nothing open in what was read")
+	c.page("/machines/"+id, "Nothing is open but what was accepted", "decisions").hasNot("Nothing to fix")
+	c.page("/machines/"+id+"?st=accepted", "OpenSSH is out of date", "Accepted").hasNot("Nothing matches")
 
 	if err := os.RemoveAll(gone); err != nil {
 		t.Fatal(err)

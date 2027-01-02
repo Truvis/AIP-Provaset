@@ -208,23 +208,23 @@ type Restart struct {
 	// Programs are those that a scan saw run on machines that need the update, the
 	// one on the most machines first. A machine where nobody looked is not in the
 	// numbers, so there can be more.
-	Programs []RunningProgram `json:"programs,omitempty"`
+	Programs []RestartProgram `json:"programs,omitempty"`
 }
 
-// RunningProgram is a program that runs on some machines.
-type RunningProgram struct {
+// RestartProgram is a program that runs on some machines.
+type RestartProgram struct {
 	Name     string `json:"name"`
 	Unit     string `json:"unit,omitempty"`
 	Machines int    `json:"machines"`
 }
 
 // RestartOf says what an update asks for. programs are those that run from it.
-func RestartOf(f Fix, programs []RunningProgram) Restart {
+func RestartOf(f Fix, programs []RestartProgram) Restart {
 	switch {
 	case f.Kernel():
 		return Restart{Kind: RestartMachine}
 	case len(programs) > 0:
-		slices.SortStableFunc(programs, func(a, b RunningProgram) int {
+		slices.SortStableFunc(programs, func(a, b RestartProgram) int {
 			return cmp.Or(b.Machines-a.Machines, strings.Compare(a.Name, b.Name), strings.Compare(a.Unit, b.Unit))
 		})
 		return Restart{Kind: RestartService, Programs: programs}
@@ -250,7 +250,7 @@ type RunningReader interface {
 	// ProgramsOf returns the programs that run from the packages of some updates, by
 	// the keys of these. With machines it looks at these alone, and otherwise at all
 	// that need the update.
-	ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]RunningProgram, error)
+	ProgramsOf(ctx context.Context, fixKeys, machineIDs []string) (map[string][]RestartProgram, error)
 }
 
 // ServicesOfFacts reads what listens and runs from the facts of a machine.

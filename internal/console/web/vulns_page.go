@@ -691,7 +691,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			x.Not = "Paused, read " + atTime(now, h.ReadAt)
 		case h.ReadAt.IsZero():
 			x.Not = "Never read"
-		case days(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone && h.Trouble != core.TroubleRepaired:
+		case days(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone:
 			x.Not = "Read " + atTime(now, h.ReadAt)
 		}
 		a.Hosts = append(a.Hosts, x)

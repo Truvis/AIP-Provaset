@@ -273,6 +273,12 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 		if err := tx.SaveInventory(ctx, m.ID, out.inventory); err != nil {
 			return nil, err
 		}
+		if out.contents != nil {
+			out.contents.At = now
+		}
+		if err := errors.Join(tx.SaveUse(ctx, m.ID, out.uses), tx.SaveContents(ctx, m.ID, out.contents)); err != nil {
+			return nil, err
+		}
 	}
 	if t.New, err = news(ctx, tx, m.ID, changes); err != nil {
 		return nil, err

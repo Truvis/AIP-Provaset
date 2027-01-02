@@ -236,6 +236,8 @@ type Find struct{ Name, Value string }
 // chosen.
 type Filters struct {
 	Action string
+	// Lead stands in front of the chips: "Machines with".
+	Lead   string
 	Keep   []Hidden
 	Find   *Find
 	Chips  []SevChip

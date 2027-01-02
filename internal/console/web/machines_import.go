@@ -11,56 +11,43 @@ import (
 	"provaset/internal/console/core"
 )
 
-// importPage is the data of pages/machines-import.html.
+// Adding many machines from a list: a file, or lines that somebody pastes. The next page shows
+// every line and what is wrong with it, and nothing is stored before somebody says so.
+
+// importPage is the data of areas/machines/machine-import.html.
 type importPage struct {
-	Form    *Form
-	File    Field
-	Lines   Field
-	Key     *Field
-	Tag     Field
-	Pasted  bool
-	Most    string // machines in one file
-	Example Command
+	Form  *Form
+	File  Field
+	Lines Field
+	Key   *Field
+	Tag   Field
 }
 
 func (importPage) Place() string { return "/machines" }
 
-// importPreviewPage is the data of pages/machines-import-preview.html. The
-// file goes along in the form, so nothing is stored before somebody says so.
+// importPreviewPage is the data of areas/machines/machine-import-check.html. The list goes
+// along in the form.
 type importPreviewPage struct {
-	Title string
-	Lead  string
-	Bad   []badLine
-	Good  []goodLine
-	// NBad and NGood are all of them, More how many good ones the table leaves
-	// out.
-	NBad, NGood int
-	MoreGood    int
-	MoreBad     int
-	Note        string
-	Button      string
-	File        string
-	Key, Tag    string
+	Title, Sub string
+	// Rows are the lines, those with a problem first. More is how many are not shown.
+	Rows      []importRow
+	More      int
+	Good, Bad int
+	Note      string
+	Button    string
+	Kept      []Hidden
 }
 
 func (importPreviewPage) Place() string { return "/machines" }
 
-type badLine struct {
-	Line          int
-	Name, Address string
-	Problem       string
-	More          []string
+type importRow struct {
+	Line                 int
+	Name, Address, Owner string
+	Sub                  string
+	Problem              string
 }
 
-type goodLine struct {
-	Line               int
-	Name               Host
-	Address, User, Key string
-	Tags               []string
-	Owner, About       string
-}
-
-// importRows is how many lines of each kind the preview shows.
+// importRows is how many lines the preview shows.
 const importRows = 200
 
 func (s *Server) machineImport(w http.ResponseWriter, r *Request) error {
@@ -73,21 +60,39 @@ func (s *Server) importForm(w http.ResponseWriter, r *Request, status int, form 
 		return err
 	}
 	form.Name("csv", "csv", "the file")
-	form.Name("dkey", "credential", "the key")
+	form.Name("lines", "lines", "the lines")
+	form.Name("dkey", "credential", "the login")
 	form.Name("dtag", "tag", "the tag")
-	page := importPage{Form: form, Pasted: form.Has("lines"), Most: num(core.MaxImportMachines), Example: newCommand("name,address,port,user,credential,tags,owner,importance,internet\nweb-05,10.20.1.15,22,provaset,fleet,web,Web,high,yes\nweb-06,web-06.example.internal,,,,web;frankfurt,Web,,"),
-		File:  form.Field(Field{ID: "csv", Label: "CSV file", Type: "file", InputClass: "file", Accept: ".csv,text/csv"}),
-		Lines: form.Field(Field{ID: "lines", Label: "Lines", Type: "area", Rows: 5, InputClass: "mono", Plain: true, Hint: "The first line names the columns"}),
-		Tag:   form.Field(Field{ID: "dtag", Label: "Tag for all lines", MaxLength: core.MaxTagLength, Hint: "Optional. It is added to the tags in the file"})}
+	page := importPage{Form: form, Lines: form.Field(Field{ID: "lines", Label: "Or paste it", Type: "area", Rows: 5, Plain: true, Placeholder: "shop-03,10.20.0.73,Web,shop"}),
+		File: form.Field(Field{ID: "csv", Label: "File", Type: "file", Accept: ".csv,text/csv"}), Tag: form.Field(Field{ID: "dtag", Label: "Tag for all of them", MaxLength: core.MaxTagLength})}
 	if len(keys) > 0 {
-		f := form.Field(Field{ID: "dkey", Label: "SSH key", Type: "select", Options: append(keyOptions(keys), Option{Value: "none", Text: "None, choose it later"})})
+		f := form.Field(Field{ID: "dkey", Label: "Login", Type: "select", Options: append(keyOptions(keys), Option{Value: "none", Text: "Choose it later"})})
 		page.Key = &f
 	}
-	title := "Import a list of machines"
+	title := "Add from a list"
 	if status != http.StatusOK {
 		title = "Error: " + title
 	}
-	return s.Render(w, r, status, "machines-import", title, page)
+	return s.Render(w, r, status, "machine-import", title, page)
+}
+
+// importColumns stand in front of a list without a first line that names them.
+const importColumns = "name,address,owner,tags\n"
+
+// withColumns puts the names of the columns in front of lines that do not have them. bare is
+// true then, and every number of a line is one too high.
+func withColumns(data []byte) (out []byte, bare bool) {
+	first, _, _ := bytes.Cut(bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))), []byte("\n"))
+	for name := range strings.SplitSeq(string(first), ",") {
+		if strings.EqualFold(strings.Trim(strings.TrimSpace(name), `"`), "address") {
+			return data, false
+		}
+	}
+	// A first line that is no machine is one with names that nobody knows: "Host,IP,Team".
+	if _, second, _ := strings.Cut(string(first), ","); !strings.ContainsAny(strings.SplitN(second, ",", 2)[0], ".:") {
+		return data, false
+	}
+	return append([]byte(importColumns), bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))...), true
 }
 
 // importInput reads the form of an import: a file, or lines that were pasted
@@ -137,9 +142,10 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 	ctx, p, machines := r.Context(), r.Principal, s.opts.Services.Machines
 	form.Lead = "Nothing was stored."
 	if len(bytes.TrimSpace(data)) == 0 {
-		form.Refuse(core.Invalidf("csv", "Choose a file with the columns described beside, or paste the lines."))
+		form.Refuse(core.Invalidf("csv", "Choose a file, or paste the lines."))
 		return s.importForm(w, r, http.StatusBadRequest, form)
 	}
+	data, bare := withColumns(data)
 	if form.Get("do") == "store" {
 		opts.SkipBad, opts.Expect = form.Is("skip", "yes"), number(form.Get("expect"), 0, core.MaxImportMachines)
 		n, err := machines.Import(ctx, p, bytes.NewReader(data), opts)
@@ -150,7 +156,7 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
-		return s.Done(w, r, "/host-keys", Flash{Lead: plural(n, "1 machine was added.", "%s machines were added."), Text: "Nothing is scanned before you approve the keys. Provaset asks the machines for them now, and again every hour when one does not answer."})
+		return s.Done(w, r, "/settings/logins/host-keys", Flash{Lead: plural(n, "1 machine was added", "%s machines were added"), Text: "Compare their keys next. Nothing is scanned before."})
 	}
 	preview, err := machines.PreviewImport(ctx, p, bytes.NewReader(data), opts)
 	if form.Refuse(err) {
@@ -162,57 +168,56 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 	if form.Get("do") == "problems" {
 		return s.importProblems(w, r, preview)
 	}
-	page := importPreviewPage{NBad: preview.Bad, NGood: preview.Good, File: string(data), Key: form.Get("dkey"), Tag: opts.Tag}
-	filled := opts.CredentialID != ""
-	for _, l := range preview.Lines {
-		name := cmp.Or(strings.TrimSpace(l.Input.Name), l.Input.Address)
-		if len(l.Problems) > 0 {
-			if len(page.Bad) < importRows {
-				x := badLine{Line: l.Line, Name: core.Visible(name, 100), Address: core.Visible(l.Input.Address, 100), Problem: core.Visible(l.Problems[0].Message, 300)}
-				for _, y := range l.Problems[1:] {
-					x.More = append(x.More, core.Visible(y.Message, 300))
-				}
-				page.Bad = append(page.Bad, x)
+	page := importPreviewPage{Good: preview.Good, Bad: preview.Bad, Kept: []Hidden{{"lines", string(data)}, {"dkey", form.Get("dkey")}, {"dtag", opts.Tag}}}
+	shown := 0
+	for _, good := range []bool{false, true} {
+		for _, l := range preview.Lines {
+			if (len(l.Problems) == 0) != good {
+				continue
 			}
-			continue
+			if shown++; shown > importRows {
+				continue
+			}
+			x := importRow{Line: l.Line - btoi(bare), Name: core.Visible(cmp.Or(strings.TrimSpace(l.Input.Name), l.Input.Address), 100), Address: core.Visible(l.Input.Address, 100), Owner: core.Visible(l.Input.Owner, 60), Sub: importedAbout(l.Input)}
+			if !good {
+				var all []string
+				for _, y := range l.Problems {
+					all = append(all, core.Visible(y.Message, 300))
+				}
+				x.Problem = strings.Join(all, " ")
+			}
+			page.Rows = append(page.Rows, x)
 		}
-		if len(page.Good) < importRows {
-			page.Good = append(page.Good, goodLine{Line: l.Line, Name: newHost(name, ""), Address: core.Visible(l.Input.Address, 100), User: core.Visible(cmp.Or(l.Input.User, core.DefaultSSHUser), 40),
-				Key: core.Visible(l.CredentialName, 60), Tags: l.Input.Tags, Owner: core.Visible(l.Input.Owner, 60), About: importedAbout(l.Input)})
-		}
 	}
-	page.MoreBad, page.MoreGood = preview.Bad-len(page.Bad), preview.Good-len(page.Good)
-	n := len(preview.Lines)
-	switch {
-	case preview.Bad == 0:
-		page.Title, page.Lead = plural(n, "1 line, and it is ready", "%s lines, all of them ready"), "Nothing is stored yet."
-		page.Button = "Add " + count(n, "machine", "machines")
-	default:
-		page.Title = count(n, "line", "lines") + ", " + plural(preview.Bad, "1 needs a correction", "%s need a correction")
-		page.Lead = "Nothing is stored yet. Correct the file and choose it again, or leave the lines with a problem out."
-		page.Button = "Add " + count(preview.Good, "machine", "machines") + ", leave " + count(preview.Bad, "line", "lines") + " out"
+	page.More = len(preview.Lines) - len(page.Rows)
+	page.Title = "Add " + count(preview.Good, "machine", "machines")
+	if page.Button = page.Title; preview.Good == 0 {
+		page.Title = "No line can be added"
 	}
-	var notes []string
-	if filled {
-		notes = append(notes, "The key and the account were filled in where the line had none.")
-	} else {
-		notes = append(notes, "The account was filled in where the line had none.")
+	if page.Sub = count(len(preview.Lines), "line", "lines"); preview.Bad > 0 {
+		page.Sub += ", " + plural(preview.Bad, "1 is left out", "%s are left out")
+		page.Kept = append(page.Kept, Hidden{"skip", "yes"})
 	}
+	page.Kept = append(page.Kept, Hidden{"expect", itoa(preview.Good)})
 	if len(preview.Ignored) > 0 {
 		var names []string
 		for _, x := range preview.Ignored {
 			names = append(names, core.Visible(x, 40))
 		}
-		notes = append(notes, plural(len(names), "One column was left out: ", "%s columns were left out: ")+someNames(names, 5)+".")
+		page.Note = plural(len(names), "One column is not known: ", "%s columns are not known: ") + someNames(names, 5)
 	}
-	page.Note = strings.Join(notes, " ")
-	return s.Render(w, r, http.StatusOK, "machines-import-preview", "Preview of the import", page)
+	return s.Render(w, r, http.StatusOK, "machine-import-check", page.Title, page)
 }
 
 // importedAbout says what a line sets beside the usual: nobody reads "normal" and "not
 // known" on every line.
 func importedAbout(in core.NewMachine) string {
 	var parts []string
+	for _, t := range in.Tags {
+		if t = strings.TrimSpace(t); t != "" {
+			parts = append(parts, core.Visible(t, 40))
+		}
+	}
 	if in.Importance != "" && in.Importance != core.ImportanceNormal {
 		parts = append(parts, importanceLabel(in.Importance)+" importance")
 	}
@@ -222,7 +227,7 @@ func importedAbout(in core.NewMachine) string {
 	case core.ReachNo:
 		parts = append(parts, "inside only")
 	}
-	return sentence(strings.Join(parts, ", "))
+	return strings.Join(parts, ", ")
 }
 
 // importProblems writes the lines that have a problem into a file, so that

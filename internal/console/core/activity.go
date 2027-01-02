@@ -118,6 +118,13 @@ type ActivityFilter struct {
 	bare bool
 }
 
+// Alone asks for the entries of Kinds and for no numbers of the other ones. The store then
+// reads only what these entries are made of.
+func (f ActivityFilter) Alone() ActivityFilter {
+	f.bare = true
+	return f
+}
+
 // EncodeActivityFilter and ParseActivityFilter turn it into the query of a URL
 // and back. Names: kind and scan_kind (repeated), problems, mine, who, machine,
 // tag, owner, days, to and q.

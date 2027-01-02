@@ -1,0 +1,1428 @@
+{
+  "schema_version": "1.4",
+  "scanner_version": "0.2.0",
+  "generated_at": "2026-12-24T01:00:00Z",
+  "strict": false,
+  "content": {
+    "content_version": 42,
+    "generated_at": "2026-12-24T00:00:00Z",
+    "expires_at": "2027-01-07T00:00:00Z",
+    "age_seconds": 3600,
+    "verified": true,
+    "stale": false,
+    "source": "https://content.example/content",
+    "key_id": "dev-example",
+    "detections_loaded": 1,
+    "detections_skipped": [],
+    "bundles": [
+      {
+        "path": "rows/debian-12.jsonl.gz",
+        "kind": "rows",
+        "status": "current",
+        "distro": "debian",
+        "release": "12",
+        "complete": true,
+        "feed": "debian-security-tracker",
+        "feed_time": "2026-12-23T18:00:00Z",
+        "url": "https://security-tracker.debian.org/tracker/{id}",
+        "licence": "unstated",
+        "approved_by": "Jane Example",
+        "records": 4,
+        "rows": 10
+      },
+      {
+        "path": "rows/rhel-9.2.jsonl.gz",
+        "kind": "rows",
+        "status": "current",
+        "distro": "rhel",
+        "release": "9.2",
+        "complete": false,
+        "feed": "redhat-csaf-vex",
+        "feed_time": "2026-12-20T00:00:00Z",
+        "url": "https://access.redhat.com/security/cve/{id}",
+        "licence": "CC-BY-4.0",
+        "records": 1,
+        "rows": 1
+      },
+      {
+        "path": "rows/rhel-9.jsonl.gz",
+        "kind": "rows",
+        "status": "missing",
+        "reason": "size mismatch: the file is 18 bytes, the index says 311",
+        "distro": "rhel",
+        "release": "9",
+        "complete": true,
+        "feed": "redhat-csaf-vex",
+        "feed_time": "2026-12-20T00:00:00Z",
+        "url": "https://access.redhat.com/security/cve/{id}",
+        "licence": "CC-BY-4.0",
+        "records": 0
+      },
+      {
+        "path": "rows/ubuntu-22.04.jsonl.gz",
+        "kind": "rows",
+        "status": "current",
+        "distro": "ubuntu",
+        "release": "22.04",
+        "complete": true,
+        "feed": "ubuntu-osv",
+        "feed_time": "2026-12-23T12:00:00Z",
+        "url": "https://ubuntu.com/security/{id}",
+        "licence": "CC-BY-SA-4.0",
+        "records": 2,
+        "rows": 4
+      },
+      {
+        "path": "meta/2099.jsonl.gz",
+        "kind": "meta",
+        "status": "current",
+        "year": "2099",
+        "feed": "cve-list",
+        "feed_time": "2026-12-23T18:00:00Z",
+        "url": "https://www.cve.org/CVERecord?id={id}",
+        "licence": "CVE Terms of Use",
+        "records": 4
+      },
+      {
+        "path": "signals.json.gz",
+        "kind": "signals",
+        "status": "current",
+        "feed": "cisa-kev",
+        "feed_time": "2026-12-23T18:00:00Z",
+        "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+        "licence": "see the catalogue page",
+        "records": 2
+      }
+    ]
+  },
+  "targets": [
+    {
+      "target": "ssh://scan@deb",
+      "id": "deb",
+      "transport": "ssh",
+      "facts_summary": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "packages": 5,
+        "facts": [
+          "os",
+          "pkg",
+          "kv"
+        ],
+        "unknown": 1,
+        "collected_at": "2026-12-24T01:00:00Z"
+      },
+      "unknown": [
+        {
+          "path": "kernel",
+          "reason": "offline rootfs: no runtime state"
+        }
+      ],
+      "to_fix": [
+        {
+          "kind": "update",
+          "package": "openssl",
+          "installed": "libssl3",
+          "version": "3.0.11-1~deb12u1",
+          "fixed_version": "3.0.13-1~deb12u1",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 2,
+          "use": {
+            "in_use": 0,
+            "not_known": 2,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 1,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked_ids": [
+            "CVE-2099-0001"
+          ],
+          "first": [
+            "CVE-2099-0001",
+            "CVE-2099-0002"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "linux",
+          "installed": "linux-image-6.1.0-37-amd64",
+          "kernel": true,
+          "version": "6.1.140-1",
+          "fixed_version": "6.1.195-1",
+          "title": "Example of a kernel flaw",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 1,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked_ids": [
+            "CVE-2099-0009"
+          ],
+          "first": [
+            "CVE-2099-0009"
+          ],
+          "restart": "machine"
+        },
+        {
+          "kind": "none",
+          "package": "brotli",
+          "installed": "libbrotli1",
+          "version": "1.0.9-2",
+          "title": "Example of a flaw in a library that nodejs also carries",
+          "severity": "critical",
+          "highest": "critical",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0003"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "demo",
+          "installed": "demo",
+          "version": "1.0-1",
+          "fixed_version": "2.0-1",
+          "title": "Synthetic CVE-2099-0002",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0002"
+          ]
+        },
+        {
+          "kind": "none",
+          "package": "linux",
+          "installed": "linux-image-6.1.0-37-amd64",
+          "kernel": true,
+          "version": "6.1.140-1",
+          "title": "CVE-2099-0011",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0011"
+          ]
+        },
+        {
+          "kind": "none",
+          "package": "openssl",
+          "installed": "libssl3",
+          "version": "3.0.11-1~deb12u1",
+          "title": "CVE-2099-0005",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0005"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "demo",
+            "version": "1.0-1",
+            "arch": "amd64"
+          },
+          {
+            "name": "libbrotli1",
+            "version": "1.0.9-2",
+            "source": "brotli",
+            "arch": "amd64"
+          },
+          {
+            "name": "libssl3",
+            "version": "3.0.11-1~deb12u1",
+            "source": "openssl",
+            "arch": "amd64"
+          },
+          {
+            "name": "linux-image-6.1.0-37-amd64",
+            "version": "6.1.140-1",
+            "source": "linux-signed-amd64",
+            "arch": "amd64"
+          },
+          {
+            "name": "nodejs",
+            "version": "18.20.4+dfsg-1~deb12u1",
+            "arch": "amd64"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "id": "CVE-2099-0001",
+          "kind": "rows",
+          "title": "Example of a flaw in openssl",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "high",
+            "cvss_v3": 7.5,
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "priority": "high",
+          "tier": "T2",
+          "kev": true,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "exploited": {
+            "added": "2099-01-02",
+            "due": "2099-01-23",
+            "ransomware": true
+          },
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "openssl",
+            "package_kind": "source",
+            "fixed": "3.0.11-1~deb12u2",
+            "status": "fixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0001",
+              "licence": "unstated"
+            }
+          },
+          "package": "libssl3",
+          "installed_version": "3.0.11-1~deb12u1",
+          "fixed_version": "3.0.11-1~deb12u2",
+          "affected": [
+            {
+              "source": "openssl",
+              "ecosystem": "deb",
+              "package": "libssl3",
+              "installed_version": "3.0.11-1~deb12u1",
+              "fixed_version": "3.0.11-1~deb12u2"
+            }
+          ],
+          "in_use": {
+            "state": "not_affected",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.libssl3.version",
+              "value": "3.0.11-1~deb12u1"
+            },
+            {
+              "path": "pkg.libssl3.source",
+              "value": "openssl"
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0001",
+              "kind": "tracker"
+            },
+            {
+              "url": "https://example.org/advisory/1",
+              "kind": "advisory"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0002",
+          "kind": "rows",
+          "title": "Synthetic CVE-2099-0002",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "high"
+          },
+          "priority": "high",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "openssl",
+            "package_kind": "source",
+            "fixed": "3.0.13-1~deb12u1",
+            "status": "fixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0002",
+              "licence": "unstated"
+            }
+          },
+          "package": "libssl3",
+          "installed_version": "3.0.11-1~deb12u1",
+          "fixed_version": "3.0.13-1~deb12u1",
+          "affected": [
+            {
+              "source": "openssl",
+              "ecosystem": "deb",
+              "package": "libssl3",
+              "installed_version": "3.0.11-1~deb12u1",
+              "fixed_version": "3.0.13-1~deb12u1"
+            },
+            {
+              "source": "demo",
+              "ecosystem": "deb",
+              "package": "demo",
+              "installed_version": "1.0-1",
+              "fixed_version": "2.0-1"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.libssl3.version",
+              "value": "3.0.11-1~deb12u1"
+            },
+            {
+              "path": "pkg.libssl3.source",
+              "value": "openssl"
+            }
+          ],
+          "missing_facts": [],
+          "notes": [
+            "the detection for CVE-2099-0002 says affected_not_exposed for demo. This finding is about openssl 3.0.11-1~deb12u1, for which it has no row"
+          ],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0002",
+              "kind": "tracker"
+            },
+            {
+              "url": "https://example.com/advisory",
+              "kind": "advisory"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0003",
+          "kind": "rows",
+          "title": "Example of a flaw in a library that nodejs also carries",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "critical",
+            "cvss_v3": 9.8
+          },
+          "priority": "critical",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "brotli",
+            "package_kind": "source",
+            "status": "unfixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0003",
+              "licence": "unstated"
+            }
+          },
+          "package": "libbrotli1",
+          "installed_version": "1.0.9-2",
+          "affected": [
+            {
+              "source": "brotli",
+              "ecosystem": "deb",
+              "package": "libbrotli1",
+              "installed_version": "1.0.9-2"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.libbrotli1.version",
+              "value": "1.0.9-2"
+            },
+            {
+              "path": "pkg.libbrotli1.source",
+              "value": "brotli"
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0003",
+              "kind": "tracker"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0005",
+          "kind": "rows",
+          "title": "CVE-2099-0005",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "unknown"
+          },
+          "priority": "unknown",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "openssl",
+            "package_kind": "source",
+            "status": "unfixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0005",
+              "licence": "unstated"
+            }
+          },
+          "package": "libssl3",
+          "installed_version": "3.0.11-1~deb12u1",
+          "affected": [
+            {
+              "source": "openssl",
+              "ecosystem": "deb",
+              "package": "libssl3",
+              "installed_version": "3.0.11-1~deb12u1"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.libssl3.version",
+              "value": "3.0.11-1~deb12u1"
+            },
+            {
+              "path": "pkg.libssl3.source",
+              "value": "openssl"
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0005",
+              "kind": "tracker"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0009",
+          "kind": "rows",
+          "title": "Example of a kernel flaw",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "high",
+            "cvss_v3": 7.8
+          },
+          "priority": "high",
+          "tier": "T2",
+          "kev": true,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "exploited": {
+            "added": "2099-02-03",
+            "ransomware": false
+          },
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "linux",
+            "package_kind": "source",
+            "fixed": "6.1.195-1",
+            "status": "fixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0009",
+              "licence": "unstated"
+            }
+          },
+          "package": "linux-image-6.1.0-37-amd64",
+          "installed_version": "6.1.140-1",
+          "fixed_version": "6.1.195-1",
+          "affected": [
+            {
+              "source": "linux",
+              "ecosystem": "deb",
+              "package": "linux-image-6.1.0-37-amd64",
+              "installed_version": "6.1.140-1",
+              "fixed_version": "6.1.195-1"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.linux-image-6.1.0-37-amd64.version",
+              "value": "6.1.140-1"
+            },
+            {
+              "path": "pkg.linux-image-6.1.0-37-amd64.source",
+              "value": "linux-signed-amd64"
+            },
+            {
+              "path": "pkg.linux-image-6.1.0-37-amd64.source_version",
+              "value": "6.1.140+1"
+            }
+          ],
+          "missing_facts": [],
+          "notes": [
+            "it is not known whether this kernel is the one that runs"
+          ],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0009",
+              "kind": "tracker"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0011",
+          "kind": "rows",
+          "title": "CVE-2099-0011",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "unknown"
+          },
+          "priority": "unknown",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "linux",
+            "package_kind": "source",
+            "status": "unfixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0011",
+              "licence": "unstated"
+            }
+          },
+          "package": "linux-image-6.1.0-37-amd64",
+          "installed_version": "6.1.140-1",
+          "affected": [
+            {
+              "source": "linux",
+              "ecosystem": "deb",
+              "package": "linux-image-6.1.0-37-amd64",
+              "installed_version": "6.1.140-1"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.linux-image-6.1.0-37-amd64.version",
+              "value": "6.1.140-1"
+            },
+            {
+              "path": "pkg.linux-image-6.1.0-37-amd64.source",
+              "value": "linux-signed-amd64"
+            },
+            {
+              "path": "pkg.linux-image-6.1.0-37-amd64.source_version",
+              "value": "6.1.140+1"
+            }
+          ],
+          "missing_facts": [],
+          "notes": [
+            "it is not known whether this kernel is the one that runs"
+          ],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0011",
+              "kind": "tracker"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0012",
+          "kind": "rows",
+          "title": "CVE-2099-0012",
+          "verdict": "version_unknown",
+          "basis": "undetermined",
+          "confidence": "local",
+          "severity": {
+            "label": "unknown"
+          },
+          "priority": "unknown",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, batch review by Jane Example",
+          "package": "nodejs",
+          "installed_version": "18.20.4+dfsg-1~deb12u1",
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "12"
+            },
+            {
+              "path": "pkg.nodejs.version",
+              "value": "18.20.4+dfsg-1~deb12u1"
+            },
+            {
+              "path": "pkg.nodejs.source",
+              "value": "nodejs"
+            }
+          ],
+          "missing_facts": [],
+          "notes": [
+            "the feed names debian 12 for this CVE and has no answer about nodejs: it has not decided yet, or its fixed version cannot be read"
+          ],
+          "references": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2099-0012",
+              "kind": "tracker"
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "exposed": 6,
+        "potential": 0,
+        "affected_exposure_unknown": 0,
+        "affected_not_exposed": 0,
+        "version_unknown": 1,
+        "not_affected": 2,
+        "not_applicable": 0
+      },
+      "row_data": {
+        "files": [
+          "rows/debian-12.jsonl.gz"
+        ],
+        "packages": 5,
+        "cves_affected": 6,
+        "cves_undetermined": 1,
+        "cves_not_affected": 2,
+        "cves_without_row": 2,
+        "not_checked": []
+      },
+      "incomplete": [
+        "it is not known which kernel runs (offline rootfs: no runtime state): the oldest installed one was compared"
+      ],
+      "detections_evaluated": 1,
+      "detections_failed": []
+    },
+    {
+      "target": "ssh://scan@ubu",
+      "id": "ubu",
+      "transport": "ssh",
+      "facts_summary": {
+        "os": {
+          "id": "ubuntu",
+          "version_id": "22.04",
+          "family": "debian",
+          "pretty_name": "Ubuntu 22.04.5 LTS"
+        },
+        "packages": 2,
+        "facts": [
+          "os",
+          "pkg"
+        ],
+        "unknown": 0,
+        "collected_at": "2026-12-24T01:00:00Z"
+      },
+      "unknown": [],
+      "to_fix": [
+        {
+          "kind": "update",
+          "package": "openssl",
+          "installed": "libssl3",
+          "version": "3.0.2-0ubuntu1.10",
+          "fixed_version": "3.0.2-0ubuntu1.15",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 2,
+          "use": {
+            "in_use": 0,
+            "not_known": 2,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 1,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked_ids": [
+            "CVE-2099-0001"
+          ],
+          "first": [
+            "CVE-2099-0001",
+            "CVE-2099-0004"
+          ]
+        },
+        {
+          "kind": "subscription",
+          "package": "brotli",
+          "installed": "libbrotli1",
+          "version": "1.0.9-2build6",
+          "fixed_version": "1.0.9-2build6+esm1",
+          "subscription": "Ubuntu Pro",
+          "title": "Example of a flaw in a library that nodejs also carries",
+          "severity": "critical",
+          "highest": "critical",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0003"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "libbrotli1",
+            "version": "1.0.9-2build6",
+            "source": "brotli",
+            "arch": "amd64"
+          },
+          {
+            "name": "libssl3",
+            "version": "3.0.2-0ubuntu1.10",
+            "source": "openssl",
+            "arch": "amd64"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "id": "CVE-2099-0001",
+          "kind": "rows",
+          "title": "Example of a flaw in openssl",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "high",
+            "cvss_v3": 7.5,
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "priority": "high",
+          "tier": "T2",
+          "kev": true,
+          "reviewed": false,
+          "review": "feed data, no one approved the batch",
+          "exploited": {
+            "added": "2099-01-02",
+            "due": "2099-01-23",
+            "ransomware": true
+          },
+          "matched_row": {
+            "id": "ubuntu-22.04",
+            "ecosystem": "deb",
+            "distro": "ubuntu",
+            "release": "22.04",
+            "package": "openssl",
+            "package_kind": "source",
+            "fixed": "3.0.2-0ubuntu1.12",
+            "status": "fixed",
+            "source": {
+              "name": "ubuntu-osv",
+              "url": "https://ubuntu.com/security/CVE-2099-0001",
+              "licence": "CC-BY-SA-4.0"
+            }
+          },
+          "package": "libssl3",
+          "installed_version": "3.0.2-0ubuntu1.10",
+          "fixed_version": "3.0.2-0ubuntu1.12",
+          "affected": [
+            {
+              "source": "openssl",
+              "ecosystem": "deb",
+              "package": "libssl3",
+              "installed_version": "3.0.2-0ubuntu1.10",
+              "fixed_version": "3.0.2-0ubuntu1.12"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "ubuntu"
+            },
+            {
+              "path": "os.version_id",
+              "value": "22.04"
+            },
+            {
+              "path": "pkg.libssl3.version",
+              "value": "3.0.2-0ubuntu1.10"
+            },
+            {
+              "path": "pkg.libssl3.source",
+              "value": "openssl"
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://ubuntu.com/security/CVE-2099-0001",
+              "kind": "tracker"
+            },
+            {
+              "url": "https://example.org/advisory/1",
+              "kind": "advisory"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0003",
+          "kind": "rows",
+          "title": "Example of a flaw in a library that nodejs also carries",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "critical",
+            "cvss_v3": 9.8
+          },
+          "priority": "critical",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, no one approved the batch",
+          "matched_row": {
+            "id": "ubuntu-22.04",
+            "ecosystem": "deb",
+            "distro": "ubuntu",
+            "release": "22.04",
+            "package": "brotli",
+            "package_kind": "source",
+            "fixed": "1.0.9-2build6+esm1",
+            "status": "fixed",
+            "source": {
+              "name": "ubuntu-osv",
+              "url": "https://ubuntu.com/security/CVE-2099-0003",
+              "licence": "CC-BY-SA-4.0"
+            }
+          },
+          "package": "libbrotli1",
+          "installed_version": "1.0.9-2build6",
+          "fixed_version": "1.0.9-2build6+esm1",
+          "affected": [
+            {
+              "source": "brotli",
+              "ecosystem": "deb",
+              "package": "libbrotli1",
+              "installed_version": "1.0.9-2build6",
+              "fixed_version": "1.0.9-2build6+esm1",
+              "subscription": "Ubuntu Pro"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "ubuntu"
+            },
+            {
+              "path": "os.version_id",
+              "value": "22.04"
+            },
+            {
+              "path": "pkg.libbrotli1.version",
+              "value": "1.0.9-2build6"
+            },
+            {
+              "path": "pkg.libbrotli1.source",
+              "value": "brotli"
+            }
+          ],
+          "missing_facts": [],
+          "notes": [
+            "the fixed version of brotli is published only for Ubuntu Pro"
+          ],
+          "references": [
+            {
+              "url": "https://ubuntu.com/security/CVE-2099-0003",
+              "kind": "tracker"
+            }
+          ]
+        },
+        {
+          "id": "CVE-2099-0004",
+          "kind": "rows",
+          "title": "CVE-2099-0004",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {
+            "label": "unknown"
+          },
+          "priority": "unknown",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "feed data, no one approved the batch",
+          "matched_row": {
+            "id": "ubuntu-22.04",
+            "ecosystem": "deb",
+            "distro": "ubuntu",
+            "release": "22.04",
+            "package": "openssl",
+            "package_kind": "source",
+            "introduced": "3.0.2-0ubuntu1.5",
+            "fixed": "3.0.2-0ubuntu1.15",
+            "status": "fixed",
+            "source": {
+              "name": "ubuntu-osv",
+              "url": "https://ubuntu.com/security/CVE-2099-0004",
+              "licence": "CC-BY-SA-4.0"
+            }
+          },
+          "package": "libssl3",
+          "installed_version": "3.0.2-0ubuntu1.10",
+          "fixed_version": "3.0.2-0ubuntu1.15",
+          "affected": [
+            {
+              "source": "openssl",
+              "ecosystem": "deb",
+              "package": "libssl3",
+              "installed_version": "3.0.2-0ubuntu1.10",
+              "fixed_version": "3.0.2-0ubuntu1.15"
+            }
+          ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "ubuntu"
+            },
+            {
+              "path": "os.version_id",
+              "value": "22.04"
+            },
+            {
+              "path": "pkg.libssl3.version",
+              "value": "3.0.2-0ubuntu1.10"
+            },
+            {
+              "path": "pkg.libssl3.source",
+              "value": "openssl"
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://ubuntu.com/security/CVE-2099-0004",
+              "kind": "tracker"
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "exposed": 3,
+        "potential": 0,
+        "affected_exposure_unknown": 0,
+        "affected_not_exposed": 0,
+        "version_unknown": 0,
+        "not_affected": 1,
+        "not_applicable": 1
+      },
+      "row_data": {
+        "files": [
+          "rows/ubuntu-22.04.jsonl.gz"
+        ],
+        "packages": 2,
+        "cves_affected": 3,
+        "cves_undetermined": 0,
+        "cves_not_affected": 1,
+        "cves_without_row": 2,
+        "not_checked": []
+      },
+      "detections_evaluated": 1,
+      "detections_failed": []
+    },
+    {
+      "target": "ssh://scan@old",
+      "id": "old",
+      "transport": "ssh",
+      "facts_summary": {
+        "os": {
+          "id": "debian",
+          "version_id": "11",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 11 (bullseye)"
+        },
+        "packages": 1,
+        "facts": [
+          "os",
+          "pkg"
+        ],
+        "unknown": 0,
+        "collected_at": "2026-12-24T01:00:00Z"
+      },
+      "unknown": [],
+      "to_fix": [
+        {
+          "kind": "release",
+          "title": "This release gets no security fixes for everybody any more",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "PLATFORM-EOL"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "libssl3",
+            "version": "1.1.1w-0+deb11u1",
+            "source": "openssl",
+            "arch": "amd64"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "id": "PLATFORM-EOL",
+          "kind": "platform",
+          "title": "This release gets no security fixes for everybody any more",
+          "verdict": "exposed",
+          "basis": "platform_eol",
+          "confidence": "local",
+          "severity": {
+            "label": "high"
+          },
+          "priority": "high",
+          "tier": "T2",
+          "kev": false,
+          "reviewed": false,
+          "review": "support dates from the signed content",
+          "evidence": [
+            {
+              "path": "os.id",
+              "value": "debian"
+            },
+            {
+              "path": "os.version_id",
+              "value": "11"
+            }
+          ],
+          "missing_facts": [],
+          "notes": [
+            "debian 11 has had no security fixes for everybody since 2026-08-31. Flaws found after that day get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete."
+          ],
+          "references": [
+            {
+              "url": "https://www.debian.org/releases/",
+              "kind": "vendor"
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "exposed": 1,
+        "potential": 0,
+        "affected_exposure_unknown": 0,
+        "affected_not_exposed": 0,
+        "version_unknown": 0,
+        "not_affected": 0,
+        "not_applicable": 1
+      },
+      "row_data": {
+        "files": [],
+        "packages": 0,
+        "cves_affected": 0,
+        "cves_undetermined": 0,
+        "cves_not_affected": 0,
+        "cves_without_row": 0,
+        "not_checked": []
+      },
+      "incomplete": [
+        "there is no version data for debian 11: only single detections were checked",
+        "debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds"
+      ],
+      "detections_evaluated": 1,
+      "detections_failed": []
+    }
+  ],
+  "summary": {
+    "targets": 3,
+    "targets_failed": 0,
+    "counts": {
+      "exposed": 10,
+      "potential": 0,
+      "affected_exposure_unknown": 0,
+      "affected_not_exposed": 0,
+      "version_unknown": 1,
+      "not_affected": 3,
+      "not_applicable": 2
+    }
+  }
+}

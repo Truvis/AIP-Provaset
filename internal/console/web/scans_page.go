@@ -36,7 +36,7 @@ type scanPage struct {
 	Next     []string
 	NextText string
 	Filters  *Filters
-	Rows     []machineLine
+	Rows     []targetLine
 	Nothing  string
 	Foot     PageOf
 	Logs     bool
@@ -71,8 +71,8 @@ type newsLine struct {
 	Href, Text, On string
 }
 
-// machineLine is one machine of a scan.
-type machineLine struct {
+// targetLine is one machine of a scan.
+type targetLine struct {
 	Name, Href, Icon, System string
 	Notes                    []string
 	// Step is the one that it is at, from 1, and 5 when it is done. 0 has no steps.
@@ -152,8 +152,8 @@ func (s *Server) scanShow(w http.ResponseWriter, r *Request) error {
 
 // ---------- machines ----------
 
-func newMachineLine(t core.ScanTarget) machineLine {
-	x := machineLine{Name: core.Visible(t.Machine.Name, core.MaxMachineName), System: core.Visible(t.OS, 60), Icon: "server"}
+func newTargetLine(t core.ScanTarget) targetLine {
+	x := targetLine{Name: core.Visible(t.Machine.Name, core.MaxMachineName), System: core.Visible(t.OS, 60), Icon: "server"}
 	if strings.HasPrefix(t.Target, "http") {
 		x.Icon, x.System = "globe", cmp.Or(x.System, "Web address")
 	} else {
@@ -170,7 +170,7 @@ func newMachineLine(t core.ScanTarget) machineLine {
 
 // read fills in what a machine has that was read. A machine of which something is not known
 // says so beside its numbers, so that zeros are never all that there is.
-func (x *machineLine) read(t core.ScanTarget) {
+func (x *targetLine) read(t core.ScanTarget) {
 	if n := len(t.Unknown); n > 0 {
 		x.Notes = append(x.Notes, count(max(n, t.UnknownFacts), "thing", "things")+" not read")
 	}
@@ -214,7 +214,7 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage, he
 	may := r.Principal.Roles.Has(core.RoleOperator) && len(targets) > 1
 	shown := page.part(here, pageNumber(r.URL.Query()), targets, "")
 	for _, t := range shown {
-		x := newMachineLine(t)
+		x := newTargetLine(t)
 		switch runPlace(t) {
 		case 0:
 			x.Step, x.Word = 5, "Done"
@@ -568,7 +568,7 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, state cor
 		here.q.Del("show")
 	}
 	for _, t := range page.part(here, pageNumber(r.URL.Query()), list, here.path+here.anchor) {
-		x := newMachineLine(t)
+		x := newTargetLine(t)
 		if t.State == core.TargetCompleted {
 			if x.read(t); page.Logins {
 				x.Pill, x.Good, x.Scale = "Works", true, nil

@@ -13,14 +13,14 @@
 
 /* the steps of a machine */
 .steps4 .d{fill:var(--accent)} .steps4 .w{fill:var(--line)} .steps4 .n{fill:var(--accent);animation:pulse 1.4s ease-in-out infinite} @keyframes pulse{50%{opacity:.35}} svg.steps4{display:block;flex:none;width:142px}
-.why2{display:inline-block;margin-left:10px;color:var(--ink2);font-size:13px;vertical-align:middle;overflow-wrap:anywhere} .do2{display:inline-flex;align-items:center;gap:14px;justify-content:flex-end} .do2 .btn{position:relative;z-index:1}
+.why-t{display:inline-block;margin-left:10px;color:var(--ink2);font-size:13px;vertical-align:middle;overflow-wrap:anywhere} .do2{display:inline-flex;align-items:center;gap:14px;justify-content:flex-end} .do2 .btn{position:relative;z-index:1}
 .t-sm td{vertical-align:middle} .mi>div{min-width:0} .mi a.row,.mi b{overflow-wrap:anywhere}
 
 /* a scan that is over */
 .nl li{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)} .nl li>svg{flex:none;width:18px;height:18px;color:var(--ink)} .nl li>div{flex:1;min-width:0;overflow-wrap:anywhere} .nl b{font-weight:600} .nl .btn{flex:none}
 .sl li>div{min-width:0;overflow-wrap:anywhere} .sl .q{max-width:190px;text-align:right;overflow-wrap:anywhere} .sl .att{margin-left:6px} .under-l{padding-top:12px;font-size:13.5px} .half>section{min-width:0} .half .sl:empty::after{content:none}
 .calm-l{display:flex;align-items:center;gap:9px;font-weight:550} .calm-l svg{width:18px;height:18px;color:var(--accent-t);stroke-width:2}
-.wide-g .result span+.lk{margin-left:8px} .head .acts form{display:inline-flex} #machines>.bar-t{padding:16px 22px 14px} #machines{scroll-margin-top:20px} #machines .search{max-width:280px}
+.wide-g .result span+.lk{margin-left:8px} .scan-h .acts form{display:inline-flex} #machines>.bar-t{padding:16px 22px 14px} #machines{scroll-margin-top:20px} #machines .search{max-width:280px}
 
 /* the form */
 .if-tag,.if-plan,.two-f.if-rep2,.when-plan{display:none} form:has(input[name=m][value=tag]:checked) .if-tag{display:flex} form:has(input[value=rep]:checked) .if-rep2{display:grid} form:has(input[value=once]:checked) .if-plan,form:has(input[value=rep]:checked) .if-plan{display:block}
@@ -42,7 +42,7 @@ form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked
 
 @media (max-width:720px){
   .run .under form{flex:1 0 100%;margin:0} .run .under form .btn{width:100%} .nl li{flex-wrap:wrap} .nl li>div{flex:1 1 60%} dialog.drawer .df .btn{width:100%} .st4 .steps4{width:96px} .t-sm td.right:has(.do2){margin-left:auto}
-  .head:has(.acts form){flex-wrap:wrap} .head .acts:has(form),.head .acts form,.head .acts form .btn.main{display:flex;width:100%;justify-content:center} .ask-go{flex-wrap:wrap} .ask-go>div{flex:1 0 calc(100% - 40px)} .ask-go .btn{flex:1} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .t-s td:nth-child(2){flex:1 0 60%} .t-s .of{display:inline;margin:0 0 0 10px} .t-now tr:has(.scale) td:nth-child(2),table.st td:is(.nil,.zero){display:none} .band>span{flex:1 0 calc(100% - 30px)} .band .btn{margin-left:30px} .log .w{display:inline} .log details>.let{margin-left:0} .log .let>:is(p,b){margin-left:30px}
+  .scan-h:has(.acts form){flex-wrap:wrap} .scan-h .acts:has(form),.scan-h .acts form,.scan-h .acts form .btn.main{display:flex;width:100%;justify-content:center} .ask-go{flex-wrap:wrap} .ask-go>div{flex:1 0 calc(100% - 40px)} .ask-go .btn{flex:1} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .t-s td:nth-child(2){flex:1 0 60%} .t-s .of{display:inline;margin:0 0 0 10px} .t-now tr:has(.scale) td:nth-child(2),table.st td:is(.nil,.zero){display:none} .band>span{flex:1 0 calc(100% - 30px)} .band .btn{margin-left:30px} .log .w{display:inline} .log details>.let{margin-left:0} .log .let>:is(p,b){margin-left:30px}
 }
 /* between a phone and 1280 px the name of a scan and of a machine keeps its place, and the time it took goes */
 @media (max-width:1279px) and (min-width:721px){table.st.t-s,table.st.t-sm{display:table;table-layout:fixed;width:100%} .c-time{display:none} .t-s col:nth-child(2){width:186px} .t-s tr>:nth-child(6){padding-right:0} .t-s col:nth-child(3){width:88px} .t-s col:nth-child(4){width:116px} .t-s .w76,.t-sm .w76{width:58px} .t-sm .w290{width:226px} .t-sm .w214{width:197px}}

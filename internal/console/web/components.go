@@ -7,8 +7,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-
-	"provaset/internal/console/core"
 )
 
 // The types in this file are what the partials in templates/partials take.
@@ -190,41 +188,6 @@ type Bar struct {
 	Previous, Next string
 	// What the list has: "finding".
 	What string
-}
-
-// SavedLink is a saved filter with the number of its matches.
-type SavedLink struct {
-	Name, Href string
-	N          int
-	More       bool
-	// Made is set for one that a person made, and not for one that everybody
-	// has.
-	Made bool
-}
-
-// savedLinks turns saved filters into links to their lists.
-func savedLinks(list []core.FilterCount) []SavedLink {
-	var out []SavedLink
-	for _, f := range list {
-		path := "/findings"
-		if q, err := url.ParseQuery(f.Filter.Query); err == nil && onlyClosed(q) {
-			path = "/findings/closed"
-		}
-		switch f.Filter.Page {
-		case core.FilterFixes:
-			path = "/fixes"
-		case core.FilterMachines:
-			path = "/machines"
-		}
-		out = append(out, SavedLink{Name: f.Filter.Name, Href: path + "?" + f.Filter.Query, N: f.Total.N, More: f.Total.More, Made: f.Filter.ID != ""})
-	}
-	return out
-}
-
-// onlyClosed reports whether a filter of findings asks for closed ones alone.
-func onlyClosed(q url.Values) bool {
-	states := q["state"]
-	return len(states) > 0 && !slices.ContainsFunc(states, func(s string) bool { return s != string(core.FindingResolved) && s != string(core.FindingRetired) })
 }
 
 // FilterForm is the form above a list.

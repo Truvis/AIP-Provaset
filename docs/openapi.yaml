@@ -1156,6 +1156,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: exception
           in: query
           description: accepted_risk or false_alarm. Repeat it for several
@@ -1679,6 +1687,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: exception
           in: query
           description: accepted_risk or false_alarm. Repeat it for several
@@ -2055,6 +2071,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: exception
           in: query
           description: accepted_risk or false_alarm. Repeat it for several
@@ -2385,6 +2409,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -4374,6 +4406,788 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/to-fix:
+    get:
+      operationId: getToFix
+      summary: 'The things to fix, one for each update, setting, or package without an update. What somebody should do first is at the top: flaws in what is in use, then attacked ones, then by severity. Without a state only open findings count, and without a verdict those are left out that nobody can decide'
+      tags:
+        - to-fix
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
+          schema:
+            type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixGroupList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/to-fix/counts:
+    get:
+      operationId: getToFixCounts
+      summary: The numbers above the things to fix
+      tags:
+        - to-fix
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
+          schema:
+            type: string
+        - name: update_attacks
+          in: query
+          description: as attacks, the most urgent answer for the whole update that ends the finding. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: update_task
+          in: query
+          description: true or false, whether the update has an open task on any machine
+          schema:
+            type: string
+        - name: update_restart
+          in: query
+          description: machine, service or not_known, what has to start again after the update. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: in_task
+          in: query
+          description: true or false, whether an open task takes care of the finding on its machine
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_before
+          in: query
+          description: a day or a time, the first one that is not in the period
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToFixCounts'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/contents:
+    get:
+      operationId: getMachinesIdContents
+      summary: 'What ran on a machine and what was installed there when the last good scan read it: programs with package, version, account, start and ports, the kernel, and every package'
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineContents'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/contents/changes:
+    get:
+      operationId: getMachinesIdContentsChanges
+      summary: What scans saw otherwise than the ones before them, the newest first
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentsChangesList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/contents/export:
+    get:
+      operationId: getMachinesIdContentsExport
+      summary: One list of what a machine has
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: list
+          in: query
+          description: package, program or port
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            text/csv:
+              schema:
+                type: string
+                contentMediaType: text/csv
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/report-catalogue:
     get:
       operationId: getReportCatalogue
@@ -4980,6 +5794,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: use
+          in: query
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -11339,6 +12161,68 @@ components:
             $ref: '#/components/schemas/ContentVersion'
         next:
           type: string
+    ContentsChange:
+      type: object
+      required:
+        - kind
+        - step
+        - name
+      properties:
+        kind:
+          type: string
+          enum:
+            - kernel
+            - port
+            - program
+            - package
+            - kernel_part
+        step:
+          type: string
+          enum:
+            - added
+            - removed
+            - changed
+        name:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        account:
+          type: string
+    ContentsChanges:
+      type: object
+      required:
+        - at
+        - before
+        - "n"
+        - changes
+      properties:
+        at:
+          type: string
+          format: date-time
+        scan_id:
+          type: string
+        before:
+          type: string
+          format: date-time
+        "n":
+          type: integer
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentsChange'
+    ContentsChangesList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentsChanges'
+        next:
+          type: string
     CopyBody:
       type: object
       properties:
@@ -12953,6 +13837,14 @@ components:
           anyOf:
             - $ref: '#/components/schemas/SecureBootFact'
             - type: "null"
+        running:
+          anyOf:
+            - $ref: '#/components/schemas/RunningFact'
+            - type: "null"
+        kernel_parts:
+          anyOf:
+            - $ref: '#/components/schemas/KernelPartsFact'
+            - type: "null"
         advisories:
           anyOf:
             - $ref: '#/components/schemas/AdvisoriesFact'
@@ -13282,6 +14174,10 @@ components:
           type: string
         fix:
           $ref: '#/components/schemas/Fix'
+        in_use:
+          anyOf:
+            - $ref: '#/components/schemas/Use'
+            - type: "null"
         missing_facts:
           type: array
           items:
@@ -13762,6 +14658,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/FixCare'
             - type: "null"
+        in_use:
+          anyOf:
+            - $ref: '#/components/schemas/FixUse'
+            - type: "null"
     FixGroupList:
       type: object
       required:
@@ -13773,6 +14673,105 @@ components:
             $ref: '#/components/schemas/FixGroup'
         next:
           type: string
+    FixUse:
+      type: object
+      required:
+        - now
+        - severity
+        - highest
+        - flaws
+        - machines
+        - attacked
+        - attacked_use
+      properties:
+        now:
+          type: boolean
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        highest:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        flaws:
+          $ref: '#/components/schemas/UseCounts'
+        machines:
+          type: integer
+        attacked:
+          type: integer
+        attacked_use:
+          $ref: '#/components/schemas/UseCounts'
+        attacked_ids:
+          type: array
+          items:
+            type: string
+        since:
+          type: string
+          format: date-time
+        how:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        part:
+          type: string
+        places:
+          type: array
+          items:
+            type: string
+        programs:
+          type: array
+          items:
+            type: string
+        reach:
+          type: string
+          enum:
+            - all_addresses
+            - some_addresses
+            - not_known
+            - this_machine
+            - no_port
+        restart:
+          type: string
+          enum:
+            - machine
+            - programs
     FlawStatement:
       type: object
       required:
@@ -14269,6 +15268,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/FixCare'
             - type: "null"
+        in_use:
+          anyOf:
+            - $ref: '#/components/schemas/FixUse'
+            - type: "null"
         command:
           type: string
         command_note:
@@ -14338,6 +15341,81 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UnknownFact'
+    Inventory:
+      type: object
+      required:
+        - complete
+        - programs
+        - packages
+      properties:
+        complete:
+          type: boolean
+        programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunningProgram'
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPort'
+        kernel:
+          anyOf:
+            - $ref: '#/components/schemas/KernelPartsFact'
+            - type: "null"
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryPackage'
+        not_known:
+          type: array
+          items:
+            type: string
+    InventoryPackage:
+      type: object
+      required:
+        - name
+        - version
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        source:
+          type: string
+        arch:
+          type: string
+        maker:
+          type: string
+        in_use:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
     IssueGroup:
       type: object
       required:
@@ -14405,6 +15483,35 @@ components:
           type: string
         vendor:
           type: string
+    KernelPartsFact:
+      type: object
+      required:
+        - release
+      properties:
+        release:
+          type: string
+        of_host:
+          type: boolean
+        loaded:
+          type: array
+          items:
+            type: string
+        built_in:
+          type: integer
+        on_disk:
+          type: integer
+        blocked:
+          type: integer
+        loading_off:
+          type: boolean
+        tree:
+          type: string
+        proven:
+          type: boolean
+        not_known:
+          type: array
+          items:
+            type: string
     KmodFact:
       type: object
       properties:
@@ -15266,6 +16373,26 @@ components:
           anyOf:
             - type: integer
             - type: "null"
+    MachineContents:
+      type: object
+      required:
+        - measured
+      properties:
+        measured:
+          type: boolean
+        at:
+          type: string
+          format: date-time
+        scan_id:
+          type: string
+        inventory:
+          anyOf:
+            - $ref: '#/components/schemas/Inventory'
+            - type: "null"
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageUsers'
     MachineIDsBody:
       type: object
       required:
@@ -16003,6 +17130,19 @@ components:
           type: integer
         passed:
           type: integer
+    OpenPort:
+      type: object
+      required:
+        - proto
+        - address
+        - port
+      properties:
+        proto:
+          type: string
+        address:
+          type: string
+        port:
+          type: integer
     OrganisationAppearance:
       type: object
       properties:
@@ -16334,6 +17474,118 @@ components:
           type: string
         open:
           type: integer
+    PackageUse:
+      type: object
+      required:
+        - package
+        - how
+      properties:
+        package:
+          type: string
+        how:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        programs:
+          type: array
+          items:
+            type: string
+        reach:
+          type: string
+          enum:
+            - all_addresses
+            - some_addresses
+            - not_known
+            - this_machine
+            - no_port
+        old:
+          type: boolean
+    PackageUsers:
+      type: object
+      required:
+        - package
+      properties:
+        package:
+          type: string
+        how:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        part:
+          type: string
+        places:
+          type: array
+          items:
+            type: string
+        programs:
+          type: array
+          items:
+            type: string
+        reach:
+          type: string
+          enum:
+            - all_addresses
+            - some_addresses
+            - not_known
+            - this_machine
+            - no_port
+        restart:
+          type: string
+          enum:
+            - machine
+            - programs
     PackedFile:
       type: object
       required:
@@ -17619,7 +18871,19 @@ components:
         programs:
           type: array
           items:
-            $ref: '#/components/schemas/RunningProgram'
+            $ref: '#/components/schemas/RestartProgram'
+    RestartProgram:
+      type: object
+      required:
+        - name
+        - machines
+      properties:
+        name:
+          type: string
+        unit:
+          type: string
+        machines:
+          type: integer
     Row:
       type: object
       required:
@@ -17818,18 +19082,96 @@ components:
         started_at:
           type: string
           format: date-time
+    RunningFact:
+      type: object
+      required:
+        - complete
+        - programs
+        - packages
+      properties:
+        complete:
+          type: boolean
+        programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunningProgram'
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPort'
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageUse'
+        interpreters:
+          type: array
+          items:
+            type: string
+        not_known:
+          type: array
+          items:
+            type: string
     RunningProgram:
       type: object
       required:
         - name
-        - machines
+        - processes
       properties:
         name:
           type: string
+        with:
+          type: string
+        package:
+          type: string
+        version:
+          type: string
+        place:
+          type: string
+        account:
+          type: string
+        processes:
+          type: integer
+        since:
+          type: string
+          format: date-time
         unit:
           type: string
-        machines:
-          type: integer
+        starts:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPort'
+        old:
+          type: boolean
     SavedFilter:
       type: object
       required:
@@ -18407,6 +19749,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AffectedPackage'
+        in_use:
+          anyOf:
+            - $ref: '#/components/schemas/Use'
+            - type: "null"
         unless:
           type: array
           items:
@@ -19753,6 +21099,28 @@ components:
           type: integer
         minute:
           type: integer
+    ToFixCounts:
+      type: object
+      required:
+        - things
+        - now
+        - no_update
+        - findings
+        - attacked
+        - undecided
+      properties:
+        things:
+          type: integer
+        now:
+          type: integer
+        no_update:
+          type: integer
+        findings:
+          $ref: '#/components/schemas/UseCounts'
+        attacked:
+          $ref: '#/components/schemas/UseCounts'
+        undecided:
+          type: integer
     TraceEvent:
       type: object
       required:
@@ -19998,6 +21366,79 @@ components:
           type: string
         where:
           type: string
+    Use:
+      type: object
+      required:
+        - state
+        - how
+      properties:
+        state:
+          type: string
+          enum:
+            - in_use
+            - not_known
+            - can_start
+            - on_disk
+            - blocked
+            - not_installed
+            - not_built
+        how:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        part:
+          type: string
+    UseCounts:
+      type: object
+      required:
+        - in_use
+        - not_known
+        - can_start
+        - on_disk
+        - blocked
+        - not_installed
+        - not_built
+      properties:
+        in_use:
+          type: integer
+        not_known:
+          type: integer
+        can_start:
+          type: integer
+        on_disk:
+          type: integer
+        blocked:
+          type: integer
+        not_installed:
+          type: integer
+        not_built:
+          type: integer
     Validation:
       type: object
       required:

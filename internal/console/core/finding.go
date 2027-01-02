@@ -155,6 +155,9 @@ type Finding struct {
 	InstalledVersion string `json:"installed_version,omitempty"`
 	FixedVersion     string `json:"fixed_version,omitempty"`
 	Fix              Fix    `json:"fix"`
+	// InUse says whether the machine uses what the flaw is in, as the last scan that looked
+	// saw it. Nil means that no scan has told yet, and that counts like not known.
+	InUse *model.Use `json:"in_use,omitempty"`
 	// MissingFacts are the facts that keep the verdict open.
 	MissingFacts []string `json:"missing_facts,omitempty"`
 	// DetectionSHA256 is the digest of the detection that LastScanID
@@ -446,6 +449,8 @@ type FindingFilter struct {
 	// Platforms select by the release that the update is for, as Fix.Platform
 	// writes it: "debian 12".
 	Platforms []string
+	// Use selects findings by what the machine does with the thing that the flaw is in.
+	Use []model.UseState
 	// Exceptions selects findings by the kind of exception that covers them.
 	Exceptions []ExceptionKind
 	// Query matches a part of the detection id, the title, the package or the

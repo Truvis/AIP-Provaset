@@ -38,7 +38,7 @@ func partsSample() map[string]any {
 		weeks = append(weeks, core.VulnWeek{Day: core.DayOf(now.AddDate(0, 0, 7*(i-11))), Severities: core.SeverityCounts{Critical: 12 - i, High: 20 - i, Medium: 27 - i, Low: 9, Info: 5, NotRated: i % 3}})
 	}
 	here := listQuery{path: "/vulnerabilities", q: url.Values{"sev": {"high"}, "ans": {"yes", "only_if"}}}
-	filters := Filters{Action: "#", Find: &Find{"in", "ssh"}, Chips: here.sevChips(core.SeverityCounts{High: 11, NotRated: 4}, rated...), Clear: "#",
+	filters := Filters{Action: "#", Lead: "Machines with", Find: &Find{"in", "ssh"}, Chips: here.sevChips(core.SeverityCounts{High: 11, NotRated: 4}, rated...), Clear: "#",
 		Groups: []FilterGroup{here.group("Applies", "ans", [2]string{"yes", "Yes"}, [2]string{"not_checked", "Not checked"}, [2]string{"only_if", "Only if"})}, Keep: []Hidden{{"sev", "high"}}}
 	filters.Tokens = here.tokens(filters.Groups)
 	filters.N = len(filters.Tokens)
@@ -54,7 +54,7 @@ func partsSample() map[string]any {
 		"Facts":    []Pair{{Name: "System", Text: "Debian 13"}, {Name: "Kernel", Text: "6.12.122", Mono: true}, {Name: "Software", Text: "363 packages", Href: "#"}, {Name: "Owner", Text: "Nobody", None: true}, {Name: "Containers", Text: "4", Sub: "not scanned"}},
 		"Commands": []Command{newCommand("sudo apt-get update\nsudo apt-get install --only-upgrade openssh-client openssh-server openssh-sftp-server linux-image-amd64"), newCommand("sudo reboot")}, "Reboot": newCommand("sudo reboot"),
 		"Form": form, "Fields": []Field{form.Field(Field{ID: "name", Label: "Name", Required: true, MaxLength: 100}), form.Field(Field{ID: "pw", Label: "Password", Type: "password"}), form.Field(Field{ID: "note", Label: "Note", Type: "area", Rows: 2, Hint: "Everybody reads it."}),
-			form.Field(Field{ID: "owner", Label: "Owner", Type: "select", Options: []Option{{Value: "", Text: "Nobody"}, {Value: "web", Text: "Web"}}}), form.Field(Field{ID: "due", Label: "Due", Type: "date"})},
+			form.Field(Field{ID: "owner", Label: "Owner", Type: "select", Options: []Option{{Value: "", Text: "Nobody"}, {Value: "web", Text: "Web"}}}), form.Field(Field{ID: "due", Label: "Due", Type: "date"}), form.Field(Field{ID: "team", Label: "Team", Suggest: []string{"Web", "Data"}})},
 		"Conditions": []Conditions{newConditions("app-02", core.Judge([]core.AppliesCondition{version, condition(core.ConditionThere, false, "", "sshd waits for logins", "Port 22"), protects}, false)),
 			newConditions("db-01", core.Judge([]core.AppliesCondition{version, unread}, false)), newConditions("pc-17", core.Judge([]core.AppliesCondition{version, condition(core.ConditionNotThere, true, core.AnswerNotInUse, "A program uses it", "Not running"), condition(core.ConditionPerson, false, "", "Somebody unpacks a strange archive", ""), condition(core.ConditionNotThere, false, core.AnswerProtected, "No setting stands in the way", "UsePAM no")}, false))},
 		"Split": newSplit(core.AnswerCounts{Yes: 1756, NotChecked: 534, OnlyIf: 210, Protected: 138, NotInUse: 5549}, func(core.Answer) string { return "#" }, []core.Answer{core.AnswerYes}), "Filters": filters, "Foot": PageOf{From: 26, To: 50, Total: 1178, Back: "#", Next: "#"},
@@ -94,7 +94,10 @@ func TestPartsPage(t *testing.T) {
 	a := answer{Status: 200, Body: w.Body.String(), Path: "/parts"}
 	a.Body = strings.ReplaceAll(strings.ReplaceAll(a.Body, `action="#"`, `action=""`), `href="#"`, `href=""`)
 	v.checkPage(a)
-	a.has(t, 200, "Only if", "Not rated", "This name is taken.", "2 of 48 machines", "<b>kept</b>")
+	a.has(t, 200, "Only if", "Not rated", "This name is taken.", "2 of 48 machines", "<b>kept</b>", "Machines with")
+	if !strings.Contains(a.Body, `list="team-list"`) || !strings.Contains(a.Body, `<option value="Data">`) {
+		t.Error("a field that suggests names has no list")
+	}
 	if strings.Contains(a.Body, "secret") {
 		t.Error("a password came back")
 	}

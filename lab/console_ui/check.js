@@ -54,7 +54,7 @@ function inPage(old) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, locale: "en-GB", colorScheme: theme, reducedMotion: "reduce", isMobile: width < 700, hasTouch: width < 700, javaScriptEnabled: o.script });
       const tab = await context.newPage();
       tab.on("pageerror", (e) => say("script " + e.message, where));
-      tab.on("console", (m) => { if (m.type() === "error" && ![page.status, page.then].some((s) => s && m.text().includes(`status of ${s}`))) say("console " + m.text().slice(0, 200), where); });
+      tab.on("console", (m) => { if (m.type() === "error" && ![page.status, page.refused].some((x) => x && m.text().includes(`status of ${x}`))) say("console " + m.text().slice(0, 200), where); });
       tab.on("request", (q) => { if (!q.url().startsWith(server.base) && !q.url().startsWith("data:")) say("another host " + q.url(), where); });
       try {
         const answer = await go(tab, at(server.base, { ...page, open: { ...page.open, theme } }));

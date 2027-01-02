@@ -3,21 +3,13 @@ package web
 import (
 	"net/url"
 	"slices"
-	"strings"
 
 	"provaset/internal/console/core"
-	"provaset/internal/model"
 )
 
 // What listens and what runs on a machine: two layers of its overview, and a table
 // under "Access" that says for each line which package it comes from, or why nobody
 // knows.
-
-// verdictTones is the colour of a part of the machine by its worst finding.
-var verdictTones = map[string]string{string(model.VerdictExposed): "x", string(core.ExposedByVersion): "v1", string(model.VerdictAffectedExposureUnknown): "u", string(model.VerdictVersionUnknown): "u", string(model.VerdictPotential): "u"}
-
-// overviewPrograms is how many names a layer has.
-const overviewPrograms = 6
 
 // portName is "22", or "631/udp".
 func portName(p core.ListeningPort) string {
@@ -25,125 +17,6 @@ func portName(p core.ListeningPort) string {
 		return itoa(p.Port)
 	}
 	return itoa(p.Port) + "/" + core.Visible(p.Proto, 10)
-}
-
-// endOfLayer says how many findings the packages of a layer have. packages are the ones
-// that are known, without the number of lines of which nobody knows the package. "Nothing
-// open" needs a package for every line.
-func endOfLayer(packages map[string]*core.PackageFindings, without int) (end, tone string) {
-	n, worst := 0, ""
-	for _, f := range packages {
-		if n += f.N; f.N > 0 && (worst == "" || rankOfTone(verdictTones[string(f.Worst)]) < rankOfTone(worst)) {
-			worst = verdictTones[string(f.Worst)]
-		}
-	}
-	switch {
-	case n > 0:
-		return count(n, "finding", "findings"), worst
-	case len(packages) == 0 && without > 0:
-		return "Package not known", ""
-	case without > 0:
-		return "Nothing open in what is known", ""
-	case len(packages) == 0:
-		return "", ""
-	}
-	return "Nothing open", ""
-}
-
-// tagsOfLayer cuts the names of a layer.
-func tagsOfLayer(tags []Chip) []Chip {
-	if n := len(tags) - overviewPrograms; n > 1 {
-		return append(tags[:overviewPrograms:overviewPrograms], Chip{Text: num(n) + " more"})
-	}
-	return tags
-}
-
-func toneOf(f *core.PackageFindings) string {
-	if f == nil || f.N == 0 {
-		return ""
-	}
-	return verdictTones[string(f.Worst)]
-}
-
-// listenLayer are the ports. Those that only the machine itself gets to come last.
-func listenLayer(seen core.MachineServices) machineLayer {
-	out := machineLayer{Icon: "globe", Name: "Listens"}
-	if !seen.Measured {
-		out.Sub, out.End = "no scan has looked at the ports yet", "After the next scan"
-		return out
-	}
-	packages, without := map[string]*core.PackageFindings{}, 0
-	var tags, own []Chip
-	for _, p := range seen.Ports {
-		tag := Chip{Text: strings.TrimSpace(portName(p) + " " + core.Visible(p.Program, 40)), Kind: toneOf(p.Findings)}
-		if p.Findings != nil {
-			packages[p.Package] = p.Findings
-		} else {
-			without++
-		}
-		if p.Local() {
-			tag.Text += ", only here"
-			own = append(own, tag)
-		} else {
-			tags = append(tags, tag)
-		}
-	}
-	out.Tags = tagsOfLayer(append(tags, own...))
-	out.End, out.Tone = endOfLayer(packages, without)
-	switch {
-	case seen.State == core.PortsRead:
-		out.Sub = count(len(seen.Ports), "port", "ports")
-	case len(seen.Ports) > 0:
-		out.Sub = count(len(seen.Ports), "port", "ports") + ", there can be more"
-	default:
-		out.Sub, out.End, out.Late = "the open ports could not be read", "Not known", seen.State == core.PortsUnread
-	}
-	if without > 0 && len(packages) > 0 {
-		out.Sub += ", the package of " + num(without) + " is not known"
-	}
-	return out
-}
-
-// runLayer are the programs that the detections ask for. What else runs nobody has
-// looked at, and the layer says so.
-func runLayer(seen core.MachineServices) machineLayer {
-	out := machineLayer{Icon: "activity", Name: "Runs"}
-	if !seen.Measured {
-		out.Sub, out.End = "no scan has looked at the programs yet", "After the next scan"
-		return out
-	}
-	packages, without, old := map[string]*core.PackageFindings{}, 0, 0
-	for _, p := range seen.Programs {
-		tag := Chip{Text: core.Visible(p.Name, 60), Kind: toneOf(p.Findings)}
-		if p.Findings != nil {
-			packages[p.Package] = p.Findings
-		} else {
-			without++
-		}
-		if p.Old {
-			old++
-			tag.Text += ", old code"
-			if rankOfTone(tag.Kind) > rankOfTone("u") {
-				tag.Kind = "u"
-			}
-		}
-		out.Tags = append(out.Tags, tag)
-	}
-	out.Tags = tagsOfLayer(out.Tags)
-	out.End, out.Tone = endOfLayer(packages, without)
-	switch n := len(seen.Programs); {
-	case n == 0:
-		out.Sub, out.End = "no program that a detection asks for", ""
-	default:
-		out.Sub = count(n, "program", "programs") + " that a detection asks for"
-	}
-	if old > 0 {
-		if rankOfTone(out.Tone) > rankOfTone("u") {
-			out.Tone = "u"
-		}
-		out.End, out.Late = plural(old, "1 waits for a restart", "%s wait for a restart"), true
-	}
-	return out
 }
 
 // runningPanel is the table under "Access".

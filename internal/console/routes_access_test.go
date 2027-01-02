@@ -27,7 +27,7 @@ func (w *tour) changedHostKey() {
 	started := c.page("/machines/"+sshID+"/access").submit("/access/check", nil, 303, "/scans/"+anID)
 	eventually(t, "the refused login", w.ended(started.id()))
 	c.page("/scans/"+started.id(), "Login check", "The login does not work", "Its host key has changed")
-	c.page("/machines/"+sshID, "The host key changed. The login was refused")
+	c.page("/machines/"+sshID, "It shows another host key than the one you confirmed", "Compare the keys")
 	c.page("/access", "Host key changed: 1 machine", "Provaset stopped before the login")
 	c.page("/", "db-replica-03", "Its host key has changed")
 	c.page("/host-keys", "1 changed key waits for a decision")
@@ -42,7 +42,7 @@ func (w *tour) changedHostKey() {
 	}
 	changed.submit("/host-keys/"+waiting+"/approve-changed", url.Values{"what": {"new"}}, 400, "").has("1 field needs a look: the reason")
 	a := changed.submit("/host-keys/"+waiting+"/approve-changed", url.Values{"what": {"new"}, "why": {"It was rebuilt"}}, 303, "/machines/"+anID)
-	a.follow("A new machine was started at this address", "Never checked")
+	a.follow("A new machine was started at this address", "Never scanned")
 	rebuilt := a.id()
 	if rebuilt == sshID {
 		t.Error("a machine that starts new keeps its id")
@@ -54,7 +54,7 @@ func (w *tour) changedHostKey() {
 	eventually(t, "the refused login", w.idle)
 	changed = c.page("/machines/" + rebuilt + "/host-key")
 	waiting = changed.find(`action="/host-keys/([a-z2-7]{26})/approve-changed"`)
-	changed.submit("/host-keys/"+waiting+"/reject", nil, 303, "/machines/"+rebuilt).follow("The new host key is refused", "A person has decided about its host key. The next scan tries the login again")
+	changed.submit("/host-keys/"+waiting+"/reject", nil, 303, "/machines/"+rebuilt).follow("The new host key is refused", "Somebody has decided about its host key since the last scan", "The next scan tries the login again")
 }
 
 // discovery looks for machines on a network.

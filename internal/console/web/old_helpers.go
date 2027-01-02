@@ -239,14 +239,6 @@ func someOf(names []string, n int) string {
 	return strings.Join(names[:n], ", ") + " and " + num(len(names)-n) + " more"
 }
 
-// activityLine is one event. When stands before it, a time or a date with it.
-type activityLine struct {
-	At                    time.Time
-	When, Icon, Tone      string
-	Text, Sub, Href, Mark string
-	Chips                 []Chip
-}
-
 // nextStepHref is the page on which the next step for a machine is done.
 func nextStepHref(x core.MachineIssue) string {
 	switch x.Trouble {
@@ -260,17 +252,6 @@ func nextStepHref(x core.MachineIssue) string {
 		return "/machines/" + x.Machine.ID
 	}
 	return "/machines/" + x.Machine.ID + "/access"
-}
-
-// keepView is what a query says about the view and not about the filter.
-func keepView(u url.Values) url.Values {
-	out := url.Values{}
-	for _, name := range []string{"group", "then", "columns", "sort", "order"} {
-		if v := u[name]; len(v) > 0 {
-			out[name] = v
-		}
-	}
-	return out
 }
 
 // boxes are the choices of a list of boxes, one for each option.
@@ -358,8 +339,6 @@ func sortForWork(list []core.Finding) {
 	})
 }
 
-func queryOf(s string) url.Values { q, _ := url.ParseQuery(s); return q }
-
 // orderOf reads the direction of a list. A mistyped one is an error, as every
 // other part of a query.
 func orderOf(q url.Values) (core.Order, error) {
@@ -398,73 +377,6 @@ func (s *Server) leads(p core.Principal, path string) bool {
 		}
 		return true
 	})
-}
-
-// activityLineOf writes an event with its icon and its numbers.
-func (s *Server) activityLineOf(p core.Principal, e core.ActivityEntry, when string) activityLine {
-	out := activityLine{At: e.At, When: when, Icon: activityKinds[e.Kind][1], Text: withoutDomain(e.Title), Sub: e.Detail, Href: e.Path}
-	if id, ok := strings.CutPrefix(e.Path, "/cve/"); ok && !s.mayOpen(p, "/cve/{id}") {
-		if name, err := url.PathUnescape(id); err == nil {
-			out.Href = "/findings?" + url.Values{"detection": {name}}.Encode()
-		}
-	}
-	if out.Href != "" && !s.opens(p, out.Href) {
-		out.Href = ""
-	}
-	chip := func(n int, one, many, icon, kind string) {
-		if n > 0 {
-			out.Chips = append(out.Chips, Chip{Text: plural(n, one, many), Icon: icon, Kind: kind})
-		}
-	}
-	what, _, _ := strings.Cut(e.ID, "/")
-	switch e.Kind {
-	case core.ActivityScan:
-		chip(e.Exposed, "1 exposed", "%s exposed", "v-exposed", "used")
-		chip(e.Closed, "1 closed", "%s closed", "check", "done")
-		chip(e.NotChecked, "1 not checked", "%s not checked", "no-read", "late")
-		if e.Problem && e.NotChecked == 0 { // failed, cancelled or interrupted
-			out.Tone = "u"
-		}
-	case core.ActivityFinding:
-		switch {
-		case e.Exposed > 0:
-			out.Icon, out.Tone = "v-exposed", "x"
-			chip(e.Exposed, "1 exposed", "%s exposed", "v-exposed", "used")
-		case e.Problem:
-			out.Icon, out.Tone = "alert", "u"
-		default:
-			out.Icon, out.Tone = "v-resolved", "d"
-		}
-	case core.ActivityAccess:
-		if e.Problem {
-			out.Icon, out.Tone = "no-read", "u"
-		}
-	case core.ActivityPerson:
-		switch what {
-		case "comment":
-			out.Icon, out.Tone = "comment", "a"
-		case "task":
-			out.Icon = "work"
-		case "request":
-			out.Icon = "question"
-		}
-		if e.Problem {
-			out.Icon, out.Tone = "alert", "u"
-		}
-	case core.ActivityAttackers:
-		if e.Problem {
-			out.Tone = "x"
-		}
-	case core.ActivityContent:
-		chip(e.N, "1 detection new", "%s detections new", "", "")
-	case core.ActivityDiscovery:
-		chip(e.N, "1 new to the list", "%s new to the list", "", "")
-	case core.ActivityReport, core.ActivitySignIn:
-		if e.Problem {
-			out.Icon, out.Tone = "alert", "u"
-		}
-	}
-	return out
 }
 
 // ownerName gives machines without an owner to a team or to an owner by name.
@@ -523,11 +435,6 @@ func calledIn(name string) string {
 	return shortName(name)
 }
 
-var activityKinds = map[core.ActivityKind][2]string{
-	core.ActivityScan: {"Scans", "scans"}, core.ActivityFinding: {"Findings", "findings"}, core.ActivityAccess: {"Access and host keys", "key"}, core.ActivityPerson: {"People", "user"},
-	core.ActivityAttackers: {"Attackers", "flag"}, core.ActivityContent: {"Content", "detections"}, core.ActivityReport: {"Reports", "reports"}, core.ActivityDiscovery: {"Discovery", "search"}, core.ActivitySignIn: {"Sign-ins", "lock"},
-}
-
 // opens reports whether somebody may open the page at a path with its values in
 // it: "/scans/abc". An event can lead to a page that only another role has.
 func (s *Server) opens(p core.Principal, to string) bool {
@@ -551,13 +458,6 @@ func (s *Server) opens(p core.Principal, to string) bool {
 }
 
 var cveNumber = regexp.MustCompile(`(?i)^\s*(CVE-\d{4}-\d{4,19})\s*$`)
-
-// keepsSelection is the most ids that the way back carries in its address.
-const keepsSelection = 40
-
-// machineGroups is how many updates the list of a machine shows. The rest is a
-// click away: a machine can have hundreds of findings. A test makes it smaller.
-var machineGroups = 10
 
 // trendDays is the period of the line that the API gives without another one.
 const trendDays = 30

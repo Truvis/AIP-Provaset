@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"provaset/internal/kernelparts"
 	"provaset/internal/makers"
 	"provaset/internal/model"
 )
@@ -84,6 +85,7 @@ type File struct {
 	attacks      *attackFile
 	notes        map[ID]*note
 	other        *other // of a file that is not about packages (makers.go)
+	kernel       *kernelparts.Map
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -159,6 +161,12 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 	switch entry.Kind {
 	case model.BundleSignals:
 		if err := f.parseSignals(raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	case model.BundleKernel:
+		var err error
+		if f.kernel, err = kernelparts.Parse(entry, raw); err != nil {
 			return nil, err
 		}
 		return f, nil

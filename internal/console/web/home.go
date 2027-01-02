@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 // The dashboard: how much there is to fix, what to fix first, where it stands compared with
@@ -267,7 +268,7 @@ func wayOut(m core.HomeMachine) (to, do string) {
 		return "/settings/logins/host-keys/" + m.Machine.ID, "Compare"
 	case core.TroubleNotSetUp:
 		return "/machines/new?machine=" + m.Machine.ID, "Finish"
-	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleTimeout:
+	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleTimeout, core.TroubleRepaired:
 		return "/scans/new", "Scan"
 	}
 	return "/settings/logins/refused/" + m.Machine.ID, "Fix"
@@ -277,7 +278,7 @@ func wayOut(m core.HomeMachine) (to, do string) {
 func troubleWords(t core.Trouble) string {
 	return map[core.Trouble]string{core.TroubleKeyChanged: "Its host key has changed", core.TroubleKeyWaits: "Its host key waits for a yes", core.TroubleNotSetUp: "Not set up yet", core.TroubleNeverScanned: "Waits for its first scan",
 		core.TroubleOutdated: "No scan for days", core.TroubleLogin: "Login refused", core.TroubleNoAnswer: "No answer", core.TroubleRefused: "The port is closed", core.TroubleTimeout: "Not finished in time",
-		core.TroublePlatform: "This system cannot be read", core.TroubleNoFacts: "Logged in and learned nothing", core.TroubleOther: "Another problem"}[t]
+		core.TroublePlatform: "This system cannot be read", core.TroubleNoFacts: "Logged in and learned nothing", core.TroubleRepaired: "The login works again", core.TroubleOther: "Another problem"}[t]
 }
 
 func (p *homePage) machines(s *Server, r *Request) {
@@ -312,7 +313,8 @@ func containersHere(m core.Machine) string {
 	return ""
 }
 
-// homeOne says what the only machine is and what runs on it.
+// homeOne says what the only machine is and what runs on it: the same programs and ports as
+// on its own page.
 func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*homeOne, error) {
 	services, p := s.opts.Services, r.Principal
 	out := &homeOne{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID}
@@ -320,42 +322,38 @@ func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*
 	if err != nil {
 		return nil, err
 	}
-	runs, err := services.Machines.Services(ctx, p, m.Machine.ID)
+	have, err := services.InUse.Contents(ctx, p, m.Machine.ID)
 	if err != nil {
 		return nil, err
 	}
-	out.Facts = append(out.Facts, Pair{Name: "System", Text: core.Visible(x.OS, 60)})
-	if runs.State == core.PortsRead {
-		out.Facts = append(out.Facts, Pair{Name: "Ports", Text: num(len(runs.Ports)) + " open", Href: out.Href + "/services"})
+	inv := have.Inventory
+	if !have.Measured || inv == nil {
+		inv = &model.Inventory{NotKnown: []string{model.PortsNotRead}}
+	}
+	out.Facts = append(out.Facts, Pair{Name: "System", Text: systemWord(x)})
+	if inv.PortsRead() {
+		out.Facts = append(out.Facts, Pair{Name: "Ports", Text: num(len(portsOf(inv))) + " open", Href: out.Href + tabServices})
 	}
 	if c := containersHere(x); c != "" {
 		out.Facts = append(out.Facts, Pair{Name: "Containers", Text: c})
 	}
 	out.Facts = append(out.Facts, Pair{Name: "Read", Text: atTime(r.Now, x.LastGoodScanAt)})
-	ports := map[string][]core.ListeningPort{}
-	for _, l := range runs.Ports {
-		ports[l.Program] = append(ports[l.Program], l)
-	}
-	for _, x := range runs.Programs {
-		if x.Running == nil || !*x.Running {
+	for _, prog := range inv.Programs {
+		if prog.Processes == 0 {
 			continue
 		}
 		if out.RunsAll++; len(out.Runs) == 6 {
 			continue
 		}
-		y := homeRuns{Name: core.Visible(x.Name, 60), Package: core.Visible(x.Package, 60)}
+		y := homeRuns{Name: core.Visible(prog.Name, 60), Package: core.Visible(prog.Package, 60)}
 		var list []string
-		local := true
-		for _, l := range ports[x.Name] {
-			if n := itoa(l.Port); !contains(list, n) {
+		for _, o := range prog.Ports {
+			if n := itoa(o.Port); !contains(list, n) {
 				list = append(list, n)
 			}
-			local = local && l.Local()
 		}
 		if y.Ports = strings.Join(list, ", "); y.Ports != "" {
-			if y.Reach, y.ReachIcon = "The whole network", "net"; local {
-				y.Reach, y.ReachIcon = "Only this machine", "lock"
-			}
+			y.Reach, y.ReachIcon, _, _, _ = reachWords(model.ReachOf(prog.Ports), x.Internet == core.ReachYes, prog.Ports)
 		}
 		out.Runs = append(out.Runs, y)
 	}

@@ -132,13 +132,3 @@ func (s *Server) settingsStart(w http.ResponseWriter, r *Request) error {
 	}
 	return core.Forbiddenf("Your account cannot change any setting.")
 }
-
-// toMachine leads to the first tab of a machine while another one is not built yet.
-func (s *Server) toMachine(w http.ResponseWriter, r *Request) error {
-	id, err := r.PathID()
-	if err != nil {
-		return err
-	}
-	http.Redirect(w, r.Request, "/machines/"+id, http.StatusFound)
-	return nil
-}

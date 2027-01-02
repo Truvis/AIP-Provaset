@@ -66,7 +66,7 @@ func pendingKey(t *testing.T, v *visitor, machine string) core.HostKey {
 // nobody compared needs a reason.
 func TestHostKeysAtOnce(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.post("/machines/import", url.Values{"do": {"store"}, "expect": {"3"}, "lines": {"name,address,credential\nweb-05,10.20.1.15,fleet\nweb-06,10.20.1.16,fleet\nweb-07,10.20.1.17,fleet\n"}}).has(t, 200, "3 machines were added.")
+	v.post("/machines/import", url.Values{"do": {"store"}, "expect": {"3"}, "lines": {"name,address,credential\nweb-05,10.20.1.15,fleet\nweb-06,10.20.1.16,fleet\nweb-07,10.20.1.17,fleet\n"}}).has(t, 200, "3 machines were added", "Compare their keys next")
 	page := v.get("/host-keys").has(t, 200, "web-05", "web-06", "web-07", "Compare many at once")
 	var values, lines []string
 	for _, m := range regexp.MustCompile(`name="key" value="([^"]+)" data-item="web-0[567]"`).FindAllStringSubmatch(page.Body, -1) {
@@ -116,7 +116,7 @@ func TestAccessWorksAgain(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", trouble, list.Items, err)
 		}
 		page := "/machines/" + list.Items[0].ID
-		v.get(page).has(t, 200, "Repair the access").hasNot(t, "Check again")
+		v.get(page).has(t, 200, map[core.Trouble]string{core.TroubleLogin: "Fix the login", core.TroubleNoAnswer: "See what to do"}[trouble]).hasNot(t, "works again")
 		v.get(page+"/access").has(t, 200, "Check access again")
 		run := v.post("/access/check", url.Values{"machine": {list.Items[0].ID}}).has(t, 200)
 		time.Sleep(20 * time.Millisecond)
@@ -126,14 +126,14 @@ func TestAccessWorksAgain(t *testing.T) {
 		if form := formOn(next, "/scans"); form.Get("m") != "some" || form.Get("machine") != list.Items[0].ID {
 			t.Errorf("the button scans %v", form)
 		}
-		a := v.get(page).has(t, 200, "Check again", "The login works again since then, and no scan has looked at it yet.")
-		a.hasNot(t, "Repair the access", "Check access again")
+		a := v.get(page).has(t, 200, "Scan now", "Not scanned", "The last scan failed, and the login works again")
+		a.hasNot(t, "Fix the login", "See what to do")
 		v.checkPage(a)
 		v.get(page+"/access").has(t, 200, "Check again").hasNot(t, "has no name here", "Look at the error")
 		v.get("/access").has(t, 200, "Works again: 1 machine", "an access check has got in since then", "Scan it again").hasNot(t, "Another problem")
 		v.post(page+"/check", nil).has(t, 200)
 		time.Sleep(20 * time.Millisecond)
-		v.get(page).has(t, 200, "Checked").hasNot(t, "no scan has looked at it")
+		v.get(page).has(t, 200, "Scanned today").hasNot(t, "works again", "Not scanned")
 	}
 }
 
@@ -215,7 +215,7 @@ func TestDiscovery(t *testing.T) {
 // password and then goes on, and a private key never waits on that page.
 func TestProofOfKeysAndHostKeys(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "m.okafor")
-	key := v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.13"}, "mname": {"db-replica-03"}})
+	key := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.30.0.13"}, "mname": {"db-replica-03"}})
 	id := regexp.MustCompile(`machine=(\w{26})`).FindStringSubmatch(key.Path)[1]
 	v.w.AgeProof()
 	ask := v.post("/machines/"+id+"/key", url.Values{"key": {"new"}, "name": {"database-2027"}}).has(t, 403, "Enter your password again", "database-2027")
@@ -223,7 +223,7 @@ func TestProofOfKeysAndHostKeys(t *testing.T) {
 	for _, m := range regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(ask.Body, -1) {
 		form.Add(m[1], strings.ReplaceAll(m[2], "&amp;", "&"))
 	}
-	v.post("/reauth", form).has(t, 200, "The key database-2027 is made.", "step 2 of 5", "Chosen for this machine.", "provaset-database-2027")
+	v.post("/reauth", form).has(t, 200, "The key database-2027 is made.", "Run this on db-replica-03", "provaset-database-2027")
 
 	v.w.AgeProof()
 	v.get("/credentials/import").has(t, 200, "Enter your password again").hasNot(t, "Private key")

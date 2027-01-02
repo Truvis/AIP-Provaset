@@ -29,6 +29,8 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/windows`, `internal/document` | Windows: rows, the rule for a build, and the file that a machine records about itself |
 | `internal/device` | The ways of asking a device for its version. A table without an entry yet (section 8.2) |
 | `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
+| `internal/kernelparts` | In which part of the kernel each flaw is: reading the file of the content, and the answer for one machine (section 8.3) |
+| `internal/inuse` | What a machine does with the thing that a flaw is in, and the list of what it runs and has (section 8.3) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
@@ -349,6 +351,7 @@ type Finding struct {
     Undecided []string               // not in the JSON: the source packages that kept the answer at version_unknown
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
+    InUse *Use                       // SPEC 5.4. Nil: the finding is about nothing installed, or nobody looked
 }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
@@ -394,7 +397,20 @@ type TargetReport struct {
     RowData *RowData                 // what version rows said. Nil for http targets
     Containers *Containers           // containers that were noticed and not looked into. Nil for rootfs: and http targets
     Incomplete []string              // why the version checks do not cover everything, in sentences
+    ToFix []ToFix                    // what somebody does about the findings, in this order (SPEC 5.5)
+    Inventory *Inventory             // what runs, what listens, the kernel and every package. Nil when nothing was read
 }
+type Use struct { State UseState; How UseHow; Part string }     // StateOf works on nil: UseNotKnown
+type UseState string                 // UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt: UseStates()
+type UseCounts struct { InUse, NotKnown, OnDisk, Blocked, NotInstalled, NotBuilt int }   // Add, Get, Set, Merge, Total, Counting
+func CountsNow(u *Use, attacked bool) bool                      // in use, not known, can be started by every account, or attacked and on the disk
+type ToFix struct {
+    Kind ToFixKind; Possible bool; Package, Module, Installed, Place string; Kernel bool; Version, FixedVersion string; FixedVersions []string
+    Subscription string; InstalledIsHigher bool; Title string
+    Severity, Highest Level; InUseNow bool; Flaws int; Use UseCounts; Attacked int; AttackedUse UseCounts; AttackedIDs, First []string
+    Programs []string; Reach Reach; Restart ToFixStart
+}
+type Inventory struct { Complete bool; Programs []RunningProgram; Ports []OpenPort; Kernel *KernelPartsFact; Packages []InventoryPackage; NotKnown []string }
 type Containers struct { Count int; Engines []ContainerEngine; Unknown string }   // Open, Short, Gap, Reason, Text. All work on nil
 type ContainerEngine struct { Name string; Count int }                            // EngineDocker, ... EngineNotKnown: ContainerEngines()
 const RunningContainers              // the entry of RowData.NotChecked that stands for them
@@ -537,6 +553,10 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
 func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) (*model.Containers, error)   // Extend for the last questions, and which containers run
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
+func Running(ctx context.Context, t Transport, facts *model.Facts, wanted []string) *model.RunningFact       // what runs, and what is known about the packages in wanted. Nil offline. Never an error: see NotKnown
+func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing func(*kernelparts.Machine) bool) (*kernelparts.Machine, *model.KernelPartsFact)
+func KernelOf(ctx context.Context, t Transport, facts *model.Facts) *model.KernelPartsFact  // one command, for a kernel without flaws and for a container
+func Lost(t Transport) error                                    // ErrConnectionLost when the connection has ended by itself
 
 var ErrOffline, ErrTooLarge, ErrCommandNotFound, ErrUnsupportedTarget
 const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 s, 1 MB, 8 MB
@@ -744,6 +764,45 @@ type PartReader struct { Kind model.PartKind; Read func(ctx context.Context, t T
 
 `internal/scan/judged.go` joins them into the findings of a target. `docs/PLATFORMS.md` section 5.5 says how to add a way in.
 
+### 8.3 What is in use: `internal/kernelparts` and `internal/inuse`
+
+```go
+// kernelparts: the file kernel.jsonl.gz (SPEC 7.5)
+func Parse(entry model.Bundle, raw []byte) (*Map, error)
+func (*Map) TreeFor(distro, source, version string) (Place, bool)      // the build rules for a kernel that runs. ok is false without any
+func (*Map) Judge(id string, at Place, m *Machine) model.Use           // what the machine does with the part that a flaw is in
+func (*Map) Missing(id string, at Place, m *Machine) bool              // a part is looked for that was built and is not on the disk
+type Place struct { Index int; Tree Tree; Proven, Older bool }         // Older: the tree of another minor release of Red Hat
+type Machine struct {                                                  // what the machine told. Nil maps are "not read"
+    Loaded, BuiltIn, OnDisk, Built map[string]bool; Settings map[string]byte   // 'y', 'm', or 'n' for one that the configuration names as off
+    Blocked func(name string) bool; LoadingOff, SameBuild bool; Asks *Asks
+}
+type Asks struct {                                                     // what an ordinary account can have loaded. Nil: not read
+    Names []Ask; Needs map[string][]string; Ignored func(part string) bool; Nodes map[string]bool; Disciplines, Namespaces bool
+}
+type Ask struct{ Name, Part string }                                   // "net-pf-38", "af_alg"
+func (*rows.Data) KernelParts() *kernelparts.Map                       // nil without the file
+
+// inuse: one Judge for one machine
+func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine) *Judge
+func (*Judge) Mark(findings []model.Finding)                           // writes InUse into each
+func (*Judge) Of(f *model.Finding) *model.Use
+func (*Judge) Users(source, binary string) (programs []string, reach model.Reach, old bool)   // for report.ToFix
+func MarkSystems(findings []model.Finding)                             // a target that is one system
+func Inventory(facts *model.Facts) *model.Inventory
+// The Judge reads facts.Running with its fields that stay in the scan (Looks, Named, NamedPackages, Started, JobsHidden,
+// Web, OthersRun) and facts.Depends. collect.Running fills them for the packages that it is given.
+
+func (*model.Use) Words() string                                       // "Cron or a timer starts it: curl"
+
+// report
+type Users func(source, binary string) (programs []string, reach model.Reach, old bool)
+func ToFix(findings []model.Finding, setting func(id string) bool, users Users) []model.ToFix
+func SortToFix(list []model.ToFix)
+```
+
+`scan` looks after every verdict stands (`scan/inuse.go`). A look that fails or takes too long leaves the findings "not known" and the scan good. A connection that is lost during the look fails the target, as at every other moment.
+
 ## 9. `internal/probe`
 
 ```go
@@ -813,7 +872,7 @@ type Options struct {
     OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned, then every
                                                      // finding of the version rows and the platform table, then the rest of Earlier
     Earlier          func(target string) []Earlier   // the findings that the caller has of a target from earlier scans
-    OnFacts          func(target string, f *model.Facts)   // the facts of a target that could be read. Read only
+    OnFacts          func(target string, f *model.Facts)   // the facts of a target that could be read, with what runs, after the verdicts and before OnResult. Read only
     OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
     NoThreatReports  bool                 // leave the links to threat reports out
     Trace            func(target string) *model.Tracer   // the log of a target. nil, or a nil tracer: none
