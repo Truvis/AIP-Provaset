@@ -10,6 +10,7 @@ executed, and links inside it are never followed.
 from __future__ import annotations
 
 import re
+import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -187,21 +188,37 @@ def _fetch_debian(fetcher: Fetcher) -> tuple[FetchResult, Any]:
     return result, _DEBIAN_PARSED[result.sha256]
 
 
+# The tracker for Debian 9, 10 and 11 has 162 MB. It is read package by package and never held as a whole: what it says about the
+# three releases is kept in a short form, keyed by the body hash, so that a run over many flaws reads it once.
+_ELTS_READ: dict[str, dict[str, dict[str, dict[str, tuple[str, ...]]]]] = {}
+_ELTS_SAYS = ("status", "fixed_version", "urgency")
+
+
 def _fetch_elts(fetcher: Fetcher, cve_id: str) -> tuple[FetchResult, dict[str, Any]]:
-    """What the tracker for Debian 9, 10 and 11 says about one flaw. It has 162 MB, so it is read package by package and never held as a whole."""
+    """What the tracker for Debian 9, 10 and 11 says about one flaw, in the form of Debian's own."""
     from .bundles import elts
     from .bundles.model import FeedError
 
     url = config.ELTS_TRACKER_DATA_URL
     result = fetcher.get(url, max_bytes=config.MAX_DEBIAN_TRACKER_BYTES, purpose=PURPOSE_FEED)
-    with tempfile.NamedTemporaryFile(prefix="provaforge-elts-") as file:
-        file.write(result.body)
-        file.flush()
-        try:
-            found = {package: entries[cve_id] for package, entries in elts.members(Path(file.name), config.MAX_ARCHIVE_MEMBER_BYTES) if isinstance(entries, dict) and isinstance(entries.get(cve_id), dict)}
-        except FeedError as exc:
-            raise FetchError("not_json", f"{url}: {exc}") from exc
-    return result, {package: {"releases": {name: (entry.get("releases") or {}).get(name) for name in debian.OLDER if name in (entry.get("releases") or {})}} for package, entry in found.items()}
+    if result.sha256 not in _ELTS_READ:
+        flaws: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {}
+        with tempfile.NamedTemporaryFile(prefix="provaforge-elts-") as file:
+            file.write(result.body)
+            file.flush()
+            try:
+                for package, entries in elts.members(Path(file.name), config.MAX_ARCHIVE_MEMBER_BYTES):
+                    for name, entry in entries.items() if isinstance(entries, dict) else ():
+                        releases = entry.get("releases") if isinstance(entry, dict) else None
+                        said = {code: tuple(sys.intern(str(releases[code].get(k) or "")) for k in _ELTS_SAYS) for code in debian.OLDER if isinstance(releases.get(code), dict)} if isinstance(releases, dict) else {}
+                        if said:
+                            flaws.setdefault(name, {})[package] = said
+            except FeedError as exc:
+                raise FetchError("not_json", f"{url}: {exc}") from exc
+        _ELTS_READ.clear()
+        _ELTS_READ[result.sha256] = flaws
+    found = _ELTS_READ[result.sha256].get(cve_id, {})
+    return result, {package: {"releases": {code: {k: v for k, v in zip(_ELTS_SAYS, words) if v} for code, words in said.items()}} for package, said in found.items()}
 
 
 def advisory_candidates(urls: list[str], policy: HostPolicy) -> list[str]:
