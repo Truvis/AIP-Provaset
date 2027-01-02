@@ -8,6 +8,7 @@ As a program: GH_STATE names a file with what GitHub knows, GH_BARE the reposito
 from __future__ import annotations
 
 import copy
+import fnmatch
 import json
 import os
 import re
@@ -19,6 +20,7 @@ from urllib.parse import unquote
 
 NAMES = ("A run without a person only adds", "Go build, vet, test", "Python tests (3.11)", "Python tests (3.12)", "Python tests (3.13)", "Lint content and packaging", "Docker build", "Windows set-up on a played machine")
 CHECK, FILE, EVENT, VERSION = NAMES[0], ".github/workflows/only-adds.yml", "pull_request_target", "X-GitHub-Api-Version: 2026-03-10"
+CI = ".github/workflows/ci.yml"
 POLICY = {"id": 1, "name": "only-adds.yml may start for a pull request", "target": "actions", "source_type": "Repository", "source": "o/r", "enforcement": "active", "updated_at": "2027-01-02T12:00:00.000+01:00",
           "conditions": {"workflow_path": {"include": [FILE], "exclude": []}}, "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": [EVENT]}}]}  # fmt: skip
 RULES = [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}, {"type": "non_fast_forward"}, {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True, "required_status_checks": [{"context": n} for n in NAMES]}}]
@@ -28,18 +30,27 @@ class StandIn:
     def __init__(self, bare: Path, repo: str = "o/r", state: dict[str, Any] | None = None) -> None:
         self.bare, self.repo = Path(bare), repo
         # checks: what GitHub says about each commit, one entry for each question: a word for all checks, or a list of check runs.
-        # tries: the runs of only-adds.yml, as GitHub lists them.
-        self.state = state if state is not None else {"pulls": [], "issues": [], "rules": RULES, "checks": ["success"], "asked": [], "fail": {}, "policies": [copy.deepcopy(POLICY)], "tries": []}
+        # tries: the runs of only-adds.yml, as GitHub lists them. ci: those of ci.yml for pull requests. disabled: the rules for branches that are not active.
+        self.state = state if state is not None else {"pulls": [], "issues": [], "rules": RULES, "checks": ["success"], "asked": [], "fail": {}, "policies": [copy.deepcopy(POLICY)], "tries": [], "ci": [], "rulesets": [], "private": False}
         self.keeps_files = True  # GitHub says that a policy can be for some files only "when workflow path targeting is available"
 
+    def _goes(self, file: str, event: str) -> bool:
+        """Every active policy about the file allows the event. In a public repository one has to be there for the event that GitHub blocks. A "*" stands
+        for a "/" too here, which the program does not believe: nobody knows how GitHub reads it."""
+        about = []
+        for one in self.state["policies"]:
+            files = one.get("conditions", {}).get("workflow_path", {})
+            if one["enforcement"] == "active" and any(path == "~ALL" or fnmatch.fnmatchcase(file, path) for path in files.get("include") or ["~ALL"]) and file not in files.get("exclude", []):
+                about += [rule["parameters"]["allowed_events"] for rule in one["rules"] if rule["type"] == "restrict_action_events"]
+        return all(event in some for some in about) and (bool(about) or event != EVENT or self.state["private"])
+
     def reopen(self, sha: str) -> None:
-        """A pull request is opened again. GitHub starts the check when every active policy about its file allows the event, and one is there. Else
-        there is a run without a job, as at the first pull request on GitHub after the event was blocked."""
-        about = [p for p in self.state["policies"] if p["enforcement"] == "active" and p.get("conditions", {}).get("workflow_path", {}).get("include", ["~ALL"]) in (["~ALL"], [FILE])]
-        goes = bool(about) and all(EVENT in rule["parameters"]["allowed_events"] for p in about for rule in p["rules"])
+        """A pull request of the owner is opened again. What a policy stops has a run without a job, as at the first pull request on GitHub after the event was blocked."""
         number = len(self.state["tries"])
-        self.state["tries"].append({"id": 500 + number, "head_sha": sha, "event": EVENT, "status": "completed", "conclusion": "success" if goes else "startup_failure", "created_at": f"2027-01-06T12:{number:02}:00Z",
-                                    "jobs": [{"name": CHECK, "status": "completed", "conclusion": "success"}] if goes else []})  # fmt: skip
+        for runs, file, event, names in (("tries", FILE, EVENT, NAMES[:1]), ("ci", CI, "pull_request", NAMES[1:])):
+            goes = self._goes(file, event)
+            self.state[runs].append({"id": (500 if runs == "tries" else 700) + number, "head_sha": sha, "event": event, "status": "completed", "conclusion": "success" if goes else "startup_failure", "created_at": f"2027-01-06T12:{number:02}:00Z",
+                                     "jobs": [{"name": name, "status": "completed", "conclusion": "success"} for name in names] if goes else []})  # fmt: skip
 
     def _wrong(self, body: dict[str, Any]) -> bool:
         """What GitHub answers with 422, after the page of its REST way about these policies."""
@@ -109,10 +120,15 @@ class StandIn:
             self.git("update-ref", "refs/heads/main", commit)
             one["state"] = "closed"
             return 200, {"sha": commit, "merged": True}
+        if (method, path) == ("GET", ""):
+            return 200, {"full_name": self.repo, "private": self.state["private"]}
+        if (method, path) == ("GET", "rulesets"):
+            return 200, self.state["rulesets"] if int(wanted.get("page", 1)) == 1 else []
         if path == "rules/branches/main":
             return 200, self.state["rules"]
         if (method, path) == ("POST", "rulesets"):
             self.state["rules"] = body["rules"]
+            self.state["rulesets"].append({"id": len(self.state["rulesets"]) + 1, "name": body["name"], "enforcement": body["enforcement"]})
             return 201, {"name": body["name"]}
         if (method, path) == ("GET", "issues"):
             return 200, self.state["issues"] if int(wanted.get("page", 1)) == 1 else []
@@ -134,11 +150,12 @@ class StandIn:
                 if not self.keeps_files:
                     one["conditions"] = {}
                 return 201 if method == "POST" else 200, one
-        if path == "actions/workflows/only-adds.yml/runs":
-            some = [{k: v for k, v in run.items() if k != "jobs"} for run in reversed(self.state["tries"]) if wanted.get("head_sha", run["head_sha"]) == run["head_sha"]]
+        if found := re.fullmatch(r"actions/workflows/(only-adds|ci)\.yml/runs", path):
+            runs = self.state["tries" if found[1] == "only-adds" else "ci"]
+            some = [{k: v for k, v in run.items() if k != "jobs"} for run in reversed(runs) if run["event"] == wanted["event"] and wanted.get("head_sha", run["head_sha"]) == run["head_sha"]]
             return 200, {"total_count": len(some), "workflow_runs": some}
         if found := re.fullmatch(r"actions/runs/([0-9]+)/jobs", path):
-            jobs = next(run["jobs"] for run in self.state["tries"] if run["id"] == int(found[1]))
+            jobs = next(run["jobs"] for run in [*self.state["tries"], *self.state["ci"]] if run["id"] == int(found[1]))
             return 200, {"total_count": len(jobs), "jobs": jobs}
         if path == "labels":
             return 201, {"name": body.get("name")}

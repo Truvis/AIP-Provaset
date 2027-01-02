@@ -1,5 +1,6 @@
 """From the branch of a run into main, against a stand-in for GitHub: what is merged, what never is, and what a run that was cut off leaves."""
 
+import copy
 import json
 import re
 import subprocess
@@ -14,7 +15,7 @@ from provaforge import ledger, onlyadds
 from provaforge.daily import cli, github, preflight, publish, tree
 from provaforge.util import PipelineError
 
-from .standin import NAMES, StandIn
+from .standin import CI, EVENT, FILE, NAMES, POLICY, StandIn
 
 DAY = date(2027, 1, 6)
 ROOT = tree.CODE
@@ -194,6 +195,7 @@ def test_without_a_rule_for_main_a_person_merges(origin, clone):
     ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
     rules, hub.state["rules"] = hub.state["rules"], []
     code, said = go(hub, here)
+    assert "in two calls of" in said and "a pull request opened again between them" in said and f'GitHub blocks the check "{NAMES[0]}"' in said
     assert code == 1 and "rule --make" in said and "CVE-2026-0001" not in main_of(origin) and hub.state["pulls"][0]["state"] == "open"
     hub.state["rules"] = rules
     assert go(hub, here)[0] == 0
@@ -207,18 +209,19 @@ def test_a_check_that_never_comes_is_for_the_owner_and_no_repair(origin, clone, 
     git(here, "switch", "--quiet", "-c", "daily/2027-01-06", "origin/main")
     ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
     tree.save(DAY)
+    hub.state["policies"] = []
     if blocked:
-        hub.state["policies"] = []
         hub.reopen(git(here, "rev-parse", "HEAD"))
     hub.state["checks"] = [[{"id": n, "name": name, "status": "completed", "conclusion": "success"} for n, name in enumerate(NAMES[1:])]]
     code, said = go(hub, here)
     assert code == 1 and "CVE-2026-0001" not in main_of(origin) and not any(line.startswith("PUT") for line in hub.state["asked"]), said
-    assert ("ended it before it began" if blocked else "this one was never there") in said and "rule --make" in said and "nothing to repair" in said
+    assert "no policy for Actions allows pull_request_target" in said and "rule --make" in said and "nothing to repair" in said
     assert (len([line for line in hub.state["asked"] if "check-runs" in line]) == 1) is blocked, "what GitHub has refused is not waited for"
     words = ["digest", "--content", str(here / "content"), "--work", str(here / "work"), "--day", DAY.isoformat()]
     assert cli.main(words) == 0
     first = capsys.readouterr().out.splitlines()[0]
-    assert first.startswith(f'For the owner: The check "{NAMES[0]}" does not come') and "rule --make" in first and "Settings, Actions, Policies" in first
+    assert first.startswith("For the owner: GitHub does not start every check") and "Settings, Actions, Policies" in first
+    assert 'in two calls of "python -m provaforge.daily rule --make", with a pull request opened again between them' in first
     # The owner has done it. The branch goes in, and the digest says nothing of it any more.
     hub.state["checks"] = ["success"]
     assert go(hub, here)[0] == 0 and cli.main(words) == 0 and "For the owner" not in capsys.readouterr().out
@@ -235,10 +238,74 @@ def test_a_red_check_is_named_beside_the_one_that_never_comes(origin, clone):
     hub.reopen(git(here, "rev-parse", "HEAD"))
     hub.state["checks"] = [[{"id": n, "name": name, "status": "completed", "conclusion": "failure"} for n, name in enumerate(NAMES[1:])]]
     code, said = go(hub, here)
-    assert code == 1 and "ended it before it began" in said and "red: Docker build" in said
+    assert code == 1 and "no policy for Actions" in said and "red: Docker build" in said
     hub.state["fail"] = {"GET actions/": 403}
     hub.state["checks"] = ["none"]
     assert go(hub, here)[0] == 3, "a session that may not see the runs waits, and does not guess"
+
+
+def all_but_the_first(result: str = "success") -> list:
+    return [[{"id": n, "name": name, "status": "completed", "conclusion": result} for n, name in enumerate(NAMES[1:])]]
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_when_the_owner_has_made_the_policy_the_run_opens_its_request_again(origin, clone, readable):
+    """The blocked run of this commit stays, and nobody starts the check again. The owner is not told to do what he has done."""
+    here, hub = clone("one", "daily/2027-01-06"), StandIn(origin)
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    tree.save(DAY)
+    sha = git(here, "rev-parse", "HEAD")
+    hub.state |= {"policies": [], "checks": all_but_the_first()}
+    hub.reopen(sha)
+    assert go(hub, here)[0] == 1 and (here / tree.FOR_THE_OWNER).is_file()
+    hub.state["policies"] = [copy.deepcopy(POLICY) | {"updated_at": "2027-01-06T12:00:30Z"}]
+    if not readable:
+        hub.state["fail"] = {"GET actions/policies": 403}
+        code, said = go(hub, here)
+        assert code == 1 and "may not read the policies" in said and "When the policy is there already, close pull request 1 and open it again" in said, said
+        assert (here / tree.FOR_THE_OWNER).is_file()
+        hub.reopen("b" * 40)  # another pull request shows it
+    code, said = go(hub, here)
+    assert code == 1 and "what was in its way is gone" in said and "Close pull request 1 and open it again" in said and "repos/o/r/pulls/1 -f state=closed" in said, said
+    assert "rule --make" not in said and not (here / tree.FOR_THE_OWNER).exists()
+    hub.reopen(sha)
+    hub.state["checks"] = ["success"]
+    assert go(hub, here)[0] == 0
+
+
+@pytest.mark.parametrize("run", [True, False])
+def test_a_check_that_stays_away_although_a_policy_allows_it_has_another_reason(origin, clone, run):
+    """A broken workflow in main, or one that is switched off. The policy is not the answer to everything."""
+    here, hub = clone("one", "daily/2027-01-06"), StandIn(origin)
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    tree.save(DAY)
+    hub.state["checks"] = all_but_the_first()
+    if run:
+        hub.reopen(git(here, "rev-parse", "HEAD"))
+        hub.state["tries"][-1] |= {"conclusion": "failure", "jobs": []}
+    code, said = go(hub, here)
+    assert code == 1 and "this program knows no policy that is in its way" in said and "rule --make" not in said and (here / tree.FOR_THE_OWNER).is_file(), said
+    assert ("https://github.com/o/r/actions/runs/500" if run else "this one was never there") in said
+    if run:
+        hub.state["tries"][-1] |= {"status": "queued", "conclusion": None}
+        assert go(hub, here)[0] == 3, "a run that is there and waits is waited for"
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_a_policy_that_stops_ci_is_named_to_the_owner(origin, clone, readable):
+    here, hub = clone("one", "daily/2027-01-06"), StandIn(origin)
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    tree.save(DAY)
+    hub.state["policies"] = [copy.deepcopy(POLICY) | {"name": "my own", "conditions": {}}]
+    hub.reopen(git(here, "rev-parse", "HEAD"))
+    hub.state["checks"] = [[{"id": 1, "name": NAMES[0], "status": "completed", "conclusion": "success"}]]
+    hub.state["fail"] = {} if readable else {"GET actions/policies": 403}
+    code, said = go(hub, here)
+    told = (here / tree.FOR_THE_OWNER).read_text()
+    if readable:
+        assert code == 1 and f'"my own" is about {CI} too and allows no pull_request' in told and f"the one file {FILE} as target" in told and EVENT not in told, said
+    else:
+        assert code == 3 and "none of the checks of ci came to pull request 1" in told and "Policy insights" in told, said
 
 
 def test_the_rule_for_main(origin):
@@ -247,7 +314,7 @@ def test_the_rule_for_main(origin):
     assert asked.rule_problems() == []
     hub.state["rules"] = []
     hub.reopen("a" * 40)  # the check has come once, test_policy.py has the way to it
-    assert publish.rule(asked, False, lambda _: None) == 1 and publish.rule(asked, True, lambda _: None) == 0 and asked.rule_problems() == []
+    assert publish.rule(asked, False, lambda _: None) == 1 and publish.rule(asked, True, lambda _: None, lambda _: "yes", lambda: None) == 0 and asked.rule_problems() == []
     made = {rule["type"]: rule.get("parameters") for rule in hub.state["rules"]}
     assert made["pull_request"]["required_approving_review_count"] == 0, "nobody may approve his own request, and run and owner are one account"
     made["pull_request"]["required_approving_review_count"] = 1

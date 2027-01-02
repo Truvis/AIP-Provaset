@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any, Callable
@@ -41,10 +41,16 @@ GREEN, HARMLESS = ("success",), ("success", "skipped", "neutral")
 # https://docs.github.com/en/rest/actions/policies (read on 2 January 2027). That page does not say how the path of a file has to look. This is the
 # form that GitHub uses itself when it says that a workflow was not allowed (https://docs.github.com/en/actions/concepts/about-actions-policies).
 FROM_MAIN, FILE, EVENT = WANTED[0], ".github/workflows/only-adds.yml", "pull_request_target"
+CI = ".github/workflows/ci.yml"  # all the other checks come from here
+NEEDED = ((FILE, EVENT), (CI, "pull_request"))  # what has to start at a pull request, and by which event
+OF_CI = WANTED[1:]
 POLICY, VERSION = "only-adds.yml may start for a pull request", "2026-03-10"
+RULE = "main through a pull request with green checks"
 ONE_FILE: dict[str, Any] = {"include": [FILE], "exclude": []}
 ONE_EVENT: dict[str, Any] = {"type": "restrict_action_events", "parameters": {"allowed_events": [EVENT]}}
+ACTORS = "restrict_actions_actors"
 LONG_AGO = datetime.min.replace(tzinfo=timezone.utc)
+BLOCKED = datetime(2026, 12, 2, tzinfo=timezone.utc)  # since then GitHub blocks the event. What came before says nothing about today
 
 
 class Unanswered(PipelineError):
@@ -74,11 +80,41 @@ class Checks:
 
 @dataclass
 class Try:
-    """The newest time that a pull request should have started the check from the default branch."""
+    """The newest time that a pull request should have started a workflow."""
 
     sha: str  # of the pull request
     at: datetime
-    state: str  # ran (the check was there, green or red), blocked (it ended before it began, without a job), or unclear
+    state: str  # ran (the check from main was there, green or red), blocked (it ended before it began, without a job), or unclear
+    jobs: list[str]  # their names, which are the names of the checks
+    page: str
+
+
+@dataclass
+class Gate:
+    """Whether GitHub starts what the rule for main demands: what the policies say, and what has come to the newest pull request. What came after
+    the newest change of a policy counts more than what this program reads in a policy."""
+
+    main: list[str] = field(default_factory=list)  # what keeps the check from main away
+    ci: list[str] = field(default_factory=list)  # what keeps the other checks away
+    some: list[str] = field(default_factory=list)  # what keeps a check away for other accounts. A pull request of the owner cannot show that
+    notes: list[str] = field(default_factory=list)  # odd, and no harm is known
+    none: bool = False  # no policy allows the event of the check from main, and one is needed
+    perhaps: bool = False  # something is there that may allow it, in a way that this program does not know
+    refused: str = ""  # why the policies cannot be read
+    since: datetime = BLOCKED  # the newest change of a policy
+    last: Try | None = None  # of the check from main
+    came: bool = False  # it has come since then
+    absent: list[str] = field(default_factory=list)  # of ci, and not at that pull request
+    unseen: str = ""  # why it is not proven that the checks come
+
+    @property
+    def stops(self) -> list[str]:
+        return self.main + self.ci
+
+    @property
+    def sure(self) -> bool:
+        """Whether a pull request has shown what "stops" says."""
+        return self.last is None or self.last.state == "blocked" if self.main else self.came
 
 
 def start(*argv: str, stdin: str | None = None) -> tuple[int, str, str]:
@@ -105,15 +141,25 @@ def _time(text: Any) -> datetime:
     return out if out.tzinfo else out.replace(tzinfo=timezone.utc)
 
 
-def _hits(pattern: str) -> bool:
-    """Whether a path or a pattern of a policy is about FILE."""
-    return pattern == "~ALL" or bool(re.fullmatch(re.escape(pattern).replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", "[^/]"), FILE))
+def _hits(pattern: str, file: str) -> bool:
+    """Whether a path or a pattern of a policy is about this file."""
+    return pattern == "~ALL" or bool(re.fullmatch(re.escape(pattern).replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", "[^/]"), file))
 
 
-def _covers(policy: dict[str, Any]) -> bool:
+def _files(policy: dict[str, Any]) -> dict[str, Any]:
+    return (policy.get("conditions") or {}).get("workflow_path") or {}
+
+
+def _covers(policy: dict[str, Any], file: str) -> bool:
     """A policy that names no file is about all of them."""
-    files = (policy.get("conditions") or {}).get("workflow_path") or {}
-    return (not files.get("include") or any(map(_hits, files["include"]))) and not any(map(_hits, files.get("exclude") or []))
+    files = _files(policy)
+    return (not files.get("include") or any(_hits(one, file) for one in files["include"])) and not any(_hits(one, file) for one in files.get("exclude") or [])
+
+
+def _perhaps(policy: dict[str, Any]) -> bool:
+    """Whether it may be about FILE for GitHub: the last part of a path fits."""
+    files, name = _files(policy), PurePosixPath(FILE).name
+    return any(_hits(PurePosixPath(one).name, name) for one in files.get("include") or ["~ALL"]) and not any(_hits(one, FILE) for one in files.get("exclude") or [])
 
 
 def _events(policy: dict[str, Any]) -> list[list[str]]:
@@ -122,7 +168,7 @@ def _events(policy: dict[str, Any]) -> list[list[str]]:
 
 def _narrow(policy: dict[str, Any]) -> bool:
     """This one file, this one event, and nothing else."""
-    return (policy.get("conditions") or {}).get("workflow_path") == ONE_FILE and len(policy.get("rules") or []) == 1 and _events(policy) == [[EVENT]]
+    return _files(policy) == ONE_FILE and len(policy.get("rules") or []) == 1 and _events(policy) == [[EVENT]]
 
 
 def _own(policy: dict[str, Any]) -> bool:
@@ -232,22 +278,89 @@ class GitHub:
                 break
         return out
 
-    def policy_problems(self) -> tuple[list[str], datetime]:
-        """(why no policy lets the check start, and since when the ones stand that do). A run has to pass each policy that is about its file."""
-        out, since, mine = [], [], False
+    def _read(self) -> Gate:
+        """What the policies say. A run has to pass each policy that is about its file."""
+        out, asleep, mine, allowed = Gate(), None, False, False
         for one in self._policies():
-            name, active = " ".join(str(one.get("name")).split())[:80], one.get("enforcement") == "active"
-            if _own(one) and not (active and _narrow(one)):
-                mine = True
-                out.append(f'the policy "{name}" is there and ' + ("is not active" if _narrow(one) else f"is not for {FILE} alone and {EVENT} alone. Put it right by hand, or delete it"))
-            elif active and _events(one) and _covers(one):
-                if all(EVENT in some for some in _events(one)):
-                    since.append(_time(one.get("updated_at") or one.get("created_at")))
-                else:
-                    out.append(f'the policy "{name}" is about {FILE} too and does not allow {EVENT}. A run has to pass both: allow the event there, or take this file out of its target')
-        if not since and not mine:
-            out.insert(0, f"no policy for Actions allows {EVENT} for {FILE}, and without one GitHub does not start it in a public repository")
-        return out, max(since, default=LONG_AGO)
+            if one.get("enforcement") != "active":
+                asleep = one if _own(one) else asleep
+                continue
+            # Of every policy, also of one that seems to be about something else: nobody has tried how GitHub reads a pattern of a path.
+            out.since = max(out.since, _time(one.get("updated_at") or one.get("created_at")))
+            if "rules" not in one:
+                out.perhaps = True
+                continue
+            name, events, about = f'the policy "{" ".join(str(one.get("name")).split())[:80]}"', _events(one), [file for file, _ in NEEDED if _covers(one, file)]
+            lacks = {file: event for file, event in NEEDED if file in about and not all(event in some for some in events)}
+            allows = bool(events) and all(EVENT in some for some in events)
+            out.perhaps = out.perhaps or allows and _perhaps(one)
+            if allows and FILE in about:
+                allowed = True
+                if CI in lacks:
+                    out.ci.append(f"{name} is about {CI} too and allows no {lacks[CI]}, so GitHub does not start that workflow. Give the policy the one file {FILE} as target")
+                elif [PurePosixPath(path).name for path in _files(one).get("include") or []] != [PurePosixPath(FILE).name]:
+                    out.notes.append(f"{name} allows {EVENT} for other workflows too. Give it the one file {FILE} as target")
+            else:
+                for file, event in lacks.items():
+                    (out.main if file == FILE else out.ci).append(f"{name} is about {file} and does not allow {event}. A run has to pass each policy: take this file out of its target, or allow the event there")
+                if _own(one):
+                    mine = True
+                    if FILE not in about:
+                        out.main.append(f"{name} is there and is not for {FILE}. Put it right by hand, or delete it")
+            kinds = {str(rule.get("type")) for rule in one.get("rules") or []} if about else set()
+            if ACTORS in kinds:
+                out.some.append(f"{name} lets only some accounts start {' and '.join(about)}. For every other account the check never comes, and a rule that demands it shuts main for them. Take \"Restrict actors\" out of the policy")
+            if other := sorted(kinds - {ACTORS, ONE_EVENT["type"]}):
+                out.notes.append(f"{name} is about {' and '.join(about)} and holds something that this program does not judge: {', '.join(other)[:80]}")
+        if allowed:
+            out.notes += [f'a second policy "{POLICY}" is there and is not active. It does nothing, and you can delete it'] if asleep else []
+        elif self._private():
+            out.perhaps = True
+            out.notes.append(f"the repository is private, and there GitHub does not block {EVENT}. Make the policy before you make it public")
+        else:
+            out.none = True
+            if asleep:
+                out.main.append(f'the policy "{POLICY}" is there and ' + ("is not active" if _narrow(asleep) else f"is not for {FILE} alone and {EVENT} alone. Put it right by hand, or delete it"))
+            elif not mine:
+                out.main.insert(0, f"no policy for Actions allows {EVENT} for {FILE}, and without one GitHub does not start it in a public repository")
+        return out
+
+    def _private(self) -> bool:
+        try:
+            return (self.ask("") or {}).get("private") is True
+        except Unanswered:
+            return False
+
+    def gate(self, every: bool = True) -> Gate:
+        """every: whether the checks of ci have to be seen too. A rule that is there is looked at for the check from main alone, because a pull
+        request with a conflict has no checks of ci."""
+        try:
+            out = self._read()
+        except Unanswered as exc:
+            out = Gate(refused=str(exc))
+        try:
+            last = out.last = self.newest_try()
+            out.came = last is not None and last.at > out.since and last.state == "ran"
+            if last and out.came:
+                ci = self.newest_try(last.sha, CI, "pull_request")
+                out.absent = [name for name in OF_CI if not ci or ci.at <= out.since or name not in ci.jobs]
+        except Unanswered as exc:
+            out.came, out.unseen = False, f"the runs of the check cannot be read ({exc})"
+            return out
+        absent = f"these did not come to the newest pull request since the policies are as they are: {', '.join(out.absent)}" if out.absent else ""
+        if last is None or last.at <= out.since:
+            out.unseen = "no pull request has started it since the policies are as they are"
+        elif not out.came:
+            out.unseen = f"GitHub ended the newest run of it before it began ({last.page}). Settings, Actions, Policy insights says why" if last.state == "blocked" else "the newest run of it is not finished"
+        elif every:
+            out.unseen = absent
+        elif absent and not out.ci:
+            out.notes.append(f"{absent}. A pull request with a conflict has none of them. Without one, Settings, Actions, Policy insights says why")
+        if out.came and out.perhaps:
+            out.notes, out.main, out.none = out.notes + out.main, [], False
+        if out.came and not absent:
+            out.notes, out.ci = out.notes + out.ci, []
+        return out
 
     def make_policy(self) -> None:
         """Our one policy. It is made asleep, read again, and woken only when GitHub has kept the one file: a policy for all files would stop every
@@ -260,9 +373,10 @@ class GitHub:
         if _narrow(mine) and mine.get("enforcement") != "active":
             self.ask(f"actions/policies/{mine['id']}", "PUT", {**whole, "enforcement": "active"}, VERSION)
 
-    def newest_try(self, sha: str = "") -> Try | None:
-        """What became of the check at the newest pull request, or at this commit. Everybody may read it, also a session that may not see the policies."""
-        found = self.ask(f"actions/workflows/{PurePosixPath(FILE).name}/runs?event={EVENT}&per_page=20{f'&head_sha={sha}' if sha else ''}").get("workflow_runs") or []
+    def newest_try(self, sha: str = "", file: str = FILE, event: str = EVENT) -> Try | None:
+        """What became of a workflow at the newest pull request, or at this commit. Everybody may read it, also a session that may not see the policies.
+        The event counts: ci can be started by hand at the same commit, and its checks have the same names then."""
+        found = self.ask(f"actions/workflows/{PurePosixPath(file).name}/runs?event={event}&per_page=20{f'&head_sha={sha}' if sha else ''}").get("workflow_runs") or []
         if not found:
             return None
         run = max(found, key=lambda one: (_time(one.get("created_at")), one["id"]))
@@ -272,37 +386,20 @@ class GitHub:
             state = "ran"
         elif not jobs and run.get("status") == "completed" and run.get("conclusion") in ("startup_failure", "failure"):
             state = "blocked"
-        return Try(str(run.get("head_sha")), _time(run.get("created_at")), state)
-
-    def unseen(self, since: datetime, wanted: tuple[str, ...] = WANTED) -> str:
-        """Why it is not proven that these checks come, "" when all of them were there at one pull request after this time."""
-        last = self.newest_try()
-        if last is None or last.at <= since:
-            return "no pull request has started it since the policy stands"
-        if last.state != "ran":
-            return "GitHub ended the newest run of it before it began, although the policy stands. Settings, Policy insights says why" if last.state == "blocked" else "the newest run of it is not finished"
-        absent = self.checks(last.sha, wanted).missing
-        return f"at the newest pull request these are not there yet: {', '.join(absent)}" if absent else ""
+        return Try(str(run.get("head_sha")), _time(run.get("created_at")), state, [str(job.get("name")) for job in jobs], f"https://github.com/{self.repo}/actions/runs/{int(run['id'])}")
 
     def starts(self) -> tuple[bool | None, str]:
-        """Whether GitHub starts the check from the default branch. None: nobody knows. A session in the cloud may be refused when it asks for the
-        policies. Then the newest run of the check says it, and no answer is no "missing"."""
-        try:
-            lacks, since = self.policy_problems()
-            if lacks:
-                return False, "; ".join(lacks)
-            closed = ""
-        except Unanswered as exc:
-            since, closed = LONG_AGO, f"this session may not read the policies for Actions ({exc}), and "
-        try:
-            last = self.newest_try()
-        except Unanswered as exc:
-            return None, f"{closed}the runs of the check cannot be read ({exc})"
-        if last and last.at > since and last.state == "ran":
-            return True, "it came to the newest pull request"
-        if last and last.at > since and last.state == "blocked":
-            return False, "GitHub ended its newest run before it began"
-        return None, closed + "no pull request has shown it yet"
+        """Whether GitHub starts the checks. None: nobody knows. A session in the cloud may be refused when it asks for the policies. Then the newest
+        run of the check says it, and one that was blocked says nothing about a policy that was made since."""
+        gate = self.gate(False)
+        blocked = gate.last is not None and gate.last.state == "blocked"
+        if gate.stops:
+            return False, "; ".join(gate.stops)
+        if gate.came:
+            return True, "; but ".join(["it came to the newest pull request", *gate.some])
+        if gate.refused:
+            return None, f"this session may not read the policies for Actions ({gate.refused}), and {gate.unseen}" + (". A policy that was made since is not seen here" if blocked else "")
+        return False if blocked and gate.last and gate.last.at > gate.since else None, gate.unseen
 
     # --- the rule of the branch ---------------------------------------------------------
 
@@ -328,11 +425,15 @@ class GitHub:
             out.append("main can be overwritten by force")
         return out
 
+    def rule_there(self) -> str:
+        """How our rule stands, "" when it is not there. Among the rules of the branch GitHub shows none that is put to Disabled."""
+        return next((str(one.get("enforcement")) for one in self._pages("rulesets") if one.get("name") == RULE), "")
+
     def make_rule(self, wanted: tuple[str, ...] = WANTED) -> str:
         """One rule for the default branch, for both ways: for the run and for a person. Nobody passes it, the owner neither. So every check in it
         has to be one that comes: publish.rule looks for that before."""
         made = self.ask("rulesets", "POST", {
-            "name": "main through a pull request with green checks", "target": "branch", "enforcement": "active", "bypass_actors": [],
+            "name": RULE, "target": "branch", "enforcement": "active", "bypass_actors": [],
             "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
             "rules": [
                 {"type": "deletion"}, {"type": "non_fast_forward"},
@@ -347,4 +448,4 @@ class GitHub:
         return [one for one in self._pages(f"issues?state=open&labels={quote(label)}") if "pull_request" not in one]
 
 
-__all__ = ["GitHub", "Unanswered", "Checks", "WANTED", "FROM_MAIN", "FILE", "EVENT", "POLICY", "name_of"]
+__all__ = ["GitHub", "Unanswered", "Checks", "WANTED", "FROM_MAIN", "FILE", "EVENT", "POLICY", "RULE", "name_of"]
