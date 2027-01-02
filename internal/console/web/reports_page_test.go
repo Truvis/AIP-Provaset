@@ -531,7 +531,8 @@ func TestOldReportAddresses(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	web := machineOf("web-01")
 	for from, to := range map[string]string{
-		"/reports/new": "/reports", "/reports/new?type=executive": "/reports?type=management", "/reports/new?type=technical&machine=" + web: "/reports?on=machine%3A" + web + "&type=machine", "/reports/new?type=closed": "/reports?type=proof",
+		"/reports/new": "/reports", "/reports/new?type=executive": "/reports?type=management", "/reports/new?type=technical&machine=" + web: "/reports?on=machine%3A" + web + "&type=machine", "/reports/draft?type=technical&machine=web-01": "/reports?on=machine%3A" + web + "&type=machine", "/reports/draft?type=technical&machine=gone-99": "/reports?type=machine",
+		"/reports/new?type=closed": "/reports?type=proof",
 		"/reports/new?type=remediation&owner=Web": "/reports?on=owner%3AWeb&type=work", "/reports/new?type=changes": "/reports", "/reports/new?template=" + demo.ID("template", "Board, one page"): "/reports?type=template%3A" + demo.ID("template", "Board, one page"),
 		"/reports/builder?report=abc": "/reports?type=again%3Aabc", "/reports/new?plan=" + demo.ID("plan", "Fixes by owner"): "/reports/plans/" + demo.ID("plan", "Fixes by owner"), "/reports/basket": "/reports", "/reports/plans": "/reports#plans", "/settings/reports": "/settings/reports/brands",
 		"/reports/new?type=brief&cve=CVE-2024-6387": "/reports?for=CVE-2024-6387&type=cve",
