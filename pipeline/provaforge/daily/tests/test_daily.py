@@ -346,7 +346,7 @@ def test_an_image_is_loaded_and_not_only_the_front_door_asked():
 def test_the_hosts_for_the_cloud_environment():
     hosts = preflight.hosts()
     assert {url.split("/")[2] for url in preflight.HOSTS} <= set(hosts)
-    assert {"snapshot.debian.org", "repo.mongodb.org", "api.launchpad.net", "gitlab.com", "manpages.debian.org", "httpd.apache.org", "production.cloudfront.docker.com", "archive.ubuntu.com", "security.ubuntu.com", "old-releases.ubuntu.com", "ghcr.io", "api.github.com"} <= set(hosts)
+    assert {"snapshot.debian.org", "repo.mongodb.org", "api.launchpad.net", "gitlab.com", "manpages.debian.org", "httpd.apache.org", "production.cloudfront.docker.com", "archive.ubuntu.com", "security.ubuntu.com", "old-releases.ubuntu.com", "ghcr.io", "pkg-containers.githubusercontent.com", "api.github.com"} <= set(hosts)
     assert all("/" not in h and "*" not in h and "." in h for h in hosts)
     from provaforge.config import host_is_denied
 

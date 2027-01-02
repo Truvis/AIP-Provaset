@@ -28,6 +28,9 @@ ATTEMPTS = 6  # of the attacker of a test, half of them or more on a machine who
 ANSWERS = ("open", "shut", "not_checked")
 
 
+LAYERS = {"ghcr.io": "pkg-containers.githubusercontent.com"}  # from where a registry gives the layers of its images, when that is another host
+
+
 @lru_cache(maxsize=1)
 def known() -> dict[str, dict[str, str]]:
     return {one["id"]: one for one in yaml.safe_load((HERE / "doors.yaml").read_text(encoding="utf-8"))["doors"]}
@@ -36,7 +39,7 @@ def known() -> dict[str, dict[str, str]]:
 def hosts() -> list[str]:
     """From where the programs come, for the network of a cloud environment."""
     out = {get.removeprefix("https://").split("/")[0] for one in known().values() if (get := one.get("get", "")) and get != "debian"}
-    return sorted(host for host in out if host != "docker.io")
+    return sorted({host for host in out if host != "docker.io"} | {LAYERS[host] for host in out & LAYERS.keys()})
 
 
 @lru_cache(maxsize=1)
