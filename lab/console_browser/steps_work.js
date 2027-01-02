@@ -78,11 +78,13 @@ const steps = {
     await p.tab.keyboard.press("/");
     await p.tab.keyboard.type("openss"); await p.tab.waitForSelector(".sug a"); await p.view("search-suggest", { full: false });
     ok(/OpenSSH is out of date/.test(await p.text(".sug")), "the list below the field has what somebody begins to type", await p.text(".sug"));
+    const cut = await p.tab.evaluate(() => [...document.querySelectorAll(".sug a b")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
+    ok(!cut.length, "and each name is whole", cut);
     await p.tab.locator(".find input").fill(CVE.toLowerCase());
     await Promise.all([p.tab.waitForURL(new RegExp("/cve/" + CVE)), p.tab.keyboard.press("Enter")]);
     await p.look();
     ok(/machines have it/.test(await p.text()), "a CVE leads to its answer for every machine", (await p.text()).slice(0, 300));
-    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /OpenSSL is out of date/], ["sshd", /sshd|OpenSSH/i], ["22", /22/], ["Web team", /web-0\d/], ["discovery", /Discovery/], ["host keys", /[Hh]ost keys|Logins and keys/], ["nothing-has-this-name", /Nothing has this name/]]) {
+    for (const [q, want] of [["web-0", /web-01/], [`${NET}.23`, /db-replica-01/], ["openssl", /OpenSSL is out of date/], ["sshd", /sshd|OpenSSH/i], ["22", /22/], ["Web team", /Owners and tags[\s\S]*Web team\s+\d+ machines/], ["discovery", /Discovery/], ["host keys", /[Hh]ost keys|Logins and keys/], ["nothing-has-this-name", /Nothing has this name/]]) {
       await p.go(`/search?q=${encodeURIComponent(q)}`);
       await p.view("search-" + q.replace(/\W+/g, "-"));
       ok(want.test(await p.text()), `the search for ${q}`, (await p.text()).slice(0, 300));
@@ -100,7 +102,7 @@ const steps = {
     await p.press("Show what changes");
     await p.shot("due-dates-preview", { full: true });
     ok(/Nothing is saved yet/.test(await p.text("main .result")), "what would change comes first", await p.text("main .result"));
-    await p.go("/vulnerabilities"); ok(await p.tab.locator("main .t-v .right:not(:has(.none))").count() === 1, "and nothing has changed yet: one date stands there, which a person has set", await p.text("main .t-v"));
+    await p.go("/vulnerabilities"); ok(await p.tab.locator("main .t-v .right:not(:has(.none))").count() === 0, "and nothing has changed yet", await p.text("main .t-v"));
     await p.go("/settings/due-dates"); await p.tab.selectOption("main [name=critical-all]", "7");
     await p.press("Switch on");
     if (await p.tab.locator("main input[type=password]").count()) { await p.tab.locator("main input[type=password]").first().fill(state.passwords[p.name]); await p.click("main .btn.main"); }
@@ -117,7 +119,7 @@ const steps = {
   async exports({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
     const fix = await toFix(p), waits = number(await p.text("main .head .sub"), /([\d,]+) waits?\b/) || 0;
-    await p.go("/machines", { look: false }); const machines = number(await p.text("main .foot .count"), /of ([\d,]+)/) ?? await p.tab.locator("main .ml tbody tr").count();
+    await p.go("/machines", { look: false }); const machines = await p.tab.locator("main .ml tbody tr").count();
     await p.go("/reports?type=data"); await p.shot("report-data", { full: true });
     const dir = lab.fresh("exports");
     for (const format of ["csv", "xlsx"]) {

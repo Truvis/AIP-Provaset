@@ -49,6 +49,10 @@ func TestSearch(t *testing.T) {
 	if strings.Contains(part.Body, "<nav") || !strings.Contains(part.Body, `<symbol id="i-`) {
 		t.Error("the suggestions are a whole page, or have no icons")
 	}
+	// The first column of each row is its icon. Without one the name stands in 18 pixels.
+	if rows := regexp.MustCompile(`<a href="[^"]*">(<[^>]*>)`).FindAllStringSubmatch(part.Body, -1); len(rows) < 5 || slices.ContainsFunc(rows, func(m []string) bool { return !strings.HasPrefix(m[1], "<svg") }) {
+		t.Errorf("a row has no icon: %q", rows)
+	}
 	v.as("l.costa")
 	v.get("/search?q=stop").has(t, 200).hasNot(t, "Stop all scans")
 	v.get("/search?q=audit").has(t, 200).hasNot(t, "Audit log")

@@ -66,6 +66,7 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.keyboard.press("/"); await v.tab.keyboard.type("openssh"); await v.tab.waitForSelector(".sug a");
   const groups = await v.texts(".sug h3");
   ok(groups.includes("Vulnerabilities") && groups.includes("Programs"), "suggestions in groups: " + groups);
+  const cut = await v.tab.evaluate(() => [...document.querySelectorAll(".sug a b")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)); ok(!cut.length, "and each name is whole " + cut);
   await v.tab.keyboard.press("ArrowDown");
   ok(await v.tab.getAttribute(".find input", "aria-activedescendant") === "sug-0", "an arrow key chooses one");
   await v.tab.keyboard.press("Escape"); ok(!(await v.seen(".sug")), "Escape closes them");
