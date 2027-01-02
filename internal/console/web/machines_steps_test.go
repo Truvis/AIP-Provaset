@@ -83,6 +83,8 @@ func TestWhatRunsInTheCheck(t *testing.T) {
 		text    string
 	}{
 		"all hidden":              {user, []core.AccessSource{pkg, {Fact: "proc", Read: true, N: 1}, {Fact: "listeners", Read: true, N: 10, Hidden: 10}}, "q", "10 ports. Only root sees their programs"},
+		"and a start":             {user, []core.AccessSource{pkg, {Fact: "instances.sshd"}, {Fact: "listeners", Read: true, N: 2, Hidden: 2}}, "q", "2 ports. Only root sees their programs"},
+		"a start alone":           {user, []core.AccessSource{pkg, {Fact: "instances.sshd"}, {Fact: "listeners", Read: true, N: 2}}, "q", "How sshd is started could not be read"},
 		"some hidden":             {user, []core.AccessSource{pkg, {Fact: "listeners", Read: true, N: 10, Hidden: 3}}, "q", "10 ports. Only root sees the programs of 3"},
 		"one":                     {user, []core.AccessSource{pkg, {Fact: "listeners", Read: true, N: 1, Hidden: 1}}, "q", "1 port. Only root sees its program"},
 		"nothing hidden":          {user, []core.AccessSource{pkg, {Fact: "listeners", Read: true, N: 2}}, "d", "2 ports"},

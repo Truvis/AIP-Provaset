@@ -902,12 +902,12 @@ func readsOf(m core.Machine, result core.AccessResult) []addRead {
 		switch {
 		case head == "Login":
 			y.Text = core.Visible(m.Account(), 60)
-		case len(g.not) > 0:
-			y.Class, y.Icon, y.Text = "q", "c-q", someNames(g.not, 2)+" could not be opened"
-		case head == "What runs" && len(g.said) == 0: // a tick needs the list that the page of the machine will have
-			y.Class, y.Icon, y.Text = "q", "c-q", "The open ports could not be read"
 		case g.hidden > 0 && m.Account() != "root": // root is told all, and what is left has no program
 			y.Class, y.Icon, y.Text = "q", "c-q", count(g.ports, "port", "ports")+". "+onlyRootSees(g.hidden, g.ports)
+		case len(g.not) > 0:
+			y.Class, y.Icon, y.Text = "q", "c-q", someNames(g.not, 2)+map[bool]string{true: " could not be read", false: " could not be opened"}[head == "What runs"]
+		case head == "What runs" && len(g.said) == 0: // a tick needs the list that the page of the machine will have
+			y.Class, y.Icon, y.Text = "q", "c-q", "The open ports could not be read"
 		case !g.any:
 			y.Class, y.Icon, y.Text = "", "dash", "Nothing was asked"
 		case head == "Settings":

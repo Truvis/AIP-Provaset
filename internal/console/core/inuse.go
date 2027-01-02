@@ -255,7 +255,7 @@ func CompareContents(before, now *MachineContents) *ContentsChanges {
 			if change.Step = ContentsCame; !alike {
 				continue
 			}
-		case now.Old && !now.Gone && !was.Old: // what is installed is not what runs
+		case now.Old && !now.Gone && (!was.Old || now.OldFile && !was.OldFile): // what is installed is not what runs
 			if change.Step = ContentsWaits; now.OldFile {
 				change.From = was.Version
 			}

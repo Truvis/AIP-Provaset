@@ -54,7 +54,7 @@ func FactTitle(name string) string {
 		if of, other := strings.CutSuffix(program, ".complete"); other {
 			return "Whether another " + Visible(of, 60) + " runs"
 		}
-		return "Where " + Visible(program, 60) + " is started"
+		return "How " + Visible(program, 60) + " is started"
 	}
 	file, ok := FactFile(name)
 	if !ok {

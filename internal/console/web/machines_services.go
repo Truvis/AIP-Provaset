@@ -360,7 +360,7 @@ func (page *machineServicesPage) restart(inv *model.Inventory, kernel bool) {
 		c := newCommand("sudo reboot")
 		page.Command = &c
 		if page.Restart.Lead = "Restart the machine"; len(plan.Loose) == 0 {
-			page.Restart.Text = sentence(someNames(names, 3)) + " still " + plural(len(names), "runs", "run") + " from before an update."
+			page.Restart.Text = "Still from before an update: " + someNames(names, 3) + "."
 		} else {
 			page.Left = leftToRestart(core.RestartPlan{Loose: plan.Loose})
 		}

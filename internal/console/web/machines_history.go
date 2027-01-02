@@ -181,6 +181,8 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 	}
 	var fresh, gone int
 	var lines []historyLine
+	things = slices.Clone(things) // of two that are as severe, the one with more CVEs comes first
+	slices.SortStableFunc(things, func(a, b core.ThingChange) int { return b.CVEs - a.CVEs })
 	for _, c := range things {
 		l := historyLine{at: at, Href: vulnHrefOn(c.Key, x.Target.Machine.ID), Link: "Open"}
 		cves := count(c.CVEs, "CVE", "CVEs")
