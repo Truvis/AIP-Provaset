@@ -212,7 +212,8 @@ func TestPDFProperties(t *testing.T) {
 			t.Fatalf("%s: %d of %d bytes are no compressed data", size, len(names), len(data))
 		}
 		for _, bad := range []string{"/JavaScript", "/JS", "/Launch", "/OpenAction", "/EmbeddedFile", "/AcroForm"} {
-			if bytes.Contains(names, []byte(bad)) {
+			// The name of a font begins with six letters, which can be JSKWQA.
+			if regexp.MustCompile(bad + `(?:[^A-Za-z]|$)`).Match(names) {
 				t.Errorf("the PDF has %s", bad)
 			}
 		}
