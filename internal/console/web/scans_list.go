@@ -29,7 +29,6 @@ type scansPage struct {
 
 	MayStart, MayStop bool
 	Stopped           bool // nothing starts
-	AskZone           bool
 }
 
 // scanLine is a scan or a plan in the list.
@@ -83,9 +82,10 @@ const (
 // The states of the list. A plan has one of them alone.
 var scanStates = [][2]string{{"plan", "Planned"}, {"done", "Done"}, {"not", "Not all scanned"}, {"stop", "Stopped"}}
 
+// statesOf are the states behind a choice. "Not all scanned" is none of them: whatever ended
+// without having read every machine is in it, as the words below the number of machines say.
 var statesOf = map[string][]core.ScanState{
 	"done": {core.ScanCompleted, core.ScanCompletedWithErrors},
-	"not":  {core.ScanCompletedWithErrors, core.ScanFailed, core.ScanInterrupted},
 	"stop": {core.ScanCancelled},
 }
 
@@ -141,6 +141,7 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 					}
 				}
 			}
+			f.NotAll = slices.Contains(q["st"], "not")
 			plans = slices.Contains(q["st"], "plan")
 		case "plan", "machine":
 			if !core.ValidID(values[0]) {
@@ -152,11 +153,11 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	f.ScheduleID, f.MachineID = q.Get("plan"), q.Get("machine")
-	done := len(f.States) > 0 || len(q["st"]) == 0
-	if len(f.States) == 0 {
+	done := len(f.States) > 0 || f.NotAll || len(q["st"]) == 0
+	if len(f.States) == 0 && !f.NotAll {
 		f.States = endedStates
 	}
-	page := scansPage{MayStart: p.Roles.Has(core.RoleOperator), AskZone: askZone(r)}
+	page := scansPage{MayStart: p.Roles.Has(core.RoleOperator)}
 	names, schedules, err := s.scheduleNames(ctx, r)
 	if err != nil {
 		return err
@@ -166,7 +167,8 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	page.Stopped = stop != nil
-	if err := s.scansNow(ctx, r, &page, names); err != nil {
+	// What runs is in none of the states of the filter.
+	if err := s.scansNow(ctx, r, &page, names, f, len(q["st"]) == 0); err != nil {
 		return err
 	}
 
@@ -179,7 +181,7 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 			}
 		}
 	}
-	total, n := len(rows), pageNumber(r.URL.Query())
+	total := len(rows)
 	if done {
 		count, err := services.Scans.Count(ctx, p, f)
 		if err != nil {
@@ -187,6 +189,7 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 		}
 		total += count
 	}
+	n := min(pageNumber(r.URL.Query()), lastPage(scansOnPage, total))
 	from := (n - 1) * scansOnPage
 	shown := rows[min(from, len(rows)):min(from+scansOnPage, len(rows))]
 	if left := scansOnPage - len(shown); done && left > 0 {
@@ -216,11 +219,14 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 	if total > scansOnPage {
 		page.Foot = here.pageOf(n, scansOnPage, len(shown), total)
 	}
-	if len(shown) == 0 && (len(q) > 0 || n > 1) {
+	if len(shown) == 0 && len(q) > 0 && len(page.Runs) == 0 {
 		page.Nothing = "/scans"
 	}
 	return s.Render(w, r, http.StatusOK, "scans", "Scans", page)
 }
+
+// lastPage is the number of the last page of a list. An address behind the end shows it.
+func lastPage(size, total int) int { return max(1, (total+size-1)/size) }
 
 // scansFrom are some scans of a list, from a place on.
 func (s *Server) scansFrom(ctx context.Context, r *Request, f core.ScanFilter, from, n int) ([]core.Scan, error) {
@@ -361,10 +367,20 @@ func scanPlanLine(r *Request, x core.Schedule, stopped bool) scanLine {
 	case stopped:
 		line.Start = "Waits"
 	}
-	if !x.SkippedAt.IsZero() {
-		line.Late = "Did not start " + whenIn(r.Now, x.SkippedAt) + ": " + lowerFirst(core.Visible(x.SkipReason, 200))
-	}
+	line.Late = scanMissed(r.Now, x)
 	return line
+}
+
+// scanMissed says that a plan did not start at its last time, and why, "" when it did.
+func scanMissed(now time.Time, x core.Schedule) string {
+	if x.SkippedAt.IsZero() {
+		return ""
+	}
+	why := x.SkipReason
+	if strings.HasPrefix(why, "Everything is stopped") { // an older version wrote the sentence of the stop down
+		why = core.SkippedByStop
+	}
+	return "Did not start " + whenIn(now, x.SkippedAt) + ": " + lowerFirst(strings.TrimSuffix(core.Visible(why, 200), "."))
 }
 
 func (s *Server) scanLine(ctx context.Context, r *Request, x core.Scan, plan string) (scanLine, error) {
@@ -378,10 +394,14 @@ func (s *Server) scanLine(ctx context.Context, r *Request, x core.Scan, plan str
 	if err != nil {
 		return line, err
 	}
+	// A machine with which nothing could be compared is no good news, and nobody reads a zero
+	// when nobody has looked.
 	if line.Read = num(read); read < x.Machines {
 		line.Good, line.Not = false, num(x.Machines-read)+" not scanned"
+	} else if n := read - x.MachinesCompared; n > 0 {
+		line.Good, line.Not = false, num(n)+" not compared"
 	}
-	if x.Things != nil && read > 0 {
+	if x.Things != nil && x.MachinesCompared > 0 {
 		line.New, line.Fixed = num(x.Things.New), num(x.Things.Fixed)
 	}
 	if !x.StartedAt.IsZero() && read > 0 {
@@ -424,9 +444,19 @@ func scanBegan(x core.Scan) time.Time { return cmp.Or(x.StartedAt, x.CreatedAt) 
 
 // ---------- what runs ----------
 
-// scansNow are the scans that run or wait, the oldest first.
-func (s *Server) scansNow(ctx context.Context, r *Request, page *scansPage, names map[string]string) error {
+// scansNow are the scans that run or wait, the oldest first. A list of one plan or of one
+// machine shows those of it alone, and the stop ends all of them everywhere.
+func (s *Server) scansNow(ctx context.Context, r *Request, page *scansPage, names map[string]string, f core.ScanFilter, shown bool) error {
 	active := core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanQueued, core.ScanRunning}}
+	all, err := s.opts.Services.Scans.Count(ctx, r.Principal, active)
+	if err != nil {
+		return err
+	}
+	page.MayStop = all > 0 && r.Principal.Roles.Has(core.RoleOperator)
+	if !shown || all == 0 {
+		return nil
+	}
+	active.ScheduleID, active.MachineID = f.ScheduleID, f.MachineID
 	list, err := everything(ctx, func(ctx context.Context, p core.Page) (core.List[core.Scan], error) {
 		return s.opts.Services.Scans.List(ctx, r.Principal, active, p)
 	}, core.MaxPageSize)
@@ -444,9 +474,19 @@ func (s *Server) scansNow(ctx context.Context, r *Request, page *scansPage, name
 		page.Runs = append(page.Runs, card)
 	}
 	if n := len(list) - runsShown; n > 0 {
-		page.More = count(n, "more scan waits", "more scans wait")
+		waits := 0
+		for _, x := range list[runsShown:] {
+			waits += btoi(x.State == core.ScanQueued)
+		}
+		switch waits {
+		case n:
+			page.More = count(n, "more scan waits", "more scans wait")
+		case 0:
+			page.More = count(n, "more scan runs", "more scans run")
+		default:
+			page.More = count(n-waits, "more scan runs", "more scans run") + ", " + plural(waits, "1 waits", "%s wait")
+		}
 	}
-	page.MayStop = len(list) > 0 && r.Principal.Roles.Has(core.RoleOperator)
 	return nil
 }
 
@@ -526,6 +566,9 @@ func newTile(t core.ScanTarget) runTile {
 		if t.Things != nil && !t.VersionState.Blind() {
 			scale := newScale(t.Things.Severities, "")
 			x.Scale = &scale
+			if t.Things.Waiting > 0 && t.Things.Severities.Total() == 0 {
+				x.Words = waitNote(t.Things.Waiting)
+			}
 		} else if t.VersionState.Blind() {
 			x.Pill = "Not compared"
 		}
@@ -554,6 +597,19 @@ func notRead(x core.ScanState, t core.ScanTarget) string {
 
 // ---------- the first step ----------
 
+// allPaused is the place of numbers while nothing may be scanned. Nobody has to add anything.
+func allPaused(icon string) *Empty {
+	return &Empty{Icon: icon, Head: "The scans of all machines are paused", Actions: []Button{{Href: "/machines", Text: "Open the machines", Icon: "machines"}}}
+}
+
+func (s *Server) pausedMachines(ctx context.Context, r *Request) (n int, err error) {
+	counts, err := s.opts.Services.Machines.Count(ctx, r.Principal, core.MachineFilter{Enabled: new(false)}, core.GroupTrouble)
+	for _, c := range counts {
+		n += c.Machines
+	}
+	return n, err
+}
+
 // noScans is the page before the first scan and the first plan.
 func (s *Server) noScans(ctx context.Context, r *Request) (*Empty, error) {
 	counts, err := s.opts.Services.Machines.Count(ctx, r.Principal, core.MachineFilter{Enabled: new(true)}, core.GroupTrouble)
@@ -569,6 +625,13 @@ func (s *Server) noScans(ctx context.Context, r *Request) (*Empty, error) {
 	may := r.Principal.Roles.Has(core.RoleOperator)
 	out := &Empty{Icon: "scans", Head: "No machine yet"}
 	if total == 0 {
+		paused, err := s.pausedMachines(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if paused > 0 {
+			return allPaused("scans"), nil
+		}
 		if may {
 			out.Actions = []Button{{Href: "/machines/new", Text: "Add a machine", Icon: "plus", Main: true}}
 		}

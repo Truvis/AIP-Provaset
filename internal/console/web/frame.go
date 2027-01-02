@@ -258,10 +258,10 @@ func stateBands(state *core.DataState, now time.Time) (out []Band) {
 		out = append(out, Band{Icon: "alert", Lead: "The detection content is " + age(now, state.ContentAt) + " old", Text: "What became known since then is not found.", Href: "/settings/content", Link: "Get new content"})
 	}
 	if c := state.Clock; !c.Now.IsZero() {
-		b := Band{Icon: "clock", Lead: "The clock of this server is wrong, or it was", Text: "It shows " + longDay(c.Now) + ", " + c.Now.UTC().Format("15:04") + ", and something here is from " + longDay(c.Other) + ", " + c.Other.UTC().Format("15:04") + "."}
+		b := Band{Icon: "clock", Lead: "The clock of this server is wrong, or it was", Text: "It shows " + clockOf(now, c.Now, "2 January 2006, 15:04") + ", and something here is from " + clockOf(now, c.Other, "2 January 2006, 15:04") + "."}
 		if c.Jump {
 			b.Lead = "The clock of this server went on by " + age(c.Now, c.Other) + " while nothing ran here"
-			b.Text = "The last sign of this console is from " + longDay(c.Other) + ", " + c.Other.UTC().Format("15:04") + "."
+			b.Text = "The last sign of this console is from " + clockOf(now, c.Other, "2 January 2006, 15:04") + "."
 		}
 		out = append(out, b)
 	}

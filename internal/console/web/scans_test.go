@@ -243,7 +243,7 @@ func TestNewScan(t *testing.T) {
 	}{
 		{with("m", "some"), []string{"Nothing was started.", "Choose at least one machine."}},
 		{with("m", "tag"), []string{"Choose at least one tag."}},
-		{with("m", "tag", "tag", "no-such-tag"), []string{"There is no machine to scan."}},
+		{with("m", "tag", "tag", "no-such-tag"), []string{"There is no machine to scan"}},
 		{with("m", "nonsense"), []string{"Choose which machines are scanned."}},
 		{with("care", "reckless"), []string{"The care is careful, normal or thorough."}},
 		{with("s", "once", "day", "2026-12-24", "time", "22:00"), []string{"Nothing was planned.", "This time has passed. Choose a later one."}},
@@ -334,7 +334,7 @@ func TestScanThatRuns(t *testing.T) {
 	v.post(a.Path+"/stop", nil).has(t, 403)
 
 	v.as("j.hale")
-	end := v.post(a.Path+"/stop", nil).has(t, 200, "Stopped by J. Hale", "What was open on the machines still is.", "Scan the other 41", "0 of 41 machines")
+	end := v.post(a.Path+"/stop", nil).has(t, 200, "Stopped by J. Hale", "What was open on the machines still is.", "Scan again", "0 of 41 machines")
 	end.hasNot(t, "Nothing new", "New 0", "Fixed 0")
 	v.checkPage(end)
 	again := v.post("/scans", url.Values{"m": {"rest"}, "scan": {strings.Split(a.Path, "/")[2]}}).has(t, 200, "to go")
@@ -424,7 +424,7 @@ func TestScanThatIsOver(t *testing.T) {
 	a = v.get(v.scanOf("deploy 16")).has(t, 200, "No scan starts with old detection content", "What was open on the machines still is.", "0 of 7 machines", "By the API token Ticket sync")
 	a.hasNot(t, "Nothing new", "New 0", "Everything as a file", "Stopped") // nobody has stopped it
 	v.get(v.scanOf("stopped 24")).has(t, 200, "Stopped by M. Okafor, yesterday, 13:54", "11 of 41 machines were scanned before.", "Scan the other 30")
-	v.get(v.scanOf("office 23")).has(t, 200, "The time of the plan was over", "Last start23 December, 20:00")
+	v.get(v.scanOf("office 23")).has(t, 200, "The time of the plan was over", "No start after23 December, 20:00")
 	file := v.get(v.scanOf("nightly 25") + "/report")
 	if file.Status != 200 || !strings.HasPrefix(file.Header.Get("Content-Type"), "application/json") {
 		t.Errorf("the file: %d %s", file.Status, file.Header.Get("Content-Type"))

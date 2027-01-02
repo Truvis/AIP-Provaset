@@ -121,6 +121,9 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 			t.VersionState = mark.Versions.State
 			mark.Containers = core.ContainersOf(&out.report)
 			t.Containers = mark.Containers
+			if !t.VersionState.Blind() {
+				s.MachinesCompared++
+			}
 		}
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
@@ -309,8 +312,7 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	if err != nil {
 		return nil, err
 	}
-	t.Things = &core.TargetThings{MachineVulns: on}
-	t.Things.New, t.Things.Fixed = core.CountThings(things)
+	t.Things = &core.TargetThings{MachineVulns: on, ScanCount: core.CountThings(things)}
 	if t.EvaluatedSet, err = tx.SaveDetectionSet(ctx, result.Evaluated(r.content.entry)); err != nil {
 		return nil, err
 	}
@@ -574,7 +576,7 @@ func finalState(targets []core.ScanTarget) (core.ScanState, string) {
 	case left > 0:
 		return core.ScanFailed, "The window of the schedule was over before the first machine was started."
 	}
-	return core.ScanCancelled, "Every machine of this scan was stopped, deleted or switched off."
+	return core.ScanCancelled, "Every machine of this scan was stopped, deleted or paused."
 }
 
 // noticeLines bounds the lines of one notice.

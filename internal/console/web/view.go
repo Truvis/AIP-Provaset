@@ -188,7 +188,8 @@ func days(now, t time.Time) int {
 	return int(core.DayOf(t).Time().Sub(core.DayOf(now).Time()) / (24 * time.Hour))
 }
 
-// moment is a time in a sentence or a table.
+// moment is a time in a sentence or a table, in UTC. The pages from before design A have it
+// below a head that says so. A page of design A uses whenIn.
 func moment(now, t time.Time) string {
 	if t.IsZero() {
 		return "never"

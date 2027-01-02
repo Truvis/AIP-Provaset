@@ -671,7 +671,7 @@ func (s *VulnService) homeScan(ctx context.Context, r Reader, things map[Fix]*th
 	if err != nil {
 		return err
 	}
-	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: states[TargetCompleted]}
+	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: states[TargetCompleted], Compared: x.MachinesCompared}
 	if x.Machines == 1 {
 		targets, err := r.ScanTargets(ctx, x.ID, nil, Page{Limit: 1})
 		if err != nil {

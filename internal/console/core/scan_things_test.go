@@ -22,6 +22,7 @@ func TestThingsOfScan(t *testing.T) {
 	}
 	old, worse := finding("1", linux, model.LevelHigh, FindingOpen), finding("2", linux, model.LevelCritical, FindingOpen)
 	waits := finding("3", kind(linux, FixNone), model.LevelLow, FindingOpen)
+	more := finding("5", kind(linux, FixNone), model.LevelLow, FindingOpen)
 	redis := finding("4", setting, model.LevelCritical, FindingOpen)
 	for name, x := range map[string]struct {
 		before  []Finding
@@ -35,8 +36,17 @@ func TestThingsOfScan(t *testing.T) {
 		"one of two is gone":           {before: []Finding{old, worse}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2")}},
 		"all are gone": {before: []Finding{old, worse}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2"), to(worse, FindingResolved, CauseMachine, "2")},
 			want: []ScanThing{{Fix: linux, Gone: true, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "2", Cause: CauseMachine}}},
-		"the content took it back":     {before: []Finding{old}, changes: []FindingChange{to(old, FindingRetired, CauseContent, "1")}},
-		"what waits is still there":    {before: []Finding{old, waits}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2")}},
+		// Nobody has touched the machine, so nothing was repaired.
+		"the content says that it was never there": {before: []Finding{old, worse}, changes: []FindingChange{to(old, FindingResolved, CauseContent, "1"), to(worse, FindingResolved, CauseContent, "1")},
+			want: []ScanThing{{Fix: linux, Gone: true, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "1", Cause: CauseContent}}},
+		"somebody can read it now": {before: []Finding{redis}, changes: []FindingChange{to(redis, FindingResolved, CauseAccess, "1")},
+			want: []ScanThing{{Fix: setting, Gone: true, DetectionID: "CVE-4", Title: "Title of 4", Severity: model.LevelCritical, Version: "1", Cause: CauseAccess}}},
+		"an update and a new content": {before: []Finding{old, worse}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2"), to(worse, FindingResolved, CauseContent, "2")},
+			want: []ScanThing{{Fix: linux, Gone: true, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "2", Cause: CauseMachine}}},
+		"the content took it back": {before: []Finding{old}, changes: []FindingChange{to(old, FindingRetired, CauseContent, "1")}},
+		"the update is in, and the rest waits for the maker": {before: []Finding{old, waits}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2")},
+			want: []ScanThing{{Fix: linux, Gone: true, DetectionID: "CVE-1", Title: "Title of 1", Severity: model.LevelHigh, Version: "2", Cause: CauseMachine}}},
+		"one of two that wait is gone": {before: []Finding{waits, more}, changes: []FindingChange{to(waits, FindingResolved, CauseMachine, "2")}},
 		"what waits alone is not work": {changes: []FindingChange{to(waits, FindingOpen, CauseMachine, "1")}, want: []ScanThing{{Fix: kind(linux, FixNone), DetectionID: "CVE-3", Title: "Title of 3", Severity: model.LevelLow, Version: "2", Cause: CauseMachine}}},
 		"another closed one counts nothing": {before: []Finding{finding("9", linux, model.LevelHigh, FindingResolved)}, changes: []FindingChange{to(old, FindingOpen, CauseMachine, "1")},
 			want: []ScanThing{{Fix: linux, DetectionID: "CVE-1", Title: "Title of 1", Severity: model.LevelHigh, Version: "2", Cause: CauseMachine}}},
@@ -55,9 +65,9 @@ func TestThingsOfScan(t *testing.T) {
 				t.Errorf("%s:\n%+v, want\n%+v", name, got[i], x.want[i])
 			}
 		}
-		opened, closed := CountThings(got)
-		if want := map[string][2]int{"the first ones, and the worst speaks": {2, 0}, "all are gone": {0, 1}, "another closed one counts nothing": {1, 0}}[name]; want != [2]int{opened, closed} {
-			t.Errorf("%s: %d new and %d gone, want %v", name, opened, closed, want)
+		if n, want := CountThings(got), map[string]ScanCount{"the first ones, and the worst speaks": {New: 2}, "all are gone": {Fixed: 1}, "the update is in, and the rest waits for the maker": {Fixed: 1}, "an update and a new content": {Fixed: 1}, "another closed one counts nothing": {New: 1},
+			"the content says that it was never there": {RuledOut: 1}, "somebody can read it now": {RuledOut: 1}}[name]; n != want {
+			t.Errorf("%s: %+v, want %+v", name, n, want)
 		}
 	}
 }

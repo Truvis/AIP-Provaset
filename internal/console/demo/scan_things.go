@@ -98,7 +98,9 @@ func (w *World) changedBy() map[string][]core.ScanThing {
 				if e.ScanID == "" || seen[e.ScanID] || !gone && e.Kind != core.EventOpened && e.Kind != core.EventReopened {
 					continue
 				}
-				if !gone && slices.ContainsFunc(list, func(g *finding) bool { return g != f && open(g, e.At) }) || gone && slices.ContainsFunc(list, func(g *finding) bool { return open(g, e.At.Add(time.Second)) }) {
+				if !gone && slices.ContainsFunc(list, func(g *finding) bool { return g != f && open(g, e.At) }) || gone && slices.ContainsFunc(list, func(g *finding) bool {
+					return open(g, e.At.Add(time.Second)) && (f.Fix.Kind.Waits() || !g.Fix.Kind.Waits())
+				}) {
 					continue
 				}
 				seen[e.ScanID] = true
@@ -152,20 +154,23 @@ func (w *World) countThings(list ...*scan) {
 		}
 		w.changed[x.ID] = slices.DeleteFunc(w.changed[x.ID], func(c core.ScanThing) bool { return !read[c.Machine.ID] })
 		type key struct {
-			thing core.Fix
-			gone  bool
+			thing       core.Fix
+			gone, ruled bool
 		}
 		things, by := map[key]bool{}, map[string][]core.ScanThing{}
 		for _, c := range w.changed[x.ID] {
 			if by[c.Machine.ID] = append(by[c.Machine.ID], c); !c.Fix.Kind.Waits() {
-				things[key{c.Fix.Thing(), c.Gone}] = true
+				things[key{c.Fix.Thing(), c.Gone, c.RuledOut()}] = true
 			}
 		}
 		x.Things = &core.ScanCount{}
 		for k := range things {
-			if k.gone {
+			switch {
+			case k.ruled:
+				x.Things.RuledOut++
+			case k.gone:
 				x.Things.Fixed++
-			} else {
+			default:
 				x.Things.New++
 			}
 		}
@@ -174,8 +179,7 @@ func (w *World) countThings(list ...*scan) {
 			if t.State != core.TargetCompleted {
 				continue
 			}
-			t.Things = &core.TargetThings{MachineVulns: on[t.Machine.ID]}
-			t.Things.New, t.Things.Fixed = core.CountThings(by[t.Machine.ID])
+			t.Things = &core.TargetThings{MachineVulns: on[t.Machine.ID], ScanCount: core.CountThings(by[t.Machine.ID])}
 		}
 	}
 }

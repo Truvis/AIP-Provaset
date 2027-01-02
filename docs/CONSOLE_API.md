@@ -1087,6 +1087,7 @@ type Scans interface {
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
 	CancelMachine(ctx context.Context, p Principal, id string, position int) error
+	Left(ctx context.Context, p Principal, id string) (int, error)
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	GoOn(ctx context.Context, p Principal) (Stop, error)

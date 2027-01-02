@@ -243,7 +243,7 @@ func newMachineLine(now time.Time, m core.MachineRow, operator bool) machineLine
 		case m.Trouble == core.TroubleOutdated && core.InFuture(m.LastGoodScanAt, now):
 			x.Why = "Time not known"
 		case m.Trouble == core.TroubleOutdated:
-			x.Why = "Last on " + dueDay(now, m.LastGoodScanAt)
+			x.Why = "Last on " + dayIn(now, m.LastGoodScanAt)
 		case keyDecided(m.Machine, m.Trouble):
 			x.Why = "Key confirmed"
 		}

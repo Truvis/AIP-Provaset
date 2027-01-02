@@ -13,18 +13,18 @@
 
 /* the steps of a machine */
 .steps4 .d{fill:var(--accent)} .steps4 .w{fill:var(--line)} .steps4 .n{fill:var(--accent);animation:pulse 1.4s ease-in-out infinite} @keyframes pulse{50%{opacity:.35}} svg.steps4{display:block;flex:none;width:142px}
-.why-t{display:inline-block;margin-left:10px;color:var(--ink2);font-size:13px;vertical-align:middle;overflow-wrap:anywhere} .do2{display:inline-flex;align-items:center;gap:14px;justify-content:flex-end} .do2 .btn{position:relative;z-index:1}
+.has{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0} .why-t{min-width:0;color:var(--ink2);font-size:13px;overflow-wrap:anywhere} .do2{display:inline-flex;align-items:center;gap:14px;justify-content:flex-end} .do2 .btn{position:relative;z-index:1}
 .t-sm td{vertical-align:middle} .mi>div{min-width:0} .mi a.row,.mi b{overflow-wrap:anywhere}
 
 /* a scan that is over */
 .nl li{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)} .nl li>svg{flex:none;width:18px;height:18px;color:var(--ink)} .nl li>div{flex:1;min-width:0;overflow-wrap:anywhere} .nl b{font-weight:600} .nl .btn{flex:none}
-.sl li>div{min-width:0;overflow-wrap:anywhere} .sl .q{max-width:190px;text-align:right;overflow-wrap:anywhere} .sl .att{margin-left:6px} .under-l{padding-top:12px;font-size:13.5px} .half>section{min-width:0} .half .sl:empty::after{content:none}
+.sl li>div{min-width:0;overflow-wrap:anywhere} .sl .q{max-width:190px;text-align:right;overflow-wrap:anywhere} .sl .att{margin-left:6px} .under-l{padding-top:12px;font-size:13.5px} .half>section{min-width:0} .half .sl:empty::after{content:none} .half .ruled{margin-top:28px}
 .calm-l{display:flex;align-items:center;gap:9px;font-weight:550} .calm-l svg{width:18px;height:18px;color:var(--accent-t);stroke-width:2}
 .wide-g .result span+.lk{margin-left:8px} .scan-h .acts form{display:inline-flex} #machines>.bar-t{padding:16px 22px 14px} #machines{scroll-margin-top:20px} #machines .search{max-width:280px}
 
 /* the form */
 .if-tag,.if-plan,.two-f.if-rep2,.when-plan{display:none} form:has(input[name=m][value=tag]:checked) .if-tag{display:flex} form:has(input[value=rep]:checked) .if-rep2{display:grid} form:has(input[value=once]:checked) .if-plan,form:has(input[value=rep]:checked) .if-plan{display:block}
-form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked) .when-plan{display:inline-flex} form:has(input[value=once]:checked) .when-now,form:has(input[value=rep]:checked) .when-now{display:none}
+form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked) .when-plan{display:inline-flex} form:has(input[value=once]:checked) .when-now,form:has(input[value=rep]:checked) .when-now{display:none} form:has(input[value=rep]:checked) .opt:has(input[value=thorough]:not(:checked)){display:none}
 .cks{flex-wrap:wrap;gap:8px 20px;padding:12px 0} .cks .n{color:var(--ink2)} .does{display:grid;gap:7px;color:var(--ink2);font-size:14px} .does li{display:flex;align-items:flex-start;gap:10px} .does svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--accent-t);stroke-width:1.8} .does.not svg{color:var(--ink3)}
 .drawer .err{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600} .drawer .err svg{width:14px;height:14px;color:var(--c0)} [data-theme=dark] .drawer .err svg{color:var(--c1)} .drawer .opt small{margin-top:1px}
 .pl{position:relative} .pl>*{min-width:0} .pl b,.pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pl[hidden]{display:none} .plist .none-p{margin:0;padding:12px;color:var(--ink2)} .plist:focus-visible{outline:2px solid var(--accent-t);outline-offset:2px} .tokens button{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:200px;padding:0 8px 0 11px;border:0;border-radius:14px;background:var(--tint);color:var(--accent-t);font:550 13px/1 var(--font);cursor:pointer} .tokens button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tokens svg{flex:none;width:12px;height:12px;stroke-width:2} .tokens p{align-self:center;margin:0;color:var(--ink2);font-size:13px}

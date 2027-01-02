@@ -7,6 +7,10 @@ ALTER TABLE schedules ADD COLUMN care TEXT NOT NULL DEFAULT '' CHECK (care IN ('
 -- 1 for a scan whose changes are in scan_things. Nobody has counted those of before.
 ALTER TABLE scans ADD COLUMN things_counted INTEGER NOT NULL DEFAULT 0;
 
+-- How many machines were read and could be compared with the content (core.VersionState.Blind).
+ALTER TABLE scans ADD COLUMN machines_compared INTEGER NOT NULL DEFAULT 0;
+UPDATE scans SET machines_compared = (SELECT count(*) FROM scan_targets t WHERE t.scan_id = scans.id AND t.state = 'completed' AND t.version_state NOT IN ('none', 'unread', 'undecided')) WHERE kind = 'scan';
+
 -- core.TargetThings: what the machine had to fix when the scan was done with it, '' when
 -- nobody has counted that.
 ALTER TABLE scan_targets ADD COLUMN things_json TEXT NOT NULL DEFAULT '';

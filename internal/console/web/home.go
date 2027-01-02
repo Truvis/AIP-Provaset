@@ -53,10 +53,12 @@ type homeRow struct {
 
 type homeScan struct {
 	Href, When, Read string
-	New, Fixed       int
-	Missing          []homeMissing
-	MissingMore      int
-	Paused           int // machines that nobody scans: their numbers are of their last scan
+	// Counted is set when somebody has looked: without it the numbers are none.
+	Counted     bool
+	New, Fixed  int
+	Missing     []homeMissing
+	MissingMore int
+	Paused      int // machines that nobody scans: their numbers are of their last scan
 }
 
 type homeMissing struct {
@@ -225,7 +227,7 @@ func lowerToday(s string) string {
 // scan is the block about the last scan, with the machines that it did not read.
 func (p *homePage) scan(s *Server, r *Request) {
 	if x := p.LastScan; x != nil {
-		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
+		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Counted: x.Compared > 0, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
 		if x.On != "" {
 			y.Read = core.Visible(x.On, 60)
 			if x.Read == 0 {
@@ -233,6 +235,9 @@ func (p *homePage) scan(s *Server, r *Request) {
 			}
 		} else if x.Read == x.Machines {
 			y.Read = "all " + count(x.Machines, "machine", "machines")
+		}
+		if x.Read > 0 && x.Compared == 0 {
+			y.Read += ". Nothing could be compared"
 		}
 		p.Scan = y
 	}

@@ -50,13 +50,15 @@ func CheckPlanCare(c CareProfile, cadence CadenceKind) error {
 const stoppedBy = "Stopped by "
 
 // LeftOut says that a person has stopped the scan for this machine alone. A machine that was
-// deleted or switched off is not meant to be read, so the scan is complete without it.
+// deleted or paused is not meant to be read, so the scan is complete without it.
 func (t ScanTarget) LeftOut() bool {
 	return t.State == TargetCancelled && strings.HasPrefix(t.Error, stoppedBy)
 }
 
 // ScanThing is a thing to fix that a scan has found on a machine where nothing of it was
-// open before, or of which it has closed the last finding there.
+// open before, or of which it has closed the last finding there about which somebody could do
+// something. What still waits for its maker does not take that back: in the list of
+// vulnerabilities such a thing is fixed too.
 type ScanThing struct {
 	Machine MachineRef
 	// Fix is what has to be done on this machine, or had to be.
@@ -73,12 +75,18 @@ type ScanThing struct {
 	Cause Cause
 }
 
+// RuledOut says that it is gone and that nobody has repaired it: the machine is as it was,
+// and only what is known about it is different.
+func (x ScanThing) RuledOut() bool { return x.Gone && !x.Cause.repairs() }
+
+// repairs reports whether something that ended for this reason was repaired on the machine.
+func (c Cause) repairs() bool { return c == CauseMachine || c == "" }
+
 // TargetThings is what a machine had to fix when a scan was done with it, and how much of
 // that the scan has brought and closed. What waits for its maker is in Waiting alone.
 type TargetThings struct {
 	MachineVulns
-	New   int `json:"new"`
-	Fixed int `json:"fixed"`
+	ScanCount
 }
 
 // ThingsOfScan says what a scan has changed on a machine, counted in things to fix. before
@@ -86,10 +94,12 @@ type TargetThings struct {
 func ThingsOfScan(before map[string]Finding, changes []FindingChange) []ScanThing {
 	type state struct {
 		was, is int // open findings
-		began   []FindingChange
-		ended   []Finding // as they were, with what was read at the end
-		kinds   [2]map[FixKind]bool
-		causes  []Cause
+		// work and left are those of them that do not wait for their maker.
+		work, left int
+		began      []FindingChange
+		ended      []Finding // as they were, with what was read at the end
+		kinds      [2]map[FixKind]bool
+		causes     []Cause
 	}
 	things := map[Fix]*state{}
 	at := func(f Fix) *state {
@@ -105,12 +115,21 @@ func ThingsOfScan(before map[string]Finding, changes []FindingChange) []ScanThin
 		if old[f.ID] = f; f.State == FindingOpen {
 			t := at(f.Fix)
 			t.was, t.is, t.kinds[0][f.Fix.Kind] = t.was+1, t.is+1, true
+			if !f.Fix.Kind.Waits() {
+				t.work, t.left = t.work+1, t.left+1
+			}
 		}
 	}
 	for _, c := range changes {
 		was, known := old[c.Finding.ID]
-		open := known && was.State == FindingOpen
-		if is := c.Finding.State == FindingOpen; is == open {
+		open, is := known && was.State == FindingOpen, c.Finding.State == FindingOpen
+		if open && !was.Fix.Kind.Waits() {
+			at(was.Fix).left--
+		}
+		if is && !c.Finding.Fix.Kind.Waits() {
+			at(c.Finding.Fix).left++
+		}
+		if is == open {
 			continue
 		} else if is {
 			t := at(c.Finding.Fix)
@@ -161,9 +180,12 @@ func ThingsOfScan(before map[string]Finding, changes []FindingChange) []ScanThin
 				x.Cause = e[0].Cause
 			}
 			x.Version = f.FixedVersion
-		case t.was > 0 && t.is == 0 && len(t.ended) > 0:
+		case t.was > 0 && len(t.ended) > 0 && (t.is == 0 || t.work > 0 && t.left == 0):
 			i := worst(t.ended)
 			f, x.Cause, x.Gone = t.ended[i], t.causes[i], true
+			if slices.ContainsFunc(t.causes, Cause.repairs) { // somebody has done something about it
+				x.Cause = CauseMachine
+			}
 			x.Version = f.ClosedVersion
 		default:
 			continue
@@ -186,25 +208,27 @@ func ThingsOfScan(before map[string]Finding, changes []FindingChange) []ScanThin
 }
 
 // CountThings adds up what a scan has changed on one machine.
-func CountThings(list []ScanThing) (opened, closed int) {
+func CountThings(list []ScanThing) (n ScanCount) {
 	for _, x := range list {
 		switch {
 		case x.Fix.Kind.Waits():
+		case x.RuledOut():
+			n.RuledOut++
 		case x.Gone:
-			closed++
+			n.Fixed++
 		default:
-			opened++
+			n.New++
 		}
 	}
-	return opened, closed
+	return n
 }
 
 // ScanThingGroup is one thing that a scan has found, or closed, on some machines.
 type ScanThingGroup struct {
 	// Fix has the first kind of fixOrder among the machines. What waits for its maker on a
-	// machine is a group of its own.
-	Fix  Fix
-	Gone bool
+	// machine is a group of its own, and so is what nobody has repaired there.
+	Fix            Fix
+	Gone, RuledOut bool
 	// Machines is their number, Names are some of them, by name, at most MaxFixNames.
 	Machines int
 	Names    []MachineRef
@@ -219,17 +243,17 @@ type ScanThingGroup struct {
 // GroupScanThings puts the rows of a scan together. The store does the same in SQL.
 func GroupScanThings(list []ScanThing) []ScanThingGroup {
 	type key struct {
-		thing       Fix
-		gone, waits bool
+		thing              Fix
+		gone, ruled, waits bool
 	}
 	at := map[key]int{}
 	var out []ScanThingGroup
 	for _, x := range list {
-		k := key{x.Fix.Thing(), x.Gone, x.Fix.Kind.Waits()}
+		k := key{x.Fix.Thing(), x.Gone, x.RuledOut(), x.Fix.Kind.Waits()}
 		i, known := at[k]
 		if !known {
 			i = len(out)
-			at[k], out = i, append(out, ScanThingGroup{Fix: x.Fix, Gone: x.Gone, DetectionID: x.DetectionID, Title: x.Title, Severity: x.Severity, Version: x.Version, Cause: x.Cause})
+			at[k], out = i, append(out, ScanThingGroup{Fix: x.Fix, Gone: x.Gone, RuledOut: x.RuledOut(), DetectionID: x.DetectionID, Title: x.Title, Severity: x.Severity, Version: x.Version, Cause: x.Cause})
 		}
 		g := &out[i]
 		g.Fix.Kind = FirstKind(g.Fix.Kind, x.Fix.Kind)
@@ -259,10 +283,13 @@ type ScanNews struct {
 	// Counted is false for a scan of an older version, which nobody has counted.
 	Counted bool `json:"counted"`
 	// New are things that it has found on at least one machine that had nothing of them, and
-	// Fixed those of which it has closed the last finding on at least one. The worst come
+	// Fixed those of which it has closed the last finding on at least one. RuledOut are closed
+	// too, but nobody has repaired them: the machine is as it was, and the content says now
+	// that it does not have them, or they could be read for the first time. The worst come
 	// first. What waits for its maker is in WaitsNew alone.
 	New      []ScanNewsRow `json:"new"`
 	Fixed    []ScanNewsRow `json:"fixed"`
+	RuledOut []ScanNewsRow `json:"ruled_out"`
 	WaitsNew int           `json:"waits_new"`
 }
 
@@ -277,7 +304,7 @@ type ScanNewsRow struct {
 	// Machines is their number, Names are the first of them.
 	Machines int          `json:"machines"`
 	Names    []MachineRef `json:"machine_names"`
-	// Version is what a scan has read on them when it is fixed, "" when they differ or when
+	// Version is what a scan has read on them when it is gone, "" when they differ or when
 	// there is none.
 	Version string `json:"version,omitempty"`
 	// Cause is the one reason of all of it, "" when there are several.
@@ -295,7 +322,7 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 		return ScanNews{}, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (ScanNews, error) {
-		out := ScanNews{New: []ScanNewsRow{}, Fixed: []ScanNewsRow{}}
+		out := ScanNews{New: []ScanNewsRow{}, Fixed: []ScanNewsRow{}, RuledOut: []ScanNewsRow{}}
 		x, err := r.Scan(ctx, scanID)
 		if err != nil {
 			return out, err
@@ -337,9 +364,12 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 			v.say(setting)
 			slices.SortFunc(g.Names, func(a, b MachineRef) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 			row := ScanNewsRow{Key: g.Fix.Thing().Key(), Title: v.Title, Do: v.Do, Kind: g.Fix.Work(), Severity: g.Severity, Attacked: g.Attacked, Machines: g.Machines, Names: g.Names, Version: g.Version, Cause: g.Cause, Known: known[g.Fix.Thing()]}
-			if g.Gone {
+			switch {
+			case g.RuledOut:
+				out.RuledOut = append(out.RuledOut, row)
+			case g.Gone:
 				out.Fixed = append(out.Fixed, row)
-			} else {
+			default:
 				out.New = append(out.New, row)
 			}
 		}

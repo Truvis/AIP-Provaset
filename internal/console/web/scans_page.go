@@ -21,11 +21,15 @@ type scanPage struct {
 	// Run is set while it runs, and Said when it did not come to its end.
 	Run  *runCard
 	Said *Result
-	// Again is how many machines were not read, for who may scan them.
-	Again int
-	Not   []missedGroup
+	// Again is the button that scans what was not read, "" for who may not and when nothing of
+	// it is left. AgainMain is false when something has to be repaired first.
+	Again     string
+	AgainMain bool
+	Not       []missedGroup
+	// Alone is true when the block of Not says all there is about the one machine.
+	Alone bool
 	// News are what it changed, nil when nobody has counted, and Calm says that nothing did.
-	// Whole is true when every machine was read.
+	// Whole is true when every machine was read and compared, and nothing waits on any.
 	News  *scanNews
 	Calm  string
 	Whole bool
@@ -42,10 +46,9 @@ type scanPage struct {
 	Logs     bool
 	Changes  bool // a machine has something new or fixed
 
-	About   []Pair
-	File    string
-	Report  bool
-	AskZone bool
+	About  []Pair
+	File   string
+	Report bool
 }
 
 func (scanPage) Place() string { return "/scans" }
@@ -56,14 +59,19 @@ type missedGroup struct {
 	N          int
 	To, Do     string // the way to repair it
 	Log        string // that of the machine when it is one
+	// Href leads to the machine when it is the only one of the scan, and Still is then what
+	// stands behind its name.
+	Href, Still string
+	named       bool // Names has all of them
 }
 
-// scanNews are the two lists of what is new and fixed.
+// scanNews are the lists of what is new and fixed, and of what nobody has fixed and is gone
+// all the same.
 type scanNews struct {
-	New, Fixed         []newsLine
-	NNew, NFixed       int
-	MoreNew, MoreFixed string
-	Waits              string
+	New, Fixed, Ruled            []newsLine
+	NNew, NFixed, NRuled         int
+	MoreNew, MoreFixed, MoreRule string
+	Waits                        string
 }
 
 type newsLine struct {
@@ -127,7 +135,7 @@ func (s *Server) scanShow(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := scanPage{ID: id, Logins: x.Kind == core.KindAccess, AskZone: askZone(r), Logs: s.mayOpen(p, logPattern), Report: s.mayOpen(p, "/reports/new")}
+	page := scanPage{ID: id, Logins: x.Kind == core.KindAccess, Logs: s.mayOpen(p, logPattern), Report: s.mayOpen(p, "/reports/new")}
 	page.Name, page.Sub = scanTitle(x, names[x.ScheduleID])
 	targets, err := s.targetsOf(ctx, r, id, scanMachines)
 	if err != nil {
@@ -171,6 +179,9 @@ func newTargetLine(t core.ScanTarget) targetLine {
 // read fills in what a machine has that was read. A machine of which something is not known
 // says so beside its numbers, so that zeros are never all that there is.
 func (x *targetLine) read(t core.ScanTarget) {
+	if t.Things != nil && t.Things.Waiting > 0 && !t.VersionState.Blind() {
+		x.Notes = append(x.Notes, waitNote(t.Things.Waiting))
+	}
 	if n := len(t.Unknown); n > 0 {
 		x.Notes = append(x.Notes, count(max(n, t.UnknownFacts), "thing", "things")+" not read")
 	}
@@ -192,6 +203,10 @@ func (x *targetLine) read(t core.ScanTarget) {
 	x.Scale = &scale
 	x.New, x.Fixed = num(t.Things.New), num(t.Things.Fixed)
 }
+
+// waitNote says that something is open for which there is no update yet. Without it five zeros
+// look like a machine on which all is well.
+func waitNote(n int) string { return plural(n, "1 waits for the maker", "%s wait for the maker") }
 
 func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage, here listQuery, targets []core.ScanTarget) error {
 	sortRunning(targets)
@@ -295,16 +310,11 @@ func troubleOfTarget(t core.ScanTarget) core.Trouble {
 
 // part takes the page of the machines that the address asks for.
 func (p *scanPage) part(here listQuery, n int, list []core.ScanTarget, clear string) []core.ScanTarget {
-	total := len(list)
-	from := min((n-1)*machinesOnPage, total)
-	shown := list[from:min(from+machinesOnPage, total)]
-	if total > machinesOnPage {
-		p.Foot = here.pageOf(n, machinesOnPage, len(shown), total)
-	}
-	if total == 0 && clear != "" {
+	if len(list) == 0 && clear != "" {
 		p.Nothing = clear
 	}
-	return shown
+	list, p.Foot = cutRows(here, list, n, machinesOnPage)
+	return list
 }
 
 // ---------- a scan that is over ----------
@@ -323,11 +333,14 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 	if read == total {
 		page.Sub = whenSpan(r.Now, began, cmp.Or(x.FinishedAt, began)) + ", " + count(total, "machine", "machines")
 	}
-	if missing > 0 && r.Principal.Roles.Has(core.RoleOperator) && slices.ContainsFunc(targets, func(t core.ScanTarget) bool { return t.State != core.TargetCompleted && t.Machine.ID != "" }) {
-		page.Again = missing
+	if missing > 0 && !page.Logins && r.Principal.Roles.Has(core.RoleOperator) {
+		left, err := s.opts.Services.Scans.Left(ctx, r.Principal, x.ID) // some can be paused or deleted by now
+		if err != nil {
+			return err
+		}
+		page.Again = againText(read, missing, left)
 	}
-	if page.Said = s.scanEnd(r, x, read); page.Logins { // it finds nothing, so there is nothing to scan again
-		page.Again = 0
+	if page.Said = s.scanEnd(r, x, read, targets); page.Logins {
 		if r.Principal.Roles.Has(core.RoleOperator) {
 			for _, t := range targets {
 				if t.State == core.TargetCompleted && t.Machine.ID != "" {
@@ -343,6 +356,9 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 		}
 	}
 	page.missed(s, r, targets)
+	if page.Alone && x.State == core.ScanFailed && !x.ContentStale && x.ContentVersion > 0 {
+		page.Said = nil // the reason stands below, with the way to repair it
+	}
 	if err := s.scanChanged(ctx, r, page, x, here, targets); err != nil {
 		return err
 	}
@@ -351,14 +367,33 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 	return nil
 }
 
+// againText is the button that scans what a scan has not read. It promises what it does: left
+// is how many of them are still there and not paused.
+func againText(read, missing, left int) string {
+	switch {
+	case left == 0:
+		return ""
+	case read == 0 && left == missing:
+		return "Scan again"
+	case read == 0:
+		return "Scan " + num(left) + " of " + num(missing) + " again"
+	case left == missing:
+		return "Scan the other " + num(left)
+	}
+	return "Scan " + num(left) + " of the other " + num(missing)
+}
+
 // scanEnd says why a scan did not come to its end, nil when it did.
-func (s *Server) scanEnd(r *Request, x core.Scan, read int) *Result {
+func (s *Server) scanEnd(r *Request, x core.Scan, read int, targets []core.ScanTarget) *Result {
 	before := ""
 	switch {
 	case read > 0:
 		before = num(read) + " of " + count(x.Machines, "machine was", "machines were") + " scanned before. What was open on the others still is."
 	case x.Machines == 1:
 		before = "What was open on the machine still is."
+		if len(targets) == 1 {
+			before = "What was open on " + core.Visible(shortName(targets[0].Machine.Name), 60) + " still is."
+		}
 	default:
 		before = "What was open on the machines still is."
 	}
@@ -427,7 +462,7 @@ func (p *scanPage) missed(s *Server, r *Request, targets []core.ScanTarget) {
 	slices.SortStableFunc(list, func(a, b *group) int { return b.N - a.N })
 	for _, g := range list {
 		slices.Sort(g.names)
-		g.Names = someNames(g.names, 4)
+		g.Names, g.named = someNames(g.names, 4), len(g.names) <= 5
 		if g.t != core.TroubleNone {
 			g.To, g.Do = wayOut(core.HomeMachine{MachineState: core.MachineState{Machine: g.first.Machine, Trouble: g.t}})
 			if g.N > 1 && strings.HasPrefix(g.To, "/settings/logins") { // all of them stand there
@@ -437,20 +472,41 @@ func (p *scanPage) missed(s *Server, r *Request, targets []core.ScanTarget) {
 				g.To, g.Do = "", ""
 			}
 		}
-		if g.N == 1 && p.Logs && g.first.State == core.TargetFailed {
+		if g.N == 1 && p.Logs && hasLog(g.first) {
 			g.Log = logHref(g.first)
+		}
+		if p.AgainMain = p.AgainMain || g.To == ""; len(targets) == 1 {
+			p.Alone, g.Still = true, ". What was open on it still is."
+			if g.first.Machine.ID != "" {
+				g.Href = machineHref(g.first.Machine.ID)
+			}
 		}
 		p.Not = append(p.Not, g.missedGroup)
 	}
+	if len(p.Not) == 0 { // the scan was stopped or cut off, and there is nothing to repair
+		p.AgainMain = true
+	}
+}
+
+// hasLog says that a scan has begun with a machine, so that there is a log of it or a page
+// that says why not.
+func hasLog(t core.ScanTarget) bool {
+	return t.State == core.TargetCompleted || t.State == core.TargetFailed || !t.StartedAt.IsZero()
 }
 
 // causeWords say why something is new when the machine is as it was.
 var causeWords = map[core.Cause]string{core.CauseContent: "known since this content", core.CauseAccess: "read for the first time"}
 
+// ruledWords say why something is gone that nobody has repaired.
+var ruledWords = map[core.Cause]string{core.CauseContent: "The content says now that it is not affected", core.CauseAccess: "Read for the first time. It is not affected"}
+
 func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x core.Scan, here listQuery, targets []core.ScanTarget) error {
-	compared := 0 // what nothing could be compared with has nothing new, and that is no good news
+	// What nothing could be compared with has nothing new, and that is no good news. What
+	// waits for its maker is open too.
+	compared, waits := 0, false
 	for _, t := range targets {
 		compared += btoi(t.State == core.TargetCompleted && !t.VersionState.Blind())
+		waits = waits || t.Things != nil && t.Things.Waiting > 0
 	}
 	if page.Logins || compared == 0 {
 		return nil
@@ -459,47 +515,48 @@ func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x 
 	if err != nil || !news.Counted {
 		return err
 	}
-	if len(news.New)+len(news.Fixed)+news.WaitsNew == 0 {
-		if page.Calm, page.Whole = "Nothing new and nothing fixed", compared == x.Machines; !page.Whole {
+	if len(news.New)+len(news.Fixed)+len(news.RuledOut)+news.WaitsNew == 0 {
+		if page.Calm = "Nothing new and nothing fixed"; compared < x.Machines {
 			page.Calm += " on " + count(compared, "machine", "machines")
 		}
+		page.Whole = compared == x.Machines && !waits
 		return nil
 	}
-	out := &scanNews{NNew: len(news.New), NFixed: len(news.Fixed)}
+	out := &scanNews{NNew: len(news.New), NFixed: len(news.Fixed), NRuled: len(news.RuledOut)}
 	all := here.q.Get("news") == "all"
-	lines := func(list []core.ScanNewsRow, gone bool) (out []newsLine, more string) {
+	lines := func(list []core.ScanNewsRow, say func(x core.ScanNewsRow) string) (out []newsLine, more string) {
 		if len(list) > newsOnPage+1 && !all {
 			more = "All " + num(len(list))
 			list = list[:newsOnPage]
 		}
 		for _, x := range list {
-			l := newsLine{ScanNewsRow: x, Text: x.Do}
+			l := newsLine{ScanNewsRow: x, Text: say(x), On: onMachines(x.Names, x.Machines)}
 			if x.Known {
 				l.Href = vulnHref(x.Key)
 			}
-			if gone {
-				if l.Text = "Fixed"; x.Version != "" {
-					l.Text = core.Visible(x.Version, 120) + " is installed"
-				} else if x.Kind == core.VulnSetting {
-					l.Text = "The setting was changed"
-				}
-			} else if why := causeWords[x.Cause]; why != "" {
-				l.Text += ", " + why
-			}
-			l.On = onMachines(x.Names, x.Machines)
 			out = append(out, l)
 		}
 		return out, more
 	}
-	out.New, out.MoreNew = lines(news.New, false)
-	out.Fixed, out.MoreFixed = lines(news.Fixed, true)
-	if out.MoreNew+out.MoreFixed != "" {
-		to := strings.TrimSuffix(here.with("news", "all"), here.anchor)
-		if out.MoreNew != "" {
-			out.MoreNew = to
+	out.New, out.MoreNew = lines(news.New, func(x core.ScanNewsRow) string {
+		if why := causeWords[x.Cause]; why != "" {
+			return x.Do + ", " + why
 		}
-		if out.MoreFixed != "" {
-			out.MoreFixed = to
+		return x.Do
+	})
+	out.Fixed, out.MoreFixed = lines(news.Fixed, func(x core.ScanNewsRow) string {
+		switch {
+		case x.Version != "":
+			return core.Visible(x.Version, 120) + " is installed"
+		case x.Kind == core.VulnSetting:
+			return "The setting was changed"
+		}
+		return "Fixed"
+	})
+	out.Ruled, out.MoreRule = lines(news.RuledOut, func(x core.ScanNewsRow) string { return cmp.Or(ruledWords[x.Cause], "It is not affected") })
+	for _, more := range []*string{&out.MoreNew, &out.MoreFixed, &out.MoreRule} {
+		if *more != "" {
+			*more = strings.TrimSuffix(here.with("news", "all"), here.anchor)
 		}
 	}
 	if n := news.WaitsNew; n > 0 {
@@ -567,6 +624,13 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, state cor
 	if len(show) == 0 {
 		here.q.Del("show")
 	}
+	if page.Alone {
+		return
+	}
+	said := map[string]bool{} // the reasons that stand above with the name of every machine
+	for _, g := range page.Not {
+		said[g.Why] = g.named
+	}
 	for _, t := range page.part(here, pageNumber(r.URL.Query()), list, here.path+here.anchor) {
 		x := newTargetLine(t)
 		if t.State == core.TargetCompleted {
@@ -576,7 +640,11 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, state cor
 		} else if x.Pill, x.Why = notRead(state, t), s.whyNot(t); page.Logins && t.State == core.TargetFailed {
 			x.Pill = "Does not work"
 		}
-		if page.Logs && (t.State == core.TargetCompleted || t.State == core.TargetFailed) {
+		if t.State != core.TargetCompleted && said[x.Why] {
+			x.Why = ""
+		}
+		// A scan that was refused took the first machine and did not begin with it.
+		if page.Logs && hasLog(t) && (state != core.ScanFailed || t.State != core.TargetCancelled) {
 			x.Log = logHref(t)
 		}
 		page.Rows = append(page.Rows, x)
@@ -597,10 +665,10 @@ func (s *Server) scanAbout(r *Request, page *scanPage, x core.Scan, plan string)
 		page.About = append(page.About, Pair{Name: "Detection content", Text: num(int(x.ContentVersion))})
 	}
 	if !x.StartBefore.IsZero() {
-		page.About = append(page.About, Pair{Name: "Last start", Text: whenAt(r.Now, x.StartBefore)})
+		page.About = append(page.About, Pair{Name: "No start after", Text: whenAt(r.Now, x.StartBefore)})
 	}
-	if x.HasReport {
-		page.File = "/scans/" + x.ID + "/report"
+	if to := "/scans/" + x.ID + "/report"; x.HasReport && s.mayOpen(r.Principal, to) {
+		page.File = to
 	}
 }
 
@@ -644,12 +712,20 @@ func (s *Server) scanStopOne(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	said := Flash{Lead: "Stopped for this machine", Text: "The others go on."}
 	if err := s.opts.Services.Scans.CancelMachine(r.Context(), r.Principal, id, n); err != nil {
 		if e := core.AsError(err); e.Code != core.CodeConflict {
 			return err
 		}
-		said = Flash{Lead: "It was over before", Stop: true}
+		return s.Done(w, r, "/scans/"+id, Flash{Lead: "It was over before", Stop: true})
+	}
+	// The engine ends what it reads in its own time, so the scan can still run for a moment.
+	targets, err := s.targetsOf(r.Context(), r, id, 2, core.TargetQueued, core.TargetRunning)
+	if err != nil {
+		return err
+	}
+	said := Flash{Lead: "Stopped for this machine", Text: "It was the last one."}
+	if slices.ContainsFunc(targets, func(t core.ScanTarget) bool { return t.Position != n }) {
+		said.Text = "The others go on."
 	}
 	return s.Done(w, r, "/scans/"+id, said)
 }

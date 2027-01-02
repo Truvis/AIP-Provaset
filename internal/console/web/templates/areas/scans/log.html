@@ -1,4 +1,4 @@
-{{define "content"}}{{with .Data}}{{if .AskZone}}<span data-zone hidden></span>{{end}}<a class="back" href="{{.Back.Href}}">{{template "i-prev"}}{{.Back.Text}}</a>
+{{define "content"}}{{with .Data}}<a class="back" href="{{.Back.Href}}">{{template "i-prev"}}{{.Back.Text}}</a>
 <header class="head"><div><h1>{{.Head}}</h1><p class="sub">{{.Sub}}</p></div>{{if .File}}<div class="acts"><a class="btn" href="{{.File}}">{{template "i-download"}}Save as a file</a><a class="btn" href="{{.Support}}">{{template "i-box"}}Save for support</a></div>{{end}}</header>
 {{with .None}}{{template "start" .}}{{else}}<div class="logp"{{if .Running}} data-follow{{end}}>{{with .Said}}<div class="log-said">{{template "result" .}}{{with $.Data.Do}}<a class="btn main" href="{{.Href}}">{{.Text}}</a>{{end}}</div>{{end}}
 {{template "filters" .Filters}}{{with .Instead}}<p class="q">{{.}}</p>{{end}}

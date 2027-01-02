@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,6 +28,8 @@ type scanForm struct {
 	List      []pickMachine
 	Tags      []Choice
 	NoMachine string // the problem of the machines
+	// Idle says why there is no machine to choose from, "" when there is one.
+	Idle string
 
 	Cares  []Choice
 	NoCare string
@@ -36,12 +39,14 @@ type scanForm struct {
 	Often, At   Field     // rep
 	Until, Zone Field
 	MoreOpen    bool
-	Sum         string
+	// Sum is the line above the button: how many machines. Took is how long all of them
+	// took last time, by how gentle that was, and the script puts it behind the number.
+	Sum, SumAll string
+	Took        map[string]string
 	Plan        *scanPlanHead
 	Stopped     bool
 	// Ask is set when somebody has to say once more that the plan goes.
-	Ask     bool
-	AskZone bool
+	Ask bool
 }
 
 func (scanForm) Place() string { return "/scans" }
@@ -136,13 +141,17 @@ func (s *Server) scanNew(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) scanFormShow(w http.ResponseWriter, r *Request, status int, form *Form, plan *core.Schedule) error {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page := scanForm{Form: form, Action: "/scans", Heading: "New scan", AskZone: askZone(r)}
+	page := scanForm{Form: form, Action: "/scans", Heading: "New scan"}
 	form.Name("machines", "machine_ids", "the machines")
 	form.Name("care", "care", "how gentle")
 	form.Name("day", "on", "the day")
-	form.Name("at", "time", "the time")
+	clock := "at"
+	if form.Is("s", "once") { // both have one name in the service
+		clock = "time"
+	}
+	form.Name(clock, "time", "the time")
 	form.Name("often", "cadence", "how often")
-	form.Name("until", "latest_start", "the last start")
+	form.Name("until", "latest_start", "the latest start")
 	form.Name("zone", "zone", "the time zone")
 	stop, err := services.Scans.Stopped(ctx, p)
 	if err != nil {
@@ -213,9 +222,6 @@ func (s *Server) scanFormShow(w http.ResponseWriter, r *Request, status int, for
 	}
 	page.Day = form.Field(Field{ID: "day", Label: "Day", Type: "date", Min: r.Now.Format(time.DateOnly)})
 	page.Time = form.Field(Field{ID: "time", Label: "Time", Type: "time"})
-	if form.Is("s", "once") { // both have one name in the service
-		page.Time.Error, page.At.Error = form.Error("at"), ""
-	}
 	often := oftenOptions()
 	if plan != nil && oftenOf(plan.Cadence) == "keep" && plan.Cadence.Kind != core.CadenceOnce {
 		words, _, _ := strings.Cut(cadenceText(plan.Cadence), ", "+timeText(core.TimeOfDay{Hour: plan.Cadence.Hour, Minute: plan.Cadence.Minute}))
@@ -223,13 +229,30 @@ func (s *Server) scanFormShow(w http.ResponseWriter, r *Request, status int, for
 	}
 	page.Often = form.Field(Field{ID: "often", Label: "How often", Type: "select", Options: often})
 	page.At = form.Field(Field{ID: "at", Label: "Time", Type: "time"})
-	if form.Is("s", "once") {
-		page.At.Error = ""
+	if clock == "at" { // only one of the two is on the page
+		page.Time.Error = ""
 	}
-	page.Until = form.Field(Field{ID: "until", Label: "Last start", Type: "time", Hint: "No machine starts after it"})
+	page.Until = form.Field(Field{ID: "until", Label: "No start after", Type: "time", Hint: "What has not begun by then is left out"})
 	page.Zone = form.Field(Field{ID: "zone", Label: "Time zone", Plain: true, Autocomplete: "off", MaxLength: 60, Placeholder: "Europe/Berlin"})
 	page.MoreOpen = form.Has("until") || zoneWord(r.Now) != "" || page.Zone.Error != "" || page.Until.Error != "" || form.Get("zone") != zoneOfReader(r.Now)
-	if page.Sum, err = s.scanSum(ctx, r, form, len(machines)); err != nil {
+	if page.SumAll = count(len(machines), "machine", "machines"); len(machines) == 0 {
+		page.Idle = "No machine yet"
+		paused, err := s.pausedMachines(ctx, r)
+		if err != nil {
+			return err
+		}
+		if paused > 0 {
+			page.Idle = "All machines are paused"
+		}
+		page.SumAll = page.Idle
+	}
+	switch {
+	case form.Is("m", "some"):
+		page.Sum = count(len(form.Values["machine"]), "machine", "machines")
+	case form.Is("m", "all"):
+		page.Sum = page.SumAll
+	}
+	if page.Took, err = s.lastTimes(ctx, r); err != nil {
 		return err
 	}
 	name, title := "scan-new", "New scan"
@@ -249,37 +272,18 @@ var careWords = map[core.CareProfile]string{
 	core.CareThorough: "No rests. For one scan",
 }
 
-// scanSum is the line above the button: how many machines, and how long all of them took last
-// time when it was as gentle.
-func (s *Server) scanSum(ctx context.Context, r *Request, form *Form, all int) (string, error) {
-	switch {
-	case form.Is("m", "some"):
-		return count(len(form.Values["machine"]), "machine", "machines"), nil
-	case !form.Is("m", "all"):
-		return "", nil
-	}
-	sum := count(all, "machine", "machines")
-	last, err := s.lastWhole(ctx, r, time.Time{})
-	if err == nil && last != nil && cmp.Or(last.Care, core.CareNormal) == core.CareProfile(cmp.Or(form.Get("care"), string(core.CareNormal))) && last.FinishedAt.After(last.StartedAt) && !last.StartedAt.IsZero() {
-		sum += ", last time " + tookWords(last.FinishedAt.Sub(last.StartedAt))
-	}
-	return sum, err
-}
-
-// lastWhole is the newest scan of all machines that has ended and began after a moment, nil
-// without one.
-func (s *Server) lastWhole(ctx context.Context, r *Request, after time.Time) (*core.Scan, error) {
-	f := core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanCompleted, core.ScanCompletedWithErrors}, Since: after}
-	list, err := s.opts.Services.Scans.List(ctx, r.Principal, f, core.Page{Limit: 100})
-	if err != nil {
-		return nil, err
-	}
-	for i, x := range list.Items {
-		if x.Scope.All && x.CreatedAt.After(after) {
-			return &list.Items[i], nil
+// lastTimes are how long all machines took last time, for each level of care that a scan of
+// all of them had. What was never tried has no time, and no guess.
+func (s *Server) lastTimes(ctx context.Context, r *Request) (map[string]string, error) {
+	list, err := s.opts.Services.Scans.List(ctx, r.Principal, core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanCompleted, core.ScanCompletedWithErrors}}, core.Page{Limit: 100})
+	out := map[string]string{}
+	for _, x := range list.Items { // the newest first
+		care := string(cmp.Or(x.Care, core.CareNormal))
+		if _, known := out[care]; !known && x.Scope.All && !x.StartedAt.IsZero() && x.FinishedAt.After(x.StartedAt) {
+			out[care] = tookWords(x.FinishedAt.Sub(x.StartedAt))
 		}
 	}
-	return nil, nil
+	return out, err
 }
 
 // ---------- what was sent ----------
@@ -391,24 +395,10 @@ func (s *Server) scanPlanInput(r *Request, form *Form, old *core.Schedule) (core
 	return in, problems.Err()
 }
 
-// scanPlanName makes a name for a new plan. People can change it on its page.
+// scanPlanName makes a name for a new plan that no other one has. People can change it on
+// its page.
 func scanPlanName(in core.ScheduleInput, names map[string]string) string {
-	c := in.Cadence
-	name := "Daily scan"
-	switch {
-	case c.Kind == core.CadenceOnce:
-		name = "Scan on " + c.On.Time().Format("2 January 2006") + ", " + timeText(core.TimeOfDay{Hour: c.Hour, Minute: c.Minute})
-	case c.Kind == core.CadenceWeekly:
-		name = "Weekly scan"
-	case c.Kind == core.CadenceMonthly:
-		name = "Monthly scan"
-	case c.Hour >= 19 || c.Hour < 7:
-		name = "Nightly scan"
-	}
-	if len(in.Tags) > 0 && c.Kind != core.CadenceOnce {
-		name += ", " + someNames(in.Tags, 2)
-	}
-	name = core.Visible(name, core.MaxMachineName-4)
+	name := scanPlanWords(in)
 	taken := func(x string) bool {
 		for _, have := range names {
 			if strings.EqualFold(have, x) {
@@ -424,6 +414,45 @@ func scanPlanName(in core.ScheduleInput, names map[string]string) string {
 	return out
 }
 
+// scanPlanRenamed is the name of a plan that somebody changes. One for a single time that the
+// form has made has the day in it, so it follows. One that a person has given stays.
+func scanPlanRenamed(old core.Schedule, in core.ScheduleInput, names map[string]string) string {
+	if old.Cadence.Kind != core.CadenceOnce {
+		return in.Name
+	}
+	was := scanPlanWords(core.ScheduleInput{Tags: old.Tags, Cadence: old.Cadence})
+	rest, made := strings.CutPrefix(old.Name, was)
+	if _, err := strconv.Atoi(strings.TrimPrefix(rest, " ")); rest != "" && err != nil {
+		made = false
+	}
+	if in.Name != old.Name || !made || scanPlanWords(in) == was {
+		return in.Name
+	}
+	others := maps.Clone(names)
+	delete(others, old.ID)
+	return scanPlanName(in, others)
+}
+
+// scanPlanWords say when a plan runs, and on which tags.
+func scanPlanWords(in core.ScheduleInput) string {
+	c := in.Cadence
+	name := "Daily scan"
+	switch {
+	case c.Kind == core.CadenceOnce:
+		name = "Scan on " + c.On.Time().Format("2 January 2006") + ", " + timeText(core.TimeOfDay{Hour: c.Hour, Minute: c.Minute})
+	case c.Kind == core.CadenceWeekly:
+		name = "Weekly scan"
+	case c.Kind == core.CadenceMonthly:
+		name = "Monthly scan"
+	case c.Hour >= 19 || c.Hour < 7:
+		name = "Nightly scan"
+	}
+	if len(in.Tags) > 0 && c.Kind != core.CadenceOnce {
+		name += ", " + someNames(in.Tags, 2)
+	}
+	return core.Visible(name, core.MaxMachineName-4)
+}
+
 func (s *Server) scanCreate(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
@@ -437,7 +466,7 @@ func (s *Server) scanCreate(w http.ResponseWriter, r *Request) error {
 			if nerr != nil {
 				return nerr
 			}
-			in.Name = scanPlanName(in, names)
+			in.Name, in.Once = scanPlanName(in, names), true
 			var x core.Schedule
 			if x, err = services.Schedules.Create(ctx, p, in); err == nil {
 				return s.Done(w, r, "/scans", Flash{Lead: "Planned: " + whenIn(r.Now, x.NextRunAt), Href: "/scans/plans/" + x.ID, Link: "Open the plan"})
@@ -449,7 +478,7 @@ func (s *Server) scanCreate(w http.ResponseWriter, r *Request) error {
 		return s.scanFormShow(w, r, http.StatusUnprocessableEntity, form, nil)
 	}
 	var problems core.Problems
-	in := core.NewScan{Care: core.CareProfile(form.Get("care"))}
+	in := core.NewScan{Care: core.CareProfile(form.Get("care")), Once: true}
 	scanTargets(form, &in, &problems)
 	if in.NotCheckedBy != "" && !core.ValidID(in.NotCheckedBy) {
 		return core.NotFoundf("There is no such scan, or no longer.")
@@ -557,7 +586,8 @@ func scanPlanValues(x core.Schedule) url.Values {
 }
 
 var scanPlanShared = []Shared{{Key: "name", Words: "the name"}, {Key: "m", ID: "machines", Words: "which machines"}, {Key: "machine", ID: "machines", Words: "the machines", Box: true}, {Key: "tag", ID: "machines", Words: "the tags", Box: true}, {Key: "care", Words: "how gentle it is"},
-	{Key: "s", ID: "often", Words: "when it runs"}, {Key: "often", Words: "how often it runs"}, {Key: "at", Words: "the time"}, {Key: "until", Words: "the last start"}, {Key: "zone", Words: "the time zone"}}
+	{Key: "s", ID: "often", Words: "when it runs"}, {Key: "often", Words: "how often it runs"}, {Key: "at", Words: "the time"}, {Key: "day", Words: "the day"}, {Key: "time", Words: "the time"},
+	{Key: "until", Words: "the latest start"}, {Key: "zone", Words: "the time zone"}}
 
 func (s *Server) scanPlanHead(ctx context.Context, r *Request, page *scanForm, x core.Schedule) error {
 	page.Heading, page.Action = core.Visible(x.Name, 80), "/scans/plans/"+x.ID
@@ -567,9 +597,7 @@ func (s *Server) scanPlanHead(ctx context.Context, r *Request, page *scanForm, x
 	if x.Enabled && !x.NextRunAt.IsZero() {
 		h.Next = whenAt(r.Now, x.NextRunAt)
 	}
-	if !x.SkippedAt.IsZero() {
-		h.Late = "Did not start " + whenIn(r.Now, x.SkippedAt) + ": " + lowerFirst(core.Visible(x.SkipReason, 200))
-	}
+	h.Late = scanMissed(r.Now, x)
 	if x.LastScanID != "" {
 		last, err := s.opts.Services.Scans.Get(ctx, r.Principal, x.LastScanID)
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
@@ -598,26 +626,30 @@ func (s *Server) scanPlanSave(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	name := core.Visible(x.Name, 80)
-	switch do := form.Get("do"); do {
-	case "pause", "go":
+	// "Go on" takes what was typed beside it, such as a new day for a plan whose time has
+	// passed. "Pause" has to work whatever stands in the fields.
+	name, do := core.Visible(x.Name, 80), form.Get("do")
+	goes := do == "go" && form.Has("m")
+	switch {
+	case do == "pause", do == "go" && !goes:
 		in := core.ScheduleInput{Name: x.Name, All: x.All, Tags: x.Tags, Cadence: x.Cadence, LatestStart: x.LatestStart, Strict: x.Strict, Care: x.Care, Enabled: do == "go"}
 		for _, m := range x.Machines {
 			in.MachineIDs = append(in.MachineIDs, m.ID)
 		}
-		if x, err = schedules.Update(ctx, p, id, in); err != nil {
+		now, err := schedules.Update(ctx, p, id, in)
+		if err != nil {
 			form = NewForm(scanPlanValues(x)).Stored(scanPlanValues(x), scanPlanShared)
-			if form.Refuse(err) { // its one time has passed
+			if form.Lead = "It is still paused."; form.Refuse(err) { // its one time has passed
 				return s.scanFormShow(w, r, http.StatusUnprocessableEntity, form, &x)
 			}
 			return err
 		}
 		said := Flash{Lead: name + " is paused"}
-		if x.Enabled {
-			said = Flash{Lead: name + " goes on", Text: "Next: " + whenIn(r.Now, x.NextRunAt) + "."}
+		if now.Enabled {
+			said = Flash{Lead: name + " goes on", Text: "Next: " + whenIn(r.Now, now.NextRunAt) + "."}
 		}
 		return s.Done(w, r, "/scans/plans/"+id, said)
-	case "delete":
+	case do == "delete":
 		if !form.Is("sure", "1") {
 			again := NewForm(scanPlanValues(x)).Stored(scanPlanValues(x), scanPlanShared)
 			again.Values.Set("ask", "delete")
@@ -628,7 +660,9 @@ func (s *Server) scanPlanSave(w http.ResponseWriter, r *Request) error {
 		}
 		return s.Done(w, r, "/scans", Flash{Lead: name + " is deleted", Text: "Its scans stay in the list."})
 	}
-	form.Lead = "Nothing was saved."
+	if form.Lead = "Nothing was saved."; goes {
+		form.Lead = "It is still paused."
+	}
 	slices.Sort(form.Values["machine"]) // a browser sends them in the order of the page
 	slices.Sort(form.Values["tag"])
 	words := map[string]string{"m": map[string]string{"all": "all machines", "tag": "machines with a tag", "some": "some machines"}[scanPlanValues(x).Get("m")], "s": map[string]string{"once": "one time", "rep": "again and again"}[scanPlanValues(x).Get("s")]}
@@ -636,22 +670,29 @@ func (s *Server) scanPlanSave(w http.ResponseWriter, r *Request) error {
 		return s.scanFormShow(w, r, http.StatusConflict, form, &x)
 	}
 	in, err := s.scanPlanInput(r, form, &x)
+	var now core.Schedule
 	if err == nil {
-		x, err = schedules.Update(ctx, p, id, in)
+		names, _, nerr := s.scheduleNames(ctx, r)
+		if nerr != nil {
+			return nerr
+		}
+		in.Name, in.Enabled = scanPlanRenamed(x, in, names), in.Enabled || goes
+		now, err = schedules.Update(ctx, p, id, in)
 	}
 	if form.Refuse(err) {
-		old, gerr := schedules.Get(ctx, p, id)
-		if gerr != nil {
-			return gerr
-		}
-		return s.scanFormShow(w, r, http.StatusUnprocessableEntity, form, &old)
+		return s.scanFormShow(w, r, http.StatusUnprocessableEntity, form, &x)
 	}
 	if err != nil {
 		return err
 	}
 	said := Flash{Lead: "Saved"}
-	if x.Enabled && !x.NextRunAt.IsZero() {
-		said.Text = "Next: " + whenIn(r.Now, x.NextRunAt) + "."
+	if goes {
+		said.Lead = core.Visible(now.Name, 80) + " goes on"
+	}
+	if now.Enabled && !now.NextRunAt.IsZero() {
+		said.Text = "Next: " + whenIn(r.Now, now.NextRunAt) + "."
+	} else if !now.Enabled {
+		said.Text = "It is still paused."
 	}
 	return s.Done(w, r, "/scans/plans/"+id, said)
 }

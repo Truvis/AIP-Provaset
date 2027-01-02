@@ -198,7 +198,7 @@ func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cve
 		row.Why = join(row.Why, "paused, never scanned")
 	case m.Paused:
 		row.Why = join(row.Why, "paused, read "+atTime(r.Now, m.CheckedAt))
-	case m.FindingID != "" && m.Trouble != core.TroubleNone, !m.CheckedAt.IsZero() && m.Mark == model.MarkHas && days(r.Now, m.CheckedAt) < 0:
+	case m.FindingID != "" && m.Trouble != core.TroubleNone, !m.CheckedAt.IsZero() && m.Mark == model.MarkHas && daysFrom(r.Now, m.CheckedAt) < 0:
 		row.Why = join(row.Why, "read "+atTime(r.Now, m.CheckedAt))
 	}
 	return row, nil

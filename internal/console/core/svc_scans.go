@@ -165,6 +165,9 @@ func (s *ScanService) Changes(ctx context.Context, p Principal, id string, kinds
 }
 
 func (s *ScanService) Report(ctx context.Context, p Principal, id string, w io.Writer) error {
+	if err := p.Require(RoleOperator); err != nil {
+		return err
+	}
 	if _, err := s.Get(ctx, p, id); err != nil {
 		return err
 	}
@@ -187,6 +190,14 @@ func (s *ScanService) Start(ctx context.Context, p Principal, in NewScan) (Scan,
 	in.ScheduleID, in.StartBefore = "", time.Time{}
 	var scan Scan
 	err := s.store.Update(ctx, func(tx Tx) (err error) {
+		if in.Once {
+			if before, err := sentTwice(ctx, tx, p, s.now(), in); err != nil || before != nil {
+				if before != nil {
+					scan = *before
+				}
+				return err
+			}
+		}
 		scan, err = QueueScan(ctx, tx, p, s.now(), in)
 		return err
 	})
@@ -197,12 +208,71 @@ func (s *ScanService) Start(ctx context.Context, p Principal, in NewScan) (Scan,
 	return scan, nil
 }
 
+// TwiceWithin is how long the same form counts as the same press of a button.
+const TwiceWithin = 10 * time.Second
+
+// sentTwice finds the scan that a person has started a moment ago with the same form, nil
+// without one. It is asked in the transaction that makes the scan, so two that come at the
+// same time make one.
+func sentTwice(ctx context.Context, tx Reader, p Principal, now time.Time, in NewScan) (*Scan, error) {
+	list, err := tx.Scans(ctx, ScanFilter{Kind: cmp.Or(in.Kind, KindScan), States: []ScanState{ScanQueued, ScanRunning}, Since: now.Add(-TwiceWithin)}, Page{Limit: MaxPageSize})
+	if err != nil {
+		return nil, err
+	}
+	var want []string // the machines, read when a scan could be the one
+	for i, x := range list.Items {
+		if x.RequestedBy.ID != p.Actor().ID || x.Trigger != TriggerManual || cmp.Or(x.Care, CareNormal) != cmp.Or(in.Care, CareNormal) || x.LogLevel != in.LogLevel ||
+			x.Scope.All != in.All || !slices.Equal(x.Scope.Tags, in.Tags) {
+			continue
+		}
+		if in.All || len(in.Tags) > 0 && len(in.MachineIDs) == 0 {
+			return &list.Items[i], nil
+		}
+		if want == nil {
+			ids := in.MachineIDs
+			if in.NotCheckedBy != "" {
+				if ids, err = notChecked(ctx, tx, in.NotCheckedBy); err != nil {
+					return nil, err
+				}
+			}
+			machines, err := tx.SelectMachines(ctx, ids, in.Tags)
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range machines {
+				want = append(want, m.ID)
+			}
+			slices.Sort(want)
+		}
+		if x.Machines != len(want) {
+			continue
+		}
+		var have []string
+		for page := (Page{Limit: MaxPageSize}); ; {
+			targets, err := tx.ScanTargets(ctx, x.ID, nil, page)
+			if err != nil {
+				return nil, err
+			}
+			for _, t := range targets.Items {
+				have = append(have, t.Machine.ID)
+			}
+			if page.Cursor = targets.Next; page.Cursor == "" {
+				break
+			}
+		}
+		if slices.Sort(have); slices.Equal(have, want) {
+			return &list.Items[i], nil
+		}
+	}
+	return nil, nil
+}
+
 // QueueScan writes a scan and its entry in the audit log. Everything that
 // starts a scan goes through it: a person, the API, "check again", an access
 // check of many machines and the scheduler. The caller wakes the engine after
 // the transaction.
 //
-// Machines that are switched off are left out. It is an error when a machine
+// Machines that are paused are left out. It is an error when a machine
 // that was named does not exist, and when nothing is left to scan. While
 // everything is stopped nothing gets into the queue.
 func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewScan) (Scan, error) {
@@ -261,7 +331,7 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 		return Scan{}, err
 	}
 	if len(machines) == 0 {
-		return Scan{}, Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
+		return Scan{}, noMachine(in)
 	}
 	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict, Care: in.Care, LogLevel: in.LogLevel,
 		Scope: ScopeOf(in, machines), Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
@@ -298,6 +368,14 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 		entry.Details["tags"] = strings.Join(in.Tags, ", ")
 	}
 	return scan, tx.AddAudit(ctx, entry)
+}
+
+// noMachine is the error when nothing is left to scan.
+func noMachine(in NewScan) error {
+	if len(in.Tags) > 0 {
+		return Conflictf("There is no machine to scan. No machine has one of these tags, or all of them are paused.")
+	}
+	return Conflictf("There is no machine to scan, or all of them are paused.")
 }
 
 // setTurns gives each machine of a scan its place in the queue. The one whose
@@ -363,8 +441,22 @@ func notChecked(ctx context.Context, tx Reader, scanID string) ([]string, error)
 	}
 }
 
-// namedMachines refuses an id that is no machine. Machines that are switched
-// off are fine unless they are all there is.
+func (s *ScanService) Left(ctx context.Context, p Principal, id string) (int, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return 0, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (int, error) {
+		ids, err := notChecked(ctx, r, id)
+		if err != nil || len(ids) == 0 {
+			return 0, err
+		}
+		machines, err := r.SelectMachines(ctx, ids, nil)
+		return len(machines), err
+	})
+}
+
+// namedMachines refuses an id that is no machine. Machines that are paused
+// are fine unless they are all there is.
 func namedMachines(ctx context.Context, tx Reader, ids []string, found []Machine) error {
 	have := make(map[string]bool, len(found))
 	for _, m := range found {
@@ -385,7 +477,7 @@ func namedMachines(ctx context.Context, tx Reader, ids []string, found []Machine
 		off = m.Name
 	}
 	if len(found) == 0 && off != "" {
-		return Conflictf("%s is switched off. Switch it on to scan it.", off)
+		return Conflictf("%s is paused. Let its scans go on first.", off)
 	}
 	return nil
 }

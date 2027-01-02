@@ -1528,6 +1528,11 @@ func (UnimplementedScans) CancelMachine(context.Context, Principal, string, int)
 	return
 }
 
+func (UnimplementedScans) Left(context.Context, Principal, string) (_ int, err error) {
+	err = NotImplemented("Scans.Left")
+	return
+}
+
 func (UnimplementedScans) Stopped(context.Context, Principal) (_ *Stop, err error) {
 	err = NotImplemented("Scans.Stopped")
 	return

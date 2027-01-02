@@ -15,7 +15,7 @@ PV.ready(() => {
   const form = f => {
     const list = $('[data-plist]', f); if (!list) return;
     const find = $('[data-find]', f), chosen = $('[data-tokens]', f), sum = $('[data-sum]', f), none = $('.none-p', f);
-    const cross = $('svg', chosen), boxes = $$('input', list), words = n => n + (n === 1 ? ' machine' : ' machines'), first = sum && sum.textContent;
+    const cross = $('svg', chosen), boxes = $$('input', list), words = n => n + (n === 1 ? ' machine' : ' machines'), is = (n, v) => $(`input[name=${n}][value=${v}]`, f);
     const count = () => {
       const on = boxes.filter(b => b.checked), m = $('input[name=m]:checked', f)?.value;
       chosen.hidden = !on.length;
@@ -23,11 +23,14 @@ PV.ready(() => {
         const t = el('button'); t.type = 'button'; t.append(el('span', '', $('b', b.parentElement).textContent), cross.cloneNode(true));
         t.setAttribute('aria-label', 'Take ' + $('b', b.parentElement).textContent + ' out'); t.addEventListener('click', () => { b.checked = false; count(); find.focus(); }); return t;
       }), ...(on.length > 8 ? [el('p', '', 'and ' + (on.length - 8) + ' more')] : []));
+      /* Fast is for one scan. It is not there any more when the scan repeats. */
+      if (is('s', 'rep')?.checked && is('care', 'thorough')?.checked) is('care', 'normal').checked = true;
       if (!sum) return;
-      const tags = $$('input[name=tag]:checked', f), n = m === 'some' ? words(on.length) : m === 'tag' ? (tags.length === 1 ? words(+$('.n', tags[0].parentElement).textContent.replace(/\D/g, '')) : '') : all;
+      /* How long all machines took last time follows how gentle the scan is. */
+      const tags = $$('input[name=tag]:checked', f), took = sum.dataset[$('input[name=care]:checked', f)?.value];
+      const n = m === 'some' ? words(on.length) : m === 'tag' ? (tags.length === 1 ? words(+$('.n', tags[0].parentElement).textContent.replace(/\D/g, '')) : '') : sum.dataset.all + (took ? ', last time ' + took : '');
       sum.textContent = n; sum.hidden = !n;
     };
-    const total = $('input[name=m][value=all]', f)?.parentElement.querySelector('.n')?.textContent.replace(/\D/g, ''), all = $('input[name=m][value=all]', f)?.checked ? first : words(+total);
     find.addEventListener('input', () => { const q = find.value.trim().toLowerCase(); let n = 0; boxes.forEach(b => { const hit = b.parentElement.dataset.words.includes(q); b.parentElement.hidden = !hit; n += hit; }); none.hidden = !!n; });
     find.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const hits = boxes.filter(b => !b.parentElement.hidden); if (hits.length === 1) { hits[0].checked = !hits[0].checked; find.value = ''; find.dispatchEvent(new Event('input')); count(); } });
     f.addEventListener('change', count); count();

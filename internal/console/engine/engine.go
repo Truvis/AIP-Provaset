@@ -421,7 +421,7 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 			// Somebody has switched it off since the scan was queued. That is how one
 			// machine is left out, and a queue can be hours long.
 			lost = true
-			t.State, t.Error, t.FinishedAt = core.TargetCancelled, "The machine was switched off before its turn.", now
+			t.State, t.Error, t.FinishedAt = core.TargetCancelled, "The machine was paused before its turn.", now
 			return tx.UpdateScanTarget(ctx, t)
 		}
 		started = err == nil

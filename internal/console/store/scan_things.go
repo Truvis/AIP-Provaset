@@ -10,10 +10,14 @@ import (
 // What scans have changed, counted in things to fix. A scan of one machine changes few of
 // them, so a page reads the rows of a scan as they are.
 
-// scanCount are the two numbers of core.ScanCount for a scan s, NULL when nobody has counted.
+// ruledOut is core.ScanThing.RuledOut for a row of scan_things.
+const ruledOut = "(gone = 1 AND cause NOT IN ('', '" + string(core.CauseMachine) + "'))"
+
+// scanCount are the numbers of core.ScanCount for a scan s, NULL when nobody has counted.
 const scanCount = `CASE WHEN s.things_counted = 1 THEN json_object(
 		'new', (SELECT count(DISTINCT thing) FROM scan_things x WHERE x.scan = s.seq AND x.gone = 0 AND x.waits = 0),
-		'fixed', (SELECT count(DISTINCT thing) FROM scan_things x WHERE x.scan = s.seq AND x.gone = 1 AND x.waits = 0)) ELSE '' END`
+		'fixed', (SELECT count(DISTINCT thing) FROM scan_things x WHERE x.scan = s.seq AND x.gone = 1 AND x.waits = 0 AND NOT ` + ruledOut + `),
+		'ruled_out', (SELECT count(DISTINCT thing) FROM scan_things x WHERE x.scan = s.seq AND x.gone = 1 AND x.waits = 0 AND ` + ruledOut + `)) ELSE '' END`
 
 func (t *tx) SaveScanThings(ctx context.Context, scanID, machineID string, list []core.ScanThing) error {
 	for _, x := range list {
@@ -38,7 +42,7 @@ func (t *tx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThingGro
 		var fix, kinds string
 		var level int
 		var names [][2]string
-		if err = row.Scan(&g.Gone, &fix, &kinds, &g.DetectionID, &g.Title, &g.Machines, &level, &g.Attacked, &g.Version, &g.Cause, fromJSON{&names}); err != nil {
+		if err = row.Scan(&g.Gone, &g.RuledOut, &fix, &kinds, &g.DetectionID, &g.Title, &g.Machines, &level, &g.Attacked, &g.Version, &g.Cause, fromJSON{&names}); err != nil {
 			return g, err
 		}
 		g.Fix, _ = core.FixFromStored(fix)
@@ -51,10 +55,10 @@ func (t *tx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThingGro
 			g.Names = append(g.Names, core.MachineRef{ID: x[0], Name: x[1]})
 		}
 		return g, nil
-	}, `SELECT x.gone, f.fix, x.kinds, d.id, d.title, x.n, x.level, x.attacked, x.version, x.cause,
-			(SELECT json_group_array(json_array(m.id, m.name)) FROM (SELECT machine FROM scan_things y WHERE y.scan = x.scan AND y.gone = x.gone AND y.waits = x.waits AND y.thing = x.thing ORDER BY machine LIMIT ?) y JOIN machines m ON m.seq = y.machine)
-		FROM (SELECT scan, gone, waits, thing, group_concat(DISTINCT kind) AS kinds, max((level << 40) + detection) & 0xFFFFFFFFFF AS detection, count(*) AS n, max(level) AS level, max(attacked) AS attacked,
+	}, `SELECT x.gone, x.ruled, f.fix, x.kinds, d.id, d.title, x.n, x.level, x.attacked, x.version, x.cause,
+			(SELECT json_group_array(json_array(m.id, m.name)) FROM (SELECT machine FROM scan_things y WHERE y.scan = x.scan AND y.gone = x.gone AND y.waits = x.waits AND y.thing = x.thing AND `+ruledOut+` = x.ruled ORDER BY machine LIMIT ?) y JOIN machines m ON m.seq = y.machine)
+		FROM (SELECT scan, gone, waits, thing, `+ruledOut+` AS ruled, group_concat(DISTINCT kind) AS kinds, max((level << 40) + detection) & 0xFFFFFFFFFF AS detection, count(*) AS n, max(level) AS level, max(attacked) AS attacked,
 				CASE WHEN min(version) = max(version) THEN min(version) ELSE '' END AS version, CASE WHEN min(cause) = max(cause) THEN min(cause) ELSE '' END AS cause
-			FROM scan_things WHERE scan = (SELECT seq FROM scans WHERE id = ?) GROUP BY scan, gone, waits, thing) x
-		JOIN fixes f ON f.seq = x.thing JOIN detections d ON d.seq = x.detection ORDER BY x.gone, x.waits, x.thing`, core.MaxFixNames, scanID)
+			FROM scan_things WHERE scan = (SELECT seq FROM scans WHERE id = ?) GROUP BY scan, gone, waits, thing, ruled) x
+		JOIN fixes f ON f.seq = x.thing JOIN detections d ON d.seq = x.detection ORDER BY x.gone, x.ruled, x.waits, x.thing`, core.MaxFixNames, scanID)
 }

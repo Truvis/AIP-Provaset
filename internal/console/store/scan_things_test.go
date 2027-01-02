@@ -43,20 +43,26 @@ func TestScanThingsAgainstTheRule(t *testing.T) {
 				x.Severity = []model.Level{model.LevelLow, model.LevelMedium, model.LevelHigh, model.LevelCritical}[level]
 				x.DetectionID = ids[p*4+level]
 				x.Title = "Title of " + x.DetectionID
-				x.Version, x.Cause = fmt.Sprint("1.", p*r.IntN(2)), []core.Cause{core.CauseMachine, core.CauseContent}[i%2*(p%2)]
+				x.Version, x.Cause = fmt.Sprint("1.", p*r.IntN(2)), []core.Cause{core.CauseMachine, core.CauseContent, core.CauseAccess, ""}[i%4*(p%2)]
 				of = append(of, x)
 			}
 			update(t, s, func(tx core.Tx) error { return tx.SaveScanThings(ctx, scan.ID, m.ID, of) })
 			all = append(all, of...)
 		}
 		order := func(a, b core.ScanThingGroup) int {
-			return cmp.Or(strings.Compare(fmt.Sprint(a.Gone, a.Fix.Kind.Waits(), a.Fix.Thing().Key()), fmt.Sprint(b.Gone, b.Fix.Kind.Waits(), b.Fix.Thing().Key())))
+			return cmp.Or(strings.Compare(fmt.Sprint(a.Gone, a.RuledOut, a.Fix.Kind.Waits(), a.Fix.Thing().Key()), fmt.Sprint(b.Gone, b.RuledOut, b.Fix.Kind.Waits(), b.Fix.Thing().Key())))
 		}
 		want, got := core.GroupScanThings(all), get(t, s, func(r core.Reader) ([]core.ScanThingGroup, error) { return r.ScanThings(ctx, scan.ID) })
 		count := core.ScanCount{}
 		for _, g := range want {
-			if !g.Fix.Kind.Waits() {
-				count.New, count.Fixed = count.New+map[bool]int{false: 1}[g.Gone], count.Fixed+map[bool]int{true: 1}[g.Gone]
+			switch {
+			case g.Fix.Kind.Waits():
+			case g.RuledOut:
+				count.RuledOut++
+			case g.Gone:
+				count.Fixed++
+			default:
+				count.New++
 			}
 		}
 		same(t, "the numbers of the scan", get(t, s, func(r core.Reader) (core.Scan, error) { return r.Scan(ctx, scan.ID) }).Things, &count)

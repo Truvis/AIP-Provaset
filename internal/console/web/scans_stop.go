@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -25,7 +26,6 @@ type stopPage struct {
 	Unread bool
 	// Left are machines that the stop kept from being scanned, Next is the next plan.
 	Left     []Pair
-	AskZone  bool
 	Operator bool
 }
 
@@ -45,7 +45,7 @@ func (s *Server) stopForm(w http.ResponseWriter, r *Request, status int, form *F
 		return err
 	}
 	form.Name("reason", "reason", "the reason")
-	page := stopPage{Form: form, Stop: stop, AskZone: askZone(r), Reason: form.Field(Field{ID: "reason", Label: "Reason", MaxLength: core.MaxStopReason, Focus: true, Autocomplete: "off", Hint: "Everybody sees it. One word is enough"})}
+	page := stopPage{Form: form, Stop: stop, Reason: form.Field(Field{ID: "reason", Label: "Reason", MaxLength: core.MaxStopReason, Focus: true, Autocomplete: "off", Hint: "Everybody sees it. One word is enough"})}
 	title := titleOf(form, "Stop all scans")
 	ctx, cancel := context.WithTimeout(r.Context(), stopLook)
 	defer cancel()
@@ -105,39 +105,52 @@ func (s *Server) whatRuns(ctx context.Context, r *Request) ([]string, error) {
 	return out, nil
 }
 
-// leftBy finds the scan that a stop has ended with the most machines that were not read, and
-// how many other scans it has ended.
-func (s *Server) leftBy(ctx context.Context, r *Request, stop core.Stop) (scan core.Scan, machines, others int, err error) {
+// leftOver is what a stop has kept from being scanned.
+type leftOver struct {
+	Machines int // each counted once, also when several scans had it
+	Scans    int
+	// Href is the page of the scan, or the list when there are several.
+	Href string
+}
+
+func (s *Server) leftBy(ctx context.Context, r *Request, stop core.Stop) (left leftOver, err error) {
 	list, err := s.opts.Services.Scans.List(ctx, r.Principal, core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanCancelled}}, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
-		return scan, 0, 0, err
+		return left, err
 	}
+	seen := map[string]bool{}
 	for _, x := range list.Items {
 		// The store keeps milliseconds.
 		if x.FinishedAt.Before(stop.Since.Truncate(time.Millisecond)) {
 			continue
 		}
-		read, err := s.checkedOf(ctx, r, x)
+		targets, err := s.targetsOf(ctx, r, x.ID, scanMachines)
 		if err != nil {
-			return scan, 0, 0, err
+			return left, err
 		}
-		others++
-		if left := x.Machines - read; left > machines {
-			scan, machines = x, left
+		for _, t := range targets {
+			if t.State != core.TargetCompleted {
+				seen[cmp.Or(t.Machine.ID, t.Machine.Name)] = true
+			}
 		}
+		left.Scans++
+		left.Href = "/scans/" + x.ID
 	}
-	return scan, machines, max(0, others-1), nil
+	if left.Machines = len(seen); left.Scans > 1 {
+		left.Href = "/scans?st=stop"
+	}
+	return left, nil
 }
 
 func (s *Server) whatIsLeft(ctx context.Context, r *Request, stop core.Stop) (out []Pair, err error) {
-	scan, n, others, err := s.leftBy(ctx, r, stop)
+	left, err := s.leftBy(ctx, r, stop)
 	if err != nil {
 		return nil, err
 	}
-	if n > 0 {
-		x := Pair{Name: "Not scanned", Text: count(n, "machine", "machines"), Href: "/scans/" + scan.ID}
-		if others > 0 {
-			x.Sub = "and " + count(others, "more scan ended", "more scans ended")
+	if left.Machines > 0 {
+		x := Pair{Name: "Not scanned", Text: count(left.Machines, "machine", "machines"), Href: left.Href}
+		if left.Scans > 1 {
+			x.Sub = "in " + num(left.Scans) + " scans"
 		}
 		out = append(out, x)
 	}
@@ -186,18 +199,15 @@ func (s *Server) stopLift(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	// Nothing starts at that moment. What the stop has left over stands on the page of its
-	// scan, with the button that scans the others.
+	// scan, with the button that scans the others, and of several in the list.
 	done := Flash{Lead: "Scans can start again", Text: "None has started by itself."}
-	scan, n, others, err := s.leftBy(r.Context(), r, stop)
+	left, err := s.leftBy(r.Context(), r, stop)
 	if err != nil {
 		s.log.Error("the page after a stop could not read what is left over", "request", r.ID, "error", err)
 	}
-	if n == 0 {
+	if left.Machines == 0 {
 		return s.Done(w, r, "/scans", done)
 	}
-	done.Text = plural(n, "1 machine was", "%s machines were") + " not scanned."
-	if others > 0 {
-		done.Href, done.Link = "/scans?st=stop", count(others, "more scan", "more scans")
-	}
-	return s.Done(w, r, "/scans/"+scan.ID, done)
+	done.Text = plural(left.Machines, "1 machine was", "%s machines were") + " not scanned."
+	return s.Done(w, r, left.Href, done)
 }

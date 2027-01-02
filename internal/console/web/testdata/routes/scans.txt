@@ -2,7 +2,7 @@ GET    /scans                                        viewer
 GET    /scans/new                                    operator
 POST   /scans                                        operator
 GET    /scans/{id}                                   viewer
-GET    /scans/{id}/{what}                            viewer
+GET    /scans/{id}/{what}                            operator
 POST   /scans/{id}/{what}                            operator
 POST   /scans/{id}/machines/{n}/stop                 operator
 GET    /scans/{id}/machines/{n}/log                  viewer

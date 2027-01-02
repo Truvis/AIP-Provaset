@@ -65,7 +65,7 @@ type vulnRow struct {
 func vulnHref(key string) string { return "/vulnerabilities/" + url.PathEscape(key) }
 
 func newVulnRow(now time.Time, v core.Vulnerability) vulnRow {
-	x := vulnRow{Vulnerability: v, Href: vulnHref(v.Key), Icon: "update", Late: v.Late(now), Since: dueDay(now, v.FirstSeenAt)}
+	x := vulnRow{Vulnerability: v, Href: vulnHref(v.Key), Icon: "update", Late: v.Late(now), Since: dayIn(now, v.FirstSeenAt)}
 	if x.Kind == core.VulnSetting {
 		x.Icon = "settings"
 	}
@@ -87,7 +87,7 @@ func newVulnRow(now time.Time, v core.Vulnerability) vulnRow {
 			x.Due = "Until " + dueDay(now, v.Until)
 		}
 	case core.VulnFixed:
-		x.Pill, x.Due = "Fixed", dueDay(now, v.FixedAt)
+		x.Pill, x.Due = "Fixed", dayIn(now, v.FixedAt)
 	default:
 		x.Due = dueWord(now, v.DueAt)
 	}
@@ -141,7 +141,8 @@ func careOf(v core.Vulnerability) Who {
 	return w
 }
 
-// dueDay is a day in a list. The year stands there only when it is far away.
+// dueDay is a day that somebody has set, in a list. It is no time, so it is the same in every
+// zone. The year stands there only when it is far away.
 func dueDay(now, t time.Time) string {
 	switch n := days(now, t); {
 	case t.IsZero():
@@ -390,7 +391,7 @@ func (s *Server) firstDays(ctx context.Context, r *Request, state core.DataState
 	}
 	switch {
 	case state.Machines == 0:
-		return &Empty{Icon: icon, Head: "The scans of all machines are paused", Actions: []Button{{Href: "/machines", Text: "Open the machines", Icon: "machines"}}}, nil, nil
+		return allPaused(icon), nil, nil
 	case state.NotChecked >= state.Machines:
 		e := &Empty{Icon: icon, Head: "Not scanned yet", Text: "No scan has read a machine so far."}
 		if !state.LastScanAt.IsZero() {

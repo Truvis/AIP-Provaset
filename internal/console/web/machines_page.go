@@ -157,7 +157,7 @@ func (t *machineTop) facts(now time.Time, line core.MachineLine) {
 
 // onDay is a day in a sentence: "today, 05:02", "on 12 December".
 func onDay(now, t time.Time) string {
-	if days(now, t) == 0 {
+	if daysFrom(now, t) == 0 {
 		return atTime(now, t)
 	}
 	return "on " + longOrShort(now, t)
@@ -165,10 +165,11 @@ func onDay(now, t time.Time) string {
 
 // longOrShort is a day without the year when it is this one or near.
 func longOrShort(now, t time.Time) string {
-	if t.UTC().Year() != now.UTC().Year() && days(now, t) < -200 {
-		return longDay(t)
+	local := t.In(now.Location())
+	if local.Year() != now.Year() && daysFrom(now, t) < -200 {
+		return local.Format("2 January 2006")
 	}
-	return t.UTC().Format("2 January")
+	return local.Format("2 January")
 }
 
 // machineTroubles are the words above a machine without a good last scan, and what somebody

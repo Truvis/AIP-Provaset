@@ -9,8 +9,12 @@ import (
 
 // Times for the reader. A browser says in a cookie in which time zone it is, and from then on
 // r.Now is in that zone: every function that takes the time of the page writes the clock of
-// the reader. Before that, and without a script, times are UTC and the pages of this area say
-// so behind each of them.
+// the reader. Before that, and without a script, times are UTC and the pages say so behind
+// each of them. All pages of design A do it with the functions of this file and with atTime:
+// two clocks for one scan are worse than one that is strange, and TestOneClock looks for more.
+//
+// A day that somebody has set, such as a due date or the end of an exception, is a day and
+// no time. It is the same everywhere: see dueDay and longDay.
 
 // ZoneCookie has the time zone of the browser as an IANA name. script/50_scans.js writes it. It
 // decides nothing but how a time is written.
@@ -42,8 +46,8 @@ func zoneWord(now time.Time) string {
 	return ""
 }
 
-// askZone says that a page has times that the browser can ask for again, once it has said its
-// zone. The answer to a form that was sent does not come a second time.
+// askZone says that the browser can ask for a page again, once it has said its zone. The
+// answer to a form that was sent does not come a second time.
 func askZone(r *Request) bool { return zoneWord(r.Now) != "" && r.Method == http.MethodGet }
 
 // daysFrom is how many days of the calendar of the reader lie between now and t.
@@ -75,6 +79,21 @@ func dayOf(now, t time.Time) string {
 
 func clockOf(now, t time.Time, layout string) string {
 	return t.In(now.Location()).Format(layout) + zoneWord(now)
+}
+
+// dayIn is the day of a time in a table: "Today", "24 Dec". The year stands there only when it
+// is far away.
+func dayIn(now, t time.Time) string {
+	local := t.In(now.Location())
+	switch n := daysFrom(now, t); {
+	case t.IsZero():
+		return ""
+	case n == 0:
+		return "Today"
+	case n > -200 && n < 200:
+		return local.Format("2 Jan")
+	}
+	return local.Format("2 Jan 2006")
 }
 
 // whenAt is a time in a list: "Today, 05:00".

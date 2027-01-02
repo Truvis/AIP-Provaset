@@ -17,8 +17,8 @@ func (s *Server) scanRoutes() []Route {
 		{Method: get, Pattern: "/scans/{id}", Access: viewer, Handler: s.scanShow},
 		// "/scans/{id}/report" would meet "/scans/plans/{id}" in the router, so the
 		// last part is read by the handler.
-		{Method: get, Pattern: "/scans/{id}/{what}", Access: viewer, Handler: s.scanPart},  // report
-		{Method: post, Pattern: "/scans/{id}/{what}", Access: operator, Handler: s.scanDo}, // stop
+		{Method: get, Pattern: "/scans/{id}/{what}", Access: operator, Handler: s.scanPart}, // report: it names files and settings, as the commands of a log do
+		{Method: post, Pattern: "/scans/{id}/{what}", Access: operator, Handler: s.scanDo},  // stop
 		{Method: post, Pattern: "/scans/{id}/machines/{n}/stop", Access: operator, Handler: s.scanStopOne},
 		{Method: get, Pattern: logPattern, Access: viewer, Handler: s.logShow},
 		{Method: get, Pattern: bundlePattern, Access: operator, Handler: s.supportShow},

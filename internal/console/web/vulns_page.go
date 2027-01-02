@@ -339,6 +339,9 @@ func (p *vulnPage) fix(now time.Time) {
 // gone is the page of something that a scan has found repaired.
 func (p *vulnPage) gone(now time.Time) {
 	res := Result{Tone: "ok", Icon: "check", Lead: "Fixed " + atTime(now, p.FixedAt)}
+	if len(p.Done) > 0 && !slices.ContainsFunc(p.Done, func(d core.VulnDone) bool { return !ruledOut(d.Resolution) }) {
+		res.Lead = "Ruled out " + atTime(now, p.FixedAt) // nobody has repaired it
+	}
 	if len(p.Done) > 0 {
 		res.Text = doneText(p.Done[0])
 		if n := p.DoneTotal; n > 1 {
@@ -358,10 +361,18 @@ func (p *vulnPage) gone(now time.Time) {
 	}
 }
 
+// ruledOut says that the content does not find the flaw in what is installed any more, and that
+// nothing else has changed.
+func ruledOut(r core.Resolution) bool {
+	return r == core.ResolvedNotAffected || r == core.ResolvedBelowIntroduced
+}
+
 // doneText says what the scan read that closed it.
 func doneText(d core.VulnDone) string {
 	name := core.Visible(d.Machine.Name, 60)
 	switch {
+	case ruledOut(d.Resolution):
+		return core.ResolutionLabel(d.Resolution) + ": " + name
 	case d.Version != "":
 		return name + " has " + core.Visible(d.Version, 60)
 	case d.Resolution == core.ResolvedPackageGone:
@@ -656,11 +667,11 @@ func atTime(now, t time.Time) string {
 	case t.IsZero():
 		return "never"
 	case daysFrom(now, t) == 0:
-		return "today, " + local.Format("15:04")
+		return "today, " + clockOf(now, t, "15:04")
 	case local.Year() != now.Year() && daysFrom(now, t) < -200:
-		return local.Format("2 January 2006, 15:04")
+		return clockOf(now, t, "2 January 2006, 15:04")
 	}
-	return local.Format("2 January, 15:04")
+	return clockOf(now, t, "2 January, 15:04")
 }
 
 // ---------- does it apply ----------
@@ -691,7 +702,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			x.Not = "Paused, read " + atTime(now, h.ReadAt)
 		case h.ReadAt.IsZero():
 			x.Not = "Never read"
-		case days(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone:
+		case daysFrom(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone:
 			x.Not = "Read " + atTime(now, h.ReadAt)
 		}
 		a.Hosts = append(a.Hosts, x)

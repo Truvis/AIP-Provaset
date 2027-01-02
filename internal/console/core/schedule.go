@@ -197,7 +197,7 @@ type Schedule struct {
 	// LastScanID is the scan of the last run, when it still exists.
 	LastScanID string `json:"last_scan_id,omitempty"`
 	// SkippedAt is set when the last run that was due did not start, and
-	// SkipReason says why. A run that starts clears both.
+	// SkipReason says why, in the past. A run that starts clears both.
 	SkippedAt  time.Time `json:"skipped_at,omitzero"`
 	SkipReason string    `json:"skip_reason,omitempty"`
 	CreatedBy  Actor     `json:"created_by"`
@@ -220,7 +220,14 @@ type ScheduleInput struct {
 	Strict      bool        `json:"strict,omitempty"`
 	Care        CareProfile `json:"care,omitempty"`
 	Enabled     bool        `json:"enabled,omitempty"`
+	// Once is for a form that can be sent twice: see NewScan.Once. The name does not count,
+	// because the form makes one that is free.
+	Once bool `json:"-"`
 }
+
+// SkippedByStop is the reason of a run that was due while everything was stopped. It is read
+// later, also after the stop, so it says what was and not what is.
+const SkippedByStop = "All scans were stopped."
 
 // Over reports whether the one time of a schedule has come and a scan has started.
 func (s Schedule) Over() bool {

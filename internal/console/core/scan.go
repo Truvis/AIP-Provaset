@@ -106,9 +106,12 @@ type Scan struct {
 	Things         *ScanCount `json:"things,omitempty"`
 	Machines       int        `json:"machines"`
 	MachinesFailed int        `json:"machines_failed"`
+	// MachinesCompared is how many were read and could be compared with the content. Without
+	// one nobody knows anything new, so no number of Things is a good one.
+	MachinesCompared int `json:"machines_compared"`
 	// StartBefore is the latest time to start another machine. Zero means no
 	// limit. MachinesSkipped is how many were left over then, and how many were stopped,
-	// deleted or switched off before their turn in a scan that went on with the others.
+	// deleted or paused before their turn in a scan that went on with the others.
 	StartBefore     time.Time `json:"start_before,omitzero"`
 	MachinesSkipped int       `json:"machines_skipped"`
 	// Error says why the whole scan failed, for example without content.
@@ -126,10 +129,12 @@ type Scan struct {
 }
 
 // ScanCount is how many things to fix a scan has found on machines that had nothing of them,
-// and how many it has closed on a machine: the numbers of ScanNews.
+// how many it has closed because a machine is different, and how many because only what is
+// known is different: the numbers of ScanNews.
 type ScanCount struct {
-	New   int `json:"new"`
-	Fixed int `json:"fixed"`
+	New      int `json:"new"`
+	Fixed    int `json:"fixed"`
+	RuledOut int `json:"ruled_out"`
 }
 
 // ScanOrigin says who or what started a scan.
@@ -401,6 +406,9 @@ type NewScan struct {
 	// ScheduleID and StartBefore are set by the scheduler only.
 	ScheduleID  string
 	StartBefore time.Time
+	// Once is for a form that can be sent twice. What the same person has started in the last
+	// seconds and what has not ended is not started again: Start returns that scan.
+	Once bool
 }
 
 // ScanChanges is what a scan changed in the findings.
@@ -423,6 +431,9 @@ type ScanFilter struct {
 	States []ScanState
 	Since  time.Time
 	Query  string
+	// NotAll adds the scans that have ended and did not read every machine, whatever their
+	// state. Without States it means them alone.
+	NotAll bool
 }
 
 // Scans starts and shows scans. Reading needs viewer, Start, Cancel, StopAll and
@@ -464,7 +475,8 @@ type Scans interface {
 	Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error)
 	// Report writes the report of internal/scan as JSON. That of a large scan
 	// has more than 100 MB, so it is never in memory as a whole. An error
-	// before the first byte is one for people.
+	// before the first byte is one for people. It names files and settings of the machines,
+	// so it needs operator, as the paths of a log do.
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	// Start is a conflict while everything is stopped.
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
@@ -472,6 +484,9 @@ type Scans interface {
 	// CancelMachine ends the scan of one machine, by its place. The others go on. What was
 	// read on it so far is dropped, and nothing on it changes.
 	CancelMachine(ctx context.Context, p Principal, id string, position int) error
+	// Left is how many machines a scan with NewScan.NotCheckedBy would have now: those that
+	// a scan has left without an answer and that are still there and not paused.
+	Left(ctx context.Context, p Principal, id string) (int, error)
 	// Stopped returns the stop that holds, nil without one. Every page asks, so
 	// it does not read the database.
 	Stopped(ctx context.Context, p Principal) (*Stop, error)

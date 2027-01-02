@@ -89,7 +89,7 @@ func TestStopPages(t *testing.T) {
 	v.post("/stop", url.Values{"reason": {"again"}}).has(t, 200, "All scans were stopped before", "storage <b>alarm</b>")
 
 	// The end: nothing starts by itself, and the page has the button for the others.
-	a = v.post("/stop/lift", nil).has(t, 200, "Scans can start again", " machines were not scanned.", "Stopped by J. Hale", "Scan the other ")
+	a = v.post("/stop/lift", nil).has(t, 200, "Scans can start again", " machines were not scanned.", "Stopped by J. Hale", "Scan again")
 	if a.Path != run.Path || !strings.Contains(a.Body, `name="m" value="rest"`) || strings.Contains(a.text(), bar) {
 		t.Errorf("after the end: %s %.400s", a.Path, a.text())
 	}

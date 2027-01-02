@@ -37,7 +37,6 @@ type logPage struct {
 	Prev     string
 	More     string
 	Instead  string // "Only the steps are left"
-	AskZone  bool
 	Settings bool
 }
 
@@ -266,7 +265,7 @@ func (s *Server) logShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	name, _ := scanTitle(x, names[x.ScheduleID])
-	page := logPage{Back: Segment{Text: name, Href: "/scans/" + scan}, AskZone: askZone(r)}
+	page := logPage{Back: Segment{Text: name, Href: "/scans/" + scan}}
 	log, err := s.opts.Services.Logs.Of(r.Context(), r.Principal, scan, n, q)
 	if errors.Is(err, core.ErrNotFound) {
 		return s.noLog(w, r, page, x, n)
@@ -294,8 +293,12 @@ func (s *Server) noLog(w http.ResponseWriter, r *Request, page logPage, scan cor
 	switch {
 	case !t.State.Ended():
 		page.None.Head, page.None.Text = "The scan has not come to this machine yet", ""
+	case t.State == core.TargetInterrupted && hasLog(t):
+		page.None.Head, page.None.Text = "The scan was cut off while it read this machine", "The console stopped. What was read so far is not kept."
+	case t.State == core.TargetCancelled && hasLog(t) && scan.State != core.ScanFailed:
+		page.None.Head, page.None.Text = "The scan was stopped while it read this machine", "What was read so far is not kept."
 	case t.State != core.TargetCompleted && t.State != core.TargetFailed:
-		page.None.Head, page.None.Text = "The scan did not come to this machine", s.whyNot(t)+"."
+		page.None.Head, page.None.Text = "The scan did not come to this machine", cmp.Or(s.whyNot(t), "It was stopped before")+"."
 	}
 	return s.Render(w, r, http.StatusOK, "log", page.Head, page)
 }
@@ -319,7 +322,7 @@ func (s *Server) logOfRun(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, address("/scans/"+log.Run.ScanID+"/machines/"+itoa(log.Run.Position)+"/log", r.URL.Query()))
 		return nil
 	}
-	page := logPage{Back: Segment{Text: "Logs", Href: "/settings/logs"}, Settings: true, AskZone: askZone(r)}
+	page := logPage{Back: Segment{Text: "Logs", Href: "/settings/logs"}, Settings: true}
 	return s.logRender(w, r, page, log, q, only, "/settings/logs/"+id)
 }
 
@@ -349,7 +352,7 @@ func (s *Server) logRender(w http.ResponseWriter, r *Request, page logPage, log 
 	if page.Running {
 		page.Sub += ", runs now"
 	} else {
-		page.Sub += ", " + milli(max(run.TookMS, 1)) + ", " + logAnswer(run)
+		page.Sub += ", " + milli(max(run.TookMS, 1))
 	}
 	if log.Download && !page.Running && run.ScanID != "" {
 		page.File, page.Support = here+"/file", strings.TrimSuffix(here, "log")+"bundle"
@@ -357,7 +360,9 @@ func (s *Server) logRender(w http.ResponseWriter, r *Request, page logPage, log 
 	if !run.Detail && !page.Running && !run.StepsUntil.IsZero() {
 		page.Instead = "The commands are not kept any more. The steps are."
 	}
-	s.logFailed(r, &page, log)
+	if s.logFailed(r, &page, log); page.Said == nil && !page.Running {
+		page.Sub += ", " + logAnswer(run)
+	}
 
 	if only {
 		keep := map[int]bool{}

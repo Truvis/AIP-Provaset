@@ -160,6 +160,9 @@ func (t *deskTx) MachineEvents(ctx context.Context, machineID string) ([]core.Ma
 			} else {
 				x.Closed++
 				x.Updated += btoi(e.Kind == core.EventResolved && (f.Resolution == core.ResolvedFixedVersion || f.Resolution == core.ResolvedRelease))
+				if e.Kind == core.EventResolved && (e.Cause == core.CauseAccess || e.Cause == core.CauseContent) {
+					x.Ruled, x.RuledBy = x.Ruled+1, max(x.RuledBy, e.Cause)
+				}
 			}
 		}
 	}

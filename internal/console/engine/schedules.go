@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -182,8 +183,12 @@ func (s *Schedules) start(ctx context.Context, tx core.Tx, id string, now time.T
 		}
 	}
 	scan, err := core.QueueScan(ctx, tx, scheduler, now, in)
+	if errors.Is(err, core.ErrStopped) {
+		return skip(core.SkippedByStop)
+	}
 	if e := (*core.Error)(nil); errors.As(err, &e) && (e.Code == core.CodeConflict || e.Code == core.CodeNotFound || e.Code == core.CodeInvalid) {
-		return skip(e.Message) // no machine is left in it
+		s.log.Info("a schedule has no machine", "schedule", x.Name, "error", e.Message)
+		return skip("There was no machine to scan. Paused ones are left out.")
 	}
 	if err != nil {
 		return err
@@ -279,7 +284,53 @@ func (s *Schedules) Create(ctx context.Context, p core.Principal, in core.Schedu
 			return core.Schedule{}, err
 		}
 	}
-	return s.save(ctx, p, core.ActionScheduleCreate, x, now, func(tx core.Tx) error { return tx.InsertSchedule(ctx, x) })
+	var before *core.Schedule
+	out, err := s.save(ctx, p, core.ActionScheduleCreate, x, now, func(tx core.Tx) (err error) {
+		if in.Once {
+			if before, err = sentTwice(ctx, tx, p, x, now); err != nil || before != nil {
+				return cmp.Or(err, errSentTwice)
+			}
+		}
+		return tx.InsertSchedule(ctx, x)
+	})
+	if before != nil {
+		return *before, nil
+	}
+	return out, err
+}
+
+var errSentTwice = errors.New("the same form was sent twice")
+
+// sentTwice finds the schedule that the same form has made a moment ago, nil without one.
+func sentTwice(ctx context.Context, r core.Reader, p core.Principal, x core.Schedule, now time.Time) (*core.Schedule, error) {
+	for page := (core.Page{Limit: core.MaxPageSize}); ; {
+		list, err := r.Schedules(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		for i, y := range list.Items {
+			if y.CreatedBy.ID == p.Actor().ID && !y.CreatedAt.Before(now.Add(-core.TwiceWithin)) && sameRun(x, y) {
+				return &list.Items[i], nil
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			return nil, nil
+		}
+	}
+}
+
+// sameRun reports whether two schedules scan the same machines at the same times.
+func sameRun(a, b core.Schedule) bool {
+	parts := func(x core.Schedule) any {
+		ids, tags := []string{}, slices.Sorted(slices.Values(x.Tags))
+		for _, m := range x.Machines {
+			ids = append(ids, m.ID)
+		}
+		slices.Sort(ids)
+		x.Cadence.Weekdays = slices.Sorted(slices.Values(x.Cadence.Weekdays))
+		return []any{x.All, ids, len(tags), strings.Join(tags, "\n"), x.Cadence, x.LatestStart, x.Strict, x.Care, x.Enabled}
+	}
+	return reflect.DeepEqual(parts(a), parts(b))
 }
 
 // save stores a schedule with its entry in the audit log and reads it back.

@@ -629,7 +629,7 @@ func CureOf(e *model.TraceEvent, m Machine) *LogCure {
 			c.How = "Look whether an ssh server listens at this port."
 		}
 	case model.TraceLogin:
-		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. The page of the access has the commands that put the key back.", page("/access")
+		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. Settings, Logins and keys has the commands that put the key back.", page("/access")
 	case model.TraceDial:
 		switch e.Why {
 		case model.WhyDenied:

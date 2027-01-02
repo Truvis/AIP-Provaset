@@ -950,7 +950,7 @@ paths:
       summary: The JSON report of the scanner (docs/API.md)
       tags:
         - scans
-      x-role: viewer
+      x-role: operator
       parameters:
         - name: id
           in: path
@@ -19229,6 +19229,7 @@ components:
         - closed
         - machines
         - machines_failed
+        - machines_compared
         - machines_skipped
         - created_at
         - has_report
@@ -19291,6 +19292,8 @@ components:
         machines:
           type: integer
         machines_failed:
+          type: integer
+        machines_compared:
           type: integer
         start_before:
           type: string
@@ -19365,10 +19368,13 @@ components:
       required:
         - new
         - fixed
+        - ruled_out
       properties:
         new:
           type: integer
         fixed:
+          type: integer
+        ruled_out:
           type: integer
     ScanList:
       type: object
@@ -19387,6 +19393,7 @@ components:
         - counted
         - new
         - fixed
+        - ruled_out
         - waits_new
       properties:
         counted:
@@ -19396,6 +19403,10 @@ components:
           items:
             $ref: '#/components/schemas/ScanNewsRow'
         fixed:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScanNewsRow'
+        ruled_out:
           type: array
           items:
             $ref: '#/components/schemas/ScanNewsRow'
@@ -20404,6 +20415,7 @@ components:
         - used_in_attacks
         - new
         - fixed
+        - ruled_out
       properties:
         severities:
           $ref: '#/components/schemas/SeverityCounts'
@@ -20414,6 +20426,8 @@ components:
         new:
           type: integer
         fixed:
+          type: integer
+        ruled_out:
           type: integer
     TargetsBody:
       type: object
