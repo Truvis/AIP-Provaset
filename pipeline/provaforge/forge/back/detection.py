@@ -10,7 +10,7 @@ from typing import Any
 from ...util import PipelineError, write_json
 from .. import library, templates
 from . import states as states_module
-from .machine import VIEWS, Maker, NotPossible, base_of_form, bases_of_form, rows_of_form, slots_of
+from .machine import VIEWS, Maker, NotPossible, base_of_form, bases_of_form, bases_of_makers, rows_of_form, slots_of
 from .scanner import Scanner
 
 MAX_TESTS = 64
@@ -210,6 +210,8 @@ def pool(form: dict[str, Any], states: dict[str, Any], rows: list[dict[str, Any]
     out: list[dict[str, Any]] = []
     for base in bases_of_form(form, rows):
         out += _pool_of(Maker(form, slots_of(form), rows, base), states)
+    for base in bases_of_makers(form, rows):
+        out += [p | {"name": f"{base.row['package']} {base.row['introduced']}: {p['name']}"[:200]} for p in _pool_of(Maker(form, slots_of(form), rows, base), {"states": []})]
     names = set()
     return [p for p in out if not (p["name"] in names or names.add(p["name"]))]  # type: ignore[func-returns-value]
 

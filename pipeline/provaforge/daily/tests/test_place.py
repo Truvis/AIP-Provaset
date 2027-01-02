@@ -33,6 +33,19 @@ def rows_of_the_fixture(monkeypatch):
     monkeypatch.setattr(again, "load_scope", lambda path: load_scope(FIXTURES / "scope.yaml"))
 
 
+def with_versions(work):
+    """Both readings of the captured pages, and what the page of the project says about versions."""
+    first, second = captured_readings(work)
+    page, words = captured.find(work, r"The issue affects nginx 0\.6\.18 - 1\.20\.0\. The issue is fixed in nginx 1\.21\.0, 1\.20\.1\.")
+    for one in (first, second):
+        one["claims"] += [captured.claim("affected_range", words, document=page, from_version="0.6.18", through_version="1.20.0", **captured.NGINX)]
+        one["claims"] += [captured.claim("fixed_version", words, document=page, from_version=version, **captured.NGINX) for version in ("1.20.1", "1.21.0")]
+    return first, second
+
+
+captured_readings = captured.both_readings
+
+
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     """What the lab, the witness and the attacker leave behind for a right check. Made once, because everything in it is asked of the real scanner."""
@@ -40,6 +53,7 @@ def built(tmp_path_factory):
         pytest.skip("PROVASET_BIN names no scanner")
     patch = pytest.MonkeyPatch()
     rows_of_the_fixture(patch)
+    patch.setattr(captured, "both_readings", with_versions)
     work = captured.stages(tmp_path_factory.mktemp("place") / "work", CVE)
     chain.run(work, CVE, handed(work))
     run_the_back_half(work)
@@ -53,8 +67,9 @@ def run_the_back_half(work, **lab):
     folder = chain.forge_dir(work, CVE)
     paper = PaperLab(scanner(), work, CVE, **lab)
     paper.kept = folder.root / "lab"
-    options = engine.options_of(read_json(folder.form), read_json(folder.claims), Published(None), paper)
-    options.dress = back_cli._dress
+    write_json(work / "lists/snapshot-nginx.json", {"result": [{"version": v} for v in ("1.18.0-6", "1.18.0-6.1", "1.14.2-2+deb10u3", "1.22.1-9", "1.20.0-1")]})
+    options = engine.options_of(read_json(folder.form), read_json(folder.claims), Published(work / "lists"), paper)
+    options.dress, options.kits = back_cli._dress, [kit for kit in options.kits if kit.name in ("nginx-none", "nginx-systemd")]
     engine.run(work, CVE, scanner(), options=options)
     return read_json(folder.score)
 

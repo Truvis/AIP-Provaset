@@ -120,6 +120,17 @@ def bases_of_form(form: dict[str, Any], rows: list[dict[str, Any]]) -> list[Base
     return out
 
 
+def bases_of_makers(form: dict[str, Any], rows: list[dict[str, Any]]) -> list[Base]:
+    """The package of the maker on one release, one base for each of its ranges. A distribution often has one old version only,
+    and what holds without a setting depends on the version, so without these nobody would see that the condition asks for it."""
+    named, out = {c["package"] for c in slots_of(form).get("carriers") or []}, []
+    for ecosystem in ("deb", "rpm"):
+        some = [r for r in rows if r["ecosystem"] == ecosystem and re.search(r"-vendor(-[0-9]+)?$", r["id"]) and r["package"] in named and r["introduced"] and r["fixed"]]
+        mine = [r for r in some if (r["distro"], r["release"], r["package"]) == (some[0]["distro"], some[0]["release"], some[0]["package"])]
+        out += [Base(r["distro"], r["release"], MANAGER[ecosystem], r, r["introduced"], r["fixed"], True) for r in mine]
+    return out
+
+
 def pick_base(rows: list[dict[str, Any]], published: dict[tuple[str, str], list[str]] | None = None) -> Base:
     """The first release with a fix. published: (distro, release) to the versions that were really there."""
     if not own_rows(rows):

@@ -20,7 +20,7 @@ from .. import contracts, packets, upstream
 from ..back.attacks.rows import before
 from ..back.machine import FAMILY, MADE_AT, MANAGER, package
 from ..packets import Answer
-from . import chain, compare, fill, manuals, other_builds, pages, published, vendor_rows
+from . import chain, compare, manuals, other_builds, pages, published, vendor_rows
 from .compare import Got
 
 MAX = 300
@@ -65,7 +65,7 @@ def form(work: Path, cve: str, document: dict[str, Any]) -> list[str]:
     folder = chain.forge_dir(work, cve)
     there, rows, evidence = read_json(folder.form), chain.base_rows(work, cve), load_evidence(Path(work), cve)
     maker, _ = chain.of_the_maker(evidence, cve)
-    made = fill.fill(document, vendor_rows.add(rows["rows"], maker), made_at=there["made_at"], hints=rows.get("hints"))
+    made = chain.form_of(document, rows, maker, made_at=there["made_at"])
     if made == there:
         return []
     slots = {s["slot"]: s["value"] for s in made["slots"]}

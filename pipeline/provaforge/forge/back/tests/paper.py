@@ -11,16 +11,16 @@ from provaforge.forge.back.machine import Maker, base_of_form, slots_of
 from provaforge.util import read_json
 
 
-class PaperLab(container.Lab):
-    records_only = True  # no Docker is looked for
+SHUT = ("not-set", "set-to-safe", "vulnerable-then-safe", "no-rule-of-this-kind")  # states in which the program shows no open setting
 
+
+class PaperLab(container.Lab):
     def __init__(self, scanner, work, cve, *, shown=None, twist=None):
         """shown: what the program says for a case, when it is not what the case wants. twist: changes the facts of one machine."""
         super().__init__(scanner, image_prefix="paper", name_prefix="paper", jobs=1)
         folder = work / cve / "forge"
         self.form, self.rows = read_json(folder / "form.json"), read_json(folder / "rows.json")["rows"]
-        self.shown, self.twist, self.made = shown, twist, []
-        self.table = None
+        self.shown, self.twist, self.made, self.known = shown, twist, [], {}
 
     records_only = property(lambda self: True)
 
@@ -55,7 +55,7 @@ class PaperLab(container.Lab):
             return raw | {"shown": f"{base.carriers[0]}\t{version}\t{base.row['package']}\n" if version else "\n"}
         said = self.shown(kit, case) if self.shown else None
         if said is None:
-            lines = kit.material.safe_lines() if case.wants == "safe" else kit.material.open_lines()
+            lines = kit.material.safe_lines() if case.wants == "safe" or case.step in SHUT else kit.material.open_lines()
             said = "".join(f"{key.rsplit('/', 1)[-1]}\t{value}\n" for key, value, _ in lines if value is not None) or "\n"
         return raw | {"shown": said}
 
@@ -66,11 +66,18 @@ class PaperLab(container.Lab):
         maker = Maker(self.form, slots_of(self.form), self.rows, base)
         state = next((s for s in library.state_templates(self.form["shape"]["id"]) if s["id"] == self.case.step), None)
         make = dict(state["make"]) if state else {"setting": "safe"} if self.case.wants == "safe" else {}
-        if self.case.klass in ("old-process", "second-program") or self.case.step == "program replaced":
+        if self.case.klass == "old-process":
             make = {"package": "fixed", "process": "older_than_program"}
         built = maker.build(make, view, state=state["id"] if state else "")
         facts = built.facts
         return self.twist(self.case, view, facts) or facts if self.twist else facts
+
+    def _asked(self, path, documents):
+        """Most machines on paper are the same one, so the scanner is asked about each only once."""
+        keys = [container._about(path, document) for document in documents]
+        new = {key: document for key, document in zip(keys, documents) if key not in self.known}
+        self.known |= dict(zip(new, super()._asked(path, list(new.values()))))
+        return [self.known[key] for key in keys]
 
     def _verdicts(self, detection, documents):
         return [(answer, "") for answer in self._asked(detection, documents)]

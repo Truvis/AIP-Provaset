@@ -179,7 +179,7 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
 
 def _states_line(proof: dict[str, Any], in_reach: list[dict[str, str]], impossible: set[str], not_tried: set[str], unknown: set[str], lost: set[str]) -> str:
     results = proof["results"]
-    if any(u["state"] == DEFAULT for u in in_reach) and next(r for r in results if r["state"] == DEFAULT)["outcome"] == "not_known":
+    if any(u["state"] == DEFAULT for u in in_reach) and any(r["state"] == DEFAULT and r["outcome"] == "not_known" and r["proven"] == "no" and not r.get("lost") for r in results):
         return "Nobody knows whether a machine is open on which the setting was never written: neither the program nor a page says its default."
     out = f"{sum(r['proven'] == 'yes' for r in results)} of {len(results)} states were built and proven. {len(in_reach)} more could be"
     out += f": {', '.join(u['state'] for u in in_reach[:3])}." if in_reach else "."
