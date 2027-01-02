@@ -308,6 +308,10 @@ func (r *runLook) helpers() {
 		if err != nil {
 			continue
 		}
+		if r.accountsSeen == nil {
+			r.accountsSeen = map[string]bool{}
+		}
+		r.accountsSeen[f[0]] = true
 		if home := path.Clean(f[5]); uid == 0 && home != "/" || uid >= 1000 && uid != 65534 && strings.Count(home, "/") > 1 {
 			r.homes = append(r.homes, home)
 		}

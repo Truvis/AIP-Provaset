@@ -6,7 +6,7 @@
 | --- | --- |
 | `start` | The browser warns. The fingerprint in the log is that of the certificate. The token from the command that the page shows, the first admin, every page while there is nothing yet |
 | `code`, `people`, `messages` | The one-time code, read from the picture of the QR code. A user of each of the six roles with a password for one use, a team, and what the server refuses to each of them. A webhook with its signature, a mail server |
-| `machine` | The first machine in five steps: a wrong address, the commands twice, a wrong host key, the right one, the access check, the first scan on a page that moves on its own |
+| `machine` | The first machine in five steps: a wrong address, the commands twice, a wrong host key, the right one, with everything that the machine prints pasted by the keyboard, the access check, the first scan on a page that moves on its own |
 | `exposed`, `task`, `fix` | The exposed finding with its chain. A task from its update for a person of the team, comments with a mention, "for me", messages without the text of a comment. The update from the page, installed with `apt-get` from the servers of Debian. The scan sets the task to done, with before and after |
 | `off`, `hostkey` | A machine that is off keeps its findings. Another host key: compared by an operator, trusted by an admin, once with its history and once as a new machine |
 | `import`, `host-keys`, `scan-all` | A list of 20 lines with 5 bad ones, 12 keys compared at once, a scan of 18 machines: some repaired, some protected by a setting, one without version data, one web server, three that never answer |
@@ -35,6 +35,7 @@ On every page the rules of `lab/console_ui/checks.js` are checked: width, cut te
   ```
 
 - Version data: `make content-bundle` in a checkout without a release, so that nothing stands in `dist/content` that it would be compared with. Without `--bundles` the console has the studied detections only, and the steps that count on more findings fail.
+  A release that is signed already can stand in the place of both: `--content DIR`, with its one public key in `DIR/keys`. The steps that need a second release cannot run with it.
 
 ```
 make console-browser CONSOLE_BROWSER_ARGS="--bundles dist/bundles --shots /tmp/pictures"

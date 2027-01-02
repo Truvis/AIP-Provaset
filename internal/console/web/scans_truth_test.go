@@ -53,7 +53,7 @@ func TestOneClock(t *testing.T) {
 	clock := regexp.MustCompile(`\d\d:\d\d( UTC)?`)
 	for _, path := range pages {
 		a := v.get(path).has(t, 200)
-		if strings.Contains(a.text(), "times in UTC") { // the history says it once for each day
+		if strings.Contains(a.text(), "times in UTC") { // the history says it once
 			continue
 		}
 		for _, x := range clock.FindAllString(withoutLog(a.text()), -1) {
@@ -65,7 +65,7 @@ func TestOneClock(t *testing.T) {
 			t.Errorf("%s does not ask for the time zone", path)
 		}
 	}
-	v.get(machine+"/history").has(t, 200, "Today, times in UTC", "05:0")
+	v.get(machine+"/history").has(t, 200, "Today, times in UTC", "05:0", "Thursday, 24 December")
 
 	// 05:00 UTC is nine in the evening of the day before.
 	v.inZone("America/Los_Angeles")

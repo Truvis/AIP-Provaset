@@ -1490,13 +1490,28 @@ func (b *builder) partSoftware() Section {
 	t := &Table{Name: "Software in use", Cols: []Col{{Head: "Program", Share: .8}, {Head: "Package", Share: .8}, {Head: "Version", Share: 1}, {Head: "Service", Share: .8}}}
 	for _, p := range x.Programs {
 		name, pkg := cell(strong(vis(p.Name, 100))), cell(quiet("Not known"))
-		if p.Old {
+		switch {
+		case p.Gone:
+			name = name.and(attend("Its file is gone"))
+		case p.Old:
 			name = name.and(attend("The old version still runs"))
 		}
-		if p.Package != "" {
+		version := cell(Span{Text: vis(p.Version, 100), Style: Mono | Loose})
+		switch {
+		case p.Package != "" && p.ByName:
+			pkg = cell(quiet("Likely "), plain(vis(p.Package, 100)))
+		case p.Package != "":
 			pkg = words(vis(p.Package, 100))
+		case p.NoPackage:
+			pkg = cell(quiet("None"))
 		}
-		t.Rows = append(t.Rows, Row{Cells: []Cell{name, pkg, cell(Span{Text: vis(p.Version, 100), Style: Mono | Loose}), cell(quiet(vis(p.Service, 80)))}})
+		switch {
+		case p.Version == "":
+			version = cell(quiet("Not known"))
+		case p.OldFile && !p.Gone:
+			version = cell(quiet("Older than "), Span{Text: vis(p.Version, 100), Style: Mono | Loose})
+		}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{name, pkg, version, cell(quiet(vis(p.Service, 80)))}})
 	}
 	return Section{Blocks: append([]Block{t}, rest...)}
 }
@@ -1531,9 +1546,17 @@ func (b *builder) partServices() Section {
 		if p.Who == core.PortSelf || p.Who == core.PortUnknown {
 			reach = cell(quiet(vis(p.Reach, 100)))
 		}
+		if p.Unless != "" {
+			reach = reach.and(quiet(vis(p.Unless, 60)))
+		}
 		name := cell(quiet("Not known"))
-		if p.Program != "" {
+		switch {
+		case p.Program != "" && p.Likely:
+			name = cell(quiet("Likely "), plain(vis(p.Program, 100)))
+		case p.Program != "":
 			name = words(vis(p.Program, 100))
+		case p.NoProgram:
+			name = cell(quiet("No program of this machine"))
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: fmt.Sprint(p.Port), Style: Strong}, quiet(" "+vis(p.Proto, 10))), name, cell(quiet(vis(p.Package, 100))), reach}})
 	}

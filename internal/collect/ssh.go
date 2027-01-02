@@ -340,6 +340,7 @@ func (o OpenOptions) connectTimeout() time.Duration {
 // is a separate exec request. File access goes through remoteFS.
 type sshTransport struct {
 	id     string
+	user   string
 	client *ssh.Client
 	closer io.Closer
 	limit  timeLimit
@@ -426,7 +427,7 @@ func connectSSH(conn net.Conn, t sshTarget, cfg *ssh.ClientConfig) (*sshTranspor
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	tr := &sshTransport{id: t.id(), client: ssh.NewClient(cc, chans, reqs), line: line, limit: timeLimit{patient: true}}
+	tr := &sshTransport{id: t.id(), user: t.user, client: ssh.NewClient(cc, chans, reqs), line: line, limit: timeLimit{patient: true}}
 	tr.remoteFS = remoteFS{run: tr.run}
 	go func() { // SSH can end before TCP does: a message that says so, or a damaged one
 		_ = tr.client.Wait()
@@ -437,7 +438,10 @@ func connectSSH(conn net.Conn, t sshTarget, cfg *ssh.ClientConfig) (*sshTranspor
 
 func (s *sshTransport) Kind() string { return model.TransportSSH }
 func (s *sshTransport) ID() string   { return s.id }
-func (s *sshTransport) Live() bool   { return true }
+
+// loginAs is the account of the login.
+func (s *sshTransport) loginAs() string { return s.user }
+func (s *sshTransport) Live() bool      { return true }
 
 func (s *sshTransport) Close() error {
 	s.closeOnce.Do(func() {

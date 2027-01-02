@@ -66,7 +66,7 @@ func TestTwoPeopleOnOnePage(t *testing.T) {
 		first, second, both   url.Values
 		kept, asked           string
 	}{
-		{name: "machine", who: "j.hale", of: machine, page: "/edit", first: url.Values{"enabled": nil}, second: url.Values{"mnote": {"a new note"}}, kept: "Saved"},
+		{name: "machine", who: "j.hale", of: machine, page: "/edit", first: url.Values{"enabled": {"no"}}, second: url.Values{"mnote": {"a new note"}}, kept: "Nobody scans it since"},
 		{name: "vulnerability", who: "j.hale", of: func(*visitor) string { return opensshPage() }, first: url.Values{"status": {"in_progress"}, "person": {"user:" + demo.ID("user", "s.iyer")}}, second: url.Values{"due": {"2027-01-04"}}, kept: "In progress", both: url.Values{"person": {"user:" + demo.ID("user", "t.brandt")}}, asked: "Somebody else has changed who has it since this page was opened"},
 		{name: "plan", who: "j.hale", of: func(*visitor) string { return "/scans/plans/" + demo.ID("schedule", "Nightly scan") }, first: url.Values{"often": {"mon"}}, second: url.Values{"name": {"Another name"}}, kept: "Another name", both: url.Values{"often": {"fri"}}, asked: "Somebody else has changed how often it runs"},
 		{name: "user", who: "m.okafor", of: func(*visitor) string { return "/settings/users/" + demo.ID("user", "l.costa") }, first: url.Values{"role": {"viewer", "operator"}}, second: url.Values{"dn": {"Lucia Costa"}}, kept: "Operator", both: url.Values{"role": {"reviewer"}}, asked: "Somebody else has changed the roles since this page was opened"},

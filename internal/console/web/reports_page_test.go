@@ -111,6 +111,8 @@ func TestReportShowsWhatWasChosen(t *testing.T) {
 	a.shows(t, "web-01")
 	a.showsNot(t, "db-replica-01")
 	v.get("/reports?type=machine&on=machine:"+machineOf("web-01")).has(t, 200, "web-01").shows(t, "web-01", "Ubuntu 22.04", "Services and ports", "sshd")
+	// What an ordinary account may not see is said in the report as on the page of the machine.
+	v.get("/reports?type=machine&on=machine:"+machineOf("media-01")).has(t, 200).shows(t, "Likely sshd", "If no firewall stops it", "Who can reach it", "This account may not look into 4 of 4 programs")
 	// Without a machine the first one stands there, and never an empty page.
 	v.get("/reports?type=machine").shows(t, "Scanned today")
 	// One severity, and what a link chose.

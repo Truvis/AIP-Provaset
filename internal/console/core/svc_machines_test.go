@@ -537,7 +537,51 @@ func TestPreviewMachines(t *testing.T) {
 	}
 }
 
-// TestTheWayIntoAMachine: the account and the port can change, and the address cannot.
+// TestMoveAMachine: a machine gets another address and stays the same one. A key that was
+// confirmed goes along, one that only waits was shown by whoever had the address before.
+func TestMoveAMachine(t *testing.T) {
+	v := newInventory(t)
+	m, other := v.add("web-01", "10.20.1.11"), v.add("web-02", "10.20.1.12")
+	move := func(id, address string) (core.Machine, error) {
+		return v.machines.Update(bg, operator, id, core.MachineChange{Address: &address})
+	}
+	v.fetched(m, newHostKey(t))
+	got, err := move(m.ID, " 10.20.1.15 ")
+	no(t, err)
+	if got.Target != "ssh://provaset@10.20.1.15:22" || got.Name != "web-01" || got.HostKey != core.HostKeyNone || !got.CreatedAt.Equal(m.CreatedAt) {
+		t.Errorf("%+v", got)
+	}
+	if keys := ask(v.bench, func(r core.Reader) ([]core.HostKey, error) { return r.HostKeysOf(bg, m.ID) }); len(keys) != 0 {
+		t.Errorf("the key of the address before still waits: %+v", keys)
+	}
+	if e := v.audited(operator, core.ActionMachineUpdate); e.Details["target"] != "ssh://provaset@10.20.1.15:22" {
+		t.Errorf("the audit log: %+v", e)
+	}
+	v.approve(v.fetched(got, newHostKey(t)))
+	if got, err = move(m.ID, "web-01.example.com"); err != nil || got.HostKey != core.HostKeyApproved || got.Target != "ssh://provaset@web-01.example.com:22" {
+		t.Errorf("%+v %v", got, err)
+	}
+	_, err = move(m.ID, "10.20.1.12")
+	wantError(t, err, core.CodeConflict)
+	if e := core.AsError(err); e.Field != "address" || !strings.Contains(e.Message, other.Name) {
+		t.Errorf("%+v", e)
+	}
+	_, err = move(m.ID, "10.20.1.300")
+	wantError(t, err, core.CodeInvalid)
+	// One without a name of its own is called as its address, also after the move.
+	plain, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessSSH, Address: "10.20.1.20"})
+	no(t, err)
+	if got, err = move(plain.ID, "10.20.1.21"); err != nil || got.Name != "10.20.1.21" {
+		t.Errorf("%+v %v", got, err)
+	}
+	site, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessWeb, URL: "https://10.20.1.40"})
+	no(t, err)
+	if got, err = move(site.ID, "https://10.20.1.41:8443/"); err != nil || got.Target != "https://10.20.1.41:8443" {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+// TestTheWayIntoAMachine: the account and the port can change, and a mistake keeps them.
 func TestTheWayIntoAMachine(t *testing.T) {
 	v := newInventory(t)
 	m, other := v.add("web-01", "10.20.1.11"), v.add("web-02", "10.20.1.12")

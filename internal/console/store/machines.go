@@ -3,6 +3,8 @@ package store
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -450,6 +452,23 @@ func (t *tx) UpdateMachine(ctx context.Context, m core.Machine, by core.Actor, w
 		}
 		return err
 	}
+	if !core.SamePlace(was.Target, m.Target) {
+		// A key that waits was shown at the address before, and nobody knows who answers now. One
+		// that was confirmed stays: the machine is the same one as long as it has it.
+		if _, err := t.exec(ctx, "DELETE FROM host_keys WHERE machine_id = ? AND state = 'pending'", m.ID); err != nil {
+			return err
+		}
+		if err := t.sumHostKeys(ctx, m.ID); err != nil {
+			return err
+		}
+		if _, address, ok := strings.Cut(was.Target, "@"); ok { // it stays known there: see ApprovedBefore
+			if _, err := t.exec(ctx, `INSERT OR REPLACE INTO left_addresses (address, machine_name, type, key, fingerprint, last_seen_at, decided_by, decided_at, left_at)
+					SELECT ?, ?, type, key, fingerprint, last_seen_at, decided_by, decided_at, ? FROM host_keys WHERE machine_id = ? AND state = 'trusted' ORDER BY decided_at DESC LIMIT 1`,
+				address, was.Name, ms(when), m.ID); err != nil {
+				return err
+			}
+		}
+	}
 	if err := t.setTags(ctx, m.ID, m.Tags); err != nil {
 		return err
 	}
@@ -673,7 +692,12 @@ func (t *tx) HostKeysOf(ctx context.Context, machineID string) ([]core.HostKey, 
 
 func (t *tx) ApprovedBefore(ctx context.Context, address string) (core.HostKey, error) {
 	k, err := scanHostKey(t.db.QueryRowContext(ctx, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+` WHERE k.state = 'trusted' AND m.removed_at > 0 AND m.kind = 'ssh'
-			AND substr(m.target, instr(m.target, '@') + 1) = ? ORDER BY m.removed_at DESC, m.seq DESC LIMIT 1`, address))
+			AND substr(m.target, instr(m.target, '@') + 1) = ?1 AND m.removed_at >= coalesce((SELECT left_at FROM left_addresses WHERE address = ?1), 0) ORDER BY m.removed_at DESC, m.seq DESC LIMIT 1`, address))
+	if errors.Is(err, sql.ErrNoRows) { // no machine was deleted there, or another one has left it since then
+		k = core.HostKey{State: core.HostKeyTrusted}
+		err = t.db.QueryRowContext(ctx, "SELECT machine_name, type, key, fingerprint, last_seen_at, decided_by, decided_at FROM left_addresses WHERE address = ?", address).
+			Scan(&k.Machine.Name, &k.Type, &k.Key, &k.Fingerprint, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt})
+	}
 	return k, missing(err, "host key")
 }
 

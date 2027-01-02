@@ -61,3 +61,20 @@ func TestSources(t *testing.T) {
 		t.Errorf("%+v", list)
 	}
 }
+
+// The open ports stand in the result of every machine that runs, also when no detection asks
+// for them, with the number of those whose program this account is not told.
+func TestSourcesOfPorts(t *testing.T) {
+	facts := &model.Facts{OS: &model.OSFact{ID: "debian"}, Pkg: map[string]model.PkgFact{"x": {}}, Listeners: []model.Listener{{Proto: "tcp", Port: 22}, {Proto: "tcp", Port: 80, Process: "nginx"}, {Proto: "tcp", Port: 3306}}}
+	at := func() int {
+		return slices.IndexFunc(sourcesOf(nil, facts, false), func(x core.AccessSource) bool { return x.Fact == model.FactListeners })
+	}
+	if i := at(); i < 0 {
+		t.Fatal("no line about the ports")
+	} else if x := sourcesOf(nil, facts, false)[i]; !x.Read || x.N != 3 || x.Hidden != 2 {
+		t.Errorf("%+v", x)
+	}
+	if facts.Listeners = nil; at() >= 0 {
+		t.Error("nobody has read the ports, and there is a line about them")
+	}
+}

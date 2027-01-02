@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"provaset/internal/model"
@@ -104,5 +105,38 @@ func TestFindingsOfServices(t *testing.T) {
 	}
 	if s.Ports[0].Findings != nil {
 		t.Error("the stored value has changed")
+	}
+}
+
+// A command restarts what it can, and never the services that a running machine hangs on. What
+// it leaves out is named.
+func TestPlanRestart(t *testing.T) {
+	plan := PlanRestart([]RestartProgram{{Name: "sshd", Unit: "ssh.service"}, {Name: "nginx", Unit: "nginx.service"}, {Name: "nginx", Unit: "nginx.service"}, {Name: "postgres", Unit: "postgresql@.service"}, {Name: "dbus-daemon", Unit: "dbus.service"},
+		{Name: "systemd-logind", Unit: "systemd-logind.service"}, {Name: "agetty", Unit: "getty@.service"}, {Name: "systemd"}, {Name: "worker"}, {Name: "odd", Unit: "x;reboot.service"}, {Name: "systemd-journald", Unit: "systemd-journald.service"}})
+	if got, want := plan.Command(), "sudo systemctl restart ssh.service nginx.service 'postgresql@*.service' systemd-journald.service"; got != want {
+		t.Errorf("the command is %q, want %q", got, want)
+	}
+	if want := []string{"dbus-daemon", "systemd-logind", "agetty", "systemd"}; !slices.Equal(plan.Machine, want) {
+		t.Errorf("with the machine: %q, want %q", plan.Machine, want)
+	}
+	if want := []string{"worker", "odd"}; !slices.Equal(plan.Loose, want) {
+		t.Errorf("without a service: %q, want %q", plan.Loose, want)
+	}
+	if got := PlanRestart([]RestartProgram{{Name: "systemd"}}).Command(); got != "" {
+		t.Errorf("a command without a service: %q", got)
+	}
+}
+
+// The programs of a machine that run since before an update come from all that the scan saw, and
+// not from the few that a detection looks at.
+func TestWithOldOf(t *testing.T) {
+	inv := &model.Inventory{Programs: []model.RunningProgram{{Name: "sshd", Unit: "ssh.service", Old: true}, {Name: "dbus-daemon", Unit: "dbus.service", Old: true}, {Name: "cron", Unit: "cron.service", Old: true}, {Name: "worker", Old: true, Gone: true}, {Name: "nginx"}}}
+	got := WithOldOf([]OldProgram{{Name: KernelProgram, Unit: "6.1"}, {Name: "sshd", Unit: "ssh.service"}}, inv)
+	want := []OldProgram{{Name: KernelProgram, Unit: "6.1"}, {Name: "sshd", Unit: "ssh.service"}, {Name: "dbus-daemon", Unit: "dbus.service"}, {Name: "cron"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	if got := WithOldOf(nil, nil); got != nil {
+		t.Errorf("without a list: %+v", got)
 	}
 }

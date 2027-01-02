@@ -49,7 +49,8 @@ func (w *tour) keysAndMachines() {
 	step.submit("/machines/"+sshID+"/host-key", url.Values{"by": {"hand"}}, 409, "").has("shows another key than the machine itself")
 	same := keys.submit(logins+"/host-keys/compare", url.Values{"list": {fingerprint}}, 303, logins+"/host-keys").follow("1 of 1 key is the same")
 	same.submit(logins+"/host-keys", url.Values{"do": {"approve"}}, 303, logins+"/host-keys").follow("1 host key is approved")
-	c.page("/machines/new?machine="+sshID, "Check and scan", "Check now")
+	c.page("/machines/new?machine="+sshID, "Run this on db-replica-03", "I did it, go on") // nobody has seen that the commands ran
+	c.page("/machines/new?machine="+sshID+"&step=access", "Check and scan", "Check now")
 	started := c.page(logins+"/refused/"+sshID).submit(logins+"/refused/check", nil, 303, logins+"/refused/"+sshID)
 	started.follow("db-replica-03") // it can be done already
 	eventually(t, "the try of the login", w.ended(regexp.MustCompile(`scan=([a-z2-7]{26})`).FindStringSubmatch(started.header.Get("Location"))[1]))
@@ -77,7 +78,10 @@ func (w *tour) keysAndMachines() {
 	if bad := a.submit("/machines/import", url.Values{"do": {"problems"}}, 200, ""); !strings.Contains(string(bad.body), "mail-02") || strings.Contains(string(bad.body), "mail-01") {
 		t.Errorf("the lines with a problem: %s", bad.body)
 	}
-	a.submit("/machines/import", url.Values{"do": {"store"}}, 303, "/settings/logins/host-keys").follow("1 machine was added", "mail-01")
+	file := strings.ReplaceAll(a.submit("/machines/import", url.Values{"do": {"store"}}, 303, "/machines/import/login").follow("1 machine was added", "mail-01", "provaset-login.sh").find(`href="(/machines/import/login/file[^"]*)"`), "&amp;", "&")
+	if a = c.send("GET", file, "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "#!/bin/sh") {
+		t.Errorf("the file with the login: %d %s", a.status, a.body)
+	}
 	mail := text(c.want("/api/v1/machines?q=mail-01"), "items.0.id")
 	w.keyID, w.sshID, w.mail, w.mounts = keyID, sshID, mail, mounts
 }
@@ -127,7 +131,7 @@ func (w *tour) oneAndManyMachines() {
 		t.Errorf("the tag of a selection: %v", m)
 	}
 	// The history of a machine tells what somebody did to this one alone.
-	c.page("/machines/"+mail+"/history", "added a machine", "changed a machine").hasNot("6 times", "mail-02")
+	c.page("/machines/"+mail+"/history", "Added by", "changed a machine").hasNot("6 times", "mail-02")
 	// The settings of the ssh server cannot be read any more. The scan is good
 	// all the same, and the pages say what is missing since then.
 	file := filepath.Join(e.dir, "mounts", "alpine319", "etc/ssh/sshd_config")

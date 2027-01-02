@@ -621,3 +621,23 @@ func TestMarkAndKeep(t *testing.T) {
 		t.Errorf("an operator decides: %v", err)
 	}
 }
+
+// TestWorkProgramsAsOnTheirPage: a report says about the programs and ports of a machine what its
+// page says. A program whose file was deleted has no update that waits, the installed version is
+// not the one that still runs, and what nobody could see is not known.
+func TestWorkProgramsAsOnTheirPage(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow}
+	w.Software = &frozen.WorkSoftware{Known: true, PortsRead: true, Packages: []frozen.WorkPackage{}, Programs: []frozen.WorkProgram{
+		{Name: "worker", Old: true, Gone: true, NoPackage: true}, {Name: "sshd", Package: "openssh-server", Version: "1:9.2p1-2+deb12u3", Old: true, OldFile: true}, {Name: "cron", Package: "cron", Version: "3.0pl1-162", ByName: true}},
+		Ports: []frozen.WorkPort{{Port: 22, Proto: "tcp", Program: "sshd", Package: "openssh-server", Likely: true, Reach: "The whole network", Unless: "If no firewall stops it", Who: core.PortNetwork},
+			{Port: 9100, Proto: "tcp", NoProgram: true, Reach: "Only this machine", Who: core.PortSelf}}}
+	s := regexp.MustCompile(`","Style":\d+,"Link":"[^"]*","Mark":"[^"]*"\},\{"Text":"`).ReplaceAllString(allText(t, drawnOf(t, core.ReportMachine, w, nil)), "") // the parts of a line
+	for _, want := range []string{"Its file is gone", "Older than 1:9.2p1-2+deb12u3", "The old version still runs", "Likely cron", "Likely sshd", "If no firewall stops it", "No program of this machine"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%q is not in %s", want, s)
+		}
+	}
+	if n := strings.Count(s, "The old version still runs"); n != 1 {
+		t.Errorf("%d programs run in an old version: %s", n, s)
+	}
+}
