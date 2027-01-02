@@ -113,7 +113,7 @@ def index(parts: dict[str, bytes], now: datetime) -> bytes:
     ]
     document = {
         "schema_version": "1.0", "content_version": int(made.timestamp()) // 60, "generated_at": made.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "expires_at": (made + timedelta(days=VALID_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ"), "min_engine": "0.5.0", "entries": entries, "revoked": [],
+        "expires_at": (made + timedelta(days=VALID_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ"), "min_engine": "0.6.0", "entries": entries, "revoked": [],
     }  # fmt: skip
     return (json.dumps(document, indent=2) + "\n").encode()
 

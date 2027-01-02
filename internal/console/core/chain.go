@@ -68,6 +68,51 @@ type ChainRead struct {
 	raw   any    // as the scanner gave it
 }
 
+// NoPlainWords stands in a report for words of a detection that no person has read, when they are no
+// plain sentence (model.PlainWords).
+const NoPlainWords = "Its words have a command, an address or a claim in them, and stand on the page of the check."
+
+// PlainWords is a sentence of such a detection, or NoPlainWords in its place.
+func PlainWords(s string) string {
+	if s != "" && model.PlainWords(s) == "" {
+		return NoPlainWords
+	}
+	return s
+}
+
+// PlainDetection is such a detection with the sentences of its condition that may leave its page.
+func PlainDetection(det *model.Detection) *model.Detection {
+	if det == nil || det.Exposure == nil {
+		return det
+	}
+	out, x := *det, *det.Exposure
+	x.Description, x.Met, x.NotMet, x.Evidence = PlainWords(x.Description), PlainWords(x.Met), PlainWords(x.NotMet), slices.Clone(x.Evidence)
+	for i := range x.Evidence {
+		x.Evidence[i].Quote = PlainWords(x.Evidence[i].Quote)
+	}
+	out.Exposure = &x
+	return &out
+}
+
+// Plain is the chain of such a detection with its plain sentences alone, for a file that leaves the
+// console. Any other chain stays as it is.
+func (c Chain) Plain() Chain {
+	if !c.Automatic {
+		return c
+	}
+	c.Links = slices.Clone(c.Links)
+	for i := range c.Links {
+		l := &c.Links[i]
+		l.Text, l.Short, l.Takes, l.Quotes = PlainWords(l.Text), PlainWords(l.Short), PlainWords(l.Takes), slices.Clone(l.Quotes)
+		for k := range l.Quotes {
+			if l.Quotes[k].Quote = PlainWords(l.Quotes[k].Quote); l.Quotes[k].Quote == NoPlainWords {
+				l.Quotes[k].URL = ""
+			}
+		}
+	}
+	return c
+}
+
 // UnreadHelp stands in the place of a setting that a detection names which no person has read.
 // What it wants to have changed stands on its page alone.
 const UnreadHelp = "The check names a setting. It stands on the page of the check"
@@ -157,7 +202,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	case model.FindingRows:
 		condition.Text = "Only the version was compared. Nobody has looked at settings that could prevent the flaw."
 		if x := f.Automatic; x != nil { // a detection that no person has read, beside the version data
-			condition.Text = x.Text + ". (" + AutomaticDetection + ")"
+			condition.Text = strings.TrimSuffix(PlainWords(x.Text), ".") + ". (" + AutomaticDetection + ")"
 			if condition.Outcome = ChainUnknown; x.Verdict == model.VerdictExposed {
 				condition.Outcome = ChainHolds
 			}

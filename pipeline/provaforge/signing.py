@@ -79,9 +79,9 @@ KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # The engine versions that an index may ask for: the first of all, and each one that brought a new form (release.py). A
 # scanner that is older than min_engine takes nothing, so a version that does not exist would end all updates.
-ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0")
+ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")
 # The first engine that reads an index of each schema version, and a rows file of each form that is not the first.
-_READS_INDEX = {"1.0": "0.1.0", "1.1": "0.2.0", "1.2": "0.3.0", "1.3": "0.5.0", "1.4": "0.5.0", "1.5": "0.5.0", "1.6": "0.5.0"}
+_READS_INDEX = {"1.0": "0.1.0", "1.1": "0.2.0", "1.2": "0.3.0", "1.3": "0.5.0", "1.4": "0.5.0", "1.5": "0.5.0", "1.6": "0.6.0"}
 _READS_ROWS = {"1.1": "0.3.0", "1.2": "0.4.0", "1.3": "0.5.0"}
 # One release an hour for a hundred years stays below this.
 MAX_PLAUSIBLE_VERSION = 1_000_000

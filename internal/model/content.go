@@ -76,7 +76,8 @@ const (
 	// of the kernel a flaw is.
 	IndexMinEngine15 = "0.5.0"
 	// IndexMinEngine16 is the same for version 1.6: the first engine that knows what a flaw
-	// takes.
+	// takes. Two states of the main branch called themselves 0.5.0, and the older one does not know
+	// these files. So the pipeline asks for 0.6.0, and an index that the newer one has made stays good.
 	IndexMinEngine16 = "0.5.0"
 )
 

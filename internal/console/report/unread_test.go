@@ -53,7 +53,7 @@ func unreadContent(t testing.TB) *fakeContent {
 	for _, d := range c.detections {
 		d.Title, d.Summary, d.KEV, d.Aliases, d.References, d.Provenance.ReviewedBy, d.Validation.Tier = unreadName, unreadWords, true, nil, []model.Reference{{URL: unreadLink, Kind: "patch"}}, []string{}, model.TierT3
 		if d.Exposure != nil {
-			d.Exposure.Description, d.Exposure.Met, d.Exposure.NotMet, d.Exposure.Evidence = unreadWords, unreadWords, unreadWords, quote
+			d.Exposure.Description, d.Exposure.Met, d.Exposure.NotMet, d.Exposure.Evidence = unreadWords, "The door is open. Run "+unreadCommand+".", unreadWords, quote
 		}
 		d.Mitigations = []model.Mitigation{{ID: "m1", Condition: model.Condition{Expr: "true", Description: unreadCommand, Evidence: quote}, Setting: unreadCommand, File: "/etc/profile"}}
 	}
@@ -65,6 +65,7 @@ func unreadContent(t testing.TB) *fakeContent {
 func asUnread(det *model.Detection, r *model.Finding) {
 	r.Kind = model.FindingDetection
 	r.Automatic = &model.Automatic{Verdict: r.Verdict, Basis: r.Basis, Text: unreadWords, References: det.References, SaysExploited: true}
+	r.Automatic.Denied = &model.Denied{Source: "debian-security-tracker", Fixed: "0.0.1"}
 	if r.Verdict == model.VerdictAffectedNotExposed {
 		r.Automatic.HeldBack, r.Verdict, r.Basis, r.Lowering = r.Verdict, model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, ""
 	}
@@ -133,6 +134,16 @@ func TestWhatNobodyHasReadInEveryFile(t *testing.T) {
 			if strings.Contains(plain, squeeze(unreadWords)) && !strings.Contains(strings.ToLower(plain), squeeze("made automatically, not reviewed")) && !strings.Contains(plain, `"automatic"`) {
 				t.Errorf("%s as %s has the words of a check that nobody has read, without the mark", typ, f)
 			}
+			if typ != core.ReportTechnical || f == core.FormatJSON || f == core.FormatCSV || f == core.FormatXLSX {
+				continue
+			}
+			// The feed that a check gives as its source has not said what the check says, and here it
+			// says the opposite.
+			for words, want := range map[string]bool{"The check names": true, " as its source.": true, "The maker calls it repaired in 0.0.1. Only this check says otherwise": true, "tracker names": false, "security data names": false, core.NoPlainWords: true} {
+				if strings.Contains(plain, squeeze(words)) != want {
+					t.Errorf("%s as %s: %q is there: %v", typ, f, words, !want)
+				}
+			}
 		}
 	}
 	if names < 20 {
@@ -197,6 +208,24 @@ func TestVersionOfAnUnreadCheckInThePlan(t *testing.T) {
 	}
 	if len(marked) == 0 || said == 0 || len(both) == len(b.document(t, r).Updates) {
 		t.Errorf("the sample has %d updates that nobody has read, %d rows of them, and %d in all", len(marked), said, len(both))
+	}
+	// The short table has two lines with one name, and people copy it.
+	_, short, _ := strings.Cut(string(b.download(t, r, core.FormatMarkdown)), "## The plan in short")
+	short, _, _ = strings.Cut(short, "\n## ")
+	said = 0
+	for line := range strings.Lines(short) {
+		name, rest, row := strings.Cut(strings.TrimPrefix(line, "| "), " on ")
+		if !row || !strings.HasPrefix(line, "| ") {
+			continue
+		}
+		if unread := strings.Contains(strings.SplitN(rest, "|", 2)[0], "Not reviewed"); unread && !marked[name] {
+			t.Errorf("marked: %s", line)
+		} else if unread {
+			said++
+		}
+	}
+	if said == 0 {
+		t.Errorf("the short table marks nothing:\n%s", short)
 	}
 	if html := string(b.download(t, r, core.FormatHTML)); !strings.Contains(html, "Named by a check that no person has reviewed") {
 		t.Error("the plan does not say who names the version")

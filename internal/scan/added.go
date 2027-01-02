@@ -425,9 +425,10 @@ func raised(had model.Finding, x addedSays) model.Finding {
 	return had
 }
 
-// automaticNote is the line for those who read notes and do not know the field.
+// automaticNote is the line for those who read notes and do not know the field. Notes go further than
+// the field: into the evidence for a finding, and into reports.
 func automaticNote(said model.Automatic) string {
-	return "a detection that was made automatically and that no person has read: " + said.Text
+	return "a detection that was made automatically and that no person has read: " + cmp.Or(model.PlainWords(said.Text), "its words have a command, an address or a claim in them")
 }
 
 // clipText cuts a text at a whole character.

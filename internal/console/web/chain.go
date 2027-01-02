@@ -348,6 +348,9 @@ func packageOf(d core.FindingDetail) string {
 // newChain builds the chain of a finding that is open or accepted.
 func newChain(in chainInput) []ChainLink {
 	f, r, d := in.detail.Finding, in.detail.Result, in.detail.Detection
+	if r != nil && r.Automatic != nil { // what to do on a machine stands on the page of the check alone
+		d = core.PlainDetection(d)
+	}
 	if r == nil {
 		return nil
 	}
@@ -426,7 +429,7 @@ func newChain(in chainInput) []ChainLink {
 	}
 	if f.Origin == core.OriginFeed && r.Automatic != nil {
 		first.Tone = "half"
-		second := ChainLink{Name: "Condition and mitigation", State: "Not known.", Text: sentence(strings.TrimSuffix(r.Automatic.Text, ".")) + ".", Mark: core.AutomaticDetection, Tone: "gap1",
+		second := ChainLink{Name: "Condition and mitigation", State: "Not known.", Text: sentence(strings.TrimSuffix(core.PlainWords(r.Automatic.Text), ".")) + ".", Mark: core.AutomaticDetection, Tone: "gap1",
 			Unread: "Nothing was read.", Says: "The version data has no settings for this flaw. A check that no person has read says this."}
 		if r.Automatic.Verdict == model.VerdictExposed {
 			second.State, second.Tone = "Met.", "live"

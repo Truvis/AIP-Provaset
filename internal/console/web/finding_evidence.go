@@ -288,6 +288,9 @@ func (s *Server) evidenceOf(r *Request, id string) (text, name string, err error
 // evidenceRule writes the rule and its sources.
 func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) error {
 	f, d := page.Finding, page.Detection
+	if page.Automatic {
+		d = core.PlainDetection(d)
+	}
 	row := (*model.Row)(nil)
 	if page.Result != nil {
 		if row = page.Result.MatchedRow; row == nil && page.Result.Origin != nil {
@@ -332,7 +335,11 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 			out.value("Made", core.AutomaticDetection)
 		}
 		out.value("Read by a person", cmp.Or(strings.Join(slices.DeleteFunc(slices.Clone(d.Provenance.ReviewedBy), func(n string) bool { return strings.TrimSpace(n) == "" }), ", "), "No person yet"))
-		out.value("Lab test", map[bool]string{true: "Yes, on vulnerable, fixed and switched-off machines", false: "No"}[f.Tier == model.TierT1])
+		lab := map[bool]string{true: "Yes, on vulnerable, fixed and switched-off machines", false: "No"}[f.Tier == model.TierT1]
+		if page.Automatic { // its tier says that nobody has looked at the proof, and not that there is none
+			lab = "The program that made it says on which machines it tried it: " + cmp.Or(core.Visible(strings.Join(d.Validation.Fixtures, ", "), 600), "none is named")
+		}
+		out.value("Lab test", lab)
 		if d.Exposure != nil {
 			out.condition("Condition", d.Exposure)
 		} else {

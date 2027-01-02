@@ -295,9 +295,6 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 	for _, l := range c.Links {
 		x := Link{Wire: wire}
 		check := func(a, z string) { x.Check = text(strong(a+" "), plain(z)) }
-		if c.Automatic {
-			l = readable(l)
-		}
 		described := sentence(l.Text, 300)
 		if described == "" {
 			described = "The words of the detection are no longer in the content."
@@ -392,24 +389,6 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 	return append(out, end)
 }
 
-// unreadable stands for words of a check that no person has read, when they are no plain sentence.
-const unreadable = "Its words have a command, an address or a claim in them, and stand on the page of the check."
-
-// readable is a link of such a check with its sentences alone (model.PlainWords).
-func readable(l frozen.Link) frozen.Link {
-	plain := func(s string) string {
-		if s != "" && model.PlainWords(s) == "" {
-			return unreadable
-		}
-		return s
-	}
-	l.Text, l.Short, l.Quotes = plain(l.Text), plain(l.Short), slices.Clone(l.Quotes)
-	for i := range l.Quotes {
-		l.Quotes[i].Quote = plain(l.Quotes[i].Quote)
-	}
-	return l
-}
-
 // namesFixed says who names the first fixed version. What an automatic check gives as its source
 // it has filled in itself: only the check says it.
 func namesFixed(f frozen.Finding, c frozen.Chain, behind string) []Line {
@@ -453,6 +432,10 @@ func read(r frozen.Read) Line {
 func quoted(l frozen.Link, automatic bool) []Line {
 	var out []Line
 	for _, q := range l.Quotes[:min(len(l.Quotes), 1)] {
+		if automatic && q.Quote == core.NoPlainWords {
+			out = append(out, Line{Spans: text(plain(q.Quote))}, Line{Small: true, Spans: text(attend(core.AutomaticDetection))})
+			continue
+		}
 		out = append(out, Line{Spans: text(plain("\u201c" + vis(q.Quote, 500) + "\u201d"))})
 		if automatic {
 			out = append(out, Line{Small: true, Spans: text(attend(core.AutomaticDetection+" "), Span{Text: vis(q.URL, 200), Style: Quiet | Loose})})

@@ -67,7 +67,7 @@ RUN mkdir -p /rootfs/usr/local/bin /rootfs/etc/ssl/certs \
 
 FROM scratch
 
-ARG VERSION=0.5.0
+ARG VERSION=0.6.0
 ARG REVISION=unknown
 ARG CREATED=unknown
 
