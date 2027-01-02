@@ -3,6 +3,7 @@ package demo
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -17,24 +18,33 @@ import (
 // oneFile is sample/one.json. A flaw is [id, title, severity, fixed version].
 type oneFile struct {
 	Kernel [][]any
-	Other  map[string]struct {
-		Binary, Installed string
-		Flaws             [][]any
-	}
+	Other  map[string]onePackage
 }
 
-const (
-	oneName    = "log-01"
+type onePackage struct {
+	Binary, Installed string
+	Flaws             [][]any
+}
+
+const oneName = "log-01"
+
+var (
 	oneRunning = "6.12.90-2"  // the kernel that runs
 	oneNewest  = "6.12.122-1" // what the distribution has
 )
+
+// kernelPackage is the package of one build of the kernel.
+func kernelPackage(version string) string {
+	release, _, _ := strings.Cut(version, "-")
+	return "linux-image-" + release + "+deb13-amd64"
+}
 
 // buildOne makes the server. With waits the kernel is current, so that nothing can be fixed.
 func (w *World) buildOne(waits bool) {
 	s := load()
 	last := lastNight
 	m := w.addMachine(sampleMachine{Name: oneName, Address: "10.20.0.31", OS: "Debian 13", Platform: "debian-13", Tag: "logs", Owner: "Platform", How: "SSH", Last: &last,
-		Packages: map[string][2]string{"linux-image-amd64": {oneRunning, "linux"}, "linux-image-6.12.90+deb13-amd64": {oneRunning, "linux"}}})
+		Packages: map[string][2]string{"linux-image-amd64": {oneRunning, "linux"}, kernelPackage(oneRunning): {oneRunning, "linux"}}})
 	m.picturePackages()
 	m.Containers = &model.Containers{Count: 4, Engines: []model.ContainerEngine{{Name: model.EngineDocker, Count: 4}}}
 	first := at(2026, 12, 4, 14, 22)
@@ -65,13 +75,13 @@ func (w *World) buildOne(waits bool) {
 	for _, x := range s.one.Kernel {
 		switch fixed := x[3].(string); {
 		case !waits:
-			add("linux", "linux-image-6.12.90+deb13-amd64", oneRunning, x)
+			add("linux", kernelPackage(oneRunning), oneRunning, x)
 		case fixed == "":
-			add("linux", "linux-image-6.12.122+deb13-amd64", oneNewest, x)
+			add("linux", kernelPackage(oneNewest), oneNewest, x)
 		}
 	}
 	if waits {
-		m.packages = map[string][2]string{"linux-image-amd64": {oneNewest, "linux"}, "linux-image-6.12.122+deb13-amd64": {oneNewest, "linux"}}
+		m.packages = map[string][2]string{"linux-image-amd64": {oneNewest, "linux"}, kernelPackage(oneNewest): {oneNewest, "linux"}}
 	}
 	for _, source := range slices.Sorted(maps.Keys(s.one.Other)) {
 		x := s.one.Other[source]

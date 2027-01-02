@@ -7,8 +7,9 @@
 //   --out=DIR                                    another directory
 //
 // Each picture is made twice, light and dark: NAME-light.webp and NAME-dark.webp,
-// with two dots for each pixel of the page. What is in them is sample data,
-// with what is true today: no person has read a check or approved version data.
+// with two dots for each pixel of the page, for sharp screens. What is in them is
+// sample data, with what is true today: no person has read a check or approved
+// version data, and the one server is a real scan (answers.py).
 // .github/scripts/check_packaging.py knows how large they may be.
 "use strict";
 const fs = require("fs"), path = require("path");
@@ -27,8 +28,7 @@ const SERVER = { page: { size: "1", path: "/machines" }, width: 1180 };
    and the last thing in the picture, across: how wide it is. Without them it is the whole window.
    above, below: the room there, 24 when nothing is said. most: no picture is higher. */
 const PICTURES = {
-  dashboard: { page: {}, width: 1280, height: 984 },
-  "first-start": { page: { size: "setup", path: "/setup" }, width: 700, from: ".logo", to: ".gbox" },
+  dashboard: { page: {}, width: 860, from: "main h1", to: ".lead", across: ".lead" },
   "let-it-in": { page: { size: "none", as: "m.okafor", path: "/machines/new" }, width: 1180, steps: letIn, from: "main h1", to: ".wiz" },
   "compare-the-key": { page: { size: "none", as: "m.okafor", path: "/machines/new" }, width: 1180, steps: async (tab) => { await letIn(tab); await click(tab, ".wiz .now button.main"); }, from: ".wiz .now", to: ".wiz .now", above: 0, below: 0 },
   "first-result": { ...SERVER, steps: machine, from: ".acts", above: 9, to: "main .card" },
@@ -36,9 +36,8 @@ const PICTURES = {
   machine: { ...SERVER, steps: async (tab) => { await machine(tab); await click(tab, 'a[href$="/services"]'); }, from: ".acts", above: 9, to: ".grid", across: ".grid", below: 14 },
   scan: { page: { path: "/scans/new", open: { pace: "3s" } }, width: 1180, steps: async (tab) => { await click(tab, ".when-now"); await tab.waitForTimeout(4200); await tab.reload(); }, from: "main .back", to: "tbody tr:nth-child(8)", across: "main .card", below: 0 },
   report: { page: { as: "l.costa", path: "/reports" }, width: 1280, steps: (tab) => click(tab, 'a:text-is("Management summary")'), from: "main h1", to: ".rep.made", most: 862 },
-  content: { page: { size: "500", path: "/settings/content" }, width: 1180, from: "main h1", to: "main table" },
 };
-const THEMES = ["light", "dark"], ROOM = 24, QUALITY = 88;
+const THEMES = ["light", "dark"], ROOM = 24, DOTS = 2, QUALITY = 80;
 
 async function part(tab, x) {
   if (!x.from) return { x: 0, y: 0, width: x.width, height: x.height };
@@ -60,16 +59,16 @@ async function main() {
     for (const name of names.length ? names : Object.keys(PICTURES)) {
       const x = PICTURES[name];
       for (const theme of THEMES) {
-        const context = await browser.newContext({ viewport: { width: x.width, height: x.height || 900 }, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: "reduce", locale: "en-GB", timezoneId: "Europe/Berlin" });
+        const context = await browser.newContext({ viewport: { width: x.width, height: x.height || 900 }, deviceScaleFactor: DOTS, colorScheme: theme, reducedMotion: "reduce", locale: "en-GB", timezoneId: "Europe/Berlin" });
         const tab = await context.newPage();
         await go(tab, at(console_.base, { ...x.page, open: { ...x.page.open, theme } }));
         if (x.steps) await x.steps(tab);
         await tab.evaluate(() => document.fonts.ready);
         const clip = await part(tab, x), protocol = await context.newCDPSession(tab);
-        const shot = await protocol.send("Page.captureScreenshot", { format: "webp", quality: QUALITY, captureBeyondViewport: true, clip: { ...clip, scale: 1 } });
+        const shot = await protocol.send("Page.captureScreenshot", { format: "webp", quality: QUALITY, captureBeyondViewport: true, clip: { ...clip, scale: DOTS } });
         const file = path.join(out, `${name}-${theme}.webp`), data = Buffer.from(shot.data, "base64");
         fs.writeFileSync(file, data);
-        console.log(`${path.basename(file)}  ${Math.round(clip.width)} x ${Math.round(clip.height)}  ${Math.round(data.length / 1024)} KB`);
+        console.log(`${path.basename(file)}  width ${Math.round(clip.width)}, height ${Math.round(clip.height)}, ${Math.round(data.length / 1024)} KB`);
         await context.close();
       }
     }

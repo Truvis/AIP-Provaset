@@ -136,7 +136,11 @@ var load = sync.OnceValue(func() *sample {
 	}
 	read("machines41.json", &s.base)
 	read("machines500.json", &s.more)
-	read("one.json", &s.one)
+	if forPictures {
+		s.one = scanOfPictures().one
+	} else {
+		read("one.json", &s.one)
+	}
 	read("closed41.json", &s.closed)
 	for raw, v := range map[*json.RawMessage]any{&s.base.Findings: &s.findings, &s.more.Findings: &s.like} {
 		if err := json.Unmarshal(*raw, v); err != nil {

@@ -21,7 +21,8 @@ The first two end with status 1 when something is wrong and 2 when they could no
 | `pages/<area>.js` | The addresses of an area: `path`, and where they differ `size` (`1`, `1w`, `3`, `41`, `500`, `none`, `setup`), `as`, `open` (more of `/demo/open`), `status`, `steps`, and `refused`, the status after the steps. `old: true` stands at a page that still has its content of before design A: cut text is not looked at there |
 | `behave/<area>.js` | What the pages of an area do, one line for each promise |
 | `check.js` | What is checked on each page: what sticks out of the window or is cut, inline styles and scripts, two things with one id, icons and places that are not there, a dash as a pause, errors of the script and of the Content Security Policy, requests to other hosts, WCAG 2.2 AA with axe-core (1440 and 390 px) |
-| `pictures.js` | What is in each picture of README.md, light and dark. The console runs with `--pictures`: no person has read a check or approved version data, as it is today, and the one server answers as a real Debian 13 did |
+| `pictures.js` | What is in each picture of README.md, light and dark. The console runs with `--pictures`: no person has read a check or approved version data, as it is today, and the one server is a real scan of a Debian 13 with the kernel whose flaws were read |
+| `answers.py` | Makes that server from the report of such a scan: `internal/console/demo/sample/pictures.json`. Its comment says what to scan. Do it again when other builds of the kernel were read, and then the pictures |
 | `browser.js` | Starts the console, finds Playwright and axe-core |
 | `checks.js` | What `lab/console_browser` checks on a page with real machines. Not used here |
 

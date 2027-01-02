@@ -12,47 +12,75 @@ import (
 )
 
 // The pictures of the README show what is true today: no person has read a check or approved
-// version data. And the one server answers "Does it apply here?" as a real Debian 13 did.
-//
-// sample/answers.json comes from a scan of a Debian 13 that was started for it (kernel
-// 6.12.122-1). A flaw of the sample that the scan found has the answer of the scan. The others
-// are repaired in that kernel. They have the answer of a flaw of the same kind, for example of
-// one in a driver for a card that is not there, or "Not checked".
+// version data. And what the one server has, and what "Does it apply here?" says about it, is a
+// real scan with the program and the content of the same tree, of a Debian 13 with the one
+// kernel whose flaws were read. lab/console_ui/answers.py makes sample/pictures.json from the
+// report of such a scan.
 
 var forPictures bool
 
 // ForPictures changes the sample for the whole program. Call it before anything else of this package.
 func ForPictures() {
 	forPictures, batchName, sampleNetwork.Reviewed = true, "", false
+	oneRunning, oneNewest = scanOfPictures().running, scanOfPictures().newest
 	samplePrograms["rsyslog"] = sampleProgram{"rsyslogd", "root", "rsyslog.service", []model.OpenPort{{Proto: "udp", Address: "0.0.0.0", Port: 514}}}
 	samplePrograms["docker.io"] = sampleProgram{"dockerd", "root", "docker.service", nil}
 	samplePrograms["chrony"] = sampleProgram{"chronyd", "_chrony", "chrony.service", []model.OpenPort{{Proto: "udp", Address: "127.0.0.1", Port: 323}}}
 	samplePrograms["cron"] = sampleProgram{"cron", "root", "cron.service", nil}
 }
 
-var readAnswers = sync.OnceValues(func() (map[string]model.ConditionRead, map[string]model.Finding) {
+// pictureScan is the scan: the two builds of the kernel, what was found, and the answers.
+type pictureScan struct {
+	running, newest string
+	one             oneFile
+	conditions      map[string]model.ConditionRead
+	answers         map[string]model.Finding // by CVE
+}
+
+var scanOfPictures = sync.OnceValue(func() *pictureScan {
 	var file struct {
-		Conditions []model.ConditionRead
-		Answers    []struct {
+		Running, Newest string
+		Conditions      []model.ConditionRead
+		Answers         []struct {
 			Applies *model.Applies
 			InUse   *model.Use `json:"in_use"`
-			Flaws   []string
+		}
+		Packages map[string]struct {
+			Binary, Installed string
+			Flaws             []struct {
+				ID, Severity, Fixed string
+				KEV                 bool
+				Answer              int
+			}
 		}
 	}
-	data, err := files.ReadFile("sample/answers.json")
+	data, err := files.ReadFile("sample/pictures.json")
 	if err = cmp.Or(err, json.Unmarshal(data, &file)); err != nil {
-		panic("demo: answers.json: " + err.Error())
+		panic("demo: pictures.json: " + err.Error())
 	}
-	conditions, flaws := map[string]model.ConditionRead{}, map[string]model.Finding{}
+	s := &pictureScan{running: file.Running, newest: file.Newest, conditions: map[string]model.ConditionRead{}, answers: map[string]model.Finding{}}
 	for _, c := range file.Conditions {
-		conditions[c.ID] = c
+		s.conditions[c.ID] = c
 	}
-	for _, a := range file.Answers {
-		for _, id := range a.Flaws {
-			flaws[id] = model.Finding{Applies: a.Applies, InUse: a.InUse}
+	s.one.Other = map[string]onePackage{}
+	for name, p := range file.Packages {
+		var flaws [][]any
+		for _, f := range p.Flaws {
+			a := file.Answers[f.Answer]
+			s.answers[f.ID] = model.Finding{Applies: a.Applies, InUse: a.InUse}
+			x := []any{f.ID, f.ID, f.Severity, f.Fixed}
+			if f.KEV {
+				x = append(x, 1)
+			}
+			flaws = append(flaws, x)
+		}
+		if name == "linux" {
+			s.one.Kernel = flaws
+		} else {
+			s.one.Other[name] = onePackage{p.Binary, p.Installed, flaws}
 		}
 	}
-	return conditions, flaws
+	return s
 })
 
 // pictureAnswer gives a flaw of the one server the answer of the scan, and says whether it has one.
@@ -60,12 +88,11 @@ func (m *machine) pictureAnswer(r *model.Finding) bool {
 	if !forPictures || m.Name != oneName {
 		return false
 	}
-	conditions, flaws := readAnswers()
-	x, ok := flaws[r.ID]
+	x, ok := scanOfPictures().answers[r.ID]
 	if ok {
 		r.Applies, r.InUse = x.Applies, x.InUse
 		if m.conditions == nil {
-			m.conditions = maps.Clone(conditions)
+			m.conditions = maps.Clone(scanOfPictures().conditions)
 		}
 	}
 	return ok
@@ -92,6 +119,7 @@ func (m *machine) picturePackages() {
 	if !forPictures {
 		return
 	}
+	m.packages["openssh-server"] = [2]string{scanOfPictures().one.Other["openssh"].Installed, "openssh"}
 	for name, p := range map[string][2]string{"nginx": {"1.26.3-3+deb13u1", "nginx"}, "docker.io": {"26.1.5+dfsg1-9+b9", "docker.io"}, "chrony": {"4.6.1-3", "chrony"}, "cron": {"3.0pl1-197", "cron"}, "rsyslog": {"8.2504.0-1", "rsyslog"}} {
 		m.packages[name] = p
 	}

@@ -110,7 +110,7 @@ func TestPictures(t *testing.T) {
 		t.Fatal("the list has no kernel")
 	}
 	one := read(t, client, base+kernel)
-	for _, want := range []string{"77 of 1,178 CVEs", "Made automatically, not reviewed"} {
+	for _, want := range []string{"105 of 976 CVEs", "6.12.122-1", "Made automatically, not reviewed"} {
 		if !strings.Contains(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(one, ""), want) {
 			t.Errorf("the page of the kernel does not say %q", want)
 		}
