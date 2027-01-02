@@ -2,7 +2,7 @@
 
 ## Ubuntu 20.04, and work on the flaws of earlier years, 2 January 2027
 
-**Ubuntu 20.04 has version data.** Before, a machine with it had one finding: the support has ended. A server of 336 packages with every update that everybody can have has 1,789 now: 855 flaws are repaired for subscribers of Ubuntu Pro alone, and 933 for nobody.
+**Ubuntu 20.04 has version data.** Before, a machine with it had one finding: the support has ended. A server of 336 packages with every update that everybody can have has 1,896 now, with the data of 1 January 2027: 858 flaws are repaired for subscribers of Ubuntu Pro alone, and 1,037 for nobody.
 
 - **Who gets the repair is said for each flaw.** Nearly all repairs since May 2025 are for subscribers of Ubuntu Pro. "Get the vendor's subscription" stands there, and no update that the machine cannot have. A machine with such builds is judged by them.
 - **The note about the end of support** no longer says that later flaws are missing. It says that their repairs are for subscribers alone.

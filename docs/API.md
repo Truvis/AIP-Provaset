@@ -683,6 +683,7 @@ func New(loaded []Loaded, idx *model.Index) *Data                // applies with
 func (*Data) Bundles() []model.BundleInfo
 func (*Data) HasRows() bool
 func (*Data) Covers(os *model.OSFact) bool                       // there are rows for the release
+func (*Data) ForSubscribers(os *model.OSFact) bool               // they go on after its end with what subscribers get: Ubuntu Pro
 func (*Data) Complete(os *model.OSFact) bool                     // and its feed was read in full
 func (*Data) KEV(id string) (KEV, bool)
 func (*Data) ThreatReports(id string) []model.ThreatReport

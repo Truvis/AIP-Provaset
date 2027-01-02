@@ -75,10 +75,26 @@ def test_no_document_is_asked_for_without_a_later_version():
     corrections.apply(ubuntu(), Notes(), vex=None, by_hand=[])
 
 
+def test_after_the_end_a_version_without_a_mark_can_be_for_subscribers():
+    """Ubuntu 20.04: OpenJDK 8u514 and google-guest-agent of 2026 have no mark, and only subscribers of Ubuntu Pro get them. The data said that everybody does."""
+    rows, notes, asked = ReleaseRows("ubuntu", "20.04"), Notes(), []
+    jdk, agent, lib = ("8u512-b09~us1-0ubuntu1~20.04.1", "8u514-b01~us1-0ubuntu1~20.04.1"), ("20250116.00-0ubuntu1~20.04.0+esm3", "20260819.00-0ubuntu2~20.04.0"), ("1.0-1ubuntu0.1~esm1", "1.2-1ubuntu0.20.04.1")
+    for package, cve, (bound, later) in (("openjdk-8", "2026-91396", jdk), ("google-guest-agent", "2026-39830", agent), ("libx", "2023-0001", lib)):
+        rows.packages[(package, "")] = {cve: (SUBSCRIPTION, bound)}
+        rows.published[package] = [bound, later]
+    documents = {"2026-39830": vex(("fixed", f"google-guest-agent@{agent[1]}", "esm-apps/focal")), "2023-0001": vex(("fixed", f"libx@{lib[1]}", "focal"))}
+    corrections.apply(rows, notes, vex=lambda cve: asked.append(cve) or documents[cve], by_hand=[])
+    assert asked == ["2026-39830", "2023-0001"], "where the fix for subscribers has no mark itself, no document can tell who gets the next one"
+    assert rows.packages[("openjdk-8", "")]["2026-91396"] == (SUBSCRIPTION, jdk[0]) and rows.packages[("google-guest-agent", "")]["2026-39830"] == (SUBSCRIPTION, agent[0])
+    assert rows.packages[("libx", "")]["2023-0001"] == (FIXED, lib[1]), "what stands in the archive for everybody is for everybody"
+    assert rows.subscribers == {"libx": {"2023-0001": lib[0]}}
+
+
 def test_the_version_in_a_document_is_encoded():
     document = vex(("fixed", "xrdp@1%3A0.9.24-4%2Bdfsg1", "noble"))
     assert ubuntu_vex.without_the_flaw(document, "24.04", "xrdp") == {"1:0.9.24-4+dfsg1"}
     assert ubuntu_vex.without_the_flaw(document, "14.04", "xrdp") == set()
+    assert ubuntu_vex.without_the_flaw(vex(("fixed", "xrdp@1", "esm-apps/noble"), ("fixed", "xrdp@2", "noble")), "24.04", "xrdp", everybody=True) == {"2"}
     assert set(config.BUNDLE_RELEASES["ubuntu"]) <= set(ubuntu_vex.CODENAMES)
 
 

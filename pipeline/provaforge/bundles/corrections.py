@@ -21,7 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import versions
+from .. import config, versions
 from ..feeds import ubuntu_vex
 from ..feeds.osv import ESM
 from ..util import parse_json
@@ -55,7 +55,12 @@ def apply(rows: ReleaseRows, notes: Notes, *, vex: Lookup | None, before: Releas
 
     before are the rows in use. A document names the versions of its day, so without them the fixed version of a CVE
     would go up with every update.
+
+    After the end of the support for everybody, subscribers get builds without a mark too: the kernels, OpenJDK, the
+    drivers of NVIDIA. Then a version without one says nothing about who has it. 320 repairs of OpenJDK and of these
+    drivers would have been called ones for everybody on Ubuntu 20.04, where nobody without a subscription gets them.
     """
+    ended = (rows.distro, rows.release) in config.ROWS_AFTER_THE_END
     known = {(e["package"], e["cve"]): e for e in (table() if by_hand is None else by_hand) if e["release"] == rows.release}
     for (package, _module), cves in rows.packages.items():
         for cve, (status, bound) in cves.items():
@@ -66,11 +71,11 @@ def apply(rows: ReleaseRows, notes: Notes, *, vex: Lookup | None, before: Releas
                 cves[cve] = (NOT_AFFECTED, "")
                 notes.add("the record names a fix for subscribers only, and Ubuntu's tracker calls the build for everybody not affected (data/ubuntu_corrections.json)", what)
                 continue
-            later = later_for_everybody(rows, package, bound)
+            later = later_for_everybody(rows, package, bound) if not ended or ESM.search(bound) else []
             if not later or vex is None:
                 continue
             document = vex(cve)
-            clean = sorted(set(later) & ubuntu_vex.without_the_flaw(document, rows.release, package)) if document else []
+            clean = sorted(set(later) & ubuntu_vex.without_the_flaw(document, rows.release, package, everybody=ended)) if document else []
             if not clean:
                 notes.add("everybody has a newer version than the fix for subscribers, and no VEX document says whether it has the flaw", what)
                 continue

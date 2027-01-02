@@ -19,18 +19,18 @@ from .. import versions
 CODENAMES = {"20.04": "focal", "22.04": "jammy", "24.04": "noble", "26.04": "resolute", "26.10": "stonking"}
 CLEAN = ("fixed", "not_affected")
 
-_SOURCE = re.compile(r"pkg:deb/ubuntu/([^@/?]+)@([^?]+)\?arch=source&distro=(?:esm-(?:apps|infra)/)?([a-z]+)", re.ASCII)
+_SOURCE = re.compile(r"pkg:deb/ubuntu/([^@/?]+)@([^?]+)\?arch=source&distro=(esm-(?:apps|infra)/)?([a-z]+)", re.ASCII)
 
 
-def without_the_flaw(document: dict[str, Any], release: str, package: str) -> set[str]:
-    """The source versions of a package in a release that the document calls fixed or not affected."""
+def without_the_flaw(document: dict[str, Any], release: str, package: str, *, everybody: bool = False) -> set[str]:
+    """The source versions of a package in a release that the document calls fixed or not affected. everybody: only those in the archive that everybody has."""
     codename = CODENAMES.get(release)
     clean: set[str] = set()
     other: set[str] = set()
     for statement in document.get("statements") or []:
         for product in statement.get("products") or []:
             match = _SOURCE.fullmatch(str(product.get("@id", "")))
-            if match and codename and unquote(match[1]) == package and match[3] == codename:
+            if match and codename and unquote(match[1]) == package and match[4] == codename and not (everybody and match[3]):
                 version = unquote(match[2])
                 if versions.usable(versions.DEB, version):
                     (clean if statement.get("status") in CLEAN else other).add(version)

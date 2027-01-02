@@ -67,7 +67,7 @@ git switch -c backlog/YYYY-MM-DD origin/main
 python -m provaforge.daily worklist --run backlog --write
 ```
 
-- **Step 1.** Finish only branches `backlog/`, when preflight names one.
+- **Step 1.** Finish only branches `backlog/`, when preflight names one. Is there a branch of today whose session may still be at work? Then take a name of your own, with a letter behind the date.
 - **Step 2.** The list says what can be built with what is there. At its end stands what waits, and for what. Build none of that here: a recipe and a part of the engine belong into `rows/`. Is nothing left? Then write the digest and stop.
 - **Step 3.** There is no `sift`. A line "No page with that sentence is known yet" means that one reader knew the condition and no page was found. Find a page of the maker first. Without one put the flaw off with `--needs a-page-that-names-the-condition`.
 - **Step 7.** `--run backlog --from attacked`, or `--from test` for a test alone.
