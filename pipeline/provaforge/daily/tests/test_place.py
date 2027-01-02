@@ -521,6 +521,21 @@ def test_a_repaired_kernel_in_a_file_system_that_does_not_run():
 
 
 @needs_scanner
+def test_the_tests_of_a_check_are_there_and_about_this_flaw(work, content):
+    """The line named whatever stood behind --test."""
+    from provaforge.daily import doors
+
+    refused(work, content, "the test web-http2: content/tests/web-http2.json is not there", tests=["web-http2"])
+    (content / "tests").mkdir()
+    for end in ("", ".proof"):
+        raw = (doors.HERE.parents[2] / f"content/tests/ssh-terrapin{end}.json").read_bytes()
+        (content / f"tests/ssh-terrapin{end}.json").write_bytes(raw)
+    with pytest.raises(PipelineError, match=f"the test ssh-terrapin: it does not name {CVE}"):
+        put(work, content, tests=["ssh-terrapin"])
+    assert (content / "ledger.jsonl").read_text() == ""
+
+
+@needs_scanner
 def test_what_the_scanner_refuses_leaves_nothing_behind(work, content, monkeypatch):
     done = place.subprocess.run
 

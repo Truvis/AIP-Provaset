@@ -91,8 +91,8 @@ def attack_problems(document: Any, cve: str, digest: str) -> list[str]:
     return out
 
 
-def checked(work: Path, content: Path, cve: str, name: str) -> tuple[bytes, dict[str, Any], dict[str, Any], list[str]]:
-    """(the test, as read, its proof, what stands against it)"""
+def proven(content: Path, cve: str, name: str) -> tuple[bytes, dict[str, Any], dict[str, Any], list[str]]:
+    """(the test, as read, its proof, what stands against it), for a test alone and for one that comes with a check"""
     path, shown = content / "tests" / f"{name}.json", content / "tests" / f"{name}.proof.json"
     if not ledger.NAME_RE.match(name) or not path.is_file() or not shown.is_file():
         return b"", {}, {}, [f"content/tests/{name}.json is not there with its proof. lab/realtests/prove.py writes the proof, and only when everything fits"]
@@ -103,6 +103,14 @@ def checked(work: Path, content: Path, cve: str, name: str) -> tuple[bytes, dict
         wrong.append("only a test of the class asks may come without a person")
     if cve not in {flaw.get("id") for flaw in test.get("flaws", [])}:
         wrong.append(f"it does not name {cve}")
+    return raw, test, proof, wrong
+
+
+def checked(work: Path, content: Path, cve: str, name: str) -> tuple[bytes, dict[str, Any], dict[str, Any], list[str]]:
+    """The same, and whether somebody else has attacked it."""
+    raw, test, proof, wrong = proven(content, cve, name)
+    if not raw:
+        return raw, test, proof, wrong
     attacker = work / cve / "attacker.json"
     wrong += attack_problems(read_json(attacker), cve, hashlib.sha256(raw).hexdigest()) if attacker.is_file() else ["no agent has attacked it yet"]
     return raw, test, proof, wrong

@@ -33,7 +33,7 @@ from ..forge.back.scanner import REPO, Scanner
 from ..forge.front import pages, witness
 from ..onlyadds import MAX_BYTES, claims
 from ..util import PipelineError, read_json
-from . import attack
+from . import attack, doors
 
 CHAIN = ("claims", "form", "states", "proof", "attacks", "score")
 
@@ -226,6 +226,9 @@ def place(work: Path, content: Path, cve: str, *, run: str, source: str, scanner
     """Writes the check, its proof and its line. Raises PipelineError with the reason, and then nothing was written."""
     if (content / "detections" / f"{cve}.json").is_file() and added.has_reader(read_json(content / "detections" / f"{cve}.json")):
         raise PipelineError("a person has read the check that is there, and only a person changes it")
+    # The line says that these tests ask for the same door. Nobody would notice a name that is none, or the test of another flaw.
+    if wrong := [f"the test {name}: {text}" for name in tests or [] for text in doors.proven(content, cve, name)[3]]:
+        raise PipelineError("; ".join(wrong)[:900])
     asked = Scanner(scanner)
     asked.build_evaluator()
     made, wrong = measured(work, cve, asked, lists if lists is not None else work / "lists", lab)
