@@ -1801,14 +1801,12 @@ sources:
     trap: The list of files is from the last point release
     update: with each point release, and the lists with new builds several times a day
     fetch:
-      how: Three files for each release, when a new kernel series is added. Two small lists each day, and for each new build of the kernel its source and that of the build before. snapshot.debian.org is asked for a build that the archive no longer has
+      how: Three files for each release, when a new kernel series is added. Two small lists each day, and for each new build of the kernel its source and that of the build before. What the archive no longer has comes from snapshot.debian.org
       from:
       - https://deb.debian.org/debian/dists/*
       - https://deb.debian.org/debian/pool/main/l/linux/*
       - https://deb.debian.org/debian-security/dists/*
       - https://deb.debian.org/debian-security/pool/updates/main/l/linux/*
-      - https://snapshot.debian.org/mr/binary/*
-      - https://snapshot.debian.org/file/*
     state: used
     used_by: [parts of the kernel, what flaws take]
     check:
@@ -2175,15 +2173,16 @@ sources:
       read_on: '2027-01-01'
     duties: [name the source]
     brings: Every build that Debian ever published, with its day. The engine tries a check on all of them, and the lab gets the
-      last build before a fix from here
+      last build before a fix from here. So does the comparison of two kernels, when the archive no longer has the older one
     update: some times a day
     fetch:
-      how: One list for each source package, and single packages by their SHA-1 for the lab. No package is passed on
+      how: One list for each source package, one for each package of a kernel that the archive no longer has, and single packages by their SHA-1. No package is passed on
       from:
       - https://snapshot.debian.org/mr/package/*
+      - https://snapshot.debian.org/mr/binary/*
       - https://snapshot.debian.org/file/*
     state: connected
-    used_by: [detection engine, lab]
+    used_by: [detection engine, lab, what flaws take]
     check:
       address: https://snapshot.debian.org/mr/package/hello/
       form: json

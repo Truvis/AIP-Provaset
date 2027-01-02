@@ -21,7 +21,6 @@ until then, also when the run works with the account of the owner.
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -87,8 +86,7 @@ def branch_of(build: str) -> str:
 def _outside() -> list[str]:
     """What this branch has changed, or what lies here, outside of the one directory."""
     loose = tree.git("status", "--porcelain", "--untracked-files=all").decode("utf-8", "replace").splitlines()
-    start = tree.git("merge-base", tree.MAIN, "HEAD").decode().strip()
-    committed = tree.git("diff", "--name-only", "--no-renames", start, "HEAD").decode("utf-8", "replace").splitlines()
+    committed = tree.git("diff", "--name-only", "--no-renames", tree._left_main(), "HEAD").decode("utf-8", "replace").splitlines()
     return sorted({path for path in [*(line[3:].split(" -> ")[-1] for line in loose), *committed] if not path.startswith(WHERE)})
 
 
@@ -109,6 +107,7 @@ def _switch(build: str, place: Path) -> None:
     tree.git("switch", "-q", *([name] if there(f"refs/heads/{name}") else ["-c", name, f"origin/{name}"]))
     for other in (f"refs/remotes/origin/{name}", tree.MAIN):
         if there(other):
+            tree._left_main(base=other)  # a session has the last commits only, and git fetches the rest where the two parted before them
             tree.git("merge", "-q", "--no-edit", other, check=False)
             if tree.git("rev-list", f"HEAD..{other}").strip():
                 tree.git("merge", "--abort", check=False)
@@ -252,7 +251,7 @@ def _plain(text: Any) -> str:
 def _job(place: Path) -> tuple[Path, dict[str, Any]] | None:
     """The file and the build that waits."""
     for path in sorted((tree.CLONE / WHERE).glob("*.jsonl")):
-        if job := work.job(path, place / "applies"):
+        if carry.known_of(_lines(path), debian.PACKAGE) and (job := work.job(path, place / "applies")):
             return path, job
     return None
 
