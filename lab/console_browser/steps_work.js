@@ -4,6 +4,7 @@
 const fs = require("fs"), path = require("path");
 const { signedIn } = require("./steps_begin.js").help;
 const { CVE, choose } = require("./steps_machine.js").help;
+const { api } = require("./steps_life.js").help;
 const { NET, run, until } = require("./lab.js");
 
 const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
@@ -135,8 +136,9 @@ const steps = {
     const of = (word) => rows[Object.keys(rows).find((n) => word.test(n))];
     ok(of(/to-fix|vulnerab/i) >= fix, "a list of what to fix, with as many lines as the page has", [rows, fix, waits]);
     ok(of(/machine/i) === machines, "a list of the machines, with as many lines as the page has", [rows, machines]);
-    // The old links to a file lead here.
-    await p.go("/findings/export?format=csv&state=open"); ok(/\/reports/.test(p.tab.url()) && p.answer.status() === 200, "an old link to a file leads to the place that makes them", p.tab.url());
+    // An old link to a file gives the file: it stands in scripts and in bookmarks.
+    const old = await p.file("/findings/export?format=csv&state=open");
+    ok(old.status === 200 && records(old.data.toString("utf8")) - 1 === (await api(p, "/api/v1/findings/counts?state=open")).total, "an old link to a file still gives all open findings", [old.status, old.name, records(old.data.toString("utf8"))]);
   },
 };
 
