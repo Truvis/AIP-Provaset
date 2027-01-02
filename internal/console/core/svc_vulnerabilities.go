@@ -1190,8 +1190,22 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 		return err
 	}
 	d.Events = append(d.Events, decisions...)
+	tasks := make([]string, 0, len(t.Care.Tasks))
 	for _, ref := range t.Care.Tasks {
-		list, err := r.TaskEvents(ctx, ref.ID, Page{Limit: most})
+		tasks = append(tasks, ref.ID)
+	}
+	// Who took it and when stays there after a scan has closed it.
+	ended, err := r.EndedTasks(ctx, s.now().AddDate(-1, 0, 0), maxEndedListed)
+	if err != nil {
+		return err
+	}
+	for _, x := range ended {
+		if x.Fix.Thing() == t.fix && !slices.Contains(tasks, x.ID) && len(tasks) < len(t.Care.Tasks)+3 {
+			tasks = append(tasks, x.ID)
+		}
+	}
+	for _, id := range tasks {
+		list, err := r.TaskEvents(ctx, id, Page{Limit: most})
 		if err != nil {
 			return err
 		}
