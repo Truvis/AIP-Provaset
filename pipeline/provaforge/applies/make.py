@@ -129,9 +129,7 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
                 shelf.note(name, extra)
             about["packets"].append({"name": name, "flaws": len(group), "tokens": one.tokens, "guarded": bool(extra)})
     write_json(place, about)
-    for repository in kept.values():
-        shutil.rmtree(repository.place, ignore_errors=True)
-    shutil.rmtree(work / "upstream", ignore_errors=True) if not any((work / "upstream").glob("*.git")) else None
+    shutil.rmtree(work / "upstream" / program, ignore_errors=True)
     return about
 
 

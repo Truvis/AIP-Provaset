@@ -90,17 +90,20 @@ def home(tree: Tree, listed: dict[str, str]) -> str:
         text = tree.text(name) or ""
         if found := _REPOSITORY.search(text if name != "debian/upstream/metadata" else "\n".join(re.findall(r"^Repository:.*$", text, re.M)) or text):
             parts = found[1].split("/")
-            return "https://" + "/".join(parts[:3] if parts[0] == "github.com" else parts).removesuffix(".git")
+            where = "https://" + "/".join(parts[:3] if parts[0] == "github.com" else parts)
+            return where.removesuffix(".git") if parts[0] == "github.com" or parts[0].startswith("gitlab.") else where
     return ""
 
 
 class Repository:
     """A repository of the makers: every commit with its words, and single commits when they are asked for."""
 
-    def __init__(self, work: Path, url: str) -> None:
+    def __init__(self, work: Path, url: str, program: str = "") -> None:
+        """program: two runs beside each other can need the same repository, and each deletes its own."""
         self.url = url
         self.filter = "tree:0" if LARGE.search(url) else "blob:none"
-        self.place = work / "upstream" / (re.sub(r"[^A-Za-z0-9.-]+", "-", url.removeprefix("https://")) + ".git")
+        self.diffs = work / "upstream" / "diffs"  # they never change, and every run can use them
+        self.place = work / "upstream" / (program or "one") / (re.sub(r"[^A-Za-z0-9.-]+", "-", url.removeprefix("https://")) + ".git")
         self._logs: dict[str, list[tuple[str, str, Counter[str]]]] = {}
         self._rare: dict[str, dict[str, float]] = {}
 
@@ -123,7 +126,7 @@ class Repository:
 
     def diff(self, commit: str) -> str:
         """The change of one commit, for code alone."""
-        kept = self.place.parent / "diffs" / f"{self.place.stem}-{commit}.diff"
+        kept = self.diffs / f"{self.place.stem}-{commit}.diff"
         if not kept.is_file():
             if not self.place.is_dir():  # one commit with the one before it, and nothing else of the history
                 self.place.mkdir(parents=True)
@@ -232,16 +235,16 @@ def of_commits(work: Path, page: Page, url: str, kept: dict[str, Repository], pr
         pulls = [(f"https://github.com/{name}", number) for address in page.addresses for name, number in _PULL.findall(address)]
         if not told:
             for where, number in pulls[:2]:
-                repository = kept.setdefault(where, Repository(work, where))
+                repository = kept.setdefault(where, Repository(work, where, program))
                 repository.fetch()
                 told += [(where, commit) for commit in repository.named(f"pull request #{number}", since)[-1:]]
-        if out := [Repair(SAID, f"{where}/commit/{commit}", kept.setdefault(where, Repository(work, where)).diff(commit)) for where, commit in told[:4]]:
+        if out := [Repair(SAID, f"{where}/commit/{commit}", kept.setdefault(where, Repository(work, where, program)).diff(commit)) for where, commit in told[:4]]:
             return out
     except (PipelineError, subprocess.TimeoutExpired) as exc:
         info(f"CVE-{page.cve}: {str(exc)[:200]}")
     if not url:
         return []
-    repository = kept.setdefault(url, Repository(work, url))
+    repository = kept.setdefault(url, Repository(work, url, program))
     try:
         repository.fetch()
         if found := repository.named(f"CVE-{page.cve}", since):
