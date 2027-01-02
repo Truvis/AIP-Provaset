@@ -92,8 +92,8 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	for _, name := range configs {
 		if text, ok := whole(name); ok && m.Settings == nil {
 			found := buildSettingRE.FindAllStringSubmatch(text, -1)
-			if len(found) < 100 {
-				continue // a file that says something else
+			if len(found) < 100 || !configOf(text, release) {
+				continue // a file that says something else, or about another kernel
 			}
 			m.Settings = make(map[string]byte, len(found))
 			for _, x := range found {
@@ -141,6 +141,22 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 		}
 	}
 	return m, out
+}
+
+var (
+	configHeadRE = regexp.MustCompile(`(?m)^# Linux/\S+ ([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
+	releaseRE    = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
+)
+
+// configOf reports whether the head of a list of settings names the kernel that runs. The name
+// of the file says so too, and a link or a copy can have any name. Ubuntu writes the last
+// number of its sources into the head and always 0 into the name of the release.
+func configOf(text, release string) bool {
+	head, mine := configHeadRE.FindStringSubmatch(text[:min(len(text), 4096)]), releaseRE.FindStringSubmatch(release)
+	if head == nil || mine == nil {
+		return true
+	}
+	return head[1] == mine[1] && head[2] == mine[2] && (mine[3] == "" || mine[3] == "0" || head[3] == mine[3])
 }
 
 // partLists reads which parts lie on the disk, what is loaded with each of them, and the

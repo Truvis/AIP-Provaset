@@ -606,3 +606,27 @@ func TestReadDeviceFiles(t *testing.T) {
 		}
 	}
 }
+
+// The list of settings has to be that of the kernel that runs, whatever its name is: a link to
+// the list of another one would protect from everything that the other one does not have.
+func TestConfigOfAnotherKernel(t *testing.T) {
+	head := func(version string) string {
+		return "#\n# Automatically generated file; DO NOT EDIT.\n# Linux/x86 " + version + " Kernel Configuration\n#\nCONFIG_X86=y\n"
+	}
+	for _, c := range []struct {
+		text, release string
+		want          bool
+	}{
+		{head("6.12.122"), "6.12.122+deb13-amd64", true},
+		{head("6.12.999"), "6.12.122+deb13-amd64", false},
+		{head("6.1.122"), "6.12.122+deb13-amd64", false},
+		{head("6.8.12"), "6.8.0-163-generic", true},
+		{head("6.11.0"), "6.8.0-163-generic", false},
+		{head("5.14.0-741.38.1.el9_9.x86_64"), "5.14.0-741.38.1.el9_9.x86_64", true},
+		{"CONFIG_X86=y\n", "6.12.122+deb13-amd64", true},
+	} {
+		if got := configOf(c.text, c.release); got != c.want {
+			t.Errorf("%.60q for %s: %v", c.text, c.release, got)
+		}
+	}
+}

@@ -438,7 +438,7 @@ The version of a package says that a flaw is there. Whether somebody can get at 
 | Fact | What it reads | What it does not let pass |
 | --- | --- | --- |
 | `sysctl` | The value in `/proc/sys`, which is the one that runs | A file in `/etc/sysctl.d` is never read: it says nothing about now. A value below `net` is that of one network. As soon as a container or a service has a network of its own, or nobody could look, it shuts nothing. Of `net.ipv6.conf.all` the value of every card is read too |
-| `kernel_config` | The settings of the build that runs: `y`, `m`, `not set`, and `not named` for a name that the list does not have | The file of another build of the same name. A name with a mistake in it is `not named`, and a condition that takes this for shut has to name the `Kconfig` file where the setting stands |
+| `kernel_config` | The settings of the build that runs: `y`, `m`, `not set`, and `not named` for a name that the list does not have | The file of another build of the same name, and one whose head names another kernel, such as a link. A name with a mistake in it is `not named`, and a condition that takes this for shut has to name the `Kconfig` file where the setting stands |
 | `kernel_part` | The part of the kernel that the flaw is in, for each of its files | Rules of another kernel, names that an account can ask for, devices of a group with members, a plug on the outside |
 | `kmod` | The same for one part by its name | `blacklist` takes names away and stops nothing else. `install ... /bin/false` stops the part and every part that cannot do without it |
 | `kernel_service` | Whether the part of ksmbd, nfsd, the iSCSI or the NVMe server is loaded | |
