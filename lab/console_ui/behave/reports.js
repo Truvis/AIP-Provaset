@@ -23,8 +23,8 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.selectOption("#on", ""); await settled(v, `${toFix} vulnerabilities to fix`);
 
   // A mistake stands above, and the preview stays where it was.
-  const boxes = await v.tab.locator("[name=part]:checked").count(), side = async () => (await v.tab.locator("[data-desk]").boundingBox()).x, before = await side();
-  for (let i = 0; i < boxes; i++) { await v.tab.locator("[name=part]:checked").first().uncheck(); await v.tab.waitForTimeout(60); }
+  const boxes = await v.tab.$$eval("[name=part]:checked", (l) => l.map((e) => "#" + e.id)), side = async () => (await v.tab.locator("[data-desk]").boundingBox()).x, before = await side();
+  for (const box of boxes) await v.tab.uncheck(box); // one right after the other: none of these clicks is lost
   await v.tab.waitForSelector(".maker > .result", { timeout: 30000 });
   ok(await side() === before && await v.tab.evaluate(() => document.querySelector(".maker > .result").getBoundingClientRect().bottom <= document.querySelector(".types").getBoundingClientRect().top), "a message stands above the kinds, and moves nothing aside");
   await v.tab.check("#p-totals"); await settled(v, `${toFix} vulnerabilities to fix`); ok(!(await v.seen(".maker > .result")), "and goes when it is repaired");

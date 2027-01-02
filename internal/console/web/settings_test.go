@@ -75,7 +75,7 @@ func TestSettingsList(t *testing.T) {
 		}
 		return out
 	}
-	every := []string{"/settings/discovery", "/settings/logins", "/settings/users", "/settings/content", "/settings/due-dates", "/settings/notifications", "/settings/reports", "/settings/api", "/settings/appearance", "/settings/logs", "/settings/audit", "/settings/about"}
+	every := []string{"/settings/discovery", "/settings/logins", "/settings/users", "/settings/content", "/settings/due-dates", "/settings/notifications", "/settings/reports/brands", "/settings/api", "/settings/appearance", "/settings/logs", "/settings/audit", "/settings/about"}
 	v := visit(t, demo.Options{}, "m.okafor")
 	if got := entries(v.get("/settings")); !slices.Equal(got, every) {
 		t.Errorf("an admin has %q", got)

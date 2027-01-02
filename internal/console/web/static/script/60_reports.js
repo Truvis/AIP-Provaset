@@ -3,13 +3,13 @@
 PV.ready(() => {
   const { $, $$, live, icons } = PV;
 
-  /* One after the other: only the last answer counts. */
+  /* One after the other: only the last answer counts. An answer that comes after the next click would take this click back. */
   const refresh = (ask, parts, desk, then) => {
     let last = 0, wait;
     return (soon = 0) => {
-      clearTimeout(wait);
+      clearTimeout(wait); const n = ++last;
       wait = setTimeout(async () => {
-        const n = ++last; desk()?.setAttribute('aria-busy', 'true');
+        desk()?.setAttribute('aria-busy', 'true');
         const text = await ask().then(r => r.redirected ? '' : r.text()).catch(() => ''); if (n !== last) return;
         const doc = text && new DOMParser().parseFromString(text, 'text/html'), at = document.activeElement?.id;
         if (!doc || !$(parts[0], doc)) return desk()?.removeAttribute('aria-busy');

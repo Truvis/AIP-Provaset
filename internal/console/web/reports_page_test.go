@@ -30,7 +30,7 @@ func reportNamed(title, day, owner string) string {
 
 // TestReportsWalk goes along every link of the area.
 func TestReportsWalk(t *testing.T) {
-	pages := []string{"/reports", "/reports?type=work", "/reports?type=machine&file=docx", "/reports?type=proof&time=month", "/reports?type=data", "/reports?type=data&file=csv", "/reports?type=work&file=txt", "/reports?type=work&on=each", "/reports?type=data&attacked=1&late=1&kind=update", "/reports?q=summary", "/reports?type=cve&for=CVE-2024-6387", "/reports/plans/new", "/reports/templates/new", "/settings/reports/brands", "/settings/reports/brands/new"}
+	pages := []string{"/reports", "/reports?type=work", "/reports?type=machine&file=docx", "/reports?type=proof&time=month", "/reports?type=data", "/reports?type=data&file=csv", "/reports?type=work&file=txt", "/reports?type=data&attacked=1&late=1&kind=update", "/reports?q=summary", "/reports?type=cve&for=CVE-2024-6387", "/reports/plans/new", "/reports/templates/new", "/settings/reports/brands", "/settings/reports/brands/new"}
 	walk(t, pages, `^/(reports($|\?|/[a-z0-9]{26}$|/plans/|/templates/)|settings/reports)`)
 }
 

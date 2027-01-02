@@ -135,6 +135,14 @@ func TestOneReportForEachOwnerShown(t *testing.T) {
 	a = v.get("/reports?type=work&on=owner:")
 	a.showsNot(t, "No machine belongs to this report")
 	a.shows(t, "Work list, no owner")
+	h := visit(t, demo.Options{Hostile: true}, "j.hale")
+	a = h.get("/reports?type=work&on=each").has(t, 200, "Report 1 of ")
+	h.checkPage(a)
+	if raw := rawHostile(a.Body); raw != "" {
+		t.Errorf("the page has the raw text %q", raw)
+	}
+	// Where nobody owns a machine there is nobody to make a report for, and the page says it.
+	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/reports?type=work&on=each").has(t, 422, "There is no preview.", "None of these machines has an owner")
 }
 
 // TestPortsOfTheReportAndThePage: the report about a machine has the rows of its page, with the
