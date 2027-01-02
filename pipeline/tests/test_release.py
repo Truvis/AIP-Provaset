@@ -478,6 +478,8 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     # A scanner that is older than this takes nothing at all.
     (lambda i: i.update(min_engine="99.0.0"), "min_engine 99.0.0 is none of 0.1.0"),
     (lambda i: i.update(schema_version="1.1"), "min_engine 0.1.0 is too low. The index has parts that need 0.2.0"),
+    # Two states of the main branch called themselves 0.5.0 and do not read this version.
+    (lambda i: i.update(schema_version="1.6", min_engine="0.5.0"), "min_engine 0.5.0 is too low. The index has parts that need 0.6.0"),
     (lambda i: i.update(schema_version="9.9"), "schema_version has a value that is not allowed"),
     (lambda i: i.update(note="x"), "the index has the unknown field 'note'"),
     (lambda i: i["entries"][0].update(note="x"), "entry 0 has the unknown field 'note'"),

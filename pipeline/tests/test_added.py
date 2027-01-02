@@ -66,6 +66,11 @@ def test_what_goes_into_the_part(content):
     assert sorted(added.files(content)) == []
 
 
+def test_which_engine_the_part_asks_for(content):
+    # An engine that calls itself 0.5.0 can be one whose console does not start with an unread check of today.
+    assert json.loads(added.index(added.files(content), utc_now()))["min_engine"] == "0.6.0"
+
+
 def test_an_alias_of_a_detection_with_a_reader_is_settled(content):
     document = detection("CVE-2021-3156", reviewed_by=["Jane Example"])
     document["aliases"] = [ONE]
