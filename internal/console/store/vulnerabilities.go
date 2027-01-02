@@ -414,7 +414,6 @@ func (t *tx) whoNames(ctx context.Context, fixes []int64) (map[int64]*namedBy, e
 	return out, err
 }
 
-// versionsOf fills in what the updates of some things have to reach.
 // versionsOf says which version ends the things, on all machines: the page of one says the same.
 func (t *tx) versionsOf(ctx context.Context, f core.FindingFilter, things []core.Fix, rows [][2]int64, out []core.VulnPlace) error {
 	f = core.FindingFilter{States: f.States}

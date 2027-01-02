@@ -248,7 +248,7 @@ func unchecked(t *testing.T, raw []byte, edit detOpt) *content.Set {
 }
 
 // That a flaw is used in attacks is a fact of CISA's list. An unread detection that says so
-// is named as the one who does, and when too many say it, it does not count.
+// is named as the one who does, and it does not count, whether one says it or many.
 func TestWhoSaysThatAFlawIsAttacked(t *testing.T) {
 	claims := func(n int) *content.Set {
 		var raws [][]byte

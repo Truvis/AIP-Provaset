@@ -154,4 +154,5 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 - The sentences in `incomplete` say "version data" where they said "row data".
 - A wrong kind of a false alarm in the API is refused with the list of the kinds that there are.
 - `containers` of a machine is `{"count": 0, "engines": []}` when a scan has looked and found none, and `null` when nobody looked.
-- The kinds `newer_version` and `live_patch` of a fix in the API, and five more columns in the table of the coverage report and two in the export of the machines.
+- The kinds `newer_version` and `live_patch` of a fix in the API, five more columns in the table of the coverage report and two in the export of the machines, and a last column `reviewed` in the lists of updates: `false` means that only a check names the version which nobody has read.
+- `unread` of a finding, of a vulnerability and of an update in the API, and of an entry of `to_fix` in the report of a scan: only such a check says it.
