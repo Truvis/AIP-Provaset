@@ -1,5 +1,21 @@
 # What changes from version to version
 
+## The lab takes older machines, and a test can say less, 2 January 2027
+
+What the first daily run in the cloud was stopped by:
+
+- **The lab starts Debian 11 and 10**, as they were on one past day, with digests. Apache 2.4.48-3.1+deb11u1 for CVE-2021-40438 installs there, and 11 of 17 states are proven where none was. A build that was in no release gets the libraries of its own day: 2.4.49-4 for CVE-2021-41773 runs on Debian 12.
+- **A build that has the repair is not taken for a flawed one.** The row of a distribution can end later than the repair. The lab asks the makers' versions and the change log of Debian too.
+- **Checks have rows for Debian 9, 10 and 11 again**, from Extended LTS, where the version data comes from as well. "This release never had the flaw" gives no row.
+- **nginx of Debian is made for each flaw** like Apache, with the last build before the repair and the first one with it.
+- **A kernel is taken only when it was signed.** 6.1.8-1+sh4 was made for another processor, and stopped CVE-2023-0386.
+- **A real test can be made that says only "open" or "not checked"** (`shut_when` left out). For doors that have more addresses than somebody can try, a 404 says nothing.
+- **"Shut" is not said while another port was not asked.** On a machine with two servers of one kind, such as a Redis with a login and one without, a real test asked the first and called the door shut. Now it says "not checked" and names the other port.
+- **The test for JSON:API of Drupal** (CVE-2026-154269) is there again in this form, proven on eleven machines. It asks at three addresses, one of them by its head alone, and is never wrong about the open machines that it does not see.
+- **A test for a program without a package can be proven.** `python -m provaforge.programs flaws` makes the version data for its flaws by the code of a release, and `prove.py --rows` gives it to the scanner. When the scanner knows no such program, the first command says so before anybody builds a machine.
+
+A scanner from before this leaves a test without `shut_when` out and names it. It uses all others.
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:
