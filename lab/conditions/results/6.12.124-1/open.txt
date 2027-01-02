@@ -1,0 +1,270 @@
+BEGIN|6.12.124+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=open 
+@@|bpf-for-accounts|value-0|open|sysctl kernel.unprivileged_bpf_disabled=0
+kernel.unprivileged_bpf_disabled = 0
+F|cat /proc/sys/kernel/unprivileged_bpf_disabled|0~
+A|plain|bpfprog|in|program loaded
+A|plain|bpfprog cgroup_skb|in|program loaded
+A|plain|bpfprog xdp|no|EPERM
+A|plain|bpfprog sched_cls|no|EPERM
+A|plain|bpfprog kprobe|no|EPERM
+A|plain|bpfprog tracing|no|EPERM
+A|plain|bpfprog sk_skb|no|EPERM
+A|plain|bpfprog sk_msg|no|EPERM
+A|plain|bpfprog struct_ops|no|EPERM
+A|plain|bpfprog lsm|no|EPERM
+A|plain|bpfmap array|in|map made
+A|plain|bpfmap hash|in|map made
+A|plain|bpfmap sockmap|no|EPERM
+A|plain|bpfmap sk_storage|no|EINVAL
+A|plain|bpfmap array_of_maps|no|EINVAL
+A|plain|bpfmap arena|no|EPERM
+A|plain|bpfmap ringbuf|in|map made
+A|plain|bpfids prog|no|EPERM
+A|box|bpfprog|in|program loaded
+@@|bpf-for-accounts|value-2-again|shut|sysctl kernel.unprivileged_bpf_disabled=2
+kernel.unprivileged_bpf_disabled = 2
+A|plain|bpfprog|no|EPERM
+A|plain|bpfmap array|no|EPERM
+@@|bpf-for-accounts|capability|open|value 2, but a container or a service got the right CAP_BPF
+F|cat /proc/sys/kernel/unprivileged_bpf_disabled|2~
+A|box|bpfprog|in|program loaded
+A|box|bpfmap array|in|map made
+A|box|bpfmap sockmap|no|EPERM
+A|box|bpfprog xdp|no|EPERM
+A|box|bpfprog xdp|in|program loaded
+A|box|bpfprog sk_skb|in|program loaded
+A|box|bpfprog kprobe|in|program loaded
+A|box|bpfmap sockmap|in|map made
+A|box|bpfprog kprobe|in|program loaded
+@@|bpf-for-accounts|value-1|shut|sysctl kernel.unprivileged_bpf_disabled=1
+kernel.unprivileged_bpf_disabled = 1
+A|plain|bpfprog|no|EPERM
+A|plain|bpfmap array|no|EPERM
+A|root|write /proc/sys/kernel/unprivileged_bpf_disabled 0|no|EPERM
+@@|perf-for-accounts|value-2|open|sysctl kernel.perf_event_paranoid=2
+kernel.perf_event_paranoid = 2
+F|cat /proc/sys/kernel/perf_event_paranoid|2~
+A|plain|perf own|in|counter opened
+A|plain|perf own-kernel|no|EACCES
+A|plain|perf breakpoint|in|counter opened
+A|plain|perf tracepoint|no|EPERM
+A|plain|perf cpu|no|EACCES
+A|plain|perf uprobe|no|EACCES
+@@|perf-for-accounts|value-1|open|sysctl kernel.perf_event_paranoid=1
+kernel.perf_event_paranoid = 1
+F|cat /proc/sys/kernel/perf_event_paranoid|1~
+A|plain|perf own|in|counter opened
+A|plain|perf own-kernel|in|counter opened
+A|plain|perf breakpoint|in|counter opened
+A|plain|perf tracepoint|no|EPERM
+A|plain|perf cpu|no|EACCES
+A|plain|perf uprobe|no|EACCES
+@@|perf-for-accounts|value-3|shut|sysctl kernel.perf_event_paranoid=3
+kernel.perf_event_paranoid = 3
+F|cat /proc/sys/kernel/perf_event_paranoid|3~
+A|plain|perf own|no|EACCES
+A|plain|perf own-kernel|no|EACCES
+A|plain|perf breakpoint|no|EACCES
+A|plain|perf tracepoint|no|EACCES
+A|plain|perf cpu|no|EACCES
+A|plain|perf uprobe|no|EACCES
+@@|perf-for-accounts|capability|open|value 3, but a container or a program got the right CAP_PERFMON
+A|box|perf own|no|EACCES
+A|box|perf own-kernel|no|EACCES
+A|box|perf cpu|no|EACCES
+@@|tracing-files|group|open|tracefs mounted again with gid= and mode=0750, as for a group of people who trace
+F|stat -c '%a %U %G %n' /sys/kernel/tracing; grep -E ' tracefs ' /proc/mounts|750 root aptrace /sys/kernel/tracing~tracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime,gid=1002,mode=750 0 0~
+A|lab|ls /sys/kernel/tracing|in|54 entries
+A|plain|ls /sys/kernel/tracing|no|EACCES
+@@|tracing-files|other-file|open|the folder shut for others, one file of an instance given to an account
+F|stat -c '%a %U %G %n' /sys/kernel/tracing /sys/kernel/tracing/instances/ap|750 root aptrace /sys/kernel/tracing~750 root aptrace /sys/kernel/tracing/instances/ap~
+A|lab|ls /sys/kernel/tracing/instances/ap|in|29 entries
+A|lab|read /sys/kernel/tracing/instances/ap/current_tracer|in|nop
+@@|hugepages|nr-4|open|sysctl vm.nr_hugepages=4
+vm.nr_hugepages = 4
+F|grep -E '^(HugePages_Total|HugePages_Surp|Hugetlb)' /proc/meminfo; cat /proc/sys/vm/nr_overcommit_hugepages|HugePages_Total:       4~HugePages_Surp:        0~Hugetlb:            8192 kB~0~
+A|plain|fork_huge|in|huge page used and copied at fork
+@@|hugepages|overcommit-4|open|vm.nr_hugepages=0, vm.nr_overcommit_hugepages=4
+vm.nr_hugepages = 0
+vm.nr_overcommit_hugepages = 4
+F|grep -E '^(HugePages_Total|HugePages_Surp|Hugetlb)' /proc/meminfo; cat /proc/sys/vm/nr_overcommit_hugepages|HugePages_Total:       0~HugePages_Surp:        0~Hugetlb:               0 kB~4~
+A|plain|fork_huge|in|huge page used and copied at fork
+vm.nr_overcommit_hugepages = 0
+@@|hugepages|both-0|shut|both 0
+A|plain|fork_huge|no|ENOMEM
+@@|ext4-fast-commit|default|shut|mkfs.ext4 as Debian does it
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_incompat_revoke journal_64bit journal_checksum_v3~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
+@@|ext4-inline-data|default|shut|same disk
+@@|ext4-special|default|shut|same disk
+A|plain|run chattr -e /mnt/a/f|no|ends with 1: chattr: Operation not supported while setting flags on /mnt/a/f
+A|plain|run chattr +j /mnt/a/f|no|ends with 1: chattr: Operation not permitted while setting flags on /mnt/a/f
+A|root|run chattr +j /mnt/a/s|in|done
+F|lsattr /mnt/a/f /mnt/a/s; grep data= /proc/fs/ext4/loop0/options|--------------e------- /mnt/a/f~----------j---e------- /mnt/a/s~data=ordered~
+@@|ext4-fast-commit|on|open|mkfs.ext4 -O fast_commit
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index fast_commit orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_64bit journal_checksum_v3 FEATURE_I5~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~6 commits~1 ineligible~6 numblks~
+@@|ext4-fast-commit|hidden-second-disk|open|the root disk is plain, the option is on another disk that is mounted
+F|dumpe2fs -h /dev/vda 2>/dev/null | grep -c fast_commit; for b in $(findmnt -nrt ext4 -o SOURCE | sort -u); do echo $b $(dumpe2fs -h $b 2>/dev/null | grep -c fast_commit); done|0~/dev/loop0 1~/dev/vda 0~
+@@|ext4-inline-data|on|open|mkfs.ext4 -O inline_data
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed inline_data sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_64bit journal_checksum_v3~rw,relatime~data=ordered~--------------e------- /mnt/a/f~------------------N--- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
+@@|ext4-special|bigalloc|open|mkfs.ext4 -O bigalloc
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize bigalloc metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_64bit journal_checksum_v3~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
+A|plain|run chattr -e /mnt/a/f|no|ends with 1: chattr: Operation not supported while setting flags on /mnt/a/f
+@@|ext4-special|ea-inode|open|mkfs.ext4 -O ea_inode
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute kept 
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg ea_inode metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_64bit journal_checksum_v3~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
+@@|ext4-special|data-journal|open|mount -o data=journal
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_64bit journal_checksum_v3~rw,relatime,nodioread_nolock,nodelalloc,data=journal~data=journal~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
+@@|ext4-special|outer-journal|open|the journal on a second disk
+
+A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
+F|dumpe2fs -h /dev/loop1 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop1/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal device:           0x0700~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|head -4 /proc/fs/ext4/loop1/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
+@@|disk-type-mounted|btrfs|open|root mounts a btrfs disk
+F|awk '{print $3}' /proc/mounts | sort -u | tr '
+' ' '|autofs binfmt_misc bpf btrfs cgroup2 configfs debugfs devpts devtmpfs ext4 fusectl hugetlbfs mqueue proc pstore rpc_pipefs securityfs sysfs tmpfs tracefs 
+A|plain|run touch /mnt/b/x|in|done
+A|plain|run cp --reflink=auto /etc/passwd /mnt/b/y|in|done
+@@|disk-type-mounted|xfs|open|root mounts a xfs disk
+F|awk '{print $3}' /proc/mounts | sort -u | tr '
+' ' '|autofs binfmt_misc bpf cgroup2 configfs debugfs devpts devtmpfs ext4 fusectl hugetlbfs mqueue proc pstore rpc_pipefs securityfs sysfs tmpfs tracefs xfs 
+A|plain|run touch /mnt/b/x|in|done
+A|plain|run cp --reflink=auto /etc/passwd /mnt/b/y|in|done
+@@|disk-type-mounted|fstab-user|open|nothing mounted, but /etc/fstab has a line with the option user
+F|grep -cE '^[^ ]+ /mnt/c' /proc/mounts; awk '$1!~/^#/{print $3,$4}' /etc/fstab|0~ext4 defaults~btrfs noauto,user~
+A|plain|run mount /mnt/c|in|done
+A|plain|run umount /mnt/c|in|done
+@@|disk-type-mounted|fstab-without-user|shut|the same disk, no line in /etc/fstab
+A|plain|run mount /dev/loop0 /mnt/c|no|ends with 32: mount: /mnt/c: must be superuser to use mount.        dmesg(1) may have more information after failed mount system call.
+A|plain|run losetup -f|in|/dev/loop1
+A|lab|run mount /dev/loop0 /mnt/c|no|ends with 32: mount: /mnt/c: must be superuser to use mount.        dmesg(1) may have more information after failed mount system call.
+A|box|mount btrfs /dev/loop0 /mnt/c|no|EPERM
+@@|disk-type-mounted|other-namespace|open|mounted by a service or a container in its own view of the disks
+mount: (hint) your fstab has been modified, but systemd still uses
+       the old version; use 'systemctl daemon-reload' to reload.
+F|awk '{print $3}' /proc/1/mounts | grep -cx btrfs; cat /proc/[0-9]*/mounts 2>/dev/null | awk '{print $3}' | sort | uniq -c | grep -w btrfs|0~      2 btrfs~
+A|plain|ls /proc/1090/root/mnt/c|no|EACCES
+Terminated
+@@|storage-server|nfsd-loaded-only|shut|modprobe nfsd, no server started
+F|grep -E '^nfsd ' /proc/modules | cut -d' ' -f1; cat /proc/fs/nfsd/threads; ss -Hltn | awk '{print $4}'|nfsd~cat: /proc/fs/nfsd/threads: No such file or directory~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',2049),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',2049),3)                   ~~~
+A|plain|genlcmd nfsd 2|no|EPERM
+A|plain|open /proc/fs/nfsd/threads|no|ENOENT
+@@|storage-server|nfsd|open|an NFS server runs
+F|cat /proc/fs/nfsd/threads; ss -Hltn | awk '{print $4}'|16~0.0.0.0:52695~0.0.0.0:111~0.0.0.0:37929~0.0.0.0:2049~0.0.0.0:37895~0.0.0.0:42855~0.0.0.0:37687~[::]:36219~[::]:33903~[::]:111~[::]:37907~[::]:2049~[::]:51789~[::]:44781~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',2049),3)|in|done
+@@|network-disk|nfs|open|root mounts an NFS disk
+mount: (hint) your fstab has been modified, but systemd still uses
+       the old version; use 'systemctl daemon-reload' to reload.
+F|awk '{print $3}' /proc/mounts | sort -u | tr '
+' ' '|autofs binfmt_misc bpf cgroup2 configfs debugfs devpts devtmpfs ext4 fusectl hugetlbfs mqueue nfs4 nfsd proc pstore rpc_pipefs securityfs sysfs tmpfs tracefs 
+A|plain|run touch /mnt/a/f|in|done
+A|plain|ls /mnt/a|in|1 entries
+@@|network-disk|nfs-on-demand|open|a line in /etc/fstab with x-systemd.automount: mounted only when somebody looks
+F|awk '$2=="/mnt/a"{print $3}' /proc/mounts; awk '$1!~/^#/{print $3,$4}' /etc/fstab|autofs~ext4 defaults~nfs4 noauto,x-systemd.automount~
+A|plain|ls /mnt/a|in|1 entries
+F|awk '$2=="/mnt/a"{print $3}' /proc/mounts|autofs~nfs4~
+@@|network-disk|none|shut|taken away again
+F|awk '{print $3}' /proc/mounts | grep -cE '^(nfs|cifs|smb3|9p|ceph|afs)'|1~
+A|plain|run mount -t nfs 127.0.0.1:/ /mnt/a|no|ends with 32: mount.nfs: failed to apply fstab options
+A|plain|--ns mount nfs 127.0.0.1:/ /mnt/a addr=127.0.0.1|no|EPERM
+A|box|mount nfs 127.0.0.1:/ /mnt/a addr=127.0.0.1|no|EPERM
+F|stat -L -c '%a %U %n' /sbin/mount.nfs /sbin/mount.cifs /bin/mount /usr/bin/fusermount3|4755 root /sbin/mount.nfs~4755 root /sbin/mount.cifs~4755 root /bin/mount~4755 root /usr/bin/fusermount3~
+@@|storage-server|ksmbd-loaded-only|shut|modprobe ksmbd, no server started
+F|grep -E '^ksmbd ' /proc/modules | cut -d' ' -f1; ls /sys/class/ksmbd-control; cat /sys/class/ksmbd-control/stats; ss -Hltn | awk '{print $4}'|ksmbd~debug~kill_server~stats~2 startup 0 0~0.0.0.0:52695~0.0.0.0:111~[::]:111~[::]:44781~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',445),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',445),3)                   ~~~~
+A|plain|write /sys/class/ksmbd-control/kill_server hard|no|EACCES
+A|plain|genl SMBD_GENL|in|family 36
+A|plain|genlcmd SMBD_GENL 1|no|EINVAL
+A|plain|--ns genlcmd SMBD_GENL 1|no|EINVAL
+@@|storage-server|ksmbd|open|the SMB server of the kernel runs
+[ksmbd.mountd/1369]: INFO: Started manager
+F|ss -Hltnp | awk '{print $4,$6}'|0.0.0.0:52695 users:(("rpc.statd",pid=1151,fd=9))~0.0.0.0:111 users:(("rpcbind",pid=1143,fd=4),("systemd",pid=1,fd=86))~*%lo:445 ~[::]:111 users:(("rpcbind",pid=1143,fd=6),("systemd",pid=1,fd=89))~[::]:44781 users:(("rpc.statd",pid=1151,fd=11))~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',445),3)|in|done
+@@|network-disk|cifs|open|root mounts a Windows share
+F|awk '{print $3}' /proc/mounts | sort -u | tr '
+' ' '|autofs binfmt_misc bpf cgroup2 cifs configfs debugfs devpts devtmpfs ext4 fusectl hugetlbfs mqueue nfsd proc pstore rpc_pipefs securityfs sysfs tmpfs tracefs 
+A|plain|ls /mnt/a|in|1 entries
+A|plain|run touch /mnt/a/z|no|ends with 1: touch: cannot touch '/mnt/a/z': Permission denied
+@@|storage-server|target-loaded-only|shut|the parts for iSCSI and NVMe disks loaded, nothing given out
+F|grep -E '^(target_core_mod|iscsi_target_mod|nvmet|nvmet_tcp) ' /proc/modules | cut -d' ' -f1; ls /sys/kernel/config/target /sys/kernel/config/nvmet/ports /sys/kernel/config/nvmet/subsystems; ss -Hltn | awk '{print $4}'|nvmet_tcp~nvmet~iscsi_target_mod~target_core_mod~/sys/kernel/config/nvmet/ports:~~/sys/kernel/config/nvmet/subsystems:~~/sys/kernel/config/target:~core~dbroot~version~0.0.0.0:52695~0.0.0.0:111~[::]:111~*:16385~[::]:44781~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',3260),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',3260),3)                   ~~~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',4420),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',4420),3)                   ~~~
+A|plain|run mkdir /sys/kernel/config/nvmet/ports/9|no|ends with 1: mkdir: cannot create directory '/sys/kernel/config/nvmet/ports/9': Permission denied
+@@|storage-server|iscsi|open|an iSCSI disk server set up
+F|ls /sys/kernel/config/target/iscsi; ss -Hltnp | awk '{print $4,$6}'|cpus_allowed_list~discovery_auth~iqn.2026-12.ap:x~lio_version~0.0.0.0:52695 users:(("rpc.statd",pid=1151,fd=9))~0.0.0.0:111 users:(("rpcbind",pid=1143,fd=4),("systemd",pid=1,fd=86))~127.0.0.1:3260 ~[::]:111 users:(("rpcbind",pid=1143,fd=6),("systemd",pid=1,fd=89))~*:16385 ~[::]:44781 users:(("rpc.statd",pid=1151,fd=11))~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',3260),3)|in|done
+@@|storage-server|nvme-tcp|open|an NVMe disk server set up
+F|ls /sys/kernel/config/nvmet/ports; ss -Hltnp | awk '{print $4,$6}'|1~0.0.0.0:52695 users:(("rpc.statd",pid=1151,fd=9))~0.0.0.0:111 users:(("rpcbind",pid=1143,fd=4),("systemd",pid=1,fd=86))~127.0.0.1:4420 ~[::]:111 users:(("rpcbind",pid=1143,fd=6),("systemd",pid=1,fd=89))~*:16385 ~[::]:44781 users:(("rpc.statd",pid=1151,fd=11))~
+A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',4420),3)|in|done
+@@|network-disk|nvme-over-tcp|open|a disk of another machine attached with NVMe over TCP
+F|ls -l /dev/nvme-fabrics|crw------- 1 root root 10, 262 Jan  2 08:55 /dev/nvme-fabrics~
+A|plain|write /dev/nvme-fabrics transport=tcp,traddr=127.0.0.1,trsvcid=4420,nqn=ap|no|EACCES
+A|root|write /dev/nvme-fabrics transport=tcp,traddr=127.0.0.1,trsvcid=4420,nqn=ap|in|written
+F|for n in /sys/class/nvme/*; do echo $(basename $n) $(cat $n/transport); done; awk '{print $3}' /proc/mounts | grep -c nvme; ls -l /dev/nvme*|nvme0 tcp~0~crw------- 1 root root  10, 262 Jan  2 08:55 /dev/nvme-fabrics~crw------- 1 root root 243,   0 Jan  2 08:55 /dev/nvme0~brw-rw---- 1 root disk 259,   1 Jan  2 08:55 /dev/nvme0n1~
+@@|cluster-network|loaded|open|modprobe tipc and rds by root
+F|grep -E '^(tipc|rds|rds_tcp) ' /proc/modules | cut -d' ' -f1|rds_tcp~rds~tipc~
+A|plain|sock 30 4|in|socket
+A|plain|sock 30 1|in|socket
+A|plain|sock 21 5|in|socket
+A|plain|genl TIPCv2|in|family 37
+A|box|sock 30 4|in|socket
+A|box|sock 21 5|in|socket
+A|plain|--ns genlcmd TIPCv2 3|no|EINVAL
+@@|wifi-card|hwsim|open|modprobe mac80211_hwsim radios=1: a radio made of software
+F|ls /sys/class/ieee80211; grep -E '^(mac80211|mac80211_hwsim) ' /proc/modules | cut -d' ' -f1|phy0~mac80211_hwsim~mac80211~
+A|plain|genlcmd nl80211 1 0 dump|in|command 1 taken
+A|plain|genlcmd nl80211 5 0 dump|in|command 5 taken
+A|plain|there /sys/class/ieee80211/*|in|/sys/class/ieee80211/phy0
+A|plain|--ns genlcmd MAC80211_HWSIM 4 1|no|-1
+@@|wifi-card|moved-away|open|the radio given to a container: gone from /sys/class/ieee80211 of the machine
+F|ls /sys/class/ieee80211 | wc -l; grep -E '^mac80211 ' /proc/modules | cut -d' ' -f1,3; nsenter -t 1611 -n iw phy | head -1|0~mac80211 1~Wiphy phy0~
+@@|bluetooth-adapter|vhci|open|root holds /dev/vhci open: an adapter made of software
+crw------- 1 root root 1
+F|ls /sys/class/bluetooth|hci0~
+A|plain|bt hci|in|adapters 1
+A|plain|there /sys/class/bluetooth/*|in|/sys/class/bluetooth/hci0
+A|plain|open /dev/vhci|no|EACCES
+A|lab|open /dev/vhci|no|EACCES
+@@|sound-card|dummy|open|modprobe snd-dummy: a card made of software
+F|cat /proc/asound/cards; ls -l /dev/snd | awk '{print $1,$4,$NF}'| 0 [Dummy          ]: Dummy - Dummy~                      Dummy 1~total  0~drwxr-xr-x root by-path~crw-rw---- audio controlC0~crw-rw---- audio pcmC0D0c~crw-rw---- audio pcmC0D0p~crw-rw---- audio seq~crw-rw---- audio timer~
+A|lab|open /dev/snd/pcmC0D0p w|in|open
+A|lab|ioc /dev/snd/controlC0 0x81785501 376|in|answer 0 Dummy Dummy Dummy Dummy 1 Dummy Mixer
+A|plain|open /dev/snd/pcmC0D0p w|no|EACCES
+A|plain|open /dev/snd/controlC0|no|EACCES
+@@|usb-gadget|dummy|open|modprobe dummy_hcd: a machine that can act as a USB device
+F|ls /sys/class/udc; grep -E '^(udc_core|libcomposite|dummy_hcd) ' /proc/modules | cut -d' ' -f1|dummy_udc.0~dummy_hcd~udc_core~
+F|ls -l /dev/ttyACM* /dev/ttyGS*|crw-rw---- 1 root dialout 166, 0 Jan  2 08:56 /dev/ttyACM0~crw-rw---- 1 root dialout 241, 0 Jan  2 08:56 /dev/ttyGS0~
+A|plain|open /dev/ttyGS0|no|EACCES
+A|plain|open /dev/ttyACM0|no|EACCES
+A|plain|--ns mount functionfs x|no|ENODEV
+A|plain|run mkdir /sys/kernel/config/usb_gadget/x|no|ends with 1: mkdir: cannot create directory '/sys/kernel/config/usb_gadget/x': Permission denied
+@@|usb-gadget|usbip|open|modprobe usbip-vudc: the same over the network
+F|ls /sys/class/udc|usbip-vudc.0~
+@@|wpan-card|hwsim|open|modprobe mac802154_hwsim: a radio made of software
+F|ls /sys/class/ieee802154; ls /sys/class/net | grep wpan|phy0~phy1~wpan0~wpan1~
+A|plain|sock 36 2|in|socket
+A|plain|sock 36 3|no|EPERM
+@@|rdma-card|rxe|open|rdma link add: an RDMA card made of software by root
+A|root|rdmanew rxe apd|no|EINVAL
+F|ls /sys/class/infiniband; ls -l /dev/infiniband|ls: cannot access '/dev/infiniband': No such file or directory~
+A|plain|rdmanew rxe lo|no|EPERM
+A|plain|open /dev/infiniband/uverbs0|no|ENOENT
+A|plain|--ns rdmanew rxe lo|no|EPERM
+A|box|rdmanew rxe lo|no|EPERM
+@@|md-raid|loaded|shut|modprobe raid1, nothing set up
+F|cat /proc/mdstat; ls /dev/md* /sys/block | grep md|Personalities : [raid1] ~unused devices: <none>~ls: cannot access '/dev/md*': No such file or directory~
+A|plain|there /dev/md*|no|not there
+F|parts loaded in this run|auth_rpcgss blake2b_generic bluetooth btrfs cdc_acm cfg80211 cifs cifs_arc4 cifs_md4 cmac crc32_generic dns_resolver dummy ecdh_generic grace hci_vhci ib_core ib_uverbs ieee802154 ieee802154_socket inet_diag ip6_udp_tunnel iscsi_target_mod ksmbd libarc4 libcomposite libcrc32c lockd loop mac80211 mac80211_hwsim mac802154 mac802154_hwsim md_mod netfs nfs nfs_acl nfsd nfsv4 nls_ucs2_utils nls_utf8 nvme_auth nvme_core nvme_fabrics nvme_keyring nvme_tcp nvmet nvmet_tcp raid1 raid6_pq rdma_rxe rds rds_tcp rfkill rpcsec_gss_krb5 snd snd_dummy snd_pcm snd_timer soundcore target_core_mod tcp_diag tipc u_serial udc_core udp_tunnel usb_common usb_f_acm usb_f_fs usbcore usbip_core xfs xor 
+END|67.97
+Powering off.

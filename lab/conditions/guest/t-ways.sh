@@ -20,7 +20,13 @@ st vrf-set-up by-root open "root makes one"; ip link add apv type vrf table 10; 
 
 st load-balancer-set-up none shut "the part is not loaded"; fact "cat /proc/net/ip_vs; grep -c '^ip_vs ' /proc/modules"
 st load-balancer-set-up loaded shut "the part is loaded, and there is no service"; modprobe ip_vs; fact "cat /proc/net/ip_vs"
-st load-balancer-set-up service open "root sets up a service"; ipvsadm -A -t 127.0.0.1:81 -s rr; ipvsadm -a -t 127.0.0.1:81 -r 127.0.0.1:22 -m; fact "cat /proc/net/ip_vs"; as plain run python3 -c "import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))"; ipvsadm -C; as plain run python3 -c "import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))"
+python3 -c "
+import socket
+s=socket.create_server(('127.0.0.1',2222))
+while 1: c=s.accept()[0]; c.sendall(b'hello'); c.close()" & P=$!; sleep 1
+Q="import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))"
+as plain run python3 -c "$Q"
+st load-balancer-set-up service open "root sets up a service: what an account sends goes through it"; ipvsadm -A -t 127.0.0.1:81 -s rr; ipvsadm -a -t 127.0.0.1:81 -r 127.0.0.1:2222 -m; fact "cat /proc/net/ip_vs"; as plain run python3 -c "$Q"; fact "ipvsadm -Ln --stats | tail -1"; ipvsadm -C; kill $P
 
 st folders-of-the-host none shut "the host gives a folder, and nobody has mounted it"; fact "awk '{print \$3}' /proc/mounts | grep -c virtiofs; ls /sys/bus/virtio/drivers/virtiofs 2>/dev/null"; as plain mount virtiofs apfs /mnt; as plain --ns mount virtiofs apfs /mnt; as box mount virtiofs apfs /mnt; as lab run mount -t virtiofs apfs /mnt
 st folders-of-the-host mounted open "root has mounted it"; mkdir -p /mnt/v; as root run mount -t virtiofs apfs /mnt/v; fact "awk '{print \$3}' /proc/mounts | grep -c virtiofs"; as plain run touch /mnt/v/f + ls /mnt/v; umount /mnt/v

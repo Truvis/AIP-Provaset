@@ -28,6 +28,7 @@ def read(path: Path) -> tuple[dict[Key, str], dict[str, set[str]], dict[tuple[st
             who, question, came, *more = rest.split("|")
             if question.startswith("knock"):
                 continue  # how many questions, and how long it took
+            question = re.sub(r"/proc/[0-9]+/", "/proc/N/", question)
             # A number, a place in memory and the name of the build are others each time.
             detail = re.sub(r"\b[0-9][0-9a-fx.+]*(?:deb13-amd64)?\b", "N", "|".join(more)) if came == "no" else ""
             answers[*at, who, question] = f"{came} {detail}".strip()

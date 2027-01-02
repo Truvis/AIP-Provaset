@@ -1,0 +1,84 @@
+BEGIN|6.12.124+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=ways 
+F|stat -c '%a %U %n' /usr/bin/fusermount3; stat -c '%a %n' /dev/fuse|4755 root /usr/bin/fusermount3~666 /dev/fuse~
+@@|fuse-tools-installed|userns-open|open|accounts may make a space of users
+F|cat /proc/sys/kernel/unprivileged_userns_clone|1~
+A|plain|--ns fuse|in|mounted
+A|plain|fuse|no|EPERM
+@@|fuse-tools-installed|userns-shut-tools-there|open|kernel.unprivileged_userns_clone=0, and fuse3 is installed
+F|cat /proc/sys/kernel/unprivileged_userns_clone|0~
+A|plain|own namespace|no|EPERM
+A|plain|fuse|no|EPERM
+A|plain|fusermount /tmp/apf|in|mounted
+@@|fuse-tools-installed|userns-shut-no-tools|shut|kernel.unprivileged_userns_clone=0, and the tools are taken away
+A|plain|own namespace|no|EPERM
+A|plain|fuse|no|EPERM
+A|plain|fusermount /tmp/apf|no|ENOENT
+A|box|fuse|no|EPERM
+A|root|fuse|in|mounted
+@@|parts-that-only-root-loads|tls-not-loaded|shut|kernel.unprivileged_userns_clone=0, and the part tls is not loaded
+F|grep -c '^tls ' /proc/modules|0~
+A|plain|ulp tls|no|ENOENT
+A|plain|module tls|no|not loaded
+A|box|ulp tls|no|ENOENT
+A|plain|own namespace|no|EPERM
+A|plain|run ip link add apb type bond|no|ends with 2: RTNETLINK answers: Operation not permitted
+A|plain|module tls|no|not loaded
+@@|parts-that-only-root-loads|tls-loaded|open|kernel.unprivileged_userns_clone=0, and root has made a bond: it brings tls with it
+F|grep -E '^(tls|bonding) ' /proc/modules | cut -d' ' -f1|bonding~tls~
+A|plain|ulp tls|in|set
+A|box|ulp tls|in|set
+@@|parts-that-only-root-loads|tls-by-an-account|open|kernel.unprivileged_userns_clone=1, and nobody has loaded tls
+F|cat /proc/sys/kernel/unprivileged_userns_clone|1~
+F|grep -c '^tls ' /proc/modules|0~
+A|plain|--ns run ip link add apb type bond|in|done
+A|plain|--ns module tls|in|loaded
+A|plain|ulp tls|in|set
+@@|ipv6-on|value-0|open|net.ipv6.conf.all.disable_ipv6=0, and no own networks for accounts
+F|cat /proc/sys/kernel/unprivileged_userns_clone|0~
+F|cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6/conf/lo/disable_ipv6|0~0~
+A|plain|ipv6|in|packet sent
+A|plain|own namespace|no|EPERM
+A|root|ipv6|in|packet sent
+@@|ipv6-on|value-1|shut|net.ipv6.conf.all.disable_ipv6=1, and no own networks for accounts
+F|cat /proc/sys/kernel/unprivileged_userns_clone|0~
+F|cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6/conf/lo/disable_ipv6|1~1~
+A|plain|ipv6|no|EADDRNOTAVAIL
+A|plain|own namespace|no|EPERM
+A|root|ipv6|no|EADDRNOTAVAIL
+@@|ipv6-on|own-network|open|net.ipv6.conf.all.disable_ipv6=1, and accounts may make a network of their own
+F|cat /proc/sys/kernel/unprivileged_userns_clone|1~
+A|plain|ipv6|no|EADDRNOTAVAIL
+A|plain|--ns ipv6|in|packet sent
+@@|vrf-set-up|none|shut|nothing set up
+F|cat /proc/sys/kernel/unprivileged_userns_clone|0~
+F|grep -c '^vrf ' /proc/modules|0~
+A|plain|run ip link add apv type vrf table 10|no|ends with 2: RTNETLINK answers: Operation not permitted
+A|plain|module vrf|no|not loaded
+@@|vrf-set-up|by-an-account|shut|an account makes one in a network of its own: the part is loaded, and the network of the machine has none
+F|cat /proc/sys/kernel/unprivileged_userns_clone|1~
+A|plain|--ns run ip link add apv type vrf table 10|in|done
+F|grep -E '^vrf ' /proc/modules | cut -d' ' -f1; ip -br link show type vrf|vrf~
+modprobe: ERROR: could not remove 'vrf': Device or resource busy
+@@|vrf-set-up|by-root|open|root makes one
+F|grep -E '^vrf ' /proc/modules | cut -d' ' -f1; ip -br link show type vrf | cut -d' ' -f1|vrf~apv~
+@@|load-balancer-set-up|none|shut|the part is not loaded
+F|cat /proc/net/ip_vs; grep -c '^ip_vs ' /proc/modules|cat: /proc/net/ip_vs: No such file or directory~0~
+@@|load-balancer-set-up|loaded|shut|the part is loaded, and there is no service
+F|cat /proc/net/ip_vs|IP Virtual Server version 1.2.1 (size=4096)~Prot LocalAddress:Port Scheduler Flags~  -> RemoteAddress:Port Forward Weight ActiveConn InActConn~
+@@|load-balancer-set-up|service|open|root sets up a service
+F|cat /proc/net/ip_vs|IP Virtual Server version 1.2.1 (size=4096)~Prot LocalAddress:Port Scheduler Flags~  -> RemoteAddress:Port Forward Weight ActiveConn InActConn~TCP  7F000001:0051 rr  ~  -> 7F000001:0016      Masq    1      0          0         ~
+A|plain|run python3 -c import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))         
+A|plain|run python3 -c import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;print(socket.create_connection(('127.0.0.1',81),5).recv(8))         
+@@|folders-of-the-host|none|shut|the host gives a folder, and nobody has mounted it
+F|awk '{print $3}' /proc/mounts | grep -c virtiofs; ls /sys/bus/virtio/drivers/virtiofs 2>/dev/null|0~bind~uevent~unbind~virtio1~
+A|plain|mount virtiofs apfs /mnt|no|EPERM
+A|plain|--ns mount virtiofs apfs /mnt|no|EPERM
+A|box|mount virtiofs apfs /mnt|no|EPERM
+A|lab|run mount -t virtiofs apfs /mnt|no|ends with 32: mount: /mnt: must be superuser to use mount.        dmesg(1) may have more information after failed mount system call.
+@@|folders-of-the-host|mounted|open|root has mounted it
+A|root|run mount -t virtiofs apfs /mnt/v|in|done
+F|awk '{print $3}' /proc/mounts | grep -c virtiofs|1~
+A|plain|run touch /mnt/v/f|in|done
+A|plain|ls /mnt/v|in|1 entries
+END|11.18
+Powering off.

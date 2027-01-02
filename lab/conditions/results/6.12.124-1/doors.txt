@@ -1,0 +1,147 @@
+BEGIN|6.12.124+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=doors 
+F|find /dev -maxdepth 2 \( -type c -o -type b \) -exec stat -c '%f %G %t %T %n' {} + | sort -k5 | tr '
+' ';'|21a4 root a eb /dev/autofs;2180 root a ea /dev/btrfs-control;2180 root 5 1 /dev/console;2180 root a 103 /dev/cpu_dma_latency;2180 root a cb /dev/cuse;2180 root fb 0 /dev/dma_heap/system;21b0 video e2 0 /dev/dri/card0;21b0 video 1d 0 /dev/fb0;21b6 root 1 7 /dev/full;21b6 root a e5 /dev/fuse;2180 root a e4 /dev/hpet;2180 root a b7 /dev/hwrng;21b0 input d 40 /dev/input/event0;21b0 input d 41 /dev/input/event1;21b0 input d 42 /dev/input/event2;21b0 input d 43 /dev/input/event3;21b0 input d 44 /dev/input/event4;21b0 input d 3f /dev/input/mice;21b0 input d 20 /dev/input/mouse0;21b0 input d 21 /dev/input/mouse1;21a4 root 1 b /dev/kmsg;21b0 kvm a e8 /dev/kvm;21b0 disk a ed /dev/loop-control;2180 root a ec /dev/mapper/control;21a0 kmem 1 1 /dev/mem;21b6 root a c8 /dev/net/tun;21b6 root 1 3 /dev/null;2180 root a 90 /dev/nvram;21a0 kmem 1 4 /dev/port;2180 root 6c 0 /dev/ppp;2180 root a 1 /dev/psaux
+F|id plain; id lab|uid=1001(plain) gid=1001(plain) groups=1001(plain)~uid=1000(lab) gid=1000(lab) groups=1000(lab),24(cdrom),25(floppy),29(audio),30(dip),44(video),46(plugdev),100(users)~
+F|cut -d' ' -f1 /proc/modules | sort | tr '
+' ' '|aesni_intel ata_generic ata_piix autofs4 binfmt_misc bochs button configfs crc16 crc32_pclmul crc32c_generic crc32c_intel crct10dif_pclmul cryptd crypto_simd drm drm_kms_helper drm_ttm_helper drm_vram_helper efi_pstore evdev ext4 failover floppy gf128mul ghash_clmulni_intel i2c_piix4 i2c_smbus ip_tables irqbypass jbd2 joydev kvm kvm_intel libata libnvdimm mbcache net_failover nfit nfnetlink pcspkr psmouse qemu_fw_cfg scsi_common scsi_mod serio_raw sha1_ssse3 sha256_ssse3 sha512_ssse3 skx_edac_common sunrpc ttm vga16fb vgastate virtio_blk virtio_net vmw_vmci vmw_vsock_virtio_transport_common vmw_vsock_vmci_transport vsock vsock_loopback x_tables 
+@@|part-loads-by-itself|knock|open|two ordinary accounts ask for everything that the kernel can load by itself: sockets, netlink, devices, file systems, links, filters, ciphers, lines, formats
+A|plain|knock|in|nodes: asked node 578
+F|loaded after plain|tun vfio vfio_iommu_type1 
+A|lab|knock nodes|in|nodes: asked node 582
+F|loaded after lab|snd snd_seq snd_seq_device snd_timer soundcore 
+@@|part-blocked|sctp-install-false|shut|modprobe.d: install sctp /bin/false
+F|grep -c '^sctp ' /proc/modules|0~
+A|plain|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|sock 2 5 132|no|ESOCKTNOSUPPORT
+A|plain|sock 10 1 132|no|EPROTONOSUPPORT
+A|plain|module sctp|no|not loaded
+A|plain|--ns sock 2 1 132|no|EPROTONOSUPPORT
+@@|part-blocked|sctp-install-true|shut|modprobe.d: install sctp /bin/true
+F|grep -c '^sctp ' /proc/modules|0~
+A|plain|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|sock 2 5 132|no|ESOCKTNOSUPPORT
+A|plain|sock 10 1 132|no|EPROTONOSUPPORT
+A|plain|module sctp|no|not loaded
+A|plain|--ns sock 2 1 132|no|EPROTONOSUPPORT
+@@|part-blocked|sctp-blacklist-only|shut|modprobe.d: blacklist sctp
+F|grep -c '^sctp ' /proc/modules|0~
+A|plain|sock 2 1 132|no|EPROTONOSUPPORT
+A|plain|sock 2 5 132|no|ESOCKTNOSUPPORT
+A|plain|sock 10 1 132|no|EPROTONOSUPPORT
+A|plain|module sctp|no|not loaded
+A|plain|--ns sock 2 1 132|no|EPROTONOSUPPORT
+@@|part-blocked|sctp-nothing|open|modprobe.d: no line
+F|grep -c '^sctp ' /proc/modules|0~
+A|plain|sock 2 1 132|in|socket
+A|plain|sock 2 5 132|in|socket
+A|plain|sock 10 1 132|in|socket
+A|plain|module sctp|in|loaded
+A|plain|--ns sock 2 1 132|in|socket
+@@|part-blocked|blacklist-by-name|open|blacklist xt_mark: the firewall asks for the part by its own name
+F|grep -c '^xt_mark ' /proc/modules|0~
+A|plain|--ns run iptables-nft -A INPUT -m mark --mark 1 -j ACCEPT|in|Warning: Extension mark revision 0 not supported, missing kernel module?
+A|plain|--ns run iptables-legacy -A INPUT -m mark --mark 1 -j ACCEPT|no|ends with 4: Warning: Extension mark revision 0 not supported, missing kernel module? Fatal: can't open lock file /run/xtables.lock: Permission denied
+A|plain|module xt_mark|no|not loaded
+@@|part-blocked|install-can|shut|modprobe.d: install can /bin/false
+A|plain|sock 29 3 1|no|EAFNOSUPPORT
+A|plain|sock 29 2 2|no|EAFNOSUPPORT
+A|plain|module can|no|not loaded
+A|plain|module can_raw|no|not loaded
+@@|part-blocked|install-l2tp|shut|modprobe.d: install l2tp_core /bin/false
+A|plain|sock 2 2 115|no|EPROTONOSUPPORT
+A|plain|genl l2tp|no|ENOENT
+A|plain|module l2tp_core|no|not loaded
+A|plain|module l2tp_ip|no|not loaded
+@@|part-blocked|can-and-l2tp|open|the lines taken away
+A|plain|sock 29 3 1|in|socket
+A|plain|sock 2 2 115|in|socket
+A|plain|module can|in|loaded
+A|plain|module l2tp_core|in|loaded
+@@|own-networks-for-accounts|clone-1-max|open|kernel.unprivileged_userns_clone=1, user.max_user_namespaces=1000
+F|cat /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces|1~1000~
+A|plain|--ns newlink dummy|in|made
+A|plain|--ns sock 16 3 12|in|socket
+A|plain|--ns subsys 10|no|EINVAL
+A|plain|run unshare -Urn true|in|done
+A|plain|run unshare -n true|no|ends with 1: unshare: unshare failed: Operation not permitted
+A|plain|run ip link add apx type dummy|no|ends with 2: RTNETLINK answers: Operation not permitted
+A|box|sock 2 3 255|in|socket
+A|box|run unshare -Urn true|in|done
+A|box|run unshare -n true|no|ends with 1: unshare: unshare failed: Operation not permitted
+@@|own-networks-for-accounts|clone-0|shut|kernel.unprivileged_userns_clone=0, user.max_user_namespaces=1000
+F|cat /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces|0~1000~
+A|plain|own namespace|no|EPERM
+A|plain|run unshare -Urn true|no|ends with 1: unshare: unshare failed: Operation not permitted
+A|plain|run unshare -n true|no|ends with 1: unshare: unshare failed: Operation not permitted
+A|plain|run ip link add apx type dummy|no|ends with 2: RTNETLINK answers: Operation not permitted
+A|box|sock 2 3 255|in|socket
+A|box|run unshare -Urn true|no|ends with 1: unshare: unshare failed: Operation not permitted
+A|box|run unshare -n true|no|ends with 1: unshare: unshare failed: Operation not permitted
+@@|own-networks-for-accounts|max-0|shut|kernel.unprivileged_userns_clone=1, user.max_user_namespaces=0
+F|cat /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces|1~0~
+A|plain|own namespace|no|ENOSPC
+A|plain|run unshare -Urn true|no|ends with 1: unshare: unshare failed: No space left on device
+A|plain|run unshare -n true|no|ends with 1: unshare: unshare failed: Operation not permitted
+A|plain|run ip link add apx type dummy|no|ends with 2: RTNETLINK answers: Operation not permitted
+A|box|sock 2 3 255|in|socket
+A|box|run unshare -Urn true|no|ends with 1: unshare: unshare failed: No space left on device
+A|box|run unshare -n true|no|ends with 1: unshare: unshare failed: Operation not permitted
+@@|own-networks-for-accounts|container-with-rights|open|clone=0, and a container got CAP_NET_ADMIN
+A|box|newlink dummy apz|in|made
+A|box|subsys 10|no|EINVAL
+@@|iouring-for-accounts|value-0|open|kernel.io_uring_disabled=0
+F|cat /proc/sys/kernel/io_uring_disabled|0~
+A|plain|iouring|in|ring made
+A|plain|--ns iouring|in|ring made
+A|box|iouring|in|ring made
+A|root|iouring|in|ring made
+@@|iouring-for-accounts|value-1|shut|kernel.io_uring_disabled=1
+F|cat /proc/sys/kernel/io_uring_disabled|1~
+A|plain|iouring|no|EPERM
+A|plain|--ns iouring|no|EPERM
+A|box|iouring|no|EPERM
+A|root|iouring|in|ring made
+@@|iouring-for-accounts|value-2|shut|kernel.io_uring_disabled=2
+F|cat /proc/sys/kernel/io_uring_disabled|2~
+A|plain|iouring|no|EPERM
+A|plain|--ns iouring|no|EPERM
+A|box|iouring|no|EPERM
+A|root|iouring|no|EPERM
+@@|mptcp-on|value-1|open|net.mptcp.enabled=1
+F|cat /proc/sys/net/mptcp/enabled|1~
+A|plain|sock 2 1 262|in|socket
+A|plain|--ns sock 2 1 262|in|socket
+A|box|sock 2 1 262|in|socket
+@@|mptcp-on|value-0|shut|net.mptcp.enabled=0
+F|cat /proc/sys/net/mptcp/enabled|0~
+A|plain|sock 2 1 262|no|ENOPROTOOPT
+A|plain|--ns sock 2 1 262|in|socket
+A|box|sock 2 1 262|no|ENOPROTOOPT
+@@|ext4-no-extents|default|shut|mkfs.ext4 
+F|dumpe2fs -h /var/tmp/n.img 2>/dev/null | grep 'Filesystem features'|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~
+A|plain|write a file with holes|in|written
+F|lsattr /mnt/n/f; filefrag -v /mnt/n/f | tail -2|--------------e------- /mnt/n/f~  19:      228..     231:       8933..      8936:      4:             last,eof~/mnt/n/f: 1 extent found~
+@@|ext4-no-extents|^extent,^64bit|open|mkfs.ext4 ^extent,^64bit
+F|dumpe2fs -h /var/tmp/n.img 2>/dev/null | grep 'Filesystem features'|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~
+A|plain|write a file with holes|in|written
+F|lsattr /mnt/n/f; filefrag -v /mnt/n/f | tail -2|---------------------- /mnt/n/f~  19:      228..     231:      16613..     16616:      4:             last,merged,eof~/mnt/n/f: 1 extent found~
+@@|gpio-chip|sim|open|modprobe gpio-sim, two lines made by root
+modprobe: FATAL: Module gpio-sim not found in directory /lib/modules/6.12.124+deb13-amd64
+mkdir: cannot create directory '/sys/kernel/config/gpio-sim': Operation not permitted
+F|ls -l /dev/gpiochip*; ls /sys/bus/gpio/devices|ls: cannot access '/dev/gpiochip*': No such file or directory~
+A|plain|there /dev/gpiochip*|no|not there
+A|plain|open /dev/gpiochip0 r|no|ENOENT
+A|root|open /dev/gpiochip0 r|no|ENOENT
+/run/ap/start.sh: 53: /run/ap/t-doors.sh: cannot create /sys/kernel/config/gpio-sim/ap/live: Directory nonexistent
+rmdir: failed to remove '/sys/kernel/config/gpio-sim/ap/b': No such file or directory
+rmdir: failed to remove '/sys/kernel/config/gpio-sim/ap': No such file or directory
+@@|trace-files|instance-shut|shut|the folder shut for others, one instance given to an account
+F|stat -c '%a %U %n' /sys/kernel/tracing /sys/kernel/tracing/instances/ap|700 root /sys/kernel/tracing~750 lab /sys/kernel/tracing/instances/ap~
+A|lab|ls /sys/kernel/tracing/instances/ap|no|EACCES
+@@|part-blocked|loading-off|shut|kernel.modules_disabled=1
+F|cat /proc/sys/kernel/modules_disabled|1~
+A|plain|sock 2 1 132|in|socket
+A|plain|module sctp|in|loaded
+A|root|run modprobe sctp|in|done
+END|5.27
+Powering off.
