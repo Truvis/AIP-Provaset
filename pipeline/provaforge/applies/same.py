@@ -80,6 +80,11 @@ class Shown:
             self.why.append(text)
         self.files.update(files)
 
+    def add(self, other: Shown) -> None:
+        for text in other.why:
+            self.no(text)
+        self.files |= other.files
+
 
 def read_places(path: Path) -> dict[str, Place]:
     out = {}
@@ -367,6 +372,9 @@ class Compared:
             before = self.code(self.old, path)
             if moved is None or names is None or before is None or not all(n in before.by_name for n in names) or set(names) & moved:
                 out.no(f"{path}: {_some(set(names or ()) & (moved or set())) or 'the code of the flaw'} changed, and nobody can say whether it still needs CONFIG_{option}", path)
+        if option == "X86":  # code asks for its processor in a hundred ways, and seldom by this name: what leads to the flaw has to be the same
+            out.add(self.ways(Place(place.repair, {path: names for path, names in code.items() if not _X86.match(path)})))
+            return out
         # The question for the setting can stand in a function that leads to the flaw from far away.
         for where, piece in sorted({*self.mentioned.get(f"CONFIG_{option}", ()), *self.mentioned.get(f"CONFIG_{option}_MODULE", ())}):
             out.no(f"{where}: {piece} changed, and it asks for CONFIG_{option}", where)
@@ -391,10 +399,7 @@ class Compared:
             elif there and path.endswith(CODE):
                 here[path] = names
         if here:
-            found = self.ways(Place(place.repair, here))
-            for text in found.why:
-                out.no(text)
-            out.files |= found.files
+            out.add(self.ways(Place(place.repair, here)))
         return out
 
     def _parts(self, cve: str) -> set[str]:
@@ -442,15 +447,10 @@ class Compared:
             else:
                 ways = True
                 found = self.gate(name) if fact else Shown()
-            for text in found.why:
-                out.no(text)
-            out.files |= found.files
+            out.add(found)
         if ways:
             assert place is not None
-            found = self.ways(place)
-            for text in found.why:
-                out.no(text)
-            out.files |= found.files
+            out.add(self.ways(place))
         return out
 
 
