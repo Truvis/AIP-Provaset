@@ -60,6 +60,10 @@ func TestWaitingIsInEveryHead(t *testing.T) {
 	if s := head(work(0, 1, 1)); !strings.HasPrefix(s, "Nothing to fix yet. 1 package waits for an update. It is critical and used in attacks.") {
 		t.Errorf("one that waits: %s", s)
 	}
+	// Five zeros would stand below it.
+	if s := allText(t, drawnOf(t, core.ReportManagement, work(0, 8, 2), func(d *frozen.Document) { d.Sections = []string{core.PartTotals} })); !strings.Contains(s, `"N":2,"Name":"Critical"`) || !strings.Contains(s, `"Name":"Waiting for the maker"`) {
+		t.Errorf("the numbers of what waits: %s", s)
+	}
 	w = work(0, 0, 0)
 	if s := head(w); !strings.HasPrefix(s, "Nothing to fix. ") || strings.Contains(s, "wait") {
 		t.Errorf("nothing at all: %s", s)

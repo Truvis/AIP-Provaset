@@ -57,6 +57,10 @@ func (s *Server) templateForm(w http.ResponseWriter, r *Request, status int, for
 		for k, list := range r.URL.Query() {
 			v[k] = list
 		}
+		if v.Has(planEdit) { // somebody came from a plan, and this name is the one of the plan
+			v.Set("name", t.Name)
+			delete(v, seenField)
+		}
 		if !page.New && !r.URL.Query().Has("type") {
 			v.Set("type", baseTemplate+":"+t.ID)
 		}

@@ -28,6 +28,8 @@ type builder struct {
 	rows, total int
 	// own are the rows of the section that is being built.
 	own struct{ rows, total int }
+	// names are those of who has something, by core.Assignee.Key. See who.
+	names map[string]string
 	// noSheet is set for a part of a custom report that has no sheet in its
 	// workbook. The JSON file has everything.
 	noSheet bool

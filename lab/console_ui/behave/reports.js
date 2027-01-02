@@ -8,8 +8,32 @@ const settled = async (v, words) => { await v.tab.waitForFunction((w) => !docume
 module.exports = async ({ ok, visit }) => {
   let v = await visit({ path: "/reports" });
   ok((await v.texts(".types .tcard b")).join() === "Management summary,Work list,One machine,Proof of fixes,All data", "five kinds");
-  const toFix = (await pages(v)).match(/^.*?(\d+) vulnerabilities are open/)?.[1];
+  const toFix = (await pages(v)).match(/^.*?(\d+) vulnerabilities to fix/)?.[1];
   await v.to("/vulnerabilities"); ok((await v.text(".head .sub")).includes(toFix), `${toFix} on the page and in the report`);
+  await v.to("/reports");
+
+  // A machine that the page chose goes again with the next kind, and one that a person chose stays.
+  const kind = async (name, words) => { await v.tab.check(`.types input[value="${name}"]`); await settled(v, words); };
+  await kind("machine", "backup-01"); ok(/^machine:/.test(await v.tab.inputValue("#on")), "a report about one machine opens with the first");
+  await kind("management", "Needs a decision"); ok(await v.tab.inputValue("#on") === "" && (await pages(v)).includes(`${toFix} vulnerabilities to fix`), "and the next kind is about all machines again");
+  await v.tab.selectOption("#on", "each"); await settled(v, "Report 1 of 6");
+  await kind("machine", "backup-01"); ok(await v.seen(".leaf") && !(await v.seen(".maker > .result")), "from one report for each owner to one machine");
+  await v.tab.selectOption("#on", { label: "web-01" }); await settled(v, "web-01");
+  await kind("management", "web-01"); ok((await v.tab.locator("#on option:checked").innerText()) === "web-01", "the machine that somebody chose stays");
+  await v.tab.selectOption("#on", ""); await settled(v, `${toFix} vulnerabilities to fix`);
+
+  // A mistake stands above, and the preview stays where it was.
+  const boxes = await v.tab.locator("[name=part]:checked").count(), side = async () => (await v.tab.locator("[data-desk]").boundingBox()).x, before = await side();
+  for (let i = 0; i < boxes; i++) { await v.tab.locator("[name=part]:checked").first().uncheck(); await v.tab.waitForTimeout(60); }
+  await v.tab.waitForSelector(".maker > .result", { timeout: 30000 });
+  ok(await side() === before && await v.tab.evaluate(() => document.querySelector(".maker > .result").getBoundingClientRect().bottom <= document.querySelector(".types").getBoundingClientRect().top), "a message stands above the kinds, and moves nothing aside");
+  await v.tab.check("#p-totals"); await settled(v, `${toFix} vulnerabilities to fix`); ok(!(await v.seen(".maker > .result")), "and goes when it is repaired");
+  await v.to("/reports");
+
+  // A filter that came with a link can be taken away.
+  await v.to("/vulnerabilities?more=attacked&more=late"); await v.press('a[href^="/reports?"]');
+  ok((await v.texts(".cfg .onf .on")).length === 2, "the filter of the list comes along"); await v.press(".cfg .onf .on");
+  ok((await v.texts(".cfg .onf .on")).length === 1 && await v.seen(".xl"), "and goes with a click");
   await v.to("/reports");
 
   // A box, the machines, another kind, another file: each stands in the preview without a click on a button.
@@ -46,6 +70,14 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.check('.to label:has-text("Mail to management") input'); await v.press(".df .main");
   ok(/Saved/.test(await v.text(".said")) && /The next one is sent on/.test(await v.text(".said")), "saved, and it says when the next one is sent");
   await v.to("/reports"); ok((await v.texts(".t-plans tbody tr")).some((x) => /Mail to management/.test(x) && /Every Monday/.test(x)) && (await v.texts(".t-plans .last.wrong")).some((x) => /not delivered/.test(x)), "the list says who gets it, and what did not arrive");
+  // What was typed in the form of a plan is there again after a look at the contents.
+  await v.to(named.PLAN); await v.tab.selectOption("#when", "daily"); await v.tab.fill("#at", "11:20");
+  await v.press(".as-link"); await settled(v, ""); ok(/^\/reports\?/.test(new URL(v.tab.url()).pathname + "?"), "the contents of a plan stand on the page Reports");
+  await v.tab.check("#f-pdf").catch(() => {}); await settled(v, "");
+  await v.press('.cfg-b button:has-text("Use it for the plan")');
+  ok(await v.tab.inputValue("#when") === "daily" && await v.tab.inputValue("#at") === "11:20", "back in the plan, with what was typed");
+  await v.to(named.PLAN); await v.tab.selectOption("#when", "weekly:4"); await v.tab.focus("#at"); await Promise.all([v.tab.waitForURL(/plans/), v.tab.waitForSelector(".said"), v.tab.keyboard.press("Enter")]);
+  ok(/Saved/.test(await v.text(".said")) && await v.tab.inputValue("#when") === "weekly:4", "the Enter key saves a plan");
   await v.close();
 
   // A colour and a logo stand in the preview before they are saved.
@@ -72,6 +104,10 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.focus('.types input[value="management"]'); await v.tab.keyboard.press("ArrowRight"); await settled(v, "Update to");
   ok(await v.tab.isChecked('.types input[value="work"]'), "an arrow key chooses the next kind");
   await v.close();
+  v = await visit({ path: "/reports?type=data" }, { width: 390 });
+  const inView = () => v.tab.evaluate(() => { const r = document.querySelector(".tcard:has(input:checked)").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
+  ok(await inView(), "phone: the chosen kind is in view"); await v.close();
+  v = await visit({ path: "/reports?type=data" }, { width: 390, script: false }); ok(await inView(), "phone, no script: it is in view too"); await v.close();
   v = await visit({ path: "/reports" }, { width: 390 });
   ok(await v.tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && (await v.tab.locator(".leaf").first().boundingBox()).width > 300, "phone: a page fits");
   await v.close();

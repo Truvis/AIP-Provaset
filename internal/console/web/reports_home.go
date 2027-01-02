@@ -41,9 +41,9 @@ type reportMaker struct {
 	Types     []reportType
 	Templates []reportType
 	Of, Was   string
-	From      string        // see wayBack
-	Carry     []Hidden      // of the form of a plan that somebody has left for a look at the contents
-	For       string // what a report about one thing is about
+	From      string   // see wayBack
+	Carry     []Hidden // of the form of a plan that somebody has left for a look at the contents
+	For       string   // what a report about one thing is about
 	Machines  *machineField
 	Who       *Field
 	Time      *Field
@@ -574,6 +574,8 @@ func newPreview(x core.ReportPreview, file core.ReportFormat) *previewPart {
 				y.Rest = "and " + count(more, "more row", "more rows")
 			} else if t.More {
 				y.Rest = "and more rows"
+			} else if t.Total == 0 {
+				y.Rest = "No rows"
 			}
 			p.Tables = append(p.Tables, y)
 		}

@@ -30,7 +30,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 			return text(r, "state") == "ready"
 		})
 	}
-	page := c.page("/reports?type=machine&on=machine:"+machine, "web-01", "Make PDF", "Services and ports", "Lists as files")
+	page := c.page("/reports?type=machine&on=machine:"+machine, "web-01", "Make PDF", "Services and ports")
 	page.submit("/reports", url.Values{"part": nil}, 422, "").has("No report was made.", "Choose at least one part.")
 	made := page.submit("/reports", url.Values{"part": {"totals", "applies", "open", "services"}}, 303, "/reports/"+anID)
 	id := made.id()
@@ -49,8 +49,17 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.page(c.page("/reports/"+id).find(`"(/reports\?again=[^"]+)"`), "web-01", "Made before")
 	c.want("/api/v1/reports")
 	// Every kind and every kind of file as the page shows it, with real data.
-	for _, x := range []string{"type=management", "type=management&file=docx", "type=work", "type=work&file=txt", "type=proof", "type=proof&time=quarter&file=csv", "type=data", "type=data&file=pdf", "type=machine"} {
+	for _, x := range []string{"type=management", "type=management&file=docx", "type=work", "type=work&file=txt", "type=proof", "type=proof&time=quarter&file=csv", "type=data", "type=data&file=pdf", "type=machine", "type=data&of=data&part=scans&part=checks", "type=data&late=1&kind=update", "type=management&of=management&part=dates&part=waiting&file=txt"} {
 		c.page("/reports?"+x, "Make ")
+	}
+	// The lists for who cannot make a report.
+	for format, begins := range map[string]string{"xlsx": "PK", "csv": "PK"} {
+		if a := c.send("GET", "/reports/data/all?format="+format, "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), begins) || !strings.Contains(a.header.Get("Content-Disposition"), "provaset-all-data-") {
+			t.Errorf("all data as %s: %d %v %.60q", format, a.status, a.header, a.body)
+		}
+	}
+	if a := c.send("GET", "/reports/data/all?format=pdf", "", nil); a.status != 400 {
+		t.Errorf("all data as a PDF: %d", a.status)
 	}
 	one := text(c.call("POST", "/api/v1/reports", map[string]any{"type": "executive", "title": "Summary", "formats": []string{"html"}}, 201), "reports.0.id")
 	ready(one)
@@ -122,11 +131,11 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.page("/reports/templates/"+template).submit("/reports/templates/"+template+"/delete", nil, 303, "/reports")
 	c.page(edit).submit(edit+"/delete", nil, 303, brands)
 	customReport(t, c, machine, id, ready)
-	decided := c.page(brands, "Mark of new reports", "Keep reports")
+	decided := c.page(brands, "Mark of new reports", "Keep reports", "Paper")
 	decided.submit("/settings/reports", url.Values{"dom": {"not a domain"}}, 422, "").has("Nothing was saved", "is no mail domain")
-	decided.submit("/settings/reports", url.Values{"dom": {"example.com, example.org"}, "mark": {"Confidential"}, "keep": {"730"}}, 303, brands).follow("Saved", "Two years")
-	if a := c.page("/reports"); !strings.Contains(string(a.body), ">Confidential. Provaset<") {
-		t.Error("a new report has not the mark that an admin chose")
+	decided.submit("/settings/reports", url.Values{"dom": {"example.com, example.org"}, "mark": {"Confidential"}, "keep": {"730"}, "paper": {"letter"}}, 303, brands).follow("Saved", "Two years")
+	if a := c.page("/reports"); !strings.Contains(string(a.body), ">Confidential. Provaset<") || !strings.Contains(string(a.body), `viewBox="0 0 612 792"`) {
+		t.Error("a new report has not the mark and the paper that an admin chose")
 	}
 
 	// Messages.

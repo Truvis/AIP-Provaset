@@ -324,12 +324,10 @@ func (s *Server) vulnFilters(ctx context.Context, r *Request, here listQuery, li
 		statuses = append(statuses, [2]string{string(st), st.Label()})
 	}
 	people := [][2]string{{core.VulnMe, "Me"}, {core.VulnNobody, "Nobody"}}
+	names := core.AssigneeNames(list.People)
 	for _, a := range list.People {
-		switch {
-		case a.Team != nil:
-			people = append(people, [2]string{a.Team.ID, core.Visible(a.Team.Name, 60)})
-		case a.User != nil && a.User.ID != r.Principal.UserID:
-			people = append(people, [2]string{a.User.ID, core.Visible(a.Label(), 60)})
+		if a.User == nil || a.User.ID != r.Principal.UserID {
+			people = append(people, [2]string{idOfAssignee(a), core.Visible(names[a.Key()], 80)})
 		}
 	}
 	more := [][2]string{{"late", "Late"}}

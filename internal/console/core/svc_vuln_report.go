@@ -242,6 +242,32 @@ func (a Assignee) Key() string {
 	return ""
 }
 
+// AssigneeNames names people and teams by their key. Two with the same name get what tells them
+// apart: the login of a person, and the word "team".
+func AssigneeNames(list []Assignee) map[string]string {
+	same := map[string]map[string]bool{}
+	for _, a := range list {
+		name := strings.ToLower(a.Label())
+		if same[name] == nil {
+			same[name] = map[string]bool{}
+		}
+		same[name][a.Key()] = true
+	}
+	out := map[string]string{}
+	for _, a := range list {
+		name := a.Label()
+		switch {
+		case a.Nobody() || len(same[strings.ToLower(name)]) < 2:
+		case a.Team != nil:
+			name += " (team)"
+		case a.User.Name != name:
+			name += " (" + a.User.Name + ")"
+		}
+		out[a.Key()] = name
+	}
+	return out
+}
+
 // rowsAtOnce is how many things one question of the store is about.
 const rowsAtOnce = 200
 

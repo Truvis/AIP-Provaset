@@ -898,6 +898,9 @@ func (b *builder) partTotals() Section {
 	if noTotals(b.doc.Work) {
 		return Section{} // the head says it
 	}
+	if n := b.doc.Work.Numbers; n.ToFix == 0 && n.Waiting > 0 { // five zeros below a critical one that waits look like good news
+		return Section{Name: "Waiting for the maker", Blocks: []Block{levelsOf(n.WaitingBy)}}
+	}
 	return Section{Name: " ", Blocks: []Block{levelsOf(b.doc.Work.Numbers.Severities)}}
 }
 
@@ -960,8 +963,8 @@ func (b *builder) partTrend() Section {
 	plot.Y = []Tick{{0, ""}}
 	c.Plots = []Plot{plot}
 	first, last := weeks[0].Severities.Total(), weeks[n-1].Severities.Total()
-	c.Label = fmt.Sprintf("Open vulnerabilities by severity, each week: %s on %s, %s on %s.", num(first), b.day(weeks[0].Day.Time()), num(last), b.day(weeks[n-1].Day.Time()))
-	return Section{Name: "Open vulnerabilities, " + count(n, "week"), Blocks: []Block{c}}
+	c.Label = fmt.Sprintf("Vulnerabilities to fix by severity, each week: %s on %s, %s on %s.", num(first), b.day(weeks[0].Day.Time()), num(last), b.day(weeks[n-1].Day.Time()))
+	return Section{Name: "Vulnerabilities to fix, " + count(n, "week"), Blocks: []Block{c}}
 }
 
 // partDecide asks for what only a person can say. Every line follows a fixed rule.
@@ -1243,25 +1246,16 @@ func (b *builder) partRisk() Section {
 	return Section{Blocks: []Block{t}}
 }
 
-// who names somebody who has a thing. Two with the same name get what tells them apart: the
-// login of a person, and the word "team".
+// who names somebody who has a thing.
 func (b *builder) who(a core.Assignee) string {
-	name := vis(a.Label(), 100)
-	if a.Nobody() {
-		return name
+	if b.names == nil {
+		var all []core.Assignee
+		for _, p := range b.doc.Work.People {
+			all = append(all, p.Assignee)
+		}
+		b.names = core.AssigneeNames(all)
 	}
-	same := 0
-	for _, p := range b.doc.Work.People {
-		same += btoi(strings.EqualFold(p.Assignee.Label(), a.Label()))
-	}
-	switch {
-	case same < 2:
-	case a.Team != nil:
-		name += " (team)"
-	case a.User.Name != a.Label():
-		name += " (" + vis(a.User.Name, 60) + ")"
-	}
-	return name
+	return vis(cmp.Or(b.names[a.Key()], a.Label()), 120)
 }
 
 func (b *builder) partWho() Section {

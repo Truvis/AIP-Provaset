@@ -539,33 +539,28 @@ func wrongChoice(err error, field, says string) error {
 	return err
 }
 
-// whoNames are the people and teams of a field, the teams first. Two with one name get what
-// tells them apart, as in a report.
+// whoNames are the people and teams of a field, the teams first.
 func whoNames(list core.Assignable) []Option {
-	same := map[string]int{}
-	for _, x := range list.Teams {
-		same[strings.ToLower(x.Name)]++
+	var all []core.Assignee
+	for i := range list.Teams {
+		all = append(all, core.Assignee{Team: &list.Teams[i]})
 	}
-	for _, x := range list.People {
-		same[strings.ToLower(cmp.Or(x.DisplayName, x.Name))]++
+	for i := range list.People {
+		all = append(all, core.Assignee{User: &list.People[i]})
 	}
+	names := core.AssigneeNames(all)
 	var out []Option
-	for _, x := range list.Teams {
-		o := Option{Value: x.ID, Text: core.Visible(x.Name, 60)}
-		if same[strings.ToLower(x.Name)] > 1 {
-			o.Text += " (team)"
-		}
-		out = append(out, o)
-	}
-	for _, x := range list.People {
-		name := cmp.Or(x.DisplayName, x.Name)
-		o := Option{Value: x.ID, Text: core.Visible(name, 60)}
-		if same[strings.ToLower(name)] > 1 && name != x.Name {
-			o.Text += " (" + core.Visible(x.Name, 40) + ")"
-		}
-		out = append(out, o)
+	for _, a := range all {
+		out = append(out, Option{Value: idOfAssignee(a), Text: core.Visible(names[a.Key()], 80)})
 	}
 	return out
+}
+
+func idOfAssignee(a core.Assignee) string {
+	if a.Team != nil {
+		return a.Team.ID
+	}
+	return a.User.ID
 }
 
 // reportOfList begins a report with what somebody has filtered the list of vulnerabilities by:
