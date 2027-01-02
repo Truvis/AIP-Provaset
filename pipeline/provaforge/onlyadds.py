@@ -19,20 +19,24 @@ no others, whatever the branch is called:
 The same holds for the owner when the branch begins with daily/ or weekly/, or the
 title with "Checks of": that is the run, which may work with the account of the owner.
 
+Each check comes with its proof, which names these very bytes and says that every line of
+the gate passed. So a check that did not go through the last gate does not get in by mistake.
+
 It adds, and it hardly takes away. A daily run changes and removes no check and no
-test that is there. A weekly run makes checks again whose pages have changed, and may
-take out two in two weeks (TAKEN_OUT, DAYS). One that would find less than before is
-taken out and not rewritten, so that it counts. A test only gains flaws: what it asks
-and how it judges is for a person, and so is every removal of a test. Whoever talks a
-run into something cannot empty the content with it. More than that is a matter for a
-person, who works on a branch with another name.
+test that is there. A weekly run makes checks again whose pages have changed, at most
+twelve in two weeks (MADE_AGAIN, DAYS), and may take out two (TAKEN_OUT). One whose
+version rows would find less than before is taken out and not rewritten, so that it
+counts. A test only gains flaws: what it asks and how it judges is for a person, and so
+is every removal of a test. Whoever talks a run into something cannot empty the content
+with it. More than that is a matter for a person, who works on a branch with another name.
 
 A workflow, the engine, a key, an approval, a document, a file with the name of a
 reader: each of them makes the check red, and nothing red is merged.
 
 What this cannot do: tell a run with the account of the owner from the owner when it
 calls its branch something else. docs/RUNBOOK.md section 7.3 says what stands against
-that.
+that. And say whether the condition of a check that was made again still holds on every
+open machine: no machine is asked here. The number in two weeks is what limits that.
 
     python -m provaforge.onlyadds --base origin/main          the run itself, before it pushes
     python -m provaforge.onlyadds --pull 12 --repo OWNER/REPO --by LOGIN   on GitHub
@@ -51,14 +55,14 @@ import urllib.parse
 from datetime import date, timedelta
 from typing import Any, Callable
 
-from . import ledger
+from . import ledger, versions
 
 BRANCHES = ("daily/", "weekly/")
 TITLE = "Checks of "
 MAX_FILES = 60
 MAX_BYTES = 512 * 1024
-TAKEN_OUT, DAYS = 2, 14  # checks that runs may take out in so many days
-OLDEST = 7  # days. A new line of the ledger is from this week, or the two weeks above could be counted past
+TAKEN_OUT, MADE_AGAIN, DAYS = 2, 12, 14  # checks that runs may take out, and make again, in so many days. A run has six places
+OLDEST = 7  # days. A new line of the ledger is from this week. What was done then can be a week younger than its line, so these days are added where DAYS are counted
 # What makes a test what it is. Only a person changes it.
 OF_A_TEST = ("id", "door", "class", "at", "steps", "open_when", "shut_when", "says", "time_s")
 CVE = r"CVE-[0-9]{4}-(?:[0-9]{4}|[1-9][0-9]{4,11})"
@@ -150,10 +154,52 @@ def _less_of_a_test(before: bytes, now: dict[str, Any]) -> list[str]:
     return out
 
 
-def _finds(raw: bytes | None) -> set[tuple[str, ...]]:
-    """The packages of the systems about which a check can say that they have the flaw."""
+PLACE = ("ecosystem", "distro", "release", "package", "module")
+
+
+def _rows(raw: bytes | None) -> list[dict[str, Any]]:
+    """The rows by which a check can say that a machine has the flaw."""
     rows = ((parse(raw) if raw else {}).get("applicability") or {}).get("rows") or []
-    return {tuple(str(row.get(k)) for k in ("ecosystem", "distro", "release", "package")) for row in rows if isinstance(row, dict) and row.get("status") != "not_affected"}
+    return [row for row in rows if isinstance(row, dict) and row.get("status") != "not_affected"]
+
+
+def _finds_less(before: bytes | None, after: bytes | None) -> list[str]:
+    """Builds that the old rows call affected and the new ones do not. A build for which there was no repair may have one now."""
+    now, out = _rows(after), []
+    for row in _rows(before):
+        here = [other for other in now if all(other.get(k) == row.get(k) for k in PLACE) and (not other.get("binaries") or set(row.get("binaries") or ["every one"]) <= set(other["binaries"]))]
+        named = " ".join(str(row.get(k)) for k in PLACE[1:] if row.get(k))
+        try:
+            lost = not here or not _from(row, here) or row.get("fixed") and not any(_has(other, versions.below(row["ecosystem"], row["fixed"])) for other in here)
+        except (versions.VersionError, KeyError, TypeError, ValueError):  # of a program without a package, or no version at all
+            lost = not any(all(other.get(k) == row.get(k) for k in ("introduced", "fixed")) for other in here)
+        if lost:
+            out.append(named if not here else f"{named} from {row.get('introduced') or 'the first version'} to {row.get('fixed') or 'the last one'}")
+    return sorted(set(out))
+
+
+def _has(row: dict[str, Any], version: str) -> bool:
+    order = lambda other: versions.compare(row["ecosystem"], version, other)  # noqa: E731
+    return (not row.get("introduced") or order(row["introduced"]) >= 0) and (not row.get("fixed") or order(row["fixed"]) < 0)
+
+
+def _from(row: dict[str, Any], here: list[dict[str, Any]]) -> bool:
+    """Whether the new rows begin where the old one began, or earlier."""
+    return any(_has(other, row["introduced"]) for other in here) if row.get("introduced") else any(not other.get("introduced") and (not other.get("fixed") or versions.compare(row["ecosystem"], other["fixed"], "0") > 0) for other in here)
+
+
+def _proof_problem(raw: bytes | None, cve: str, check: bytes) -> str:
+    """Why this is not the proof of this check, or "". It comes from the program that puts a check into the content (daily/place.py)."""
+    try:
+        proof = parse(raw) if raw else None
+        if not isinstance(proof, dict):
+            return "it comes without its proof. Only \"place\" puts a check into the content"
+        if proof.get("id") != cve or proof["belongs"]["published_sha256"] != hashlib.sha256(check).hexdigest():
+            return "its proof is about another check"
+        open_ = [name for name, passed in proof["gate"].items() if passed != "yes"]
+        return f"its proof says that {open_[0]} did not pass" if open_ else "" if proof["gate"] else "its proof has no line of the gate"
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return "its proof does not have its form"
 
 
 def _reader(raw: bytes | None) -> bool:
@@ -184,8 +230,9 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None, *, 
     if today:
         out += [f"{LEDGER}: a new line has the day {line['day']}, and the days of a run are at most {OLDEST} back" for line in lines if not today - timedelta(days=OLDEST) <= date.fromisoformat(line["day"]) <= today + timedelta(days=1)][:3]
     new = ledger.last(lines)
-    # Each new check has its line in the ledger, and each line its check.
-    gone = []
+    # Each new check has its line in the ledger and its proof, and each line its check.
+    gone, again = [], []
+    given = {path: after for path, status, _, after in changes if status != "removed"}
     for path, status, before, after in changes:
         if not (match := CHECK.fullmatch(path)):
             continue
@@ -200,15 +247,22 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None, *, 
             out.append(f"{path}: it was there already, and the ledger does not say what changed or what was wrong")
         if status == "removed":
             gone.append(cve)
-        elif status == "modified" and (less := sorted(_finds(before) - _finds(after))):
-            out.append(f"{path}: it no longer finds {' '.join(less[0][1:])}. Take it out with its reason in the ledger, and it can be built again another day")
+        elif text := _proof_problem(given.get(f"content/added/proofs/{cve}.json"), cve, after or b""):
+            out.append(f"{path}: {text}")
+        elif status == "modified":
+            again.append(cve)
+            if less := _finds_less(before, after):
+                out.append(f"{path}: it no longer finds {less[0]}. Take it out with its reason in the ledger, and it can be built again another day")
         if status != "added" and not branch.startswith("weekly/"):
             out.append(f"{path}: it was there already, and only the weekly run changes a check or takes one out")
     removed = {path for path, status, _, _ in changes if status == "removed"}
     out += [f"{path}: a proof goes only together with its check" for path in removed if (match := PROOF.fullmatch(path)) and f"content/added/detections/{match.group(1)}.json" not in removed]
-    earlier = _taken_out(book[0], today or date.max)
+    out += [f"{path}: a proof goes only together with its check" for path in given if (match := PROOF.fullmatch(path)) and f"content/added/detections/{match.group(1)}.json" not in given]
+    earlier, made = _lately(book[0], today or date.max)
     if gone and len(set(gone) | earlier) > TAKEN_OUT:
-        out.append(f"{len(gone)} checks are taken out ({', '.join(gone[:5])}), and {len(earlier)} were in the last {DAYS} days. Runs may take out {TAKEN_OUT}. A person decides about more, on a branch with another name")
+        out.append(f"{len(gone)} checks are taken out ({', '.join(gone[:5])}), and {len(earlier)} were in the weeks before. Runs may take out {TAKEN_OUT} in {DAYS} days. A person decides about more, on a branch with another name")
+    if again and len(set(again) | made) > MADE_AGAIN:
+        out.append(f"{len(again)} checks are made again ({', '.join(again[:5])}), and {len(made)} were in the weeks before. Runs may make {MADE_AGAIN} again in {DAYS} days. A person decides about more, on a branch with another name")
     # Each new or changed test has its line too, and where the test stands alone the line names these bytes.
     named = {name for line in lines if line["state"] == "built" for name in line["check"].get("tests", [])}
     alone = {line["test"]["name"]: line["test"]["sha256"] for line in lines if line["state"] == "tested"}
@@ -219,18 +273,22 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None, *, 
     return out
 
 
-def _taken_out(raw: bytes, today: date) -> set[str]:
-    """Flaws whose check a run has taken out in the last days, from the lines that are in main."""
+def _lately(raw: bytes, today: date) -> tuple[set[str], set[str]]:
+    """Flaws whose check a run has (taken out, made again) in the last days, from the lines that are in main."""
     there: set[str] = set()
-    out: set[str] = set()
+    gone: set[str] = set()
+    made: set[str] = set()
     for line in ledger.parse(raw):
+        name, lately = line["id"], today == date.max or date.fromisoformat(line["day"]) >= today - timedelta(days=DAYS + OLDEST)
         if line["state"] == "built":
-            there.add(line["id"])
-        elif line["id"] in there:
-            there.discard(line["id"])
-            if today == date.max or date.fromisoformat(line["day"]) >= today - timedelta(days=DAYS):
-                out.add(line["id"])
-    return out
+            if name in there and "again" not in line and lately:  # with a day it stays as it is, and is looked at once more
+                made.add(name)
+            there.add(name)
+        elif name in there:
+            there.discard(name)
+            if lately:
+                gone.add(name)
+    return gone, made
 
 
 # --- where the files come from ------------------------------------------------------------------

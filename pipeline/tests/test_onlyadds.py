@@ -30,9 +30,14 @@ def lines(*entries):
     return b"".join((json.dumps(e) + "\n").encode() for e in entries)
 
 
-OLD = lines(entry(id="CVE-2026-0001", state="put_off", check=None, again="2027-02-01"))
+def shown(raw: bytes = RAW, name: str = ID, **more) -> bytes:
+    """The proof that "place" writes beside a check, as far as the rule looks at it."""
+    return json.dumps({"id": name, "gate": {"lint": "yes", "states_proven": "yes"}, "belongs": {"published_sha256": hashlib.sha256(raw).hexdigest()}} | more).encode()
+
+
+PROOF = f"content/added/proofs/{ID}.json"
 OLD = lines(*({k: v for k, v in entry(id=name, state="put_off", again="2027-02-01").items() if k != "check"} for name in ("CVE-2026-0001", "CVE-2026-0002")))
-GOOD = [(PATH, "added", None, RAW), (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry()))]
+GOOD = [(PATH, "added", None, RAW), (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry())), (PROOF, "added", None, shown())]
 
 
 def changed(**provenance):
@@ -43,10 +48,10 @@ def changed(**provenance):
 
 def test_what_a_run_makes_is_let_through():
     assert onlyadds.judge(GOOD, branch="daily/2027-01-02", today=date(2027, 1, 2)) == []
-    files = [(f"content/added/proofs/{ID}.json", "added", None, b"{}"), ("content/tests/ssh-terrapin.json", "added", None, DOOR), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
+    files = [GOOD[2], ("content/tests/ssh-terrapin.json", "added", None, DOOR), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
     with_test = entry(check={**entry()["check"], "tests": ["ssh-terrapin"]})
     assert onlyadds.judge([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(with_test)), *files]) == []
-    assert "the ledger does not name this test" in onlyadds.judge([*GOOD, *files])[0]
+    assert "the ledger does not name this test" in onlyadds.judge([*GOOD, *files[1:]])[0]
 
 
 DOOR = json.dumps({"id": "ssh-terrapin", "class": "asks", "version": 1, "steps": [{"step": "ssh-hello"}], "open_when": {"all": [1]}, "flaws": [{"id": "CVE-2023-48795"}, {"id": "CVE-2023-46445"}], "provenance": {"reviewed_by": []}}).encode()
@@ -103,7 +108,7 @@ def test_runs_take_out_two_checks_in_two_weeks_and_no_more():
     assert "Runs may take out 2" in onlyadds.judge([*gone(5001, 5002, 5003), book(there, 5001, 5002, 5003)], branch="weekly/2027-01-02", today=day)[0]
     # Three requests with two each are not a way around it. Two weeks later the count is a new one.
     after = there + lines(without(5001, day="2026-12-28"), without(5002, day="2026-12-28"))
-    assert "and 2 were in the last 14 days" in onlyadds.judge([*gone(5003), book(after, 5003)], branch="weekly/2027-01-02", today=day)[0]
+    assert "and 2 were in the weeks before" in onlyadds.judge([*gone(5003), book(after, 5003)], branch="weekly/2027-01-02", today=day)[0]
     old = there + lines(without(5001, day="2026-12-10"), without(5002, day="2026-12-10"))
     assert onlyadds.judge([*gone(5003), book(old, 5003)], branch="weekly/2027-01-02", today=day) == []
     # And a line with an old day does not hide one.
@@ -121,9 +126,75 @@ def test_a_check_that_is_made_again_finds_no_less():
     document["title"] = "Another title"
     for now, said, branch in ((document, "", "weekly/x"), (document, "only the weekly run changes a check", "daily/x"), (fewer, f"no longer finds {dropped['distro']} {dropped['release']}", "weekly/x"), (clean, "no longer finds", "weekly/x")):
         raw = json.dumps(now).encode()
-        line = entry(run="weekly", **{"from": "changed"}, check={"sha256": hashlib.sha256(raw).hexdigest(), "says": "condition"})
-        found = onlyadds.judge([(PATH, "modified", RAW, raw), (onlyadds.LEDGER, "modified", OLD, OLD + lines(line))], branch=branch)
+        found = onlyadds.judge(again(raw), branch=branch)
         assert (found == []) if not said else any(said in text for text in found), found
+
+
+def again(raw: bytes, before: bytes = RAW, book: bytes = OLD, name: str = ID, day: str = "2027-01-02"):
+    """One check that a weekly run has made once more, with its line and its proof."""
+    line = entry(id=name, day=day, run="weekly", **{"from": "changed"}, check={"sha256": hashlib.sha256(raw).hexdigest(), "says": "condition"})
+    return [(f"content/added/detections/{name}.json", "modified", before, raw), (onlyadds.LEDGER, "modified", book, book + lines(line)), (f"content/added/proofs/{name}.json", "modified", b"{}", shown(raw, name))]
+
+
+def with_row(**how) -> bytes:
+    document = json.loads(RAW)
+    document["applicability"]["rows"][0] |= how
+    return json.dumps(document).encode()
+
+
+@pytest.mark.parametrize("before, now, lost", [
+    (RAW, with_row(fixed="0"), True), (RAW, with_row(fixed="1.18.0-6.1+deb11u6"), True), (RAW, with_row(fixed="1.18.0-6.1+deb11u8"), False),  # a repair that came later after all
+    (RAW, with_row(introduced="999:1"), True), (RAW, with_row(introduced="1.10"), True), (with_row(introduced="1.10"), RAW, False), (with_row(introduced="1.10"), with_row(introduced="1.9"), False),
+    (with_row(fixed=None, status="unfixed"), RAW, False), (with_row(fixed=None, status="unfixed"), with_row(fixed="0"), True),  # no repair before, and one now
+    (RAW, with_row(binaries=["nginx-doc"]), True), (RAW, with_row(binaries=None), False), (RAW, with_row(fixed="no version"), True), (RAW, with_row(status="not_affected", fixed=None), True),
+])  # fmt: skip
+def test_rows_that_stay_and_find_nothing_are_no_way_around_it(before, now, lost):
+    """The names of the packages were compared and not their versions, so "fixed in 0" emptied a check and nobody counted it."""
+    found = onlyadds.judge(again(now, before), branch="weekly/2027-01-02", today=date(2027, 1, 2))
+    assert ("it no longer finds debian 11 nginx" in " ".join(found)) is lost and bool(found) is lost, found
+
+
+def test_runs_make_twelve_checks_again_in_two_weeks_and_no_more():
+    names = [f"CVE-2026-{n}" for n in range(5001, 5014)]
+    there, day = lines(*(entry(id=name, day="2026-11-01") for name in names)), date(2027, 1, 2)
+
+    def some(book, *chosen, day="2027-01-02"):
+        out, new = [], book
+        for name in chosen:
+            check, line, proof = again(RAW.replace(ID.encode(), name.encode()), RAW.replace(ID.encode(), name.encode()), new, name, day)
+            out, new = [*out, check, proof], line[3]
+        return [*out, (onlyadds.LEDGER, "modified", book, new)]
+
+    assert onlyadds.judge(some(there, *names[:12]), branch="weekly/2027-01-02", today=day) == []
+    assert "Runs may make 12 again in 14 days" in onlyadds.judge(some(there, *names), branch="weekly/2027-01-02", today=day)[0]
+    half = some(there, *names[:7], day="2026-12-26")[-1][3]
+    assert onlyadds.judge(some(half, *names[7:12]), branch="weekly/2027-01-02", today=day) == []
+    assert "and 7 were in the weeks before" in onlyadds.judge(some(half, *names[7:]), branch="weekly/2027-01-02", today=day)[0]
+    # A check that stays, and whose page was gone at one look, is not made again by its line.
+    stays = there + lines(*(entry(id=name, day="2026-12-26", run="weekly", again="2026-12-31", **{"from": "changed"}) for name in names[:12]))
+    assert onlyadds.judge(some(stays, names[12]), branch="weekly/2027-01-02", today=day) == []
+
+
+def test_a_line_with_a_day_of_last_week_does_not_make_the_two_weeks_shorter():
+    there = lines(*(entry(id=f"CVE-2026-{n}", day="2026-11-01") for n in range(5001, 5004)))
+    after = there + lines(without(5001, day="2026-12-19"), without(5002, day="2026-12-19"))  # merged on 26 December, and written with a day a week before
+    book = (onlyadds.LEDGER, "modified", after, after + lines(without(5003, day="2027-01-03")))
+    assert "and 2 were in the weeks before" in onlyadds.judge([*gone(5003), book], branch="weekly/2027-01-03", today=date(2027, 1, 3))[0]
+
+
+@pytest.mark.parametrize("proof, said", [
+    (None, "it comes without its proof"), (shown(RAW + b" "), "its proof is about another check"), (shown(name="CVE-2026-0001"), "its proof is about another check"), (b"{", "it is not JSON"), (shown(belongs=None), "its proof does not have its form"),
+    (shown(gate={"lint": "yes", "attacks_run": "not_run"}), "its proof says that attacks_run did not pass"), (shown(gate={}), "no line of the gate"),
+])  # fmt: skip
+def test_a_check_comes_with_the_proof_of_these_bytes(proof, said):
+    """Somebody can write a check and its line by hand. Every other check on GitHub is green then, and nothing has gone through the last gate."""
+    found = onlyadds.judge([*GOOD[:2], *([(PROOF, "added", None, proof)] if proof else [])], branch="daily/2027-01-02", today=date(2027, 1, 2))
+    assert len(found) == 1 and said in found[0], found
+
+
+def test_a_proof_is_not_written_over_alone():
+    for branch in ("daily/2027-01-02", "weekly/2027-01-02"):
+        assert onlyadds.judge([(PROOF, "modified", b"{}", shown())], branch=branch, today=date(2027, 1, 2)) == [f"{PROOF}: a proof goes only together with its check"]
 
 
 @pytest.mark.parametrize("path", [
@@ -219,7 +290,7 @@ def asked(monkeypatch, capsys, by="o", **case):
 
 
 OUTSIDE = {"files": [(WORKFLOW, "added")], "blobs": {(WORKFLOW, "HEAD"): b"on: push"}}
-CHECKS = {"files": [(PATH, "added"), (onlyadds.LEDGER, "modified")], "blobs": {(PATH, "HEAD"): RAW, (onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "main"): OLD, (onlyadds.LEDGER, "HEAD"): OLD + lines(entry())}}
+CHECKS = {"files": [(PATH, "added"), (PROOF, "added"), (onlyadds.LEDGER, "modified")], "blobs": {(PATH, "HEAD"): RAW, (PROOF, "HEAD"): shown(), (onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "main"): OLD, (onlyadds.LEDGER, "HEAD"): OLD + lines(entry())}}
 
 
 @pytest.mark.parametrize("case, good, said", [
@@ -244,7 +315,7 @@ def test_who_may_bring_something_else(monkeypatch, capsys, case, good, said):
 
 def test_a_run_with_an_account_of_its_own_brings_its_checks(monkeypatch, capsys):
     for case in ({}, {"branch": "daily/2027-01-02"}):
-        assert asked(monkeypatch, capsys, author="a-run", by="a-run", **CHECKS, **case) == (0, "onlyadds: 2 files, and all of them only add\n")
+        assert asked(monkeypatch, capsys, author="a-run", by="a-run", **CHECKS, **case) == (0, "onlyadds: 3 files, and all of them only add\n")
     code, text = asked(monkeypatch, capsys, author="a-stranger", by="a-stranger", branch="daily/2027-01-02", fork=True, **CHECKS)
     assert code == 1 and "fork" in text
 
@@ -272,19 +343,21 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     """From the commits of a checkout, without GitHub and without any package."""
     for args in (["init", "--quiet", "--initial-branch=main"], ["config", "user.name", "Jane Example"], ["config", "user.email", "jane@example.org"]):
         git(tmp_path, *args)
-    (tmp_path / "content/added/detections").mkdir(parents=True)
+    for part in ("detections", "proofs"):
+        (tmp_path / "content/added" / part).mkdir(parents=True)
     (tmp_path / "content/ledger.jsonl").write_bytes(OLD)
     (tmp_path / "Makefile").write_text("all:\n")
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "--quiet", "-m", "first")
     git(tmp_path, "switch", "--quiet", "-c", "daily/2027-01-02")
     (tmp_path / PATH).write_bytes(RAW)
+    (tmp_path / PROOF).write_bytes(shown())
     (tmp_path / "content/ledger.jsonl").write_bytes(OLD + lines(entry(day=date.today().isoformat())))
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "--quiet", "-m", "checks")
     command = [sys.executable, "-I", "-S", "-c", f"import sys; sys.path.insert(0, {str(REPO_ROOT / 'pipeline')!r}); from provaforge.onlyadds import main; sys.exit(main(['--base', 'main']))"]
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
-    assert (done.returncode, done.stdout) == (0, "onlyadds: 2 files, and all of them only add\n"), done.stderr
+    assert (done.returncode, done.stdout) == (0, "onlyadds: 3 files, and all of them only add\n"), done.stderr
     # The procedure starts it in pipeline/. Seen from there every file of content/ was missing, and every run was refused.
     (tmp_path / "pipeline").mkdir()
     assert subprocess.run(command, cwd=tmp_path / "pipeline", capture_output=True, text=True, check=False).returncode == 0
