@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
@@ -37,6 +38,7 @@ LINES_AROUND = 12
 MAX_BYTES = 4 * 1024 * 1024  # of one change
 MAX_DISK = 300 * 1024 * 1024  # of what git fetches for one. A server that ignores the filter sends whole trees
 SECONDS = 120
+PAUSE = 1.0  # seconds between two changes
 LEFT_OUT = "[... text left out by the pipeline ...]"  # research.OMISSION_MARK, over which no quote may run
 
 KERNEL = "https://github.com/gregkh/linux"  # the mirror of the stable tree
@@ -121,13 +123,15 @@ class Git:
     """Fetches one change with git. It is a public repository, so no account is used, and nothing is asked on the terminal."""
 
     def __init__(self, cache: Path, *, offline: bool = False) -> None:
-        self.cache, self.offline = Path(cache) / "repairs", offline
+        self.cache, self.offline, self.asked = Path(cache) / "repairs", offline, -PAUSE
 
     def __call__(self, wanted: Address) -> FetchResult:
         kept = self.cache / f"{wanted.commit}.json"
         if not kept.is_file():
             if self.offline:
                 raise FetchError("offline", f"{wanted.page}: the change is not in the cache")
+            time.sleep(max(0.0, self.asked + PAUSE - time.monotonic()))
+            self.asked = time.monotonic()
             write_json(kept, {"repository": wanted.repository, "fetched_at": rfc3339(utc_now()), "change": self._fetch(wanted)})
         found = read_json(kept)
         raw = found["change"].encode("utf-8")

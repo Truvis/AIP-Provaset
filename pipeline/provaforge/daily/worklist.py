@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from functools import lru_cache
@@ -56,6 +57,7 @@ PLACES = {"first": None, "kev": None, "reports": None, "test": 2, "due": 2, "att
           "attacked without a recipe": None}
 LOOKED = ("kev", "reports", "due", "attacked", "attacked kernel")  # groups of which the record is asked whether it names a condition
 LOOK = 40  # flaws whose record is asked for in one run at most
+PAUSE = 1.0  # seconds between two requests to one host
 SPARE = 4  # more flaws of conditions. They are only looked at when the pages of the first one name no condition
 SOON = 7  # days until a new attacked flaw for which no place was left is offered again
 FIRST_LOOK = 21  # days that the first run looks back
@@ -321,11 +323,16 @@ def online(work: Path) -> Callable[[str], Any]:
     from ..workdir import WorkDir
 
     fetcher = HttpFetcher(policy=HostPolicy(feed_hosts=FEED_HOSTS), cache_dir=WorkDir(work).http_cache, offline=False)
+    asked: dict[str, float] = {}  # when each host was asked last
 
     def ask(url: str) -> Any:
+        host = url.split("/")[2]
+        time.sleep(max(0.0, asked.get(host, -PAUSE) + PAUSE - time.monotonic()))
         try:
-            body = fetcher.get(url, max_bytes=256 << 20, purpose="feed").body
-            return parse_json(body) if url != ELTS_TRACKER_DATA_URL else _some_packages(body)
+            got = fetcher.get(url, max_bytes=256 << 20, purpose="feed")
+            if not got.from_cache:
+                asked[host] = time.monotonic()
+            return parse_json(got.body) if url != ELTS_TRACKER_DATA_URL else _some_packages(got.body)
         except FetchError as exc:
             if exc.status == 404:
                 return None

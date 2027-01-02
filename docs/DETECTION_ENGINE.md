@@ -216,6 +216,8 @@ The manual is kept in `forge/manuals/` and not with the evidence of the stage `r
 
 **How many claims.** 100 different ones of each reading. `compare.too_many` says which reading has to be given again, and `readers.Handoff` tells the folder.
 
+**The number of the rules** (`rules/reader.md`) is raised when readers are told more or get other pages. It stands in the lines of the ledger, and every flaw that was put off for something that its readers lacked is then read once more (`daily/worklist.py`, `need_met`).
+
 **What code throws away:**
 
 - `contracts.claim_problem`: a quote that is not in the page it names, a page that was not in the packet, a setting or a version that stands in no page
