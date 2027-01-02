@@ -61,13 +61,13 @@ def test_assembled_detection_is_schema_valid(work, scope, cve_id, capsys):
     assert read_json(work / cve_id / "detection" / "assemble.json") == report
 
 
-def test_provenance_names_model_prompt_and_source_hashes(work, scope):
+def test_provenance_names_prompt_and_source_hashes_and_no_model(work, scope):
     run_stages(work, scope, "CVE-2024-6387", upto="assemble")
     document = read_json(work / "CVE-2024-6387" / "detection" / "CVE-2024-6387.json")
     provenance = document["provenance"]
     assert provenance["authored_by"] == "pipeline" and provenance["reviewed_by"] == []
     assert provenance["pipeline_version"] == f"provaforge/0.1.0 prompt/{PROMPT_VERSION}"
-    assert "authored-fixture" in provenance["model"]
+    assert provenance["model"] == "AI agent"
     bundle = {i["url"]: i for i in read_json(work / "CVE-2024-6387" / "evidence" / "bundle.json")["items"] if "sha256" in i}
     assert len(provenance["sources"]) >= 8
     for source in provenance["sources"]:

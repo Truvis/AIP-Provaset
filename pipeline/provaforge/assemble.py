@@ -17,6 +17,7 @@ from typing import Any
 
 from . import __version__, config, schemas, versions
 from .extract import STATUS_ACCEPTED, STATUS_AGREED, check_accepted
+from .onlyadds import AGENT
 from .prompt import PROMPT_VERSION
 from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, KIND_REDHAT_VEX, Evidence, load_evidence
 from .scope import Scope
@@ -312,7 +313,7 @@ def build_detection(
         "provenance": {
             "authored_by": "pipeline",
             "pipeline_version": pipeline_version[:64],
-            "model": (str(extraction.get("model") or "")[:128] or None) if extraction else None,
+            "model": AGENT if extraction else None,  # its name stays in the work folder
             "reviewed_by": [],
             "sources": evidence.sources()[:128],
         },

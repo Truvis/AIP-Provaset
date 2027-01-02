@@ -45,6 +45,22 @@ def test_the_words(path):
     assert not re.search(r"(?i)\b(opus|sonnet|haiku|fable|gpt-?[0-9])\b", text), "no name of a model"
 
 
+def test_nothing_that_is_published_names_a_model():
+    """A check says "AI agent". The name of a model is in the settings of the pipeline and in the work folder."""
+    from provaforge.onlyadds import AGENT
+
+    seen = 0
+    for place in ("content", "internal/console/demo/sample", "lab/realtests/detections", "examples/detections"):
+        for path in sorted((ROOT / place).rglob("*.json")):
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"(?i)\bclaude-[a-z0-9]|\b(claude|opus|sonnet|haiku|fable) [0-9]|\bgpt-[0-9]", text), name(path)
+            for model in re.findall(r'"authored_by":[^{}]*"model": ?("[^"]*"|null)', text):
+                assert model in ("null", f'"{AGENT}"', '"none: written by hand as an example"'), name(path)
+                seen += model == f'"{AGENT}"'
+    assert seen >= 26
+    assert "Claude" not in (ROOT / "docs/RUNBOOK.md").read_text(encoding="utf-8").split("### 7.2")[1].split("### 7.3")[0]
+
+
 @pytest.mark.parametrize("path", TEXTS, ids=name)
 def test_every_file_that_is_named_exists(path):
     missing = []

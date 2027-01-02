@@ -607,7 +607,7 @@ python -m provaforge.forge back CVE-2023-51764 --work ../work --lists ../work/li
 
 ### 7.2 The detection engine alone, every day
 
-A session of Claude Code in the cloud does it, started by a scheduled task, with the account of the owner and without a key of a provider. `docs/RUN-PROMPTS.md` is the whole procedure, for the daily run that builds and the weekly one that looks again. Section 4 there has the text of both tasks.
+An AI agent in the cloud does it, started by a scheduled task, with the account of the owner and without a key of a provider. `docs/RUN-PROMPTS.md` is the whole procedure, for the daily run that builds and the weekly one that looks again. Section 4 there has the text of both tasks.
 
 | What works | How |
 | --- | --- |

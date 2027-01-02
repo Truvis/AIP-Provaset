@@ -169,7 +169,7 @@ def test_a_right_check_goes_in_with_its_proof_and_its_line(work, content):
     check = (content / "added/detections" / f"{CVE}.json").read_bytes()
     proof, document = read_json(content / "added/proofs" / f"{CVE}.json"), json.loads(check)
     assert entry["check"]["sha256"] == hashlib.sha256(check).hexdigest() == proof["belongs"]["published_sha256"]
-    assert onlyadds.claims(document) == [] and "model" not in document["provenance"] and "reviewed_by" not in document["provenance"]
+    assert onlyadds.claims(document) == [] and document["provenance"]["model"] == onlyadds.AGENT and "reviewed_by" not in document["provenance"]
     assert len(proof["attacker"]) == 10 and proof["behind"]["claims"] and proof["built_again"] == 2 and proof["belongs"]["commit"] == "c" * 40
     assert {"claims_sha256", "form_sha256", "detection_sha256", "proof_sha256", "attacks_sha256", "code_sha256", "engine", "attack_sha256"} <= proof["belongs"].keys()
     assert ledger.against_checks(content) == []

@@ -31,7 +31,7 @@ from ..forge.back import engine, gate
 from ..forge.back.container import Lab, LabError
 from ..forge.back.scanner import REPO, Scanner
 from ..forge.front import pages, witness
-from ..onlyadds import MAX_BYTES, claims
+from ..onlyadds import AGENT, MAX_BYTES, claims
 from ..util import PipelineError, read_json
 from . import attack, doors
 
@@ -150,8 +150,8 @@ def published(raw: bytes) -> bytes:
     """The check in the form that the part may hold: no tier T1, no reader, no requests, and no name of a model."""
     document = json.loads(raw)
     document["provenance"]["authored_by"] = "pipeline"
-    for name in ("model", "reviewed_by"):
-        document["provenance"].pop(name, None)
+    document["provenance"]["model"] = AGENT
+    document["provenance"].pop("reviewed_by", None)
     document["validation"] = {**document["validation"], "tier": "T3" if document["validation"].get("tier") == "T1" else document["validation"].get("tier"), "may_lower": False}
     document["validation"].pop("approved_by", None)
     document.pop("probes", None)

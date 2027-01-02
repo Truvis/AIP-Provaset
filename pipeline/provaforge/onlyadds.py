@@ -83,6 +83,10 @@ def parse(raw: bytes) -> Any:
     return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
 
 
+# What provenance.model of published content says when a model wrote a part of it. Its name is for the work folder.
+AGENT = "AI agent"
+
+
 def claims(document: dict[str, Any]) -> list[str]:
     """What in a detection says more than a program may say. Package content has the same rules, and the scanner has the last word."""
     provenance, validation = document.get("provenance") or {}, document.get("validation") or {}
@@ -91,6 +95,8 @@ def claims(document: dict[str, Any]) -> list[str]:
         out.append("it names a person who has read it")
     if provenance.get("authored_by") not in ("pipeline", "ai-assisted"):
         out.append("it does not say that a program made it")
+    if provenance.get("model") not in (None, AGENT):
+        out.append("it names a model")
     if validation.get("approved_by") or validation.get("may_lower"):
         out.append("it names a person who approved it, or wants to lower a priority")
     if validation.get("tier") not in ("T2", "T3"):
