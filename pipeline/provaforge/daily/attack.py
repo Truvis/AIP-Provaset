@@ -6,6 +6,7 @@ itself and writes down what it sees, one file for each attempt, in work/<CVE>/at
     image, packages, version   which build is installed, by the package manager and by the program
     shown, default             what the program's own test says holds, with the arguments that the agent names
     runs                       whether the program runs, or is enabled, and whether it is older than its file
+    files                      which files differ from the image, each with the digest of its text
     facts                      what the scanner collected, as root and as an account without rights
 
 What is true follows from the first three, by the rows and by the claims of two readings. What
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -45,7 +47,7 @@ FEWEST = 8  # different machines. At least half of them open
 VIEWS = (("live_root", "as root"), ("live_user", "without rights"))
 WORDS = ("open", "safe", "not affected")
 # Processes with their program file, as the kernel names it. "(deleted)" stands behind one that was replaced since the start.
-RUNS = "for p in /proc/[0-9]*; do e=$(readlink $p/exe 2>/dev/null) || continue; c=$(tr '\\0' ' ' < $p/cmdline 2>/dev/null); printf '%s\\t%s\\n' \"$e\" \"$c\"; done"
+RUNS = "for p in /proc/[0-9]*; do e=$(readlink $p/exe 2>/dev/null) || continue; c=$(tr '\0' ' ' < $p/cmdline 2>/dev/null); printf '%s\t%s\n' \"$e\" \"$c\"; done"
 
 
 def accepted(work: Path, cve: str) -> Path:
@@ -86,6 +88,17 @@ def _docker(*argv: str, stdin: str | None = None) -> str:
     return done.stdout
 
 
+# What a program writes while it runs is different each time and says nothing about the machine.
+NOT_MADE = re.compile(r"^/(data|dev|lab-scan|proc|run|sys|tmp|var/(cache|lib|log|run|tmp)|root/\..*)(/|$)|\.(pid|log|lock)$|[\x00-\x1f]")
+
+
+def _files(container: str) -> str:
+    """The files that differ from the image, each with the digest of its text. Keys are left out, because each machine makes its own."""
+    changed = sorted(line[2:] for line in _docker("diff", container).splitlines() if line[:2] in ("A ", "C ") and not NOT_MADE.search(line[2:]))[:400]
+    one = "; ".join(f"f={shlex.quote(path)}; [ -f \"$f\" ] && ! head -c 400 \"$f\" | grep -qE 'PRIVATE KEY|^(ssh|ecdsa)-' && sha256sum \"$f\"" for path in changed)
+    return _docker("exec", "-i", container, "sh", stdin=f"{one}; true\n").strip("\n") if changed else ""
+
+
 def _recipe(flaw: Flaw, lab: Lab, container: str) -> tuple[Kit, str, str]:
     """(the recipe of the program in this container, the name and the number of its image). Only images of the lab have one."""
     told = json.loads(_docker("inspect", container))[0]
@@ -119,6 +132,7 @@ def ask(work: Path, cve: str, container: str, scanner: Scanner, *, name: str, wh
     parts = answers(_docker("exec", "-i", container, "sh", stdin=one_script(steps)))
     if len(parts) < len(steps):
         raise PipelineError("the container did not answer")
+    files = _files(container)
     for argv in (["exec", container, "mkdir", "-p", "/lab-scan"], ["cp", str(scanner.binary), f"{container}:/lab-scan/provaset"], ["cp", str(path), f"{container}:/lab-scan/{path.name}"], ["exec", container, "chmod", "-R", "a+rX", "/lab-scan"]):
         _docker(*argv)
     account = Case("", "", "", "", "").account
@@ -126,7 +140,7 @@ def ask(work: Path, cve: str, container: str, scanner: Scanner, *, name: str, wh
         "schema_version": "1.0", "cve": cve, "number": len(attempts(work, cve)) + 1, "before": last_digest(work, cve), "check_sha256": contracts.digest(read_json(path)), "form_sha256": contracts.digest(flaw.form), "engine": scanner.version(),
         "name": name.strip()[:120], "what": what.strip()[:500], **({"says": says, "because": because.strip()[:300]} if says else {}),
         "kit": kit.name, "image": image, "image_id": number, "look": look, "process": process or kit.process,
-        "shown": parts[1][0].strip("\n") + "\n", "version": parts[2][0].strip(), "default": parts[3][0].strip("\n") + "\n", "packages": parts[4][0].strip("\n"), "runs": parts[5][0].strip("\n"), "alive": parts[6][1] == 0, "enabled": parts[7][1] == 0,
+        "shown": parts[1][0].strip("\n") + "\n", "version": parts[2][0].strip(), "default": parts[3][0].strip("\n") + "\n", "packages": parts[4][0].strip("\n"), "runs": parts[5][0].strip("\n"), "files": files, "alive": parts[6][1] == 0, "enabled": parts[7][1] == 0,
         "facts": {view: lab._facts(container, path, view, account) for view, _ in VIEWS},
     }
     write_json(work / cve / FOLDER / f"{entry['number']:03d}.json", entry)
@@ -223,9 +237,9 @@ def judged(flaw: Flaw, entry: dict[str, Any], scanner: Scanner, path: Path) -> d
 
 
 def machine_of(entry: dict[str, Any]) -> str:
-    """One word for what the machine is. Two attempts on the same machine are one."""
+    """One word for what the machine is. Two attempts on the same machine are one. Another way to write the same setting is another machine."""
     facts = {view: {k: v for k, v in document.items() if k != "target"} for view, document in entry["facts"].items()}
-    return contracts.digest([facts, entry.get("seen") or [entry["shown"], entry["packages"], re.sub(r"\d+", "", entry["runs"])]])
+    return contracts.digest([facts, entry.get("seen") or [entry["shown"], entry["packages"], re.sub(r"\d+", "", entry["runs"])], entry.get("files", "")])
 
 
 def broke(one: dict[str, Any]) -> str:

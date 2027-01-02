@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -421,3 +422,20 @@ def test_what_the_scanner_refuses_leaves_nothing_behind(work, content, monkeypat
     monkeypatch.setattr(place.subprocess, "run", run)
     refused(work, content, "the scanner refuses it: looked")
     assert Records.records_only
+
+
+def test_what_makes_two_machines_different(monkeypatch):
+    """Three ways to write the same setting are three attacks, and the scanner and the program say the same about all of them. The keys that each machine makes for itself are none."""
+    def container(*lines):
+        def docker(*argv, stdin=None):
+            if argv[0] == "diff":
+                return "".join(f"{line}\n" for line in lines)
+            return "".join(f"digest  {path}\n" for path in re.findall(r"f=(\S+);", stdin))
+        monkeypatch.setattr(attack, "_docker", docker)
+        return attack._files("x")
+
+    assert container("C /etc", "C /etc/ssh/sshd_config", "A /etc/ssh/site.conf", "D /etc/gone", "A /var/log/a", "A /tmp/x", "A /root/.bash_history", "A /run/sshd.pid", "A /lab-scan/provaset").splitlines() == ["digest  /etc", "digest  /etc/ssh/site.conf", "digest  /etc/ssh/sshd_config"]
+    assert container("A /tmp/x") == ""
+    entry = {"facts": {}, "shown": "gssapikeyexchange yes", "packages": "a 1", "runs": "/usr/sbin/sshd\tsshd 77"}
+    assert attack.machine_of(entry) == attack.machine_of(entry | {"runs": "/usr/sbin/sshd\tsshd 78", "name": "another name"})
+    assert attack.machine_of(entry | {"files": "1  /etc/a"}) != attack.machine_of(entry | {"files": "2  /etc/a"})
