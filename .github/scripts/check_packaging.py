@@ -720,6 +720,37 @@ def walk_steps(doc: dict):
             yield job_name, job, step
 
 
+def version_data_kinds() -> tuple[str, list[str]]:
+    """What signing takes as a file of version data: the expression, and the top of each kind below content/."""
+    found = re.search(r'^BUNDLE_PATH_RE = re\.compile\(r"(.+)"\)$', read("pipeline/provaforge/signing.py"), re.M)
+    if not check(found is not None, "pipeline/provaforge/signing.py: BUNDLE_PATH_RE is not where this check looks for it"):
+        return "", []
+    pattern = found.group(1).replace("(?:", "(")
+    return pattern, [kind.split("/")[0].replace("\\", "") + ("/" if "/" in kind else "") for kind in pattern.removeprefix("^(").removesuffix(")$").split("|")]
+
+
+def check_version_data_kinds(docs: dict) -> None:
+    """A new kind of version data has to be known to every step that handles the files by name. One that forgets it stops
+    each release, or lets nobody take a wrong file out."""
+    pattern, kinds = version_data_kinds()
+    if not pattern:
+        return
+    ignored = read(".gitignore").splitlines()
+    for kind in kinds:
+        check(f"/content/{kind}" in ignored, f".gitignore: content/{kind} is version data, which git must never hold")
+    if "content-release.yml" in docs:
+        doc, _text = docs["content-release.yml"]
+        runs = {str(s.get("name", "")): str(s.get("run", "")) for job in doc["jobs"].values() for s in job["steps"]}
+        copied = re.search(r"for part in ([^;]+); do", runs.get("Take the files over", ""))
+        check(copied is not None and sorted(copied.group(1).split()) == sorted(k.rstrip("/") for k in kinds),
+              f"content-release.yml: the step that takes the files over must copy every kind of version data: {' '.join(kinds)}")
+        check(f"'{pattern}'" in runs.get("Check the inputs", ""), "content-release.yml: drop_bundles must take every kind of version data, with the expression of BUNDLE_PATH_RE")
+    if "version-data.yml" in docs:
+        doc, _text = docs["version-data.yml"]
+        check(any(f"'{pattern}'" in str(s.get("run", "")) for job in doc["jobs"].values() for s in job["steps"]),
+              "version-data.yml: accept_move must take every kind of version data, with the expression of BUNDLE_PATH_RE")
+
+
 def check_workflows() -> None:
     wf_dir = ROOT / ".github" / "workflows"
     found = sorted(p.name for p in wf_dir.glob("*.y*ml"))
@@ -854,6 +885,8 @@ def check_workflows() -> None:
             for line in str(step.get("run", "")).splitlines():
                 if "pip install" in line:
                     check(LOCKED_INSTALL.match(line.strip()) is not None, f"content-added.yml: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
+
+    check_version_data_kinds(docs)
 
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]

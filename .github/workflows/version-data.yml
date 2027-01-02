@@ -41,7 +41,7 @@ on:
   workflow_dispatch:
     inputs:
       accept_move:
-        description: "Lists that may shrink by more than a tenth, separated by spaces, for example rows/debian-12 or maker-tomcat (docs/RUNBOOK.md section 3.4). Whoever approves accepts it once more"
+        description: "Lists that may shrink by more than a tenth, separated by spaces, for example rows/debian-12, kernel.jsonl.gz, attacks/cisa-kev or maker-tomcat (docs/RUNBOOK.md section 3.4). Whoever approves accepts it once more"
         type: string
         default: ""
 
@@ -137,7 +137,13 @@ jobs:
           for group in $IN_ACCEPT; do
             # The list of a maker of programs: its rows are made again from it.
             if printf '%s' "$group" | grep -Eq '^maker-[a-z0-9-]{1,32}$'; then group="rows/$group-all"; fi
-            if ! printf '%s' "$group" | grep -Eq '^((rows|applies)/[a-z0-9._-]{1,32}-[A-Za-z0-9.]{1,32}(\.jsonl\.gz)?|meta|signals\.json\.gz)$'; then
+            # The name of a file with or without its end, in every kind that signing takes, and
+            # the two names for more than one file.
+            case "$group" in
+              meta|new|*.gz) path="$group" ;;
+              *) path="$group.jsonl.gz" ;;
+            esac
+            if [ "$group" != meta ] && [ "$group" != new ] && ! printf '%s' "$path" | grep -Eq '^(rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|applies/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$'; then
               echo "::error::not the name of a list: rejected"; exit 1
             fi
             set -- "$@" --accept-move "$group"
