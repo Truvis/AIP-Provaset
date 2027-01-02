@@ -32,7 +32,7 @@ func TestFrame(t *testing.T) {
 	for path, want := range map[string][]string{
 		"/": {"/"}, "/search?q=x": nil, "/machines": {"/machines"}, "/machines/" + machineOf("web-01"): {"/machines"}, "/vulnerabilities": {"/vulnerabilities"}, "/cve/CVE-2024-6387": {"/vulnerabilities"}, "/scans": {"/scans"}, "/stop": {"/scans"}, "/scans/plans": {"/scans"},
 		"/reports": {"/reports"}, "/account": {"/account"}, "/settings/users": {"/settings", "/settings/users"}, "/settings/teams": {"/settings", "/settings/users"}, "/settings/logins/refused": {"/settings"}, "/settings/content/checks": {"/settings"},
-		"/settings/reports/brands": {"/settings", "/settings/reports"}, "/settings": {"/settings", "/settings/discovery"}, "/settings/logs?of=console": {"/settings", "/settings/logs"}, "/settings/audit": {"/settings", "/settings/audit"},
+		"/settings/reports/brands": {"/settings", "/settings/reports/brands"}, "/settings": {"/settings", "/settings/discovery"}, "/settings/logs?of=console": {"/settings", "/settings/logs"}, "/settings/audit": {"/settings", "/settings/audit"},
 	} {
 		a := v.get(path).has(t, 200)
 		var got []string
@@ -139,7 +139,7 @@ func TestBands(t *testing.T) {
 // What a page of before the design has keeps its own style, and the new ones do not load it.
 func TestTwoStyles(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
-	for path, old := range map[string]bool{"/": false, "/vulnerabilities": false, "/search?q=x": false, "/machines": false, "/scans": true, "/settings": false, "/settings/users": false, "/account": false, "/login": false} {
+	for path, old := range map[string]bool{"/": false, "/vulnerabilities": false, "/search?q=x": false, "/machines": false, "/scans": false, "/settings": false, "/settings/users": false, "/account": false, "/login": false} {
 		a := v.get(path)
 		if has := strings.Contains(a.Body, "/static/old.css"); has != old || strings.Contains(a.Body, `<div class="old"`) != old {
 			t.Errorf("%s loads the old style: %v", path, has)

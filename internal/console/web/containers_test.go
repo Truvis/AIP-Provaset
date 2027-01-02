@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"regexp"
 	"strings"
@@ -98,41 +97,6 @@ func TestPagesSayContainers(t *testing.T) {
 		t.Error("a filter that does not exist is ignored")
 	}
 	v.s.opts.Services.Machines = services.Machines
-
-	scan, single := "", ""
-	for _, m := range regexp.MustCompile(`href="(/scans/[a-z2-7]{26})[?"]`).FindAllStringSubmatch(v.get("/scans").Body, -1) {
-		if body := v.get(m[1]).Body; strings.Contains(body, "One mark is one machine") || strings.Contains(body, "The slowest five") {
-			scan = cmp.Or(scan, m[1])
-		} else if strings.Contains(body, "<h2>Checked") {
-			single = cmp.Or(single, m[1])
-		}
-	}
-	if scan == "" || single == "" {
-		t.Fatalf("the sample has no scan of many machines (%s) or of one (%s)", scan, single)
-	}
-	v.get(scan).hasNot(t, "What was noticed")
-	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{noOne, docker}}
-	page := v.get(scan).has(t, 200, "Containers on 2 machines, not checked", saysOne, saysNo, "nobody knows whether any do")
-	v.checkPage(page)
-	if strings.Index(page.Body, "12 containers run here") > strings.Index(page.Body, "It is not known whether containers") {
-		t.Error("the machine with the most containers does not stand first")
-	}
-	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{docker}}
-	page = v.get(single).has(t, 200, "Checked", saysOne)
-	page.hasNot(t, "What was noticed")
-	v.checkPage(page)
-	many := make([]*model.Containers, 500)
-	for i := range many {
-		many[i] = docker
-	}
-	v.s.opts.Services.Scans = holdingScans{services.Scans, many}
-	page = v.get(scan)
-	if n := strings.Count(page.Body, "12 containers run here"); n == 0 || n > holdersOnPage {
-		t.Errorf("%d rows", n)
-	}
-	if !strings.Contains(page.Body, "Nothing open, checked in part") || strings.Contains(page.Body, `class="t o"`) {
-		t.Error("a machine with containers has the mark of one where nothing is open")
-	}
 }
 
 // TestGaps opens every page about machines, scans and content in the sample that has
@@ -147,7 +111,7 @@ func TestGaps(t *testing.T) {
 		v.get("/settings/content").has(t, 200, "Files with a problem", "rows/debian-11.jsonl.gz", "Cannot be used, and there is no older copy")
 		v.get("/settings/about").has(t, 200, "ClockWrong, or it was", "2 files")
 		for name, text := range map[string]string{"containers=running": "12 containers, not scanned", "containers=unknown": "It is not known whether containers run here: the account cannot see the processes of others (hidepid=2).", "restart=true": "sshd",
-			"trouble=outdated": "Nobody knows how old the last scan is. Its time is still to come, so the clock of this server was wrong", "unsupported=true": "There have been no security fixes for everybody for debian 11 since 2026-08-31."} {
+			"trouble=outdated": "Nobody knows how old the last scan is. Its time is still to come, so the clock of this server was wrong", "unsupported=true": "Debian 11 has had no free security fixes since 31 August 2026."} {
 			m := regexp.MustCompile(`href="(/machines/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/machines?" + name).Body)
 			if m == nil {
 				if size != demo.Small { // it has no machine for each

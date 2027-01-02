@@ -394,11 +394,11 @@ func (s *Server) addMessages(r *Request, d core.Destination, page *destinationPa
 		return err
 	}
 	if d.Enabled && !h.FailingSince.IsZero() {
-		out := &Result{Tone: "bad", Icon: "alert", Lead: "It takes no message since " + momentUTC(r.Now, h.FailingSince), Text: core.Visible(strings.TrimRight(h.Error, ". "), 300)}
+		out := &Result{Tone: "bad", Icon: "alert", Lead: "It takes no message since " + momentIn(r.Now, h.FailingSince), Text: core.Visible(strings.TrimRight(h.Error, ". "), 300)}
 		if h.Waiting > 0 {
 			next := "soon"
 			if h.NextTry.After(r.Now) {
-				next = momentUTC(r.Now, h.NextTry)
+				next = momentIn(r.Now, h.NextTry)
 			}
 			out.Text = strings.TrimPrefix(out.Text+". "+sentence(plural(h.Waiting, "1 message waits", "%s messages wait"))+", the next try is "+next, ". ")
 		}

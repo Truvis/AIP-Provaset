@@ -450,7 +450,7 @@ func (s *Server) reviewEvaluate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	out := &tried{At: "Read " + momentUTC(r.Now, r.Now) + ", nothing was stored"}
+	out := &tried{At: "Read " + momentIn(r.Now, r.Now) + ", nothing was stored"}
 	page.Tried = out
 	machine, err := s.machineNamed(r.Context(), r, form.Get("machine"))
 	var f *model.Finding
@@ -604,7 +604,7 @@ func (s *Server) reviewChanged(w http.ResponseWriter, r *Request, page *reviewIt
 	page.Fresh = true
 	page.Stop = &stopped{Lead: "The file changed while you were reading, so nothing was recorded.", Text: "You saw " + shortSum(seen) + ", now it is " + shortSum(page.Item.SHA256)}
 	if !page.Item.ModifiedAt.IsZero() {
-		page.Stop.Text += ", saved " + strings.Replace(moment(r.Now, page.Item.ModifiedAt), ", ", " at ", 1) + " UTC"
+		page.Stop.Text += ", saved " + strings.Replace(momentIn(r.Now, page.Item.ModifiedAt), ", ", " at ", 1)
 	}
 	page.Stop.Text += ". Your answers are kept below. Read the file again before you decide."
 	return s.renderReview(w, r, http.StatusConflict, page)

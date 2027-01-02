@@ -126,7 +126,7 @@ const steps = {
     await p.go("/scans/new"); await p.press("Start the scan");
     const scan = last(p.tab.url());
     await until("the first contacts", 60, () => contacts(machines) > 0);
-    await p.click('a:has-text("Stop")');
+    await p.click(".nav .stop-b");
     ok(await p.tab.evaluate(() => document.activeElement.id === "reason"), "the field for the reason has the focus");
     ok(/1 scan/.test(await p.text()), "the page says what ends", (await p.text()).slice(0, 700));
     await p.view("stop-ask");
@@ -136,11 +136,11 @@ const steps = {
     ok(contacts(machines) === 0, "one second later no machine has a connection", contacts(machines));
     await p.look(); await p.view("stop-on");
     await viewer.go("/findings"); await viewer.view("stop-viewer", { full: false });
-    ok(/storage alarm/.test(await viewer.text(".stopped")) && !await viewer.tab.locator(".stopped a").count(), "everybody sees who stopped it and why, and only an operator the way on", await viewer.text(".stopped"));
+    ok(/storage alarm/.test(await viewer.text(".band")) && !await viewer.tab.locator(".band a").count(), "everybody sees who stopped it and why, and only an operator the way on", await viewer.text(".band"));
     ok(await total(p, "state=open") === before, "no finding was closed by it", before);
     // Nothing begins, whichever way somebody tries.
     await p.go("/scans/new"); await p.view("scan-new-stopped");
-    if (await p.tab.locator("main button:has-text('Start the scan')").count()) await p.press("Start the scan", { look: false });
+    ok(await p.tab.locator("main button.when-now").isDisabled(), "the button for a scan is grey");
     await p.go("/machines/" + state.web, { look: false });
     if (await p.tab.locator("main button:has-text('Check again')").count()) await p.press("Check again", { look: false });
     await sleep(1500);
@@ -149,18 +149,18 @@ const steps = {
     await lab.again();
     await until("the console", 60, () => fetchable(p));
     await p.go("/findings");
-    ok(/storage alarm/.test(await p.text(".stopped")), "it holds after a restart", await p.text(".stopped"));
+    ok(/storage alarm/.test(await p.text(".band")), "it holds after a restart", await p.text(".band"));
     await p.go("/scans/" + scan); await p.view("stop-scan");
     ok(/stopped|cancelled|not checked/i.test(await p.text()), "the page of the scan says that it was stopped", (await p.text()).slice(0, 500));
-    await p.click(".stopped a");
+    await p.click(".band a");
     await p.press("Go on");
-    ok(!await p.tab.locator(".stopped").count(), "it goes on", p.tab.url());
+    ok(!await p.tab.locator(".band").count(), "it goes on", p.tab.url());
     await p.view("stop-lifted");
     ok(contacts(machines) === 0, "nothing begins by itself", contacts(machines));
     await p.go("/scans/" + scan);
-    await p.click('main button:has-text("Scan the "), main button:has-text("Scan these"), main button:has-text("again")');
+    await p.click('main form:has(input[value="rest"]) button');
     const rest = last(p.tab.url());
-    await until("the end of the rest", 300, async () => { await p.go("/scans/" + rest, { look: false }); return !await p.tab.locator("main button:has-text('Cancel the scan')").count(); });
+    await until("the end of the rest", 300, async () => { await p.go("/scans/" + rest, { look: false }); return !await p.tab.locator("main .run").count(); });
     await p.go("/scans/" + rest); await p.view("stop-rest");
     await p.go("/machines?checked=false");
     ok(await shown(p) === 3, "one button has read the others", await shown(p));

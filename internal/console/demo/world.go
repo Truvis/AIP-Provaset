@@ -85,6 +85,7 @@ type World struct {
 
 	exceptions   []*exception
 	scans        []*scan
+	changed      map[string][]core.ScanThing // what each scan changed, by its id
 	schedules    []core.Schedule
 	policies     []core.TargetPolicy // the newest first
 	filters      []core.SavedFilter
@@ -98,6 +99,7 @@ type World struct {
 	baskets      map[string][]core.BasketItem // by the id of a user
 	pictures     map[string][]byte            // logos of single reports
 	reporting    core.ReportSettings
+	drawn        sync.Map // what report_files.go has read and drawn for a report, by its id
 	users        []*user
 	sessions     map[string]*session
 	tokens       []core.APIToken

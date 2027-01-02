@@ -86,10 +86,10 @@ func (s *Server) settingMarks(ctx context.Context, r *Request, state *core.DataS
 
 // sinceShort is a beginning in the narrow list: the time of today, or the day.
 func sinceShort(now, t time.Time) string {
-	if days(now, t) == 0 {
-		return t.UTC().Format("15:04") + " UTC"
+	if daysFrom(now, t) == 0 {
+		return clockOf(now, t, "15:04")
 	}
-	return day(now, t)
+	return dayAndMonth(now, t)
 }
 
 // failingTargets names the destinations that do not take messages now, and says since when the

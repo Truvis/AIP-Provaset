@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -329,6 +330,55 @@ func unitName(name, program string) string {
 // It comes from a machine.
 func UnitOK(name string) bool {
 	return packageName(name) && strings.HasSuffix(name, ".service")
+}
+
+// RestartPlan says how programs start again after an update.
+type RestartPlan struct {
+	// Units are what one "systemctl restart" takes: names, and quoted patterns for a service
+	// with several instances.
+	Units []string
+	// Machine are programs that are left to a restart of the machine, because a restart while
+	// it runs does harm: the bus that everything talks over, the network, the logins, the
+	// containers. Loose are those of which no service is known that starts them.
+	Machine, Loose []string
+}
+
+// notWhileItRuns are services that are left to a restart of the machine. Every administrator of
+// Debian knows the list: needrestart leaves the same ones alone.
+var notWhileItRuns = regexp.MustCompile(`^(?:dbus|dbus-broker|elogind|systemd-logind|systemd-networkd|network|networking|NetworkManager|ModemManager|wpa_supplicant|openvpn.*|wg-quick|strongswan.*|ipsec|bird|frr|quagga|` +
+	`gdm[0-9]*|kdm|sddm|lightdm|xdm|lxdm|display-manager|getty|serial-getty|console-getty|container-getty|user|emergency|rescue|docker|libvirt.*|virt[a-z]+d|xendomains|lxcfs)$`)
+
+// PlanRestart sorts programs into what a command can restart and what waits for the machine.
+func PlanRestart(programs []RestartProgram) RestartPlan {
+	var out RestartPlan
+	add := func(to *[]string, name string) {
+		if !slices.Contains(*to, name) {
+			*to = append(*to, name)
+		}
+	}
+	for _, p := range programs {
+		name, _ := strings.CutSuffix(p.Unit, ".service")
+		base, _, instances := strings.Cut(name, "@")
+		switch {
+		case notWhileItRuns.MatchString(base), p.Unit == "" && (p.Name == "systemd" || p.Name == "init"):
+			add(&out.Machine, p.Name)
+		case name == p.Unit || !packageName(base):
+			add(&out.Loose, p.Name)
+		case instances: // which ones there are stays on the machine
+			add(&out.Units, "'"+base+"@*.service'")
+		default:
+			add(&out.Units, p.Unit)
+		}
+	}
+	return out
+}
+
+// Command restarts the units, "" when there are none.
+func (p RestartPlan) Command() string {
+	if len(p.Units) == 0 {
+		return ""
+	}
+	return "sudo systemctl restart " + strings.Join(p.Units, " ")
 }
 
 // addProgram takes in a place that runs a program.

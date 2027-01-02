@@ -58,8 +58,11 @@ func TestAddMachine(t *testing.T) {
 		t.Errorf("a key that nobody saw was confirmed: %d", a.Status)
 	}
 	v.get("/machines/new?machine="+id+"&step=identity&again=1").has(t, 200, "ssh-keygen -l", "Compare")
-	// The same key: the check of the login begins at once.
-	a := v.post(to, with("line", "256 "+shown+" root@web-05 (ED25519)")).has(t, 200, "Check and scan", "Login", "Software", "What runs", "Settings", "Checking")
+	// The command prints the key of the kind that was shown. Who prints all three pastes them into
+	// one field, which makes spaces of the line breaks: the right one is among them.
+	seen.has(t, 200, "ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub")
+	other := "SHA256:" + strings.Repeat("A", 43)
+	a := v.post(to, with("line", "256 "+other+" root@web-05 (ECDSA) 256 "+shown+" root@web-05 (ED25519) 3072 "+other+" root@web-05 (RSA)")).has(t, 200, "Check and scan", "Login", "Software", "What runs", "Settings", "Checking")
 	v.checkPage(a)
 	if a.hasNot(t, "ssh-keygen", "sudo useradd"); !strings.Contains(a.Body, "data-follow") {
 		t.Error("the page does not follow the check")
@@ -92,7 +95,7 @@ func TestAddMachineRefused(t *testing.T) {
 	// A machine that does not answer: what to look at, and the command for it.
 	silent := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {demo.Silent}, "mname": {"edge-lb-09"}})
 	id := idIn(t, silent)
-	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, demo.Silent, "ss -lntp", "Try again", "Change the port", "A firewall stands between them", "10.5.0.8")
+	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, demo.Silent, "ss -lntp", "Try again", "Change the address", "A firewall stands between them", "10.5.0.8")
 	v.checkPage(no)
 }
 
@@ -155,7 +158,9 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "Run this on db-replica-04", "sudo useradd")
 
 	v, id = add(demo.Refusing)
-	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "The login was refused", "This puts the key on the machine again", "authorized_keys", "journalctl", "Use another login", "Check again").has(t, 200, "It still does not work"))
+	no := v.get("/machines/new?machine="+id).has(t, 200, "The login was refused", "sudo useradd", "authorized_keys", "journalctl", "Use another login", "Check again", "It still does not work")
+	v.checkPage(no)
+	no.hasNot(t, "This puts the key on the machine again")
 }
 
 // Each thing that can go wrong has a clear sentence, and what repairs it.
@@ -282,6 +287,18 @@ func TestScriptWithoutTheAddress(t *testing.T) {
 	v.checkPage(a)
 }
 
+// A machine with Windows needs the script with the address of the console, and never the file for Linux.
+func TestImportWindows(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	form := url.Values{"lines": {"name,address,credential,system\npc-20,10.20.1.40,fleet,windows\n"}, "dkey": {"none"}}
+	kept := fieldsOn(v.post("/machines/import", form).has(t, 200, "Add 1 machine", "pc-20"), "/machines/import")
+	kept.Set("lines", form.Get("lines"))
+	kept.Set("do", "store")
+	a := v.post("/machines/import", kept).has(t, 200, "1 machine has Windows. The page of each one has its script.")
+	a.hasNot(t, "pc-20")
+	v.checkPage(a)
+}
+
 // The list of many: every line says what happens to it, those with a problem stand first, and
 // nothing is stored before somebody says so.
 func TestImportMachines(t *testing.T) {
@@ -305,17 +322,35 @@ func TestImportMachines(t *testing.T) {
 	kept.Set("do", "store")
 	v.post("/machines/import", with(kept, "expect", "9")).has(t, 400, "Nothing was stored.")
 	v.get("/machines").has(t, 200, "41 machines")
-	v.post("/machines/import", kept).has(t, 200, "2 machines were added", "Host keys")
+	// Nobody has run anything on them yet: that comes first, with one file for all of them.
+	next := v.post("/machines/import", kept).has(t, 200, "2 machines were added", "1 machine has no login yet", "User provaset, login fleet", "provaset-login.sh", "sudo sh provaset-login.sh")
+	next.href(t, "/settings/logins/host-keys")
+	v.checkPage(next)
+	file = v.get(next.href(t, "/machines/import/login/file?")).Body
+	for _, part := range []string{"#!/bin/sh", "useradd ", "adduser ", "restrict ssh-ed25519 ", "restorecon"} {
+		if !strings.Contains(file, part) {
+			t.Errorf("the file has no %q:\n%s", part, file)
+		}
+	}
 	v.get("/machines").has(t, 200, "43 machines")
 	v.post("/machines/import", url.Values{}).has(t, 400, "Choose a file, or paste the lines.")
-	for _, other := range []string{"hostname;ip\nx;y\n", "Host,IP,Team\nweb-05,10.20.1.15,Web\n"} { // no machine with the name "Host"
-		v.post("/machines/import", url.Values{"lines": {other}}).has(t, 400, "The first line has to name the columns")
+	// A problem with the list stands at the field that it came from.
+	a = v.post("/machines/import", url.Values{"lines": {"name;port\nx;22\n"}}).has(t, 400, "No column has the address")
+	if !strings.Contains(a.Body, `id="lines-err"`) || strings.Contains(a.Body, `id="csv-err"`) {
+		t.Error("the problem does not stand at the lines that were pasted")
 	}
+	v.checkPage(a)
 	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner,importance,internet,system\r\n" {
 		t.Errorf("the template is %q", a.Body)
 	}
 	// Lines without a first one that names the columns, as the page shows them.
-	v.post("/machines/import", url.Values{"lines": {"shop-03,10.20.0.73,Web,shop\nshop-04,nowhere at all,Web,shop"}, "dkey": {"none"}}).has(t, 200, "Add 1 machine", "2 lines, 1 is left out", "shop-03", "Line 2:")
+	v.post("/machines/import", url.Values{"lines": {"shop-03,10.20.0.73,Web,shop\nshop-04,nowhere at all,Web,shop\nshop-05,,Web,shop"}, "dkey": {"none"}}).has(t, 200, "Add 1 machine", "3 lines, 2 are left out", "shop-03", "Line 2:", "NoneWebLine 3:")
+	// The numbers are those of the lines that were pasted, on the page and in the file.
+	twice := url.Values{"lines": {"shop-10,10.20.99.110,Web,shop\nshop-11,8.8.8.8,Web,shop\nshop-12,10.20.99.110,Web,\"shop, internet\""}, "dkey": {"none"}}
+	v.post("/machines/import", twice).has(t, 200, "Add 1 machine", "Line 2: It is in no network that Provaset may scan.", "Line 3: Line 1 has the same address.", "Which networks Provaset may scan", "may only reach 10.0.0.0/8")
+	if bad := v.post("/machines/import", with(twice, "do", "problems")); !strings.Contains(bad.Body, "\n2,shop-11,") || !strings.Contains(bad.Body, "\n3,shop-12,") {
+		t.Errorf("the file with the problems: %s", bad.Body)
+	}
 	// More lines than the page shows: it names how many there are, and stores all of them.
 	var many strings.Builder
 	for i := range importRows + 30 {
@@ -348,8 +383,13 @@ func TestChangeAndRemoveMachine(t *testing.T) {
 	nobody["muser"] = []string{""}
 	v.post(at, nobody).has(t, 400, "Nothing was saved.")
 	v.post(at, with(form, "muser", "scan", "mport", "2222")).has(t, 200, "Saved. Check the login now", "Check the login", "10.20.1.11:2222")
+	// A machine that has moved stays the same one, with its history.
+	v.post(at, with(form, "muser", "scan", "mport", "2222", "maddr", "10.20.1.400")).has(t, 400, "Nothing was saved.", "This is no IP address and no name.")
+	form = fieldsOn(v.get(at+"/edit"), at)
+	v.post(at, with(form, "maddr", "10.20.1.99")).has(t, 200, "Saved. Check the login now", "10.20.1.99:2222")
+	v.get(at+"/history").has(t, 200, "Nightly scan", "Address: scan@10.20.1.99:2222")
 
-	v.checkPage(v.get(at+"/remove").has(t, 200, "Remove web-one", "Reports that exist stay.", "Nothing of it counts as fixed.", "sudo userdel"))
+	v.checkPage(v.get(at+"/remove").has(t, 200, "Remove web-one", "gone at once, and this cannot be taken back.", "Reports that exist stay.", "Nothing of it counts as fixed.", "sudo userdel"))
 	v.post(at+"/delete", url.Values{"why": {""}}).has(t, 400, "Error:")
 	v.post(at+"/delete", url.Values{"why": {"Gone"}}).has(t, 200, "40 machines", "web-one is removed")
 	v.get(at).has(t, 404)
@@ -380,9 +420,13 @@ func TestChangeMany(t *testing.T) {
 	if now.Enabled || !slices.Contains(now.Tags, "shop") || now.Owner != was.Owner || now.CredentialID != was.CredentialID || now.Importance != was.Importance || now.Internet != was.Internet {
 		t.Errorf("before %+v\nafter %+v", was, now)
 	}
-	nobody := with(form)
-	nobody["mowner"] = []string{""}
-	v.post("/machines/change", nobody).has(t, 200, "2 machines changed")
+	// An owner that nobody has used yet, one that is taken away, and not both at once.
+	v.post("/machines/change", with(form, "mowner", "Night shift")).has(t, 200, "2 machines changed")
+	if now = get(ids[1]); now.Owner != "Night shift" {
+		t.Errorf("the owner is %q", now.Owner)
+	}
+	v.checkPage(v.post("/machines/change", with(form, "mowner", "Web", "noowner", "yes")).has(t, 400, "Name an owner or take it away, not both."))
+	v.post("/machines/change", with(form, "noowner", "yes")).has(t, 200, "2 machines changed")
 	if now = get(ids[1]); now.Owner != "" {
 		t.Errorf("the owner is %q", now.Owner)
 	}

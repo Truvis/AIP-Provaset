@@ -31,7 +31,7 @@ func TestParse(t *testing.T) {
 	if !reflect.DeepEqual(f.Values, want) {
 		t.Errorf("got  %v\nwant %v", f.Values, want)
 	}
-	if len(f.Buttons) != 2 || f.Buttons[0] != (Button{"do", "save", "", "Save it"}) || f.Buttons[1].Action != "/machines/1/delete" {
+	if len(f.Buttons) != 2 || f.Buttons[0] != (Button{"do", "save", "", "Save it", ""}) || f.Buttons[1].Action != "/machines/1/delete" {
 		t.Errorf("%+v", f.Buttons)
 	}
 	if err := f.Fill(url.Values{"kind": {"a"}, "off": {"1"}, "on": {}, "do": {"save"}, "one": {"k1"}}); err != nil {

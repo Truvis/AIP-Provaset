@@ -44,7 +44,7 @@ const backupDays = 7
 
 func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	ctx, p := r.Context(), r.Principal
-	page := aboutPage{Health: []healthRow{{Name: brand.Name, Text: brand.Build()}, {Name: "Runs since", Text: sentence(momentUTC(r.Now, s.started))}}}
+	page := aboutPage{Health: []healthRow{{Name: brand.Name, Text: brand.Build()}, {Name: "Runs since", Text: sentence(momentIn(r.Now, s.started))}}}
 	add := func(name, text, sub, href string, good bool) {
 		page.Health = append(page.Health, healthRow{Name: name, Text: text, Sub: sub, Href: href, Bad: !good})
 	}
@@ -54,7 +54,7 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	}
 	switch c := state.Clock; {
 	case c.Now.IsZero():
-		add("Clock", "Right", r.Now.UTC().Format("15:04")+" UTC", "", true)
+		add("Clock", "Right", clockOf(r.Now, r.Now, "15:04"), "", true)
 	case c.Jump:
 		add("Clock", "Went on by "+age(c.Now, c.Other)+" while nothing ran", "", "", false)
 	default:
@@ -88,7 +88,7 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		c := newCommand("scripts/backup-console.sh")
 		page.Health[len(page.Health)-1].Command = &c
 	} else {
-		add("Last backup", sentence(momentUTC(r.Now, at)), fileSize(self.BackupSize), "", days(at, r.Now) <= backupDays)
+		add("Last backup", sentence(momentIn(r.Now, at)), fileSize(self.BackupSize), "", days(at, r.Now) <= backupDays)
 	}
 	content, err := s.opts.Services.Content.Status(ctx, p)
 	if err != nil {
@@ -125,7 +125,7 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	if len(failing) > 0 {
-		add("Messages", "Refused since "+momentUTC(r.Now, since), someNames(failing, 3), "/settings/notifications", false)
+		add("Messages", "Refused since "+momentIn(r.Now, since), someNames(failing, 3), "/settings/notifications", false)
 	}
 
 	for _, x := range []struct {
@@ -145,7 +145,7 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		page.Kept = append(page.Kept, row)
 	}
 	if self.Data != nil {
-		page.Measured = "Measured " + momentUTC(r.Now, self.Data.At)
+		page.Measured = "Measured " + momentIn(r.Now, self.Data.At)
 	}
 	for _, f := range content.Feeds {
 		if feedGives(f) != "" { // the lists about attacks follow, with what their licences ask to show

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -174,7 +173,8 @@ func TestStopAndSchedules(t *testing.T) {
 	}
 	x, err = s.Get(bg, operator, x.ID)
 	no(t, err)
-	if !strings.Contains(x.SkipReason, "Everything is stopped since 20 December 2026, 12:00 UTC by") || !strings.Contains(x.SkipReason, "storage alarm") || !x.LastRunAt.IsZero() || !x.NextRunAt.Equal(at(t, "2026-12-22T01:30:00Z")) {
+	// It is read after the stop too, so it says what was.
+	if x.SkipReason != "All scans were stopped." || !x.SkippedAt.Equal(b.time()) || !x.LastRunAt.IsZero() || !x.NextRunAt.Equal(at(t, "2026-12-22T01:30:00Z")) {
 		t.Errorf("the plan: %+v", x)
 	}
 	if _, err := s.RunNow(bg, operator, x.ID); !errors.Is(err, core.ErrStopped) {

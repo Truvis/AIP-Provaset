@@ -24,16 +24,27 @@ type machineListPage struct {
 	Total   int
 	Nothing string // clears the filter that leaves nothing
 	Foot    PageOf
+	// All changes every machine that the filter leaves, when they are more than one page. List is
+	// the filter, so that a change comes back to it.
+	All  *Link
+	List string
+	// Waits is true when a row has something that waits for its maker.
+	Waits bool
+	// Behind leads to the machines that were not read, when they stand behind the others.
+	Behind []Link
 	// Pick is true for who may change machines. One is true while there is a single machine.
 	Pick, One bool
 }
+
+// Link is a text that leads somewhere.
+type Link struct{ Text, Href string }
 
 // machineLine is a row.
 type machineLine struct {
 	ID, Name, Href, Icon    string
 	Address, System, Owner  string
 	Scale                   Scale
-	Pill, Pill2             string // not scanned, not compared, paused
+	Pill                    string // not scanned, not compared, paused
 	Scanned, Why, Gap       string
 	Waiting                 int
 	HasNumbers, Repair, Old bool
@@ -120,6 +131,21 @@ func (s *Server) machineList(w http.ResponseWriter, r *Request) error {
 	page.Filters = machineFilters(here, list)
 	for _, m := range list.Items {
 		page.Rows = append(page.Rows, newMachineLine(r.Now, m, page.Pick))
+		page.Waits = page.Waits || m.Waiting > 0
+	}
+	if list.UnreadLast && list.Page == 1 {
+		for _, x := range []struct {
+			st        core.MachineStanding
+			one, many string
+		}{{core.StandingNotScanned, "1 machine was not scanned", "%s machines were not scanned"}, {core.StandingNotCompared, "1 could not be compared", "%s could not be compared"}} {
+			if n := list.Standings[x.st]; n > 0 {
+				page.Behind = append(page.Behind, Link{plural(n, x.one, x.many), here.with("st", string(x.st))})
+			}
+		}
+	}
+	page.List = q.Encode()
+	if page.Pick && list.Total > core.MachinePageSize && list.Total <= core.MaxSelection {
+		page.All = &Link{"Edit all " + num(list.Total), address("/machines/change", url.Values{"list": {page.List}, "all": {"yes"}})}
 	}
 	if list.Total > core.MachinePageSize {
 		page.Foot = here.pageOf(list.Page, core.MachinePageSize, len(list.Items), list.Total)
@@ -234,26 +260,26 @@ func machineFilterText(name, v string) string {
 
 func newMachineLine(now time.Time, m core.MachineRow, operator bool) machineLine {
 	x := machineLine{ID: m.ID, Name: core.Visible(m.Name, core.MaxMachineName), Href: machineHref(m.ID), Icon: machineIcon(m.Kind, m.OS), Address: core.Visible(m.Address(), 120), System: systemWord(m.Machine), Owner: core.Visible(m.Owner, 60),
-		Scale: newScale(m.Severities, ""), Waiting: m.Waiting, HasNumbers: !m.LastGoodScanAt.IsZero(), Scanned: dayTime(now, m.LastGoodScanAt)}
+		Scale: newScale(m.Severities, ""), Waiting: m.Waiting, HasNumbers: hasNumbers(m.Machine, m.Standing, m.MachineVulns), Scanned: dayTime(now, m.LastGoodScanAt)}
+	x.Scale.Waiting = m.Waiting
 	switch m.Standing {
 	case core.StandingNotScanned:
 		// What an older scan has found is still there, and it is not the whole story.
-		x.Pill, x.Old, x.HasNumbers = standingWords[m.Standing], true, m.Severities.Total()+m.Waiting > 0
+		x.Pill, x.Old = standingWords[m.Standing], true
 		switch x.Why = lastWords[m.Trouble]; {
 		case m.Trouble == core.TroubleOutdated && core.InFuture(m.LastGoodScanAt, now):
 			x.Why = "Time not known"
 		case m.Trouble == core.TroubleOutdated:
-			x.Why = "Last on " + dueDay(now, m.LastGoodScanAt)
+			x.Why = "Last on " + dayIn(now, m.LastGoodScanAt)
 		case keyDecided(m.Machine, m.Trouble):
 			x.Why = "Key confirmed"
 		}
 	case core.StandingNotCompared:
-		x.Pill, x.Why, x.HasNumbers = standingWords[m.Standing], core.VersionStateLabel(m.VersionState), m.Severities.Total()+m.Waiting > 0
+		x.Pill, x.Why = standingWords[m.Standing], core.VersionStateLabel(m.VersionState)
 		x.Old = x.HasNumbers // single detections found something, and what else is there nobody knows
 	case core.StandingPaused:
-		x.Pill2, x.Old = standingWords[m.Standing], true
-		if m.LastGoodScanAt.IsZero() {
-			x.Pill, x.Pill2, x.Scanned = "Paused", "", "Never"
+		if x.Pill, x.Old, x.Scanned = standingWords[m.Standing], true, "Last scan "+dayTime(now, m.LastGoodScanAt); m.LastGoodScanAt.IsZero() {
+			x.Scanned = "Never scanned"
 		}
 	}
 	if x.HasNumbers && !x.Old {
@@ -298,6 +324,8 @@ func shortOS(name string) string {
 // the most important one. "" when everything was compared.
 func machineGap(m core.Machine) string {
 	switch c := m.Containers; {
+	case len(m.OldPrograms) > 0: // what a scan calls repaired does not run yet
+		return "Restart needed"
 	case m.VersionState == core.VersionPartial, m.VersionState == core.VersionUndecided:
 		return "Compared in part"
 	case m.EndOfSupport != "":
@@ -306,8 +334,6 @@ func machineGap(m core.Machine) string {
 		return count(c.Count, "container", "containers") + " not scanned"
 	case c.Open():
 		return "Containers not known"
-	case len(m.OldPrograms) > 0:
-		return "Restart needed"
 	}
 	return ""
 }

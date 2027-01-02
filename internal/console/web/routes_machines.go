@@ -11,7 +11,9 @@ func (s *Server) machineRoutes() []Route {
 		{Method: get, Pattern: "/machines/import", Access: operator, Handler: s.machineImport},
 		{Method: post, Pattern: "/machines/import", Access: operator, MaxBody: ImportMaxBody, Handler: s.machineImportPost},
 		{Method: get, Pattern: "/machines/import/template", Access: operator, Handler: s.importTemplate}, // an empty file with the columns
-		{Method: get, Pattern: "/machines/change", Access: operator, Handler: s.machineMany},             // ?machine= for each one
+		{Method: get, Pattern: "/machines/import/login", Access: operator, Handler: s.importLogin},       // the commands for all that nobody has let in
+		{Method: get, Pattern: "/machines/import/login/file", Access: operator, Handler: s.importLoginFile},
+		{Method: get, Pattern: "/machines/change", Access: operator, Handler: s.machineMany}, // ?machine= for each one
 		{Method: post, Pattern: "/machines/change", Access: operator, Handler: s.machineChange},
 		{Method: get, Pattern: scriptHref, Access: operator, Handler: s.windowsScript}, // sets up a Windows machine
 		{Method: get, Pattern: "/machines/{id}", Access: viewer, Handler: s.machineShow},

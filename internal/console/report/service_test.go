@@ -433,7 +433,7 @@ func TestOneReportPerOwner(t *testing.T) {
 			}
 		}
 	}
-	if !seen[team] || !seen["Web"] || seen[""] {
+	if !seen[team] || !seen["Web"] || !seen[""] {
 		t.Errorf("reports for %v", seen)
 	}
 	// A report about a period knows owners too.
@@ -454,14 +454,8 @@ func TestOneReportPerOwner(t *testing.T) {
 		}
 	}
 	all := b.document(t, b.make(t, core.ReportDefinition{Type: core.ReportTechnical, Formats: []core.ReportFormat{core.FormatJSON}}))
-	nobody := 0
-	for _, f := range all.FindingList {
-		if f.Owner == "" {
-			nobody++
-		}
-	}
-	if total+nobody != len(all.FindingList) {
-		t.Errorf("%d findings in the reports of owners and %d of nobody, %d in all", total, nobody, len(all.FindingList))
+	if total != len(all.FindingList) { // the last report has what nobody owns
+		t.Errorf("%d findings in the reports, %d in all", total, len(all.FindingList))
 	}
 }
 

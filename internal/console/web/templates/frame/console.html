@@ -17,7 +17,7 @@
 {{if .Frame}}{{range .Frame.Bands}}{{template "band" .}}
 {{end}}<div class="frame">{{template "side" .}}
 <div class="col-m">{{template "topbar" .}}
-<main class="page" id="main" tabindex="-1">{{if not .Old}}{{template "done" .Flash}}{{end}}{{if .Frame.Pages}}{{template "settings" .}}{{else}}{{template "inside" .}}{{end}}</main></div></div>
+<main class="page" id="main" tabindex="-1">{{if .AskZone}}<span data-zone hidden></span>{{end}}{{if not .Old}}{{template "done" .Flash}}{{end}}{{if .Frame.Pages}}{{template "settings" .}}{{else}}{{template "inside" .}}{{end}}</main></div></div>
 {{else}}<main class="gate-m" id="main" tabindex="-1"><span class="logo">{{template "logo"}}<span>{{.Product}}</span></span>
 <section class="card gbox">{{if not .Old}}{{template "done" .Flash}}{{end}}{{template "inside" .}}</section>{{template "below" .}}{{with .Sample}}<p class="gfoot">{{.}}</p>{{end}}</main>
 {{end}}</body>

@@ -234,17 +234,6 @@ func newWeek(from time.Time, runs []time.Time) Week {
 	return w
 }
 
-// NextRun is a run of a schedule in its own time zone and in UTC.
-type NextRun struct{ Local, UTC string }
-
-func nextRuns(zone *time.Location, runs []time.Time) []NextRun {
-	out := make([]NextRun, len(runs))
-	for i, r := range runs {
-		out[i] = NextRun{r.In(zone).Format("Monday, 2 January, 15:04"), r.UTC().Format("15:04")}
-	}
-	return out
-}
-
 // Pills are a short choice in one line. An item with a Text shows that and says
 // its Head to a reader: "Mon" for Monday.
 type Pills struct {
@@ -270,27 +259,6 @@ type Question struct {
 	ID, Text, Hint string
 	Answer         string // "yes", "no" or ""
 	Note, Error    string
-}
-
-// Chapter is one section in a table of contents.
-type Chapter struct{ Text, Size string }
-
-// Leaf is a small first page of a report: the brand, the title and what is in
-// it.
-type Leaf struct {
-	Head, Title string
-	Chapters    []Chapter
-}
-
-// Section is one section of a report in the form that orders them.
-type Section struct {
-	Value, Text, Sub string
-	On, Fixed        bool
-	First, Last      bool // it cannot go up, or down
-	// Columns are those of the list that the section has, ColumnsOn how many
-	// of them are chosen.
-	Columns   []Option
-	ColumnsOn int
 }
 
 // Swatch is a colour of a brand. It goes into the attribute of a drawing,

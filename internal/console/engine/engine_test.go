@@ -229,7 +229,7 @@ func TestReport(t *testing.T) {
 	b.host(ms[2], fails("no route <to> \"host\" & \u2028"))
 	s := b.scan(ms...)
 	var out bytes.Buffer
-	no(t, b.scans.Report(bg, viewer, s.ID, &out))
+	no(t, b.scans.Report(bg, operator, s.ID, &out))
 	if errs := schema.Validate(schema.ReportID, out.Bytes()); errs != nil {
 		t.Fatalf("the report breaks its schema: %v", errs)
 	}
@@ -755,7 +755,7 @@ func TestStaleContent(t *testing.T) {
 	})
 	s := b.scan(m, last)
 	var out bytes.Buffer
-	no(t, b.scans.Report(bg, viewer, s.ID, &out))
+	no(t, b.scans.Report(bg, operator, s.ID, &out))
 	if !s.Strict || !s.ContentStale || !strings.Contains(out.String(), `"stale":true`) || !strings.Contains(out.String(), `"strict":true`) {
 		t.Errorf("the content ran out during the scan: %+v", s)
 	}
@@ -1295,7 +1295,7 @@ func TestSwitchedOffInTheQueue(t *testing.T) {
 	if !slices.Equal(scanned, []string{first.Target, last.Target}) {
 		t.Errorf("these machines were contacted: %v", scanned)
 	}
-	if x := b.targets(s.ID)[1]; x.State != core.TargetCancelled || x.Error != "The machine was switched off before its turn." {
+	if x := b.targets(s.ID)[1]; x.State != core.TargetCancelled || x.Error != "The machine was paused before its turn." {
 		t.Errorf("its line in the scan: %+v", x)
 	}
 	if m := b.read(off); m.LastError != "" || !m.LastGoodScanAt.IsZero() {

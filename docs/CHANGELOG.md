@@ -18,8 +18,13 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **Logs:** what each scan did on each machine, and the page "Why does this machine not have it" with ten fixed answers. Five of them say that nobody knows.
 - **Attacks:** what public sources say about each flaw. Links to threat reports stand only where a report proves an attack through exactly this flaw. No page says "not exploited".
 - **Reports** that you put together yourself, as Word, slides and Markdown too, with a basket, and a short report about one flaw.
+- **One report for each owner** makes one more about the machines without an owner. Before, these were in no report. An admin chooses the paper of all reports, A4 or Letter, and a program that names a paper itself still gets it.
+- **The list of machines as a file** has the account of the login for operators and admins alone. Viewers get the address without it.
 - **Which service has to restart** after an update, when a scan saw it run, and what listens and runs on a machine with the findings of its packages.
 - **What a scan changed:** the machines that could not be read and had something exposed before, filters and an export of the machines of a scan, and for each detection the machines with another answer and how long it took.
+- **Scans on one page:** what runs on top, then plans and what is done. One form scans now, once at a later time, or again and again. It starts with the gentle speed, which rests longer after each command over SSH. One machine can be taken out of a scan that runs. Times are those of the browser, on every page that shows a scan.
+- **Fixed is what somebody has repaired.** When only the content says that a machine does not have a flaw any more, the scan calls it "Ruled out". An update that is installed counts as fixed although another flaw of the same program still waits for its maker.
+- **For scripts that use the API:** a scan and a schedule have `care`, a schedule can have the cadence `once`, a scan has `things` with what is new and fixed, `GET /scans/{id}/news` lists them, and `POST /scans/{id}/targets/{n}/cancel` takes one machine out. `machines_compared` of a scan says on how many machines somebody has looked: without one, the zeros in `things` mean nothing. `ruled_out` stands beside `new` and `fixed`. `GET /scans?not_all=true` lists the scans that did not read every machine.
 - **Evidence as a file** for a finding: what was read, the rule, the sources with their digests, the day and the content.
 - **For the audit** a choice of the quarter, with machines and findings month by month. All four figures of the management say what they were 30 days ago. The one about late findings begins with the first day after this update.
 - **A search of a network names what it finds** also on a machine that was set up with `scripts/install.sh`. The rules for that were missing there. Run `scripts/update-content.sh` once.
@@ -52,7 +57,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **The console keeps what runs on a machine and what is installed there**, with versions, and what changed since the scan before. Pages and the API can show it (`/api/v1/to-fix`, `/api/v1/machines/{id}/contents`). Before the first scan with this version everything is "not known".
 - **A report has the version 1.6**, and the content has two new kinds of files: one about the parts of the kernel, 0.3 MB, and one for each release about what its flaws take, 0.1 MB (index version 1.6). Content without them works: the flaws are then "Not checked" or "Only if". Debian 13 is the first release that has the second one.
 - **A scan sends more short commands** to a machine: 79 in place of 63 to a small one, and about 50 more for what runs, for what starts programs and for the parts of the kernel. On a Debian 13 with 364 packages and a kernel with open flaws that was 323 commands and 3.9 MB for the whole scan.
-- **The database** gets the migrations 11 and 12. It grows by about 8 in 100.
+- **The database** gets the migrations 8 and 11 to 13. It grows by about 8 in 100.
 
 ### What changes for you after this update
 
@@ -66,7 +71,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 ### Before you update
 
 - **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. All of them need engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
-- **The database of version 1** is brought to the new version at the first start (migrations 2 to 7 and 10 to 12, 8 and 9 are free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 13, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
 - **A database from a development build** of before version 1 is refused, as by 0.4.0.
 
 ### For programs that read the reports and the API
@@ -78,6 +83,9 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - `attacks` and `restart` of an update, `attacks` of a task. `GET /api/v1/machines/{id}/services`, `/api/v1/detections/{id}/last-scan` and `/api/v1/findings/{id}/evidence` are new. The machines of a scan have filters, and `used_in_attacks` and `exposed_before` are missing where nobody has measured them.
 - `closed_before` ends a period of closed findings, `in_task` asks for findings in an open task, `scan` for the logs of one scan.
 - A change through the API carries no digests, so the last one wins there.
+- `GET /api/v1/scans/{id}/report` needs the role `operator`. Before, every role got it, with the names of files and settings that the log of the same scan keeps from a viewer. Give a token that fetches it this role.
+- The `id` of a machine in the targets of a scan is missing when the machine was deleted. Its name stays.
+- `skip_reason` of a schedule says what was: "All scans were stopped." and no longer the whole sentence of a stop that can be over.
 - `care` of an update says on how many of the machines of the list an open task takes care of it. `paused` of the state counts the machines that nobody scans: they are not in `machines` and not in `not_checked`. `proven` of a version of the content counts findings that were known before and that it has proven.
 - `attacks_missing` stands beside every number about attacks, in reports too. When it is set, a zero means "not known".
 - The days that are left and the days that a date is over are days of the calendar in the lists of reports, as on the pages. A number can be one higher than before.

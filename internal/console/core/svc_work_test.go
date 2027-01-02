@@ -37,7 +37,6 @@ func TestRolesOfTheServices(t *testing.T) {
 			"scan":     func(p core.Principal) error { _, err := scans.Get(bg, p, id); return err },
 			"targets":  func(p core.Principal) error { _, err := scans.Targets(bg, p, id, nil, page); return err },
 			"progress": func(p core.Principal) error { _, err := scans.Progress(bg, p, id); return err },
-			"report":   func(p core.Principal) error { return scans.Report(bg, p, id, io.Discard) },
 			"findings": func(p core.Principal) error {
 				_, err := findings.List(bg, p, core.FindingFilter{}, "", false, page)
 				return err
@@ -182,7 +181,7 @@ func TestStartScans(t *testing.T) {
 		"all and one":          {core.NewScan{All: true, MachineIDs: []string{db.ID}}, core.CodeInvalid, "not both"},
 		"nothing named":        {core.NewScan{}, core.CodeInvalid, "at least one"},
 		"a tag nobody has":     {core.NewScan{Tags: []string{"none"}}, core.CodeConflict, "no machine"},
-		"only one that is off": {core.NewScan{MachineIDs: []string{off.ID}}, core.CodeConflict, "old-01 is switched off"},
+		"only one that is off": {core.NewScan{MachineIDs: []string{off.ID}}, core.CodeConflict, "old-01 is paused"},
 		"one that is no more":  {core.NewScan{MachineIDs: []string{web2.ID, gone.ID}}, core.CodeNotFound, "machine"},
 		"one that never was":   {core.NewScan{MachineIDs: []string{web2.ID, core.NewID()}}, core.CodeNotFound, "machine"},
 		"another kind":         {core.NewScan{Kind: "deep", MachineIDs: []string{web2.ID}}, core.CodeInvalid, "kind"},
@@ -196,6 +195,43 @@ func TestStartScans(t *testing.T) {
 	}
 	if n := len(ask(b, func(r core.Reader) (core.List[core.Scan], error) { return r.Scans(bg, core.ScanFilter{}, core.Page{}) }).Items); n != 3 {
 		t.Errorf("there are %d scans, want 3", n)
+	}
+
+	// The same form sent twice is one scan. Another person, another level, other machines and a
+	// later press are another one, and so is everything that does not come from a form.
+	form := core.NewScan{MachineIDs: []string{web1.ID, db.ID}, Care: core.CareCareful, Once: true}
+	start := func(p core.Principal, in core.NewScan) string {
+		t.Helper()
+		x, err := s.Start(bg, p, in)
+		no(t, err)
+		return x.ID
+	}
+	first := start(operator, form)
+	turned := form
+	turned.MachineIDs = []string{db.ID, web1.ID}
+	if start(operator, form) != first || start(operator, turned) != first {
+		t.Error("the same form has made two scans")
+	}
+	everything := start(operator, core.NewScan{All: true, Care: core.CareCareful, Once: true})
+	if start(operator, core.NewScan{All: true, Care: core.CareCareful, Once: true}) != everything {
+		t.Error("the same form for all machines has made two scans")
+	}
+	level, other, plain := form, form, form
+	level.Care, other.MachineIDs, plain.Once = core.CareNormal, []string{web1.ID, web2.ID}, false
+	seen := map[string]bool{first: true, everything: true}
+	for name, x := range map[string]string{"another person": start(benchUser("nele", core.RoleOperator), form), "another level": start(operator, level), "another machine": start(operator, other), "the API": start(operator, plain)} {
+		if seen[x] {
+			t.Errorf("%s gets the scan of somebody else", name)
+		}
+		seen[x] = true
+	}
+	no(t, s.Cancel(bg, operator, first))
+	if start(operator, form) == first {
+		t.Error("a scan that was stopped is not started again")
+	}
+	b.wait(time.Minute)
+	if seen[start(operator, core.NewScan{All: true, Care: core.CareCareful, Once: true})] {
+		t.Error("a minute later it is the same form")
 	}
 }
 
@@ -472,7 +508,7 @@ func TestCheckAgain(t *testing.T) {
 		return errors.Join(err, tx.UpdateMachine(bg, m, operator.Actor(), b.now()))
 	})
 	_, err = s.CheckAgain(bg, operator, core.FindingSelection{IDs: []string{fs["CVE-1"].ID}})
-	wantError(t, err, core.CodeConflict, "switched off")
+	wantError(t, err, core.CodeConflict, "paused or deleted")
 }
 
 func TestExport(t *testing.T) {

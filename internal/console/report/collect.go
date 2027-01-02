@@ -36,6 +36,10 @@ type input struct {
 	plan    string // name of the plan
 	content contentState
 	compare model.CompareFunc
+	// pastWeeks is the trend of the dashboard, for the types that count things to fix. quick is set
+	// for a preview: it reads as many rows as it can show.
+	pastWeeks []core.VulnWeek
+	quick     int
 	// maxFindings is MaxFindings outside of tests.
 	maxFindings int
 	// summed is set when there are more findings than that: the ones that are
@@ -169,17 +173,32 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 	}
 	c.doc = &frozen.Document{
 		Format: frozen.Format, Program: brand.Full(), ID: in.report.ID, Type: c.def.Type, Title: c.def.Title, Intro: c.def.Intro, Handling: c.def.Handling,
-		Owner: in.report.Owner, Sections: sectionsOf(c.def), Columns: c.def.Columns, Zone: zone, PageSize: size, AsOf: c.now,
-		Brand: frozen.Brand{Name: in.brand.Name, PreparedFor: in.brand.PreparedFor, PreparedBy: in.brand.PreparedBy, Contact: in.brand.Contact, Footer: in.brand.Footer,
-			Accent: in.brand.Accent, HideProduct: in.brand.HideProduct, LogoType: in.brand.LogoType, Logo: in.logo},
+		Owner: in.report.Owner, NoOwner: in.report.Definition.PerOwner && in.report.Owner == "", Sections: sectionsOf(c.def), Columns: c.def.Columns, Zone: zone, PageSize: size, AsOf: c.now,
+		Brand:       frozenBrand(in.brand, in.logo),
 		Made:        frozen.Made{Trigger: in.report.Trigger, Plan: in.plan, By: in.report.RequestedBy.Public()},
 		Scope:       frozen.Scope{Tags: c.def.Scope.Tags, Owners: c.def.Scope.Owners, Verdicts: c.def.Verdicts, Priorities: c.def.Priorities, KEVOnly: c.def.KEVOnly},
 		MachineList: []frozen.Machine{}, CoverNote: c.def.CoverNote, Items: c.def.Items,
 	}
 	if c.doc.Handling == "" {
 		c.doc.Handling = DefaultHandling
+		if c.def.Type.Counted() {
+			settings, err := readSettings(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			c.doc.Handling = settings.MarkText()
+		}
 	}
 	return c, nil
+}
+
+// single reports whether this is one report of several, for one owner or for the machines that
+// have none.
+func (c *collector) single() bool { return c.def.PerOwner || c.report.Owner != "" }
+
+// ofOwner reports whether something with this owner belongs to the report.
+func (c *collector) ofOwner(owner string) bool {
+	return !c.single() || strings.EqualFold(owner, c.report.Owner)
 }
 
 func (c *collector) collect() (doc *frozen.Document, err error) {
@@ -201,6 +220,9 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 	}
 	if c.def.Type == core.ReportEvidence {
 		return c.doc, nil // evidence.go does the rest, row by row
+	}
+	if c.def.Type.Counted() {
+		return c.doc, c.work()
 	}
 	if err := c.readFindings(); err != nil {
 		return nil, err
@@ -375,13 +397,13 @@ func periodBounds(p core.ReportPeriod, now, since time.Time, loc *time.Location)
 // inside reports whether a machine belongs to the scope of the definition.
 func (c *collector) inside(m core.Machine) bool {
 	s := c.def.Scope
-	if c.def.Type == core.ReportEvidence && c.report.Owner != "" && !strings.EqualFold(m.Owner, c.report.Owner) {
+	if c.def.Type == core.ReportEvidence && !c.ofOwner(m.Owner) {
 		return false // the pack of an owner has the machines of the owner
 	}
 	fold := func(list []string, x string) bool {
 		return slices.ContainsFunc(list, func(y string) bool { return strings.EqualFold(x, y) })
 	}
-	return s.All() || slices.Contains(s.Machines, m.ID) || m.Owner != "" && fold(s.Owners, m.Owner) || slices.ContainsFunc(m.Tags, func(t string) bool { return fold(s.Tags, t) })
+	return s.All() || slices.Contains(s.Machines, m.ID) || fold(s.Owners, m.Owner) || slices.ContainsFunc(m.Tags, func(t string) bool { return fold(s.Tags, t) })
 }
 
 func (c *collector) readMachines() error {
@@ -504,7 +526,7 @@ func (c *collector) add(f *core.Finding) *info {
 
 func (c *collector) infoOf(f *core.Finding) *info {
 	at, ok := c.index[f.Machine.ID]
-	if !ok || c.report.Owner != "" && !strings.EqualFold(f.Owner, c.report.Owner) || !c.picks.has(f) {
+	if !ok || !c.def.Type.Counted() && !c.ofOwner(f.Owner) || !c.picks.has(f) {
 		return nil
 	}
 	x := &info{id: f.ID, detection: f.DetectionID, title: f.Title, machine: at, owner: f.Owner, pkg: f.Package, fix: f.Fix, fixed: f.FixedVersion, firstSeen: f.FirstSeenAt, openedAt: f.OpenedAt,
@@ -569,7 +591,7 @@ func (c *collector) readSums() (err error) {
 			return err
 		}
 		for _, s := range list {
-			if c.report.Owner != "" && !strings.EqualFold(s.Owner, c.report.Owner) {
+			if !c.ofOwner(s.Owner) {
 				continue
 			}
 			c.sums = append(c.sums, &info{n: s.N, machine: i, owner: s.Owner, pkg: s.Fix.Package, fix: s.Fix, openedAt: s.OpenedAt, firstSeen: s.OpenedAt, dueAt: s.DueAt, dueDays: s.DueDays, state: core.FindingOpen,
@@ -587,8 +609,11 @@ func (c *collector) openFilter() core.FindingFilter {
 	case len(s.Tags) > 0 && len(s.Machines) == 0 && len(s.Owners) == 0:
 		f.Tags = s.Tags
 	}
-	if c.report.Owner != "" {
+	switch {
+	case c.report.Owner != "":
 		f.Owners = []string{c.report.Owner}
+	case c.single():
+		f.NoOwner = true
 	}
 	if c.def.Type == core.ReportBrief && c.content.attacks != nil {
 		flaw, _ := c.content.attacks.Flaw(c.def.CVE)
@@ -600,8 +625,8 @@ func (c *collector) openFilter() core.FindingFilter {
 // numbers counts machines and findings, and drops the machines that have
 // nothing to do with the owner of the report.
 func (c *collector) numbers() {
-	if owner := c.report.Owner; owner != "" {
-		c.keepMachines(owner)
+	if c.single() {
+		c.keepMachines(c.report.Owner)
 	}
 	n := newCounter(c)
 	for x := range c.allOpen() {
@@ -1051,3 +1076,8 @@ func notRun(f *core.Finding) string {
 }
 
 func median(values []float64) float64 { return percentile(values, 50) }
+
+// frozenBrand is a brand as a document keeps it.
+func frozenBrand(b core.Brand, logo []byte) frozen.Brand {
+	return frozen.Brand{Name: b.Name, PreparedFor: b.PreparedFor, PreparedBy: b.PreparedBy, Contact: b.Contact, Footer: b.Footer, Accent: b.Accent, HideProduct: b.HideProduct, LogoType: b.LogoType, Logo: logo}
+}

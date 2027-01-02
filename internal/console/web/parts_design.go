@@ -39,14 +39,15 @@ func sevWord(l model.Level) string {
 // rated are the five places, always in this order.
 var rated = []model.Level{model.LevelCritical, model.LevelHigh, model.LevelMedium, model.LevelLow, model.LevelInfo}
 
-// Place is one of the five places of a scale.
+// Place is one of the places of a scale.
 type Place struct {
 	Class, Word, Href string
 	N                 int
 }
 
-// Scale are how many things of each severity there are. Outline draws them as something that
-// waits. Waiting is a sixth place in the head of a machine.
+// Scale are how many things of each severity there are. What nobody has rated has a sixth place
+// when there is some. Outline draws them as something that waits. Waiting is a place of its own
+// in the head of a machine, and a word for a reader everywhere.
 type Scale struct {
 	Places      []Place
 	Outline     bool
@@ -58,7 +59,11 @@ type Scale struct {
 // end, "" for none.
 func newScale(c core.SeverityCounts, href string) Scale {
 	var s Scale
-	for _, l := range rated {
+	levels := rated
+	if c.NotRated > 0 {
+		levels = slices.Concat(rated, []model.Level{model.LevelUnknown})
+	}
+	for _, l := range levels {
 		p := Place{Class: sevClass(l), Word: sevWord(l), N: c.Get(l)}
 		if href != "" {
 			p.Href = href + string(l)
@@ -68,13 +73,16 @@ func newScale(c core.SeverityCounts, href string) Scale {
 	return s
 }
 
-// Words are the numbers for a reader: "2 critical, 1 high".
+// Words are the numbers for a reader: "2 critical, 1 high, 3 waiting".
 func (s Scale) Words() string {
 	var out []string
 	for _, p := range s.Places {
 		if p.N > 0 {
 			out = append(out, num(p.N)+" "+strings.ToLower(p.Word))
 		}
+	}
+	if s.Waiting > 0 {
+		out = append(out, num(s.Waiting)+" waiting")
 	}
 	return cmp.Or(strings.Join(out, ", "), "Nothing to fix")
 }
@@ -395,7 +403,7 @@ type ScanStage struct{ Class, Icon, Text string }
 // stagesOf are the four steps of a scan of one machine. now is the one that it is at, from 1.
 func stagesOf(now int) []ScanStage {
 	var out []ScanStage
-	for i, text := range []string{"Logs in", "Reads software", "Reads settings", "Compares"} {
+	for i, text := range stepWords {
 		s := ScanStage{"", "clock", text}
 		switch {
 		case i+1 < now:

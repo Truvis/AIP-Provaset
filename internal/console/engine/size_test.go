@@ -60,7 +60,7 @@ func TestManyMachines(t *testing.T) {
 		took := time.Since(began)
 		s = b.done(s.ID)
 		var out bytes.Buffer
-		no(t, b.scans.Report(bg, viewer, s.ID, &out))
+		no(t, b.scans.Report(bg, operator, s.ID, &out))
 		t.Logf("the %s scan of %d machines with %d findings each took %s, %d ms for each. Largest heap %d MB. The report has %d MB",
 			name, machines, findings, took.Round(time.Millisecond), took.Milliseconds()/int64(machines), peak>>20, out.Len()>>20)
 		began = time.Now()

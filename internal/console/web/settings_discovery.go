@@ -200,7 +200,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 			continue
 		}
 		if !row.Searched {
-			row.Searched, row.Last = true, sentence(momentUTC(r.Now, cmp.Or(d.FinishedAt, d.CreatedAt)))
+			row.Searched, row.Last = true, sentence(momentIn(r.Now, cmp.Or(d.FinishedAt, d.CreatedAt)))
 			if row.Href == "" {
 				row.Href = "/settings/discovery/" + d.ID
 			}
@@ -256,7 +256,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 		return err
 	}
 	for _, x := range left {
-		page.Left = append(page.Left, leftRow{Address: core.Visible(x.Address, 60), Name: core.Visible(x.Name, 253), Since: day(r.Now, x.At), By: core.Visible(x.By.Public(), 60)})
+		page.Left = append(page.Left, leftRow{Address: core.Visible(x.Address, 60), Name: core.Visible(x.Name, 253), Since: dayAndMonth(r.Now, x.At), By: core.Visible(x.By.Public(), 60)})
 	}
 	page.Earlier = page.Earlier[:min(len(page.Earlier), 20)]
 	return s.Render(w, r, status, "settings-discovery", titleOf(form, "Discovery"), page)
@@ -461,7 +461,7 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := networkSearch{ID: id, Title: core.Visible(d.Network, 60), Sub: sentence(momentUTC(r.Now, d.CreatedAt)) + ", " + core.Visible(d.RequestedBy.Public(), 60)}
+	page := networkSearch{ID: id, Title: core.Visible(d.Network, 60), Sub: sentence(momentIn(r.Now, d.CreatedAt)) + ", " + core.Visible(d.RequestedBy.Public(), 60)}
 	for _, h := range hosts {
 		switch row := newFoundRow(r, h); {
 		case h.LeftOut:

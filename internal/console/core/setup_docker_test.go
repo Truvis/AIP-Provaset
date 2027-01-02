@@ -369,3 +369,65 @@ func testExistingAccount(t *testing.T, c *container, key core.Credential) {
 func signerOf(raw any) crypto.Signer {
 	return raw.(crypto.Signer)
 }
+
+// TestSetupScript runs the one file for many machines on a fresh system of each kind, twice, and
+// then on one where the home directory belongs to somebody else. It needs Docker as above.
+func TestSetupScript(t *testing.T) {
+	images := os.Getenv("PROVASET_TARGETS")
+	if images == "" {
+		t.Skip("PROVASET_TARGETS is not set. testdata/targets/README.md says how to run this test")
+	}
+	for pair := range strings.SplitSeq(images, ",") {
+		system, image, _ := strings.Cut(pair, "=")
+		t.Run(system, func(t *testing.T) {
+			for _, account := range []string{"provaset", "root"} {
+				c := startContainer(t, system, image)
+				v := newInventory(t)
+				key := v.key("fleet'; touch /tmp/owned")
+				m, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessSSH, Name: "web-01", Address: c.addr, User: account, CredentialID: key.ID})
+				no(t, err)
+				var shown ssh.PublicKey
+				stop := errors.New("seen")
+				if _, err := ssh.Dial("tcp", c.addr+":22", &ssh.ClientConfig{User: "x", HostKeyAlgorithms: []string{ssh.KeyAlgoED25519}, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error { shown = k; return stop }}); !errors.Is(err, stop) {
+					t.Fatal(err)
+				}
+				v.approve(v.fetched(m, shown))
+				setup, err := core.NewAccountSetup(v.reload(m), key)
+				no(t, err)
+				file := setup.Script()
+				put := exec.Command("docker", "exec", "-i", "-u", "root", c.name, "sh", "-c", "cat > /tmp/provaset-login.sh")
+				put.Stdin = strings.NewReader(file)
+				if out, err := put.CombinedOutput(); err != nil {
+					t.Fatalf("%v: %s", err, out)
+				}
+				if out, err := c.try("nobody", "sh /tmp/provaset-login.sh"); err == nil || !strings.Contains(out, "Run this as root") {
+					t.Errorf("without rights: %v, %s", err, out)
+				}
+				for range 2 {
+					t.Logf("%s$ %s", system, c.root("sh /tmp/provaset-login.sh"))
+					client, err := v.login(m)
+					if err != nil {
+						t.Fatalf("the login as %s fails after the file: %v", account, err)
+					}
+					if out, err := run(t, client, "id -un"); err != nil || out != account+"\n" {
+						t.Errorf("the account: %q, %v", out, err)
+					}
+					client.Close()
+				}
+				if n := strings.TrimSpace(c.root("grep -c provaset-fleet " + setup.KeyFile)); n != "1" {
+					t.Errorf("the key is there %s times", n)
+				}
+				if out, err := c.try("root", "ls /tmp/owned"); err == nil {
+					t.Errorf("a name ran as a command: %s", out)
+				}
+				if account == "root" {
+					continue
+				}
+				c.root("chown nobody /home/provaset")
+				if out, err := c.try("root", "sh /tmp/provaset-login.sh"); err == nil || !strings.Contains(out, "belongs to somebody else") {
+					t.Errorf("a directory of somebody else: %v, %s", err, out)
+				}
+			}
+		})
+	}
+}

@@ -177,7 +177,7 @@ func readFlawQuery(r *Request) (f core.FlawFilter, q url.Values, err error) {
 		return core.FlawFilter{}, url.Values{}, nil
 	}
 	q = url.Values{}
-	for _, name := range []string{"sev", "ans", "in", "more"} {
+	for _, name := range []string{"sev", "ans", "in", "more", "machine"} {
 		for _, v := range r.URL.Query()[name] {
 			if v = strings.TrimSpace(v); v != "" {
 				q.Add(name, v)
@@ -202,6 +202,9 @@ func readFlawQuery(r *Request) (f core.FlawFilter, q url.Values, err error) {
 	}
 	f.Attacked, f.Query, f.Page = slices.Contains(q["more"], "attacked"), q.Get("in"), pageNumber(r.URL.Query())
 	f.Hosts = number(r.URL.Query().Get("machines"), 1, 10_000)
+	if f.Machine = q.Get("machine"); f.Machine != "" && !core.ValidID(f.Machine) {
+		return f, q, core.Invalidf("machine", "There is no %q to filter by.", core.Visible(f.Machine, 40))
+	}
 	return f, q, nil
 }
 
@@ -296,6 +299,9 @@ func (p *vulnPage) where(kinds ...core.FixKind) string {
 			n = max(n, x.Machines)
 		}
 	}
+	if p.AskedFor && n > 1 && slices.Contains(kinds, p.Hosts[0].Part) { // somebody comes from this machine
+		return core.Visible(p.Hosts[0].Machine.Name, 60) + " and " + count(n-1, "more machine", "more machines")
+	}
 	for _, h := range p.Hosts {
 		if slices.Contains(kinds, h.Part) {
 			names = append(names, core.Visible(h.Machine.Name, 60))
@@ -343,6 +349,9 @@ func (p *vulnPage) fix(now time.Time) {
 // gone is the page of something that a scan has found repaired.
 func (p *vulnPage) gone(now time.Time) {
 	res := Result{Tone: "ok", Icon: "check", Lead: "Fixed " + atTime(now, p.FixedAt)}
+	if len(p.Done) > 0 && !slices.ContainsFunc(p.Done, func(d core.VulnDone) bool { return !ruledOut(d.Resolution) }) {
+		res.Lead = "Ruled out " + atTime(now, p.FixedAt) // nobody has repaired it
+	}
 	if len(p.Done) > 0 {
 		res.Text = doneText(p.Done[0])
 		if n := p.DoneTotal; n > 1 {
@@ -362,10 +371,18 @@ func (p *vulnPage) gone(now time.Time) {
 	}
 }
 
+// ruledOut says that the content does not find the flaw in what is installed any more, and that
+// nothing else has changed.
+func ruledOut(r core.Resolution) bool {
+	return r == core.ResolvedNotAffected || r == core.ResolvedBelowIntroduced
+}
+
 // doneText says what the scan read that closed it.
 func doneText(d core.VulnDone) string {
 	name := core.Visible(d.Machine.Name, 60)
 	switch {
+	case ruledOut(d.Resolution):
+		return core.ResolutionLabel(d.Resolution) + ": " + name
 	case d.Version != "":
 		return name + " has " + core.Visible(d.Version, 60)
 	case d.Resolution == core.ResolvedPackageGone:
@@ -486,24 +503,21 @@ func (p *vulnPage) steps() {
 		case fix.Package == "openssh" && waits == nil: // its package does it by itself
 			p.Notes = append(p.Notes, Point{Icon: "restart", Text: "No restart of the machine"})
 		case restart.Kind == core.RestartService:
-			var names, units []string
+			var names []string
 			for _, y := range restart.Programs {
 				if name := core.Visible(y.Name, 40); !slices.Contains(names, name) {
 					names = append(names, name)
 				}
-				if core.UnitOK(y.Unit) && !slices.Contains(units, y.Unit) {
-					units = append(units, y.Unit)
-				}
 			}
-			x.Text = "Restart " + enumerate(names[:min(len(names), 3)])
-			if len(names) > 3 {
-				x.Text += " and " + num(len(names)-3) + " more"
-			}
-			if len(units) > 0 && len(units) == len(names) {
-				c := newCommand("sudo systemctl restart " + strings.Join(units, " "))
+			plan := core.PlanRestart(restart.Programs)
+			x.Text, x.Note = "Restart "+someNames(names, 3), leftToRestart(plan)
+			if plan.Command() != "" {
+				c := newCommand(plan.Command())
 				x.Command = &c
 			}
-			p.Notes = append(p.Notes, Point{Icon: "restart", Text: "No restart of the machine"})
+			if len(plan.Machine) == 0 {
+				p.Notes = append(p.Notes, Point{Icon: "restart", Text: "No restart of the machine"})
+			}
 		case fix.Package != "":
 			x.Text = "Restart what still uses the old version"
 			if fix.Ecosystem == model.EcosystemDeb {
@@ -655,17 +669,19 @@ func faultWords(k core.ErrorKind) string {
 	return lowerFirst(core.ErrorKindLabel(k))
 }
 
-// atTime is a time after a verb: "today, 14:06", "24 December, 05:00".
+// atTime is a time after a verb: "today, 14:06", "24 December, 05:00". It is in the zone of
+// now, which is the one of the reader: see readerNow.
 func atTime(now, t time.Time) string {
+	local := t.In(now.Location())
 	switch {
 	case t.IsZero():
 		return "never"
-	case days(now, t) == 0:
-		return "today, " + t.UTC().Format("15:04")
-	case t.UTC().Year() != now.UTC().Year() && days(now, t) < -200:
-		return t.UTC().Format("2 January 2006, 15:04")
+	case daysFrom(now, t) == 0:
+		return "today, " + clockOf(now, t, "15:04")
+	case local.Year() != now.Year() && daysFrom(now, t) < -200:
+		return clockOf(now, t, "2 January 2006, 15:04")
 	}
-	return t.UTC().Format("2 January, 15:04")
+	return clockOf(now, t, "2 January, 15:04")
 }
 
 // ---------- does it apply ----------
@@ -678,7 +694,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 	total := p.CVEs.Total()
 	for i, h := range p.Hosts {
 		name := core.Visible(h.Machine.Name, 100)
-		x := vulnHost{ID: "on-" + h.Machine.ID, Name: name, Href: "/machines/" + h.Machine.ID, About: aboutHost(h), Answer: h.Applies.Answer, Conditions: newConditions(name, h.Applies), Open: i == 0 || h.Applies.Answer != p.Hosts[i-1].Applies.Answer && i < 4}
+		x := vulnHost{ID: "on-" + h.Machine.ID, Name: name, Href: "/machines/" + h.Machine.ID, About: aboutHost(h), Answer: h.Applies.Answer, Conditions: newConditions(name, h.Applies), Open: i == 0 || !p.AskedFor && h.Applies.Answer != p.Hosts[i-1].Applies.Answer && i < 4}
 		if total > 1 && h.Flaw != "" {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
@@ -702,7 +718,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			x.Not = "Paused, read " + atTime(now, h.ReadAt)
 		case h.ReadAt.IsZero():
 			x.Not = "Never read"
-		case days(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone:
+		case daysFrom(now, h.ReadAt) < 0 || h.Trouble != core.TroubleNone:
 			x.Not = "Read " + atTime(now, h.ReadAt)
 		}
 		a.Hosts = append(a.Hosts, x)
@@ -731,7 +747,10 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			a.Split = &split
 		}
 	}
-	if p.Machines > 1 { // each answer with its machines, so that none of them is the sum of all
+	if p.AskedFor && p.Machines > 1 {
+		a.Answer, a.Lead = first.Applies.Answer, "on "+core.Visible(first.Machine.Name, 100)
+		a.On = ". " + count(p.Machines-1, "more machine has it", "more machines have it")
+	} else if p.Machines > 1 { // each answer with its machines, so that none of them is the sum of all
 		n := p.HostAnswers
 		if a.Lead = "on " + count(n.Get(p.Answer), "machine", "machines"); n.Get(p.Answer) == p.Machines {
 			a.Lead = "on all " + num(p.Machines) + " machines"
@@ -776,10 +795,15 @@ func (p *vulnPage) flaws(here listQuery) {
 	}
 	list := p.VulnDetail.Flaws
 	f := &vulnFlaws{Count: num(total), Clear: here.path + "#cves"}
+	chosen := len(here.q)
+	if machine := here.q["machine"]; len(machine) > 0 { // it stays, and it is no choice of CVEs
+		f.Clear = address(here.path, url.Values{"machine": machine}) + "#cves"
+		chosen--
+	}
 	if list.Total < total {
 		f.Count = num(list.Total) + " of " + num(total)
 	}
-	if total > core.FlawPageSize || len(here.q) > 0 {
+	if total > core.FlawPageSize || chosen > 0 {
 		shown := listQuery{path: here.path, anchor: here.anchor, q: url.Values{}}
 		for k, v := range here.q {
 			shown.q[k] = v
@@ -810,8 +834,10 @@ func (p *vulnPage) flaws(here listQuery) {
 			}
 		}
 		f.Filters.N = len(f.Filters.Tokens)
-		for _, v := range here.q["sev"] {
-			f.Filters.Keep = append(f.Filters.Keep, Hidden{"sev", v})
+		for _, name := range []string{"sev", "machine"} {
+			for _, v := range here.q[name] {
+				f.Filters.Keep = append(f.Filters.Keep, Hidden{name, v})
+			}
 		}
 	}
 	for _, x := range list.Items {

@@ -161,7 +161,8 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `Reports.Find`, `Count` with `ReportFilter` | `report` | The list with its filters. `OnePerRun` shows a run with one report for each owner as one line, `Run` lists the reports of a run. `Reader.FindReports` and `CountReports` do it |
 | `Reports.Preview` | `report` | A `ReportOutline` of a definition without making the report: the sentence of the answer, the sections with what they hold, pages, machines, machines that were not checked, and one part for each owner. The form asks for it after every change, so it has to be quick |
 | `Reports.Draft` | `report` | The HTML of a definition as it would look now. Nothing is stored |
-| `Reports.Sent` with `SentFilter` | `report` | What was sent to whom, by report or plan, at most `core.MaxSent`. `Reader.ReportDeliveries` does it |
+| `Reports.Sent` with `SentFilter` | `report` | What was sent to whom, by report or plan, at most `core.MaxSent`. `Reader.ReportDeliveries` does it. The answer of the other server is for operators: `ReportDelivery.For` |
+| `Reports.AllData` | `report` | The report "All data" about the whole console with everything that it can have, as Excel or CSV, for everybody who may read. Nothing of it is stored. One is written at a time |
 | `Reports.Destinations` | `report` | The names of the destinations that a plan can send to, for operators. They may choose one and may not read its address |
 | `Report.Step`, `Outline`, `ReportData.Outline` | `report` | The step of a report in the making, from 1 to 4 (`core.ReportSteps`). The outline is stored with the report when it is finished (column `outline_json`) |
 | `ReportDefinition.WithAccepted`, `UpdateOrder`, `Brand.Default` | `report` | Findings with an accepted risk in the lists, the order of the updates, and the brand that is taken when nothing else is chosen. Only one brand is the default |
@@ -488,6 +489,7 @@ type DiscoveryWriter interface {
 type Engine interface {
 	Wake()
 	CancelScan(scanID string)
+	CancelTarget(scanID string, position int, why string)
 	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)
 	Log(ctx context.Context, scanID string, position, after int) (*LiveLog, error)
 	FetchHostKey(ctx context.Context, m Machine) (HostKey, error)
@@ -960,6 +962,8 @@ type Reports interface {
 	Create(ctx context.Context, p Principal, def ReportDefinition) ([]Report, error)
 	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
 	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
+	Show(ctx context.Context, p Principal, def ReportDefinition, format ReportFormat) (ReportPreview, error)
+	ShowMade(ctx context.Context, p Principal, id string) (ReportPreview, error)
 	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
 	Download(ctx context.Context, p Principal, id string, format ReportFormat, w io.Writer) (ReportFile, error)
 	Keep(ctx context.Context, p Principal, id string, keep bool) error
@@ -978,6 +982,8 @@ type Reports interface {
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	AllData(ctx context.Context, p Principal, format ReportFormat, w io.Writer) (ReportFile, error)
+	ShowBrand(ctx context.Context, p Principal, in BrandInput) (ReportPreview, error)
 	SaveBrand(ctx context.Context, p Principal, in BrandInput) (Brand, error)
 	DeleteBrand(ctx context.Context, p Principal, id string) error
 	Plans(ctx context.Context, p Principal, page Page) (List[ReportPlan], error)
@@ -1089,6 +1095,8 @@ type Scans interface {
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	CancelMachine(ctx context.Context, p Principal, id string, position int) error
+	Left(ctx context.Context, p Principal, id string) (int, error)
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	GoOn(ctx context.Context, p Principal) (Stop, error)
@@ -1114,6 +1122,7 @@ type ScanReader interface {
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
+	ScanThings(ctx context.Context, scanID string) ([]ScanThingGroup, error)
 }
 
 type ScanWriter interface {
@@ -1126,6 +1135,7 @@ type ScanWriter interface {
 	SkipLateTargets(ctx context.Context, now time.Time) (map[string]int, error)
 	SaveDetectionSet(ctx context.Context, set DetectionSet) (string, error)
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
+	SaveScanThings(ctx context.Context, scanID, machineID string, list []ScanThing) error
 	SaveScanReport(ctx context.Context, scanID string, packed []byte) error
 	DeleteScanReports(ctx context.Context, before time.Time) (int, error)
 }
@@ -1428,6 +1438,7 @@ type Vulnerabilities interface {
 	OnMachine(ctx context.Context, p Principal, machineID string) (MachineThings, error)
 	HistoryOf(ctx context.Context, p Principal, machineID string) ([]ThingChange, error)
 	Home(ctx context.Context, p Principal) (Home, error)
+	OfScan(ctx context.Context, p Principal, scanID string) (ScanNews, error)
 	Save(ctx context.Context, p Principal, key string, in VulnChange) error
 	CheckAgain(ctx context.Context, p Principal, key string) (Scan, error)
 	Comment(ctx context.Context, p Principal, key, text string) (CommentResult, error)
@@ -1452,6 +1463,8 @@ type VulnerabilityReader interface {
 	VulnFlawCounts(ctx context.Context, f FindingFilter, things []Fix) ([]VulnFlawCount, error)
 	VulnFlaws(ctx context.Context, f FindingFilter, thing Fix) ([]VulnFlaw, error)
 	VulnHosts(ctx context.Context, f FindingFilter, thing Fix, limit, from int) ([]VulnMachine, error)
+	CameBack(ctx context.Context, from, to time.Time) ([]CameBack, error)
+	ClosedDates(ctx context.Context, f FindingFilter, since, before time.Time) ([]ClosedDates, error)
 	VulnClosedOn(ctx context.Context, thing Fix, since time.Time) ([]VulnClosed, error)
 	VulnClosedAll(ctx context.Context, f FindingFilter, since time.Time) ([]VulnClosed, error)
 	VulnComments(ctx context.Context, thing Fix, limit int) ([]Comment, error)
@@ -2027,7 +2040,7 @@ Life cycle:
 
 Data:
 
-15. **Machines are unique by address, not by name.** The web and the SSH machine of one host naturally have one name. The address cannot be edited: another address is another machine with another host key. The address of a deleted machine is free.
+15. **Machines are unique by address, not by name.** The web and the SSH machine of one host naturally have one name. The address can be edited, and the history stays: the host key that was confirmed says that it is the same machine. A key that only waits was shown at the address before, and goes. The address of a deleted machine is free.
 16. **Deleting a machine** ends its findings with `machine_removed`, takes it out of its schedules, cancels what waits for it, and forgets its host keys and which key it used. There is no way back except to add it again. `retention.scan_report_days` later it is purged with its findings and their history. Scans, reports and the audit log keep its name.
 17. **Records name people by a copy** (`core.Actor`) with login name and display name, so they stay readable when a user is deleted. Reports use `Actor.Public()`, which never returns a login name. A display name must differ from the login name for the same reason. Deleting a user ends their sessions and deletes their tokens and their own filters. Filters that they shared stay.
 18. **A plan runs at a time, after a schedule, or by hand.** Not two of them (`core.ReportPlan`). It holds a definition or names a template, whose definition is then taken at each run.

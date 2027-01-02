@@ -350,6 +350,11 @@ func TestCompareOne(t *testing.T) {
 		"the .pub file":                {pub + " root@db-replica-03", true, ""},
 		"ssh-keyscan":                  {"# 10.30.0.13:22 SSH-2.0-OpenSSH_9.2p1\n10.30.0.13 " + pub, true, ""},
 		"all three keys":               {"3072 " + other + " root@x (RSA)\n256 " + other + " root@x (ECDSA)\n256 " + same + " root@x (ED25519)", true, ""},
+		"all three in one field":       {"256 " + other + " root@db-replica-03 (ECDSA) 256 " + same + " root@db-replica-03 (ED25519) 3072 " + other + " root@db-replica-03 (RSA)", true, ""},
+		"three without a comment":      {"256 " + other + " no comment (ECDSA) 256 " + same + " no comment (ED25519) 3072 " + other + " no comment (RSA)", true, ""},
+		"only two others in one field": {"256 " + other + " root@db-replica-03 (ECDSA) 3072 " + other + " root@db-replica-03 (RSA)", false, "ssh_host_ed25519_key.pub"},
+		"two and another one":          {"256 " + other + " root@db-replica-03 (ECDSA) 256 " + other + " root@db-replica-03 (ED25519)", false, ""},
+		"ssh-keyscan in one field":     {"10.30.0.13 " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(newHostKey(t)))) + " 10.30.0.13 " + pub, true, ""},
 		"another key":                  {"256 " + other + " root@db-replica-03 (ED25519)", false, ""},
 		"another fingerprint":          {other, false, ""},
 		"the same of another machine":  {"256 " + same + " root@db-replica-04 (ED25519)", false, "names another machine"},
@@ -609,5 +614,53 @@ func TestDeletedAndAddedAgain(t *testing.T) {
 	remove(third.ID)
 	if fourth := v.add("web-01", "10.0.0.1"); v.verify(fourth, other) != nil || !errors.Is(v.verify(fourth, key), core.ErrHostKeyChanged) {
 		t.Error("the address did not keep the key that an admin has accepted")
+	}
+}
+
+// TestMovedAwayAndAddedAgain: whoever moves a machine does not get around the admin either. The
+// approved key stays known at the address that a machine has left, for a new one there and for
+// one that moves in.
+func TestMovedAwayAndAddedAgain(t *testing.T) {
+	v := newInventory(t)
+	key, other := newHostKey(t), newHostKey(t)
+	move := func(m core.Machine, in core.MachineChange) core.Machine {
+		t.Helper()
+		m, err := v.machines.Update(bg, operator, m.ID, in)
+		no(t, err)
+		return m
+	}
+	to := func(address string) core.MachineChange { return core.MachineChange{Address: &address} }
+	m := v.add("web-01", "10.0.0.1")
+	v.approve(v.fetched(m, key))
+	v.fetched(m, other) // another key waits for an admin, and the machine goes away with its own
+	if m = move(m, to("10.0.0.9")); m.HostKey != core.HostKeyApproved || v.verify(m, key) != nil {
+		t.Fatalf("the machine that moved: %s", m.HostKey)
+	}
+	again := v.add("web-02", "10.0.0.1")
+	if e := v.audited(operator, core.ActionMachineCreate); e.Details["approved_before_for"] != "web-01" {
+		t.Errorf("the log says %+v", e.Details)
+	}
+	if again.HostKey != core.HostKeyApproved || !errors.Is(v.verify(again, other), core.ErrHostKeyChanged) {
+		t.Errorf("another key at the address that was left is a first one: %s", again.HostKey)
+	}
+	// One without a key moves in where a machine was deleted.
+	_, err := v.machines.Delete(bg, operator, core.MachineSelection{IDs: []string{again.ID}}, "again")
+	no(t, err)
+	third := v.add("web-03", "10.0.0.50")
+	if third.HostKey != core.HostKeyNone {
+		t.Fatalf("a new machine has a key: %s", third.HostKey)
+	}
+	third = move(third, to("10.0.0.1"))
+	if e := v.audited(operator, core.ActionMachineUpdate); e.Details["host_key"] == "" {
+		t.Errorf("the log says %+v", e.Details)
+	}
+	if third.HostKey != core.HostKeyApproved || !errors.Is(v.verify(third, other), core.ErrHostKeyChanged) {
+		t.Errorf("another key for one that moved in is a first one: %s", third.HostKey)
+	}
+	// A port is a part of the address.
+	port := 2222
+	move(third, core.MachineChange{Port: &port})
+	if x := v.add("web-04", "10.0.0.1"); x.HostKey != core.HostKeyApproved || !errors.Is(v.verify(x, other), core.ErrHostKeyChanged) {
+		t.Errorf("another key at the port that was left is a first one: %s", x.HostKey)
 	}
 }

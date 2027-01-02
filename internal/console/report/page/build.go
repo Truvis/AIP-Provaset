@@ -28,6 +28,8 @@ type builder struct {
 	rows, total int
 	// own are the rows of the section that is being built.
 	own struct{ rows, total int }
+	// names are those of who has something, by core.Assignee.Key. See who.
+	names map[string]string
 	// noSheet is set for a part of a custom report that has no sheet in its
 	// workbook. The JSON file has everything.
 	noSheet bool
@@ -43,6 +45,9 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		return nil, err
 	}
 	b := &builder{doc: doc, kind: doc.Type, loc: loc, left: most}
+	if doc.Work != nil {
+		return b.plainPage(), nil
+	}
 	p := &Page{Cover: paragraphs(doc.CoverNote), Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
 	p.Brand = b.brand()
 	p.State = "State of " + doc.AsOf.UTC().Format("2 January 2006, 15:04") + " UTC"
@@ -52,8 +57,11 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if label := core.ReportTypeLabel(doc.Type); label != p.Title {
 		p.Subtitle = label + ". "
 	}
-	if doc.Owner != "" {
+	switch {
+	case doc.Owner != "":
 		p.Subtitle += "Findings of " + vis(doc.Owner, 100) + ". "
+	case doc.NoOwner:
+		p.Subtitle += "Findings that nobody owns. "
 	}
 	if doc.Period != nil {
 		p.Subtitle += b.span()
@@ -488,8 +496,11 @@ func (b *builder) scope() string {
 		out = strings.Join(parts, " or ")
 		out = upperFirst(out)
 	}
-	if b.doc.Owner != "" {
+	switch {
+	case b.doc.Owner != "":
 		out += ", findings of " + vis(b.doc.Owner, 100)
+	case b.doc.NoOwner:
+		out += ", findings that nobody owns"
 	}
 	if len(s.Verdicts) == 0 {
 		out += ", all verdicts"

@@ -53,10 +53,12 @@ type homeRow struct {
 
 type homeScan struct {
 	Href, When, Read string
-	New, Fixed       int
-	Missing          []homeMissing
-	MissingMore      int
-	Paused           int // machines that nobody scans: their numbers are of their last scan
+	// Counted is set when somebody has looked: without it the numbers are none.
+	Counted     bool
+	New, Fixed  int
+	Missing     []homeMissing
+	MissingMore int
+	Paused      int // machines that nobody scans: their numbers are of their last scan
 }
 
 type homeMissing struct {
@@ -93,7 +95,7 @@ type homeRuns struct {
 
 func (s *Server) home(w http.ResponseWriter, r *Request) error {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page := &homePage{Today: r.Now.UTC().Format("Monday, 2 January 2006")}
+	page := &homePage{Today: r.Now.Format("Monday, 2 January 2006")}
 	state, err := services.Dashboard.State(ctx, p)
 	if err != nil {
 		return err
@@ -109,7 +111,11 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		if page.Start != nil && state.Machines+state.Paused == 0 {
 			page.Start = &Empty{Icon: "machines", Head: "No machine yet"}
 			if p.Roles.Has(core.RoleOperator) {
-				page.Start = &Empty{Icon: "machines", Head: "Add your first machine", Text: "Linux, Windows, a network device or a VMware host. It takes about five minutes.",
+				mounts, err := services.Machines.Mounts(ctx, p)
+				if err != nil {
+					return err
+				}
+				page.Start = &Empty{Icon: "machines", Head: "Add your first machine", Text: sentence(kindsSaid(mounts)) + ". It takes about five minutes.",
 					Actions: []Button{{Href: "/machines/new", Text: "Add a machine", Icon: "plus", Main: true}, {Href: "/settings/discovery", Text: "Look in the network", Icon: "net"}}}
 			}
 		}
@@ -225,7 +231,7 @@ func lowerToday(s string) string {
 // scan is the block about the last scan, with the machines that it did not read.
 func (p *homePage) scan(s *Server, r *Request) {
 	if x := p.LastScan; x != nil {
-		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
+		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Counted: x.Compared > 0, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
 		if x.On != "" {
 			y.Read = core.Visible(x.On, 60)
 			if x.Read == 0 {
@@ -233,6 +239,9 @@ func (p *homePage) scan(s *Server, r *Request) {
 			}
 		} else if x.Read == x.Machines {
 			y.Read = "all " + count(x.Machines, "machine", "machines")
+		}
+		if x.Read > 0 && x.Compared == 0 {
+			y.Read += ". Nothing could be compared"
 		}
 		p.Scan = y
 	}
@@ -286,14 +295,20 @@ func (p *homePage) machines(s *Server, r *Request) {
 		return // with few machines the list above says it all (BUILD 6 of design A)
 	}
 	for _, m := range p.Home.Machines {
-		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: newScale(m.Severities, "").Places, Missing: m.Blind()}
-		x.Words = x.Name + ": " + strings.ToLower(newScale(m.Severities, "").Words())
-		if x.Missing {
-			x.Words += ", " + strings.ToLower(blindWord(m.MachineState))
+		scale := newScale(m.Severities, "")
+		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: scale.Places, Missing: m.Blind()}
+		if scale.Waiting = m.Waiting; m.Waiting > 0 && m.Severities.Total() == 0 { // five empty places would say that nothing is there
+			x.Places = append(x.Places, Place{Class: "w8", N: m.Waiting})
+		}
+		x.Words = x.Name + ": " + strings.ToLower(scale.Words())
+		if missing := strings.ToLower(blindWord(m.MachineState)); x.Missing && m.Severities.Total()+m.Waiting == 0 {
+			x.Words = x.Name + ": " + missing // nobody has looked, so nobody knows that nothing is there
+		} else if x.Missing {
+			x.Words += ", " + missing
 		}
 		p.Sky = append(p.Sky, x)
 		if len(p.Risk) < 5 && m.Severities.Total() > 0 {
-			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: newScale(m.Severities, ""), Attacked: m.Attacked, Missing: map[bool]string{true: blindWord(m.MachineState)}[x.Missing]})
+			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: scale, Attacked: m.Attacked, Missing: map[bool]string{true: blindWord(m.MachineState)}[x.Missing]})
 		}
 	}
 	p.SkyMore = p.MachinesTotal - len(p.Sky)
@@ -332,7 +347,7 @@ func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*
 	}
 	out.Facts = append(out.Facts, Pair{Name: "System", Text: systemWord(x)})
 	if inv.PortsRead() {
-		out.Facts = append(out.Facts, Pair{Name: "Ports", Text: num(len(portsOf(inv))) + " open", Href: out.Href + tabServices})
+		out.Facts = append(out.Facts, Pair{Name: "Ports", Text: num(len(servicesOf(x, inv).Ports)) + " open", Href: out.Href + tabServices})
 	}
 	if c := containersHere(x); c != "" {
 		out.Facts = append(out.Facts, Pair{Name: "Containers", Text: c})
@@ -353,7 +368,9 @@ func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*
 			}
 		}
 		if y.Ports = strings.Join(list, ", "); y.Ports != "" {
-			y.Reach, y.ReachIcon, _, _, _ = reachWords(model.ReachOf(prog.Ports), x.Internet == core.ReachYes, prog.Ports)
+			reach := core.PortRow{On: prog.Ports, Reach: core.PortReachOf(x, prog.Ports)}
+			y.Reach = reach.Words()
+			y.ReachIcon, _ = reachLooks(reach.Reach)
 		}
 		out.Runs = append(out.Runs, y)
 	}

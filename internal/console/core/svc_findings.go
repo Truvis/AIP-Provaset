@@ -389,7 +389,7 @@ func (s *FindingService) CheckAgain(ctx context.Context, p Principal, sel Findin
 		return Scan{}, err
 	}
 	if len(machines) == 0 {
-		return Scan{}, Conflictf("There is no machine to check again. The machines of these findings are switched off or deleted.")
+		return Scan{}, Conflictf("There is no machine to check again. The machines of these findings are paused or deleted.")
 	}
 	ids := make([]string, len(machines))
 	for i, m := range machines {

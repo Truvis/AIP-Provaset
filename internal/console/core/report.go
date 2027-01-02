@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"provaset/internal/model"
@@ -39,8 +40,10 @@ const (
 	FormatDOCX     ReportFormat = "docx"
 	FormatPPTX     ReportFormat = "pptx"
 	FormatMarkdown ReportFormat = "md"
-	FormatCSV      ReportFormat = "csv"
-	FormatXLSX     ReportFormat = "xlsx"
+	// FormatText is text without any marks, for every editor.
+	FormatText ReportFormat = "txt"
+	FormatCSV  ReportFormat = "csv"
+	FormatXLSX ReportFormat = "xlsx"
 	// FormatJSON is the frozen data itself.
 	FormatJSON ReportFormat = "json"
 	// FormatZIP is the evidence pack.
@@ -60,6 +63,8 @@ func (f ReportFormat) ContentType() string {
 		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 	case FormatMarkdown:
 		return "text/markdown; charset=utf-8"
+	case FormatText:
+		return "text/plain; charset=utf-8"
 	case FormatCSV:
 		return "text/csv; charset=utf-8"
 	case FormatXLSX:
@@ -74,12 +79,15 @@ func (f ReportFormat) ContentType() string {
 
 // AllReportFormats returns every format that some report can have.
 func AllReportFormats() []ReportFormat {
-	return []ReportFormat{FormatHTML, FormatPDF, FormatDOCX, FormatPPTX, FormatCSV, FormatXLSX, FormatMarkdown, FormatJSON, FormatZIP}
+	return []ReportFormat{FormatHTML, FormatPDF, FormatDOCX, FormatPPTX, FormatCSV, FormatXLSX, FormatMarkdown, FormatText, FormatJSON, FormatZIP}
 }
 
 // ReportFormats returns the formats that a type can have, the best for
 // reading first (docs/research/reporting.md section 4.4).
 func ReportFormats(t ReportType) []ReportFormat {
+	if t.Counted() {
+		return kindFormats(t)
+	}
 	switch t {
 	case ReportExecutive:
 		return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatPPTX, FormatMarkdown, FormatJSON}
@@ -152,8 +160,21 @@ type ReportDefinition struct {
 	// WithAccepted lists findings under an accepted risk too, marked as such.
 	// Without it they are only counted.
 	WithAccepted bool `json:"with_accepted,omitempty"`
-	// CVE is the flaw that a threat brief is about. No other type has one.
+	// CVE is the flaw that a threat brief and the report about one CVE are about. No other
+	// type has one.
 	CVE string `json:"cve,omitempty"`
+	// The fields up to here that choose findings are for the types of before. Severities and
+	// Answers choose things to fix, for the types of ReportKinds, and KEVOnly means there that
+	// attackers use one of the CVEs. Person is the id of a user or of a team, or "nobody", for
+	// a work list. Vulnerability is the key that ReportThing is about.
+	Severities    []model.Level `json:"severities,omitempty"`
+	Answers       []Answer      `json:"answers,omitempty"`
+	Person        string        `json:"person,omitempty"`
+	Vulnerability string        `json:"vulnerability,omitempty"`
+	// LateOnly and Kinds choose things to fix too: those over their date, and what somebody
+	// has to do.
+	LateOnly bool       `json:"late_only,omitempty"`
+	Kinds    []VulnKind `json:"kinds,omitempty"`
 	// UpdateOrder is the order of the updates in a remediation plan.
 	UpdateOrder UpdateOrder  `json:"update_order,omitempty"`
 	Period      ReportPeriod `json:"period,omitzero"`
@@ -212,7 +233,8 @@ const (
 type Report struct {
 	ID         string           `json:"id"`
 	Definition ReportDefinition `json:"definition"`
-	// Owner is set for one report of a run with PerOwner.
+	// Owner is set for one report of a run with PerOwner. The one about the machines that
+	// nobody owns has none: see OwnerLabel.
 	Owner string `json:"owner,omitempty"`
 	// PlanID is the plan it was made by, when it still exists.
 	PlanID      string      `json:"plan_id,omitempty"`
@@ -242,6 +264,18 @@ type Report struct {
 	// somebody takes that back.
 	ExpiresAt time.Time `json:"expires_at"`
 	Keep      bool      `json:"keep"`
+}
+
+// NoOwnerLabel stands behind the title of the report about what nobody owns.
+const NoOwnerLabel = "no owner"
+
+// OwnerLabel names the owner that one report of several is about, "" for a report that is no
+// such one.
+func (r Report) OwnerLabel() string {
+	if r.Owner == "" && r.Definition.PerOwner {
+		return NoOwnerLabel
+	}
+	return r.Owner
 }
 
 // ReportFile is one rendered file of a report.
@@ -274,7 +308,7 @@ type ReportData struct {
 
 // ReportSteps are the steps of the work on a report.
 func ReportSteps() []string {
-	return []string{"Freeze the data", "Read findings, machines and scans", "Write the documents", "Write the lists and the SHA-256"}
+	return []string{"Take the data", "Read machines and scans", "Write the pages", "Write the lists"}
 }
 
 // ReportOutline says in short what is in a report. It comes from the frozen
@@ -399,6 +433,16 @@ type ReportDelivery struct {
 // Problem reports whether somebody did not get the report.
 func (d ReportDelivery) Problem() bool { return d.State == DeliveryFailed || d.LastError != "" }
 
+// For is the message as somebody may see it. The answer of a mail server names addresses and
+// machines of the inner network, and only who sets up messages can do something about it. That
+// there was a problem is no secret.
+func (d ReportDelivery) For(p Principal) ReportDelivery {
+	if d.LastError != "" && !p.Roles.Has(RoleOperator) {
+		d.LastError = "An operator can see the reason."
+	}
+	return d
+}
+
 // SentFilter selects messages about reports: those about some reports, or
 // those with a problem since a moment.
 type SentFilter struct {
@@ -409,6 +453,15 @@ type SentFilter struct {
 
 // MaxSent is the most messages that Reports.Sent returns.
 const MaxSent = 500
+
+// ContentType is the type of the file for HTTP and mail. Several lists with commas are one ZIP
+// file, and its name says so.
+func (f ReportFile) ContentType() string {
+	if strings.HasSuffix(f.Name, ".zip") {
+		return FormatZIP.ContentType()
+	}
+	return f.Format.ContentType()
+}
 
 // RenderedFile is a file with its contents. The store fills Size and SHA256.
 type RenderedFile struct {
@@ -489,6 +542,35 @@ type ReportSettings struct {
 	// AttachmentDomains are the mail domains that can get a report as an
 	// attachment. Empty means none.
 	AttachmentDomains []string `json:"attachment_domains"`
+	// Mark stands at the foot of every page of a report that has no mark of its own:
+	// StampInternal, StampConfidential or StampNone. "" means the first.
+	Mark string `json:"mark,omitempty"`
+	// KeepDays is how long a report stays that nobody keeps: 365, 730, or KeepForEver. 0 means
+	// what the configuration of the console says.
+	KeepDays int `json:"keep_days,omitempty"`
+	// PageSize is the paper of every report but for one that a program asks for with a paper of
+	// its own. "" means what the definition says, and A4 when it says nothing.
+	PageSize PageSize `json:"page_size,omitempty"`
+}
+
+// Marks of a report.
+const (
+	StampInternal     = "Internal"
+	StampConfidential = "Confidential"
+	StampNone         = "None"
+	// KeepForEver is a hundred years.
+	KeepForEver = 36_500
+)
+
+// MarkText is the mark as it stands on a page, "" for none.
+func (s ReportSettings) MarkText() string {
+	switch s.Mark {
+	case "":
+		return StampInternal
+	case StampNone:
+		return ""
+	}
+	return s.Mark
 }
 
 // SettingReports is the key of ReportSettings in the settings.
@@ -512,6 +594,11 @@ type Reports interface {
 	// Neither stores anything, and both refuse what Create refuses.
 	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
 	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
+	// Show is the report as it would come out in one kind of file: its first pages, sheets or
+	// lines. It stores nothing. A type of before shows its pages for every kind of file.
+	Show(ctx context.Context, p Principal, def ReportDefinition, format ReportFormat) (ReportPreview, error)
+	// ShowMade is the same for a report that was made, from its own data. It needs viewer.
+	ShowMade(ctx context.Context, p Principal, id string) (ReportPreview, error)
 	// Sent lists messages about reports, the newest first, at most MaxSent. It
 	// needs viewer.
 	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
@@ -547,6 +634,13 @@ type Reports interface {
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	// AllData writes the report "All data" about the whole console, with everything that it can
+	// have, and keeps nothing of it. Everybody may read these lists, and only an operator makes
+	// a report, so this needs viewer.
+	AllData(ctx context.Context, p Principal, format ReportFormat, w io.Writer) (ReportFile, error)
+	// ShowBrand is the first page of a report in a brand as it would be stored. A nil logo means
+	// the stored one.
+	ShowBrand(ctx context.Context, p Principal, in BrandInput) (ReportPreview, error)
 	SaveBrand(ctx context.Context, p Principal, in BrandInput) (Brand, error)
 	DeleteBrand(ctx context.Context, p Principal, id string) error
 

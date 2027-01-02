@@ -152,14 +152,20 @@ func (t *deskTx) MachineEvents(ctx context.Context, machineID string) ([]core.Ma
 			k := key{e.ScanID, e.At.UnixMilli(), f.Fix}
 			x := rows[k]
 			if x == nil {
-				x = &core.MachineEventRow{ScanID: e.ScanID, At: e.At, Fix: f.Fix, Flaw: f.Title}
+				x = &core.MachineEventRow{ScanID: e.ScanID, At: e.At, Fix: f.Fix, Flaw: f.Title, Severity: model.LevelUnknown}
 				rows[k] = x
+			}
+			if f.Severity.Rank() > x.Severity.Rank() {
+				x.Severity = f.Severity
 			}
 			if opened {
 				x.Opened++
 			} else {
 				x.Closed++
 				x.Updated += btoi(e.Kind == core.EventResolved && (f.Resolution == core.ResolvedFixedVersion || f.Resolution == core.ResolvedRelease))
+				if e.Kind == core.EventResolved && (e.Cause == core.CauseAccess || e.Cause == core.CauseContent) {
+					x.Ruled, x.RuledBy = x.Ruled+1, max(x.RuledBy, e.Cause)
+				}
 			}
 		}
 	}
@@ -272,7 +278,7 @@ func (t *deskTx) VulnOnMachines(ctx context.Context, q core.FindingFilter) ([]co
 			x.counting = x.any
 		}
 		if x.work {
-			for _, l := range append(model.Levels(), model.LevelUnknown) {
+			for _, l := range model.Levels() {
 				if l.Rank() == x.counting {
 					one.Severity = l
 				}
@@ -366,6 +372,7 @@ func (t *deskTx) VulnHosts(ctx context.Context, q core.FindingFilter, thing core
 		for _, x := range w.scans {
 			if i := slices.IndexFunc(x.targets, func(t core.ScanTarget) bool { return t.Machine.ID == m.ID && t.State == core.TargetCompleted }); i >= 0 && h.ScanID == "" {
 				h.ScanID, h.Position = x.ID, x.targets[i].Position
+				break
 			}
 		}
 		out = append(out, h)

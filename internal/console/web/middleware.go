@@ -62,7 +62,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(hw http.ResponseWriter, hr *http.Request) {
 		begin := s.now()
 		w := &response{ResponseWriter: hw}
-		req := &Request{ID: core.NewID(), Now: begin, Client: core.Client{UserAgent: core.Visible(hr.UserAgent(), 200), Browser: browserOf(hr)},
+		req := &Request{ID: core.NewID(), Now: readerNow(begin, hr), Client: core.Client{UserAgent: core.Visible(hr.UserAgent(), 200), Browser: browserOf(hr)},
 			// Until the router has found the route, the path stands in for it.
 			route: Route{Method: hr.Method, Pattern: hr.URL.Path}}
 		r := hr.WithContext(context.WithValue(hr.Context(), contextKey{}, req))

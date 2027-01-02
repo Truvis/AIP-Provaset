@@ -56,6 +56,8 @@ type View struct {
 	Old bool
 	// Flash says what the last action did. It is shown once.
 	Flash *Flash
+	// AskZone is set while nobody knows the time zone of the reader: see askZone.
+	AskZone bool
 	// Sample is the notice of a console that shows invented data. "" in a real
 	// one.
 	Sample string
@@ -196,6 +198,7 @@ func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, tit
 	}
 	view.Look = s.look(r)
 	view.Flash = readFlash(w, r)
+	view.AskZone = !t.old && view.Flash == nil && askZone(r)
 	var b bytes.Buffer
 	if err := t.ExecuteTemplate(&b, "console.html", view); err != nil {
 		return core.Internal(fmt.Errorf("page %s: %w", page, err))

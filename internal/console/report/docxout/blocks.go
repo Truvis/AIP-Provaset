@@ -152,6 +152,8 @@ func (w *writer) block(b page.Block) error {
 		w.para(map[page.Look]string{page.Normal: "Normal", page.Lead: "Lead", page.Small: "Remark", page.Limit: "Limits"}[x.Look], x.Spans)
 	case page.Figures:
 		w.figures(x)
+	case page.Levels:
+		w.levels(x)
 	case page.Asks:
 		w.asks(x)
 	case page.Heading:

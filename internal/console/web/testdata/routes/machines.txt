@@ -4,6 +4,8 @@ POST   /machines                                     operator
 GET    /machines/import                              operator
 POST   /machines/import                              operator body=5242880
 GET    /machines/import/template                     operator
+GET    /machines/import/login                        operator
+GET    /machines/import/login/file                   operator
 GET    /machines/change                              operator
 POST   /machines/change                              operator
 GET    /downloads/Prepare-ProvasetTarget.ps1         operator

@@ -18,7 +18,9 @@ GET    /api/v1/scans/{id}                            viewer
 GET    /api/v1/scans/{id}/targets                    viewer
 GET    /api/v1/scans/{id}/progress                   viewer live
 GET    /api/v1/scans/{id}/changes                    viewer
-GET    /api/v1/scans/{id}/report                     viewer
+GET    /api/v1/scans/{id}/report                     operator
+GET    /api/v1/scans/{id}/news                       viewer
+POST   /api/v1/scans/{id}/targets/{n}/cancel         operator
 GET    /api/v1/test-rules                            viewer
 POST   /api/v1/test-rules                            operator
 POST   /api/v1/scans/{id}/cancel                     operator

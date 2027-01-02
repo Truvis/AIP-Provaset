@@ -533,16 +533,6 @@ func (t *deskTx) Finding(ctx context.Context, id string) (core.Finding, error) {
 	}
 	return w.is(f), nil
 }
-func (t *deskTx) ContentsOfMachine(ctx context.Context, id string) (*core.MachineContents, error) {
-	w, done := t.open(ctx)
-	defer done()
-	m, err := w.machine(id)
-	if err != nil {
-		return nil, err
-	}
-	c := w.contentsOf(m)
-	return &c, nil
-}
 func (t *deskTx) GroundsOfMachine(ctx context.Context, id string) (core.Grounds, error) {
 	w, done := t.open(ctx)
 	defer done()

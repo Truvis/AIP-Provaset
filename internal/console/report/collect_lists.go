@@ -332,7 +332,7 @@ func (c *collector) accepted() error {
 // concerns reports whether an exception has to do with a machine of the
 // report. One for all machines always does when the report is about all.
 func (c *collector) concerns(x core.Exception, covers bool) (bool, error) {
-	if covers || c.def.Scope.All() && c.report.Owner == "" && c.picks == nil {
+	if covers || c.wholeEstate() && c.picks == nil {
 		return true, nil
 	}
 	if x.Machine != nil {
@@ -458,7 +458,7 @@ func (c *collector) coverage() error {
 // strangers are the addresses that the newest search of each network saw and
 // that are no known machine.
 func (c *collector) strangers(v *frozen.Coverage) error {
-	if !c.has("not_in_inventory") || !c.def.Scope.All() || c.report.Owner != "" {
+	if !c.has("not_in_inventory") || !c.wholeEstate() {
 		return nil
 	}
 	known := map[string]bool{}

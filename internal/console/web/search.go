@@ -139,7 +139,7 @@ func (s *Server) searched(r *Request, first int) (*searchPage, error) {
 	low := strings.ToLower(text)
 	for _, x := range list.Items {
 		if name := x.Definition.Title; strings.Contains(strings.ToLower(name), low) {
-			reports.Hits = append(reports.Hits, searchHit{Icon: "reports", Text: core.Visible(name, 160), Href: "/reports/" + x.ID, Sub: day(r.Now, x.CreatedAt)})
+			reports.Hits = append(reports.Hits, searchHit{Icon: "reports", Text: core.Visible(name, 160), Href: "/reports/" + x.ID, Sub: dayIn(r.Now, x.CreatedAt)})
 		}
 	}
 	add(reports)
@@ -172,5 +172,5 @@ var otherPages = []NavEntry{{Text: "Stop all scans", Href: "/stop", Icon: "stop"
 var searchWords = map[string][]string{
 	"/settings/discovery": {"network", "find machines", "address"}, "/settings/logins": {"credential", "ssh", "password", "host key", "access"}, "/settings/users": {"people", "role", "account"},
 	"/settings/content": {"cve data", "feed", "update", "review", "kev"}, "/settings/due-dates": {"policy", "sla", "deadline"}, "/settings/notifications": {"mail", "webhook", "message"},
-	"/settings/reports": {"logo", "brand"}, "/settings/api": {"token", "wall", "screen"}, "/settings/appearance": {"colour", "color", "dark", "light", "theme"}, "/settings/about": {"version", "backup", "disk", "licence"},
+	"/settings/reports/brands": {"logo", "brand"}, "/settings/api": {"token", "wall", "screen"}, "/settings/appearance": {"colour", "color", "dark", "light", "theme"}, "/settings/about": {"version", "backup", "disk", "licence"},
 }

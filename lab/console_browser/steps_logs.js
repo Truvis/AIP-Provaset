@@ -14,41 +14,41 @@ async function machine(p, name) {
   return last(p.tab.url());
 }
 
+/* The address of the last log of a machine. */
+async function logOf(p, state, name) {
+  const id = await machine(p, name), list = JSON.parse((await p.file(`/api/v1/logs?last=true&machine=${id}`)).data.toString());
+  return `/scans/${list.items[0].scan_id}/machines/${list.items[0].position}/log`;
+}
+
 const steps = {
   async logs({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
     for (const group of ["kind", "detection", "cause", "machine", "none"]) { await p.go("/logs?group=" + group); await p.view("logs-by-" + group); }
     await p.go("/logs?group=cause");
     ok(/No connection/.test(await p.text()), "the machines that nobody answers for are a cause", (await p.text()).slice(0, 900));
-    await machine(p, "bastion-02");
-    await p.click(".tabs a:has-text('Log')");
-    state.log = new URL(p.tab.url()).pathname;
-    await p.shot("log", { full: true });
-    const stages = await p.text("#log-stages");
-    ok(/login|log in/i.test(stages) && /read/i.test(stages), "the log has its stages", stages);
+    state.log = await logOf(p, state, "bastion-02");
+    await p.go(state.log); await p.shot("log", { full: true });
+    const stages = await p.tab.locator(".log h2").allInnerTexts();
+    ok(stages.join() === "Logs in,Reads,Compares,Saves", "the log has its steps", stages);
     await p.go(state.log + "?lines=all"); await p.view("log-all");
-    const lines = await p.text("#log-lines"), whole = await p.tab.locator("#log-lines").first().textContent();
-    ok(/sshd -T/.test(whole) && /os-release/.test(whole), "an operator sees which commands were run", lines.slice(0, 800));
-    ok(lines.includes(CVE) && /exposed/i.test(lines), "and what each detection has decided", lines.slice(-900));
+    const whole = await p.tab.locator(".log").first().evaluate((e) => e.textContent);
+    ok(/sshd -T/.test(whole) && /os-release/.test(whole), "an operator sees which commands were run", whole.slice(0, 800));
+    ok(whole.includes(CVE), "and what each detection has decided", whole.slice(-900));
     ok(!/BEGIN OPENSSH|authorized_keys: ssh-/.test(await p.tab.content()), "no key is in it");
     await p.go(state.log + "?lines=all&q=openssh"); await p.view("log-search");
-    const file = await p.download("main a:has-text('Download')");
+    const file = await p.download("main a:has-text('Save as a file')");
     ok(fs.statSync(file).size > 500 && fs.readFileSync(file, "utf8").includes("bastion-02"), "the log is there as a file", file);
-    await p.go(state.log.replace(/\/log$/, "/facts")); await p.view("facts");
-    await p.follow("Installed packages"); await p.view("facts-packages");
-    ok(/libssl3/.test(await p.text()), "what was read stands on a page of its own");
-    // A machine that never answered has a log too, and it says why.
-    await machine(p, "kiosk-lobby-01");
-    await p.click(".tabs a:has-text('Log')"); await p.view("log-no-answer");
-    ok(/answer|connection/i.test(await p.text()) && !/Everything was read/.test(await p.text()), "the log of a machine without an answer says so", (await p.text()).slice(0, 700));
+    // A machine that never answered has a log too. It begins with the reason and the way out.
+    await p.go(await logOf(p, state, "kiosk-lobby-01")); await p.view("log-no-answer");
+    ok(/No answer/.test(await p.text(".log-said")) && await p.tab.locator(".log-said .btn.main").count() === 1, "the log of a machine without an answer says so", (await p.text()).slice(0, 700));
 
-    // A viewer gets the stages and the problems, and no command and no path.
+    // A viewer gets the steps and the problems, and no command and no path.
     const v = await signedIn(person, state, "l.costa");
     await v.go(state.log + "?lines=all"); await v.view("log-viewer");
-    const seen = await v.tab.locator("#log-lines").first().textContent();
+    const seen = await v.tab.locator(".log").first().evaluate((e) => e.textContent);
     ok(seen.length > 100 && !/sshd -T|dpkg-query|\/etc\/|\/usr\//.test(seen), "a viewer sees no command and no path", seen.slice(0, 900));
-    ok(await v.tab.locator("main a[href$='/bundle'], main a[href$='/facts']").count() === 0, "and gets no bundle and no facts");
-    for (const at of ["/bundle", "/facts"]) { await v.go(state.log.replace(/\/log$/, at), { look: false }); ok(v.answer.status() === 403, `the server says so too: ${at}`, v.answer.status()); }
+    ok(await v.tab.locator("main a[href*='/bundle']").count() === 0, "and is offered no file for support");
+    await v.go(state.log.replace(/\/log$/, "/bundle"), { look: false }); ok(v.answer.status() === 403, "the server says so too", v.answer.status());
   },
 
   /* One flaw and every machine: the page of the flaw, the question on the page
@@ -98,9 +98,10 @@ const steps = {
   async bundle({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
     await p.go(state.log);
-    await p.follow("Support bundle");
+    await p.follow("Save for support");
+    ok(/In the file/.test(await p.text()) && /Not in the file/.test(await p.text()), "the page says what is in the file and what is not");
     await p.shot("bundle", { full: true });
-    const file = await p.download("main button:has-text('Make and download')");
+    const file = await p.download("main button:has-text('Save the file')");
     const dir = lab.file("bundle"); fs.mkdirSync(dir, { recursive: true });
     const out = file.endsWith(".zip") ? run("unzip", ["-oq", file, "-d", dir]) : run("tar", ["-xf", file, "-C", dir]);
     ok(out.code === 0, "the bundle opens", [file, out.all]);

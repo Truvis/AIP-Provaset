@@ -46,7 +46,7 @@ func TestStopWhileTheDatabaseIsLocked(t *testing.T) {
 	defer free()
 
 	begin := time.Now()
-	page := c.page("/stop", "Stop everything")
+	page := c.page("/stop", "Stop all scans")
 	if took := time.Since(begin); took > 4*time.Second {
 		t.Errorf("the page with the button came after %s", took)
 	}
@@ -87,7 +87,7 @@ func TestStopWhileTheDatabaseIsLocked(t *testing.T) {
 	if resp := <-came; resp.StatusCode != 303 {
 		t.Errorf("the answer is %d", resp.StatusCode)
 	}
-	c.page("/stop", "Everything is stopped", "storage alarm").hasNot("could not be stored")
+	c.page("/stop", "All scans are stopped", "storage alarm").hasNot("could not be stored")
 }
 
 // TestStopAgainstEverything: scans of the same machines, a plan, access checks,

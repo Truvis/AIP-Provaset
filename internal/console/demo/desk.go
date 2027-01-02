@@ -3,6 +3,7 @@ package demo
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -84,6 +85,10 @@ func gone(what string) error { return core.NotFoundf("This %s does not exist, or
 func (t *deskTx) Setting(ctx context.Context, key string) (core.Setting, error) {
 	w, done := t.open(ctx)
 	defer done()
+	if key == core.SettingReports { // see reports.SaveSettings
+		value, err := json.Marshal(w.reporting)
+		return core.Setting{Key: key, Value: value}, err
+	}
 	if s, ok := w.desk.settings[key]; ok {
 		return s, nil
 	}

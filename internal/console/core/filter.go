@@ -245,7 +245,7 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 }
 
 // EncodeScanFilter and ParseScanFilter do the same for scans. Names: kind,
-// state (repeated), trigger, machine, schedule, q and since.
+// state (repeated), trigger, machine, schedule, q, since and not_all.
 func EncodeScanFilter(f ScanFilter) url.Values {
 	q := url.Values{}
 	states := f.States
@@ -261,6 +261,9 @@ func EncodeScanFilter(f ScanFilter) url.Values {
 	if !f.Since.IsZero() {
 		q.Set("since", formatFilterTime(f.Since))
 	}
+	if f.NotAll {
+		q.Set("not_all", "true")
+	}
 	return q
 }
 
@@ -275,6 +278,9 @@ func ParseScanFilter(q url.Values, ignore ...string) (ScanFilter, error) {
 	p.text("schedule", &f.ScheduleID)
 	p.text("q", &f.Query)
 	p.time("since", &f.Since)
+	var notAll *bool
+	p.flag("not_all", &notAll)
+	f.NotAll = notAll != nil && *notAll
 	return f, p.done(ignore)
 }
 

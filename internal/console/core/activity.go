@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -878,6 +879,29 @@ func ActivityActions() []Action {
 // auditor sees.
 func SignInAreas() []string { return []string{"auth.", "user.", "token.", "credential.", "request."} }
 
+// changedWords says what a change of a machine has set, from the details of its entries.
+func changedWords(details map[string]string) string {
+	var out []string
+	for _, x := range []struct{ key, label, without string }{{"enabled", "", ""}, {"name", "Name", ""}, {"target", "Address", ""}, {"owner", "Owner", "No owner"}, {"credential", "Login", "No login"}, {"tags", "Tags", "No tags"}, {"importance", "Importance", ""}, {"internet", "Reachable from the internet", ""}, {"notes", "Note", ""}} {
+		v, changed := details[x.key]
+		switch {
+		case !changed:
+		case x.key == "enabled":
+			out = append(out, map[string]string{"true": "Scans go on", "false": "Paused"}[v])
+		case x.key == "notes":
+			out = append(out, x.label)
+		case v == "":
+			out = append(out, x.without)
+		case x.key == "target":
+			_, v, _ = strings.Cut(v, "://")
+			fallthrough
+		default:
+			out = append(out, x.label+": "+Visible(v, 100))
+		}
+	}
+	return strings.Join(slices.DeleteFunc(out, func(s string) bool { return s == "" }), ". ")
+}
+
 func auditEntries(rows []AuditEntry) []ActivityEntry {
 	var groups entryGroup[AuditEntry]
 	for _, r := range rows {
@@ -919,6 +943,13 @@ func auditEntries(rows []AuditEntry) []ActivityEntry {
 		}
 		if len(machines) == 1 && e.Path == "" {
 			e.Path = "/machines/" + machines[0].ID
+		}
+		if first.Action == ActionMachineUpdate && e.MachineCount == 1 {
+			changed := map[string]string{} // the last word about each counts
+			for _, r := range slices.Backward(list) {
+				maps.Copy(changed, r.Details)
+			}
+			e.Detail = changedWords(changed)
 		}
 		if !open { // the address and the outcome are for admins
 			e.Path = "/settings/audit"

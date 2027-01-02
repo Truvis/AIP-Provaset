@@ -317,7 +317,10 @@ func (t *table) inventory(tr *model.TargetReport) {
 		if p.Processes == 0 {
 			name += ", not started"
 		}
-		if p.Old {
+		switch {
+		case p.Gone:
+			name += ", its file is gone"
+		case p.Old:
 			name += ", from before an update"
 		}
 		pkg := clean(p.Package, 64)

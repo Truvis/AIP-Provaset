@@ -199,6 +199,11 @@ var rest time.Duration
 // transport. An error means that there is no way, and it is the machine or the
 // console that somebody has to look at.
 func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan.Options, error) {
+	return e.connectWith(ctx, m, core.CareNormal)
+}
+
+// connectWith is connect with the care of a scan.
+func (e *Engine) connectWith(ctx context.Context, m core.Machine, care core.CareProfile) (*connection, scan.Options, error) {
 	c := &connection{kind: m.Kind, windows: m.Windows()}
 	opts := scan.Options{Concurrency: 1, NoThreatReports: e.opts.Content.noThreatReports.Load(), TargetTimeout: e.opts.MachineTimeout, Now: e.now, Warn: &logWriter{log: e.log, machine: m.Name},
 		OnStep: func(_ string, s scan.Step) {
@@ -222,14 +227,24 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 		if err != nil {
 			return c, opts, err
 		}
-		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHKeyName: c.keyName, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Rest: rest, Dial: e.dial(ctx, c),
+		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHKeyName: c.keyName, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Dial: e.dial(ctx, c),
 			SSHHostKey: func(ctx context.Context, _, keyType string, key []byte) error {
 				err := e.opts.HostKeys.Verify(ctx, self, m.ID, keyType, key)
 				c.set(func() { c.keyErr, c.verified = err, err == nil })
 				return err
 			}}
+		e.restWith(&opts.Open, care)
 	}
 	return c, opts, nil
+}
+
+// restWith sets the pauses between two questions. Gentle ones get a third of the time that a
+// machine has, so that they are never the reason why its scan does not end.
+func (e *Engine) restWith(o *collect.OpenOptions, care core.CareProfile) {
+	o.Rest, o.Gentle, o.GentleFor = rest, care == core.CareCareful, e.opts.MachineTimeout/3
+	if care == core.CareThorough {
+		o.Rest = -1
+	}
 }
 
 // allowed holds the kinds of targets against section 5 of the contract once
