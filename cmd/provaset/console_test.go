@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"provaset/internal/console"
 	"provaset/internal/console/auth"
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
@@ -144,10 +145,44 @@ func TestConsoleSubcommands(t *testing.T) {
 	provaset(t, "console", "backup", "--config", config, "--output", out).want(t, 0, "does not contain the master key", "")
 	provaset(t, "console", "backup", "--config", config, "--output", out).want(t, 2, "", "exists already")
 
+	// The container that makes the backups has the data and nothing else: no configuration and no master key.
+	data, away := filepath.Join(dir, "data"), filepath.Join(dir, "master.key")
+	if err := os.Rename(away, away+".away"); err != nil {
+		t.Fatal(err)
+	}
+	provaset(t, "console", "backup", "--data-dir", data, "--output", out+"2").want(t, 0, "does not contain the master key", "")
+	r := provaset(t, "console", "reset-password", "--data-dir", data, "--user", "anna", "--reset-one-time-codes").want(t, 0, "", "one-time password for anna")
+	provaset(t, "console", "reset-password", "--data-dir", data, "--user", "ben").want(t, 2, "", "There is no user named ben")
+	provaset(t, "console", "backup", "--data-dir", "data", "--output", out+"3").want(t, 2, "", "is not an absolute path")
+	if err := os.Rename(away+".away", away); err != nil {
+		t.Fatal(err)
+	}
+	p, done = people(away)
+	if in, err := p.Auth.Login(ctx, "anna", strings.TrimSuffix(r.stdout, "\n"), core.Client{}); err != nil || in.Principal.Pending != core.PendingPassword {
+		t.Errorf("%q does not sign in: %v", r.stdout, err)
+	}
+	done()
+
 	provaset(t, "console", "rotate-master-key", "--config", config, "--new-key-file", key).want(t, 0, "Older backups still need the old key", "")
 	provaset(t, "console", "rotate-master-key", "--config", config, "--new-key-file", key).want(t, 2, "", "is not the master key of this database")
 	_, done = people(key)
 	done()
+}
+
+// TestConsoleFromEnv: the configuration of compose.yaml.
+func TestConsoleFromEnv(t *testing.T) {
+	for _, name := range []string{console.EnvNetworks, console.EnvAddress, console.EnvPort, console.EnvMasterKey, console.EnvMasterKeyFile, console.EnvReverseProxy, console.EnvFindIn, console.EnvMailNetworks, console.EnvNetworksExcept, console.EnvRequireCodes} {
+		t.Setenv(name, "")
+	}
+	r := provaset(t, "console", "check-config", "--from-env").want(t, 2, "", "the configuration from the variables has 2 problem(s):\n  PROVASET_NETWORKS is missing")
+	if !strings.Contains(r.stderr, "PROVASET_ADDRESS is missing") {
+		t.Error(r.stderr)
+	}
+	provaset(t, "console", "--from-env").want(t, 2, "", "PROVASET_NETWORKS is missing")
+	provaset(t, "console", "health", "--from-env").want(t, 1, "", "unhealthy: PROVASET_NETWORKS is missing")
+	provaset(t, "console", "--config", "x", "--from-env").want(t, 2, "", "do not go together")
+	provaset(t, "console", "backup", "--from-env", "--data-dir", "/x", "--output", "y").want(t, 2, "", "do not go together")
+	provaset(t, "console", "health", "--data-dir", "/x").want(t, 2, "", "data-dir")
 }
 
 func newKey(t *testing.T, dir string) string {

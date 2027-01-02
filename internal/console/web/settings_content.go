@@ -118,6 +118,11 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 			page.State = "Not updated"
 		case bad > 0:
 			page.State, page.StateHref = badFiles(bad), "#files"
+		case status.Helper != nil && !slices.ContainsFunc(status.Kinds, func(k model.DataKindState) bool { return k.Files > 0 }):
+			page.State = "No version data yet" // compose.yaml fetches it, and the first line says how far that is
+			if status.Helper.State == core.HelperOff {
+				page.State = "No version data"
+			}
 		default:
 			page.State, page.Good = "Up to date", true
 		}

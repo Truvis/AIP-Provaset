@@ -206,7 +206,7 @@ line=$(docker exec "$NAME-target" sh -c 'for f in /etc/ssh/ssh_host_*_key.pub; d
 send "$keys/$(machine)" "$keys/$(machine)/decide" do=compare "line=$line"
 send "$keys/$(machine)" "$keys/$(machine)/decide" do=approve
 is "the approval of the host key" "$STATUS" 303
-is "the scan" "$(scanned "$machine" | get state)" finished
+is "the scan" "$(scanned "$machine" | get state)" completed
 is "CVE-2024-6387" "$(api GET "/api/v1/findings?machine=$machine&detection=CVE-2024-6387" | get items.0.state)" open
 count=$(findings)
 if [ "$data" != off ]; then [ "$count" -gt 50 ] || bad "only $count findings with version data"; fi
@@ -276,7 +276,7 @@ fill PROVASET_MASTER_KEY "$(tr -d '\r\n' <"$WORK/master.key")"
 deploy
 until_is 180 "the console" healthy health console
 is "the machine on the new machine" "$(machines)" old-server
-is "a scan with the stored key" "$(scanned "$machine" | get state)" finished
+is "a scan with the stored key" "$(scanned "$machine" | get state)" completed
 is "the findings of that scan" "$(findings)" "$count"
 fill PROVASET_MASTER_KEY ""
 deploy

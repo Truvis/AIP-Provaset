@@ -12344,6 +12344,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TrustedKey'
+        helper:
+          anyOf:
+            - $ref: '#/components/schemas/HelperStatus'
+            - type: "null"
     ContentVersion:
       type: object
       required:
@@ -15425,6 +15429,36 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/Setting'
+    HelperStatus:
+      type: object
+      required:
+        - state
+        - other_version
+      properties:
+        state:
+          type: string
+        part:
+          type: string
+        now:
+          type: string
+        since:
+          type: string
+          format: date-time
+        done_at:
+          type: string
+          format: date-time
+        next_at:
+          type: string
+          format: date-time
+        problem:
+          type: string
+        version:
+          type: string
+        other_version:
+          type: boolean
+        written_at:
+          type: string
+          format: date-time
     IDsBody:
       type: object
       required:

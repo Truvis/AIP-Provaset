@@ -577,3 +577,27 @@ func TestWhatTheRightPasswordLearns(t *testing.T) {
 	v.checkPage(a)
 	v.post("/login", url.Values{"name": {"j.hale"}, "pw": {"another one"}}).has(t, 401, "Name or password is wrong").hasNot(t, "disabled")
 }
+
+// TestDeployedPages: on a console from compose.yaml nobody has a script, so no page names one.
+func TestDeployedPages(t *testing.T) {
+	for _, x := range []struct {
+		size demo.Options
+		who  string
+		path string
+		says string
+	}{
+		{demo.Options{Size: demo.Unclaimed}, "", "/setup", "The token stands at the end of the log of the container console"},
+		{demo.Options{}, "", "/login", "reset-password NAME"},
+		{demo.Options{}, "m.okafor", "/settings/about", "Last backup"},
+		{demo.Options{}, "m.okafor", "/settings/notifications", ""},
+		{demo.Options{}, "m.okafor", "/settings/discovery", ""},
+	} {
+		v := visit(t, x.size, x.who)
+		v.s.opts.Deployed = true
+		a := v.get(x.path).has(t, 200, x.says)
+		v.checkPage(a)
+		if strings.Contains(a.Body, "scripts/") || strings.Contains(a.Body, "configuration file") {
+			t.Errorf("%s names a script or a file that nobody has there", x.path)
+		}
+	}
+}

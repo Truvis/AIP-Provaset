@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -628,5 +629,37 @@ func TestThePageOfTheChecksAsksOnce(t *testing.T) {
 	v.s.opts.Services.Content = countedCoverage{v.s.opts.Services.Content, &asked}
 	if v.get("/settings/content/checks").has(t, 200); asked != 1 {
 		t.Errorf("asked %d times", asked)
+	}
+}
+
+// TestHelperRows: a console from compose.yaml says what becomes of the version data, and a viewer
+// gets no reason that names a server.
+func TestHelperRows(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	for _, x := range []struct {
+		status           core.HelperStatus
+		value, sub, less string
+		bad              bool
+	}{
+		{core.HelperStatus{State: core.HelperOff}, "Off", "PROVASET_VERSION_DATA", "", false},
+		{core.HelperStatus{State: core.HelperWaiting}, "Not fetched yet", "", "", false},
+		{core.HelperStatus{State: core.HelperFetching, Part: "Packages of Linux distributions", Now: "SUSE", Since: now.Add(-time.Minute)}, "Being fetched", "Packages of Linux distributions. Since ", "SUSE", false},
+		{core.HelperStatus{State: core.HelperCurrent, DoneAt: now.Add(-time.Hour), NextAt: now.Add(15 * time.Hour)}, "", "Next ", "", false},
+		{core.HelperStatus{State: core.HelperHeld, Problem: "suse"}, "Waits for a yes", "much more than usual", "accept", true},
+		{core.HelperStatus{State: core.HelperFailed, Problem: "proxy.example.com does not answer."}, "Not fetched", "", "proxy.example.com does not answer", true},
+		{core.HelperStatus{State: core.HelperFailed, DoneAt: now.Add(-50 * time.Hour)}, "Last ", "", "", true},
+		{core.HelperStatus{State: core.HelperSilent}, "Not known", "say nothing", "", true},
+	} {
+		rows := helperRows(now, &x.status, true)
+		if len(rows) != 1 || rows[0].Name != "Version data" || rows[0].Value == "" || !strings.HasPrefix(rows[0].Value, x.value) || !strings.Contains(rows[0].Sub, x.sub) || !strings.Contains(rows[0].Sub, x.less) || rows[0].Bad != x.bad || strings.Contains(rows[0].Sub, "..") {
+			t.Errorf("%s: %+v", x.status.State, rows)
+		}
+		if seen := helperRows(now, &x.status, false)[0]; x.less != "" && strings.Contains(seen.Sub, x.less) {
+			t.Errorf("%s: a viewer sees %q", x.status.State, seen.Sub)
+		}
+	}
+	rows := helperRows(now, &core.HelperStatus{State: core.HelperCurrent, DoneAt: now, Version: "99.0.0", OtherVersion: true}, true)
+	if len(rows) != 2 || !rows[1].Bad || !strings.Contains(rows[1].Value, "99.0.0") {
+		t.Errorf("%+v", rows)
 	}
 }

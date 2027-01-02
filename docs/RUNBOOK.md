@@ -735,9 +735,9 @@ None of this was tried on GitHub yet. The answers of GitHub were played by a sta
 
 | Task | How |
 | --- | --- |
-| See what content is active | `provaset content status --state <dir>`. In the container: `docker compose exec scanner /usr/local/bin/provaset content status --state /data/state` |
+| See what content is active | `provaset content status --state <dir>`. In the container: `docker compose -f examples/scanner/docker-compose.yml exec scanner /usr/local/bin/provaset content status --state /data/state` |
 | Pull now | `provaset content pull --source <url> --trust <dir> --state <dir>` |
-| Read reports | `docker compose cp scanner:/data/reports ./reports`. One file per scan round |
+| Read reports | `docker compose -f examples/scanner/docker-compose.yml cp scanner:/data/reports ./reports`. One file per scan round |
 | Container health | `docker inspect --format '{{.State.Health.Status}}' <container>`. Healthy means the state directory holds an active, verified content set. It does not prove that scans are running: read the log and the newest report for that |
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |
 | Back up | The state directory (`state.json` and `sets/`). Losing it loses the rollback floor, and the scanner starts from zero at the next pull. Never edit files in it |

@@ -23,9 +23,10 @@ DATA_DIR=${PROVASET_DATA:-${HOME:?the variable HOME is not set}/provaset-data}
 DATA_MARK=.provaset-data
 SERVICE_COMPOSE=$PROJECT_DIR/examples/host-rootfs/docker-compose.yml
 CONTENT_DAYS=14
-# How messages name the two commands for version data. inside.sh has others.
+# How messages name what comes next. inside.sh has other words.
 GET_DATA=scripts/get-version-data.sh
 ACCEPT_DATA='scripts/get-version-data.sh --accept'
+SIGN_AGAIN='After that, run this script again.'
 
 # Answers for "ask". A script sets them from --yes and --dry-run.
 ASSUME_YES=no

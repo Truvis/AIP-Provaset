@@ -338,6 +338,7 @@ backup_service() {
         fi
     fi
     program >"$DATA_DIR/program"
+    [ -s "$CONSOLE/data/console.db" ] || now >"$DATA_DIR/last" # a new stack has nothing to keep before tomorrow
     : >"$READY"
     [ "$keep" -gt 0 ] || tell "PROVASET_BACKUPS is 0: no backup is made by itself."
     while :; do

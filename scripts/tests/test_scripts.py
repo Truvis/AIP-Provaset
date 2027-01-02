@@ -511,7 +511,9 @@ class ReadyImages(ScriptTest):
 
     def setUp(self) -> None:
         super().setUp()
-        for name in (".dockerignore", "go.mod", "go.sum", "cmd/main.go", "internal/a.go", "schema/a.json", "pipeline/a.py", "docs/page.md"):
+        for name in (".dockerignore", "go.mod", "go.sum", "cmd/main.go", "internal/a.go", "schema/a.json", "pipeline/a.py", "docs/page.md",
+                     "sources/register.yaml", "content/claims/a.yaml", "content/fingerprints/a.json", "content/intel/a.json", "content/platforms.json",
+                     "content/retired.json", "content/taxonomy.yaml", "content/withdrawn.yaml", "content/detections/CVE-2026-1.json", "content/added/detections/CVE-2026-2.json"):
             path = self.box.project / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("one\n")
@@ -546,10 +548,12 @@ class ReadyImages(ScriptTest):
 
     def test_the_name_follows_the_source_code(self) -> None:
         self.assertRegex(self.key, r"^[0-9a-f]{40}$")
-        (self.box.project / "docs/page.md").write_text("two\n")
+        # What the daily run adds is not in an image, so it makes no new one.
+        for name in ("docs/page.md", "content/added/detections/CVE-2026-2.json"):
+            (self.box.project / name).write_text("two\n")
         self.commit()
         self.assertEqual(self.box.run("try.sh", "ready_key").stdout.strip(), self.key)
-        for name in ("go.sum", "internal/a.go", "pipeline/a.py", "scripts/tools/Dockerfile", ".dockerignore"):
+        for name in ("go.sum", "internal/a.go", "pipeline/a.py", "scripts/tools/Dockerfile", ".dockerignore", "content/detections/CVE-2026-1.json", "scripts/lib/common.sh"):
             with self.subTest(changed=name):
                 path = self.box.project / name
                 path.write_text(path.read_text() + "# changed\n")
