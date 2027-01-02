@@ -225,7 +225,7 @@ func TestPagesOfManyMachines(t *testing.T) {
 		"/machines", "/machines?page=20", "/machines?sev=critical&who==Team+3", "/machines?tag=zone-1", "/machines?q=host-1", one, one + "?sev=high&ans=yes", one + "/software", one + "/software?is=open", one + "/services", one + "/history", "/machines/change?tag=zone-1",
 		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance",
 		"/reports", "/reports?type=work", "/reports?type=work&file=txt", "/reports?type=machine", "/reports?type=proof", "/reports?type=data", "/reports?type=data&file=pdf", "/reports?type=cve&for=CVE-2023-10003", "/reports/plans/new", "/settings/reports/brands/new"} {
-		if only := os.Getenv(timingDir + "_ONLY"); !strings.Contains(path, only) { // to look at a few of them again
+		if only := os.Getenv(timingDir + "_ONLY"); !strings.Contains(path+"$", only) { // to look at a few of them again; $ is the end
 			continue
 		}
 		var took []time.Duration
