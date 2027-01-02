@@ -349,6 +349,52 @@ func TestClosedVulnerabilities(t *testing.T) {
 	}
 }
 
+// TestRuledOutIsNoRepair: the content says now that a machine does not have a flaw. Nobody kept a
+// date with that, no task is done, and nothing of it is open "again" later.
+func TestRuledOutIsNoRepair(t *testing.T) {
+	s, _ := newStore(t)
+	all := []core.Finding{}
+	for i, why := range []core.Resolution{core.ResolvedRuledOut, core.ResolvedNotAffected, core.ResolvedFixedVersion} {
+		f := newFinding(addMachine(t, s, fmt.Sprintf("app-%02d", i)), "CVE-2099-0001", model.VerdictExposed, model.LevelHigh)
+		f.DueAt, f.State, f.Status, f.Resolution, f.ClosedAt = now.AddDate(0, 0, 5), core.FindingResolved, core.FindingResolved, why, now.Add(-time.Minute)
+		all = append(all, f)
+	}
+	save(t, s, all...)
+	from, to := now.AddDate(0, 0, -1), now.AddDate(0, 0, 1)
+	dates := get(t, s, func(r core.Reader) ([]core.ClosedDates, error) {
+		return r.ClosedDates(ctx, core.FindingFilter{}, from, to)
+	})
+	if len(dates) != 1 || dates[0].Met != 1 {
+		t.Errorf("the dates that were kept: %+v", dates)
+	}
+	cells := get(t, s, func(r core.Reader) ([]core.OnTimeCell, error) {
+		every, _, err := r.OnTime(ctx, core.FindingFilter{}, from, to)
+		return every, err
+	})
+	if len(cells) != 1 || cells[0].Met != 1 {
+		t.Errorf("in time: %+v", cells)
+	}
+	yes := true
+	if list := get(t, s, func(r core.Reader) (core.List[core.Finding], error) {
+		return r.Findings(ctx, core.FindingFilter{DueMet: &yes}, "", core.Ascending, core.Page{})
+	}); len(list.Items) != 1 {
+		t.Errorf("the list behind it has %d", len(list.Items))
+	}
+	for i, f := range all {
+		for _, k := range []core.Task{{Kind: core.TaskUpdate, Fix: f.Fix}, {Kind: core.TaskSetting, DetectionID: f.DetectionID}} {
+			proven := get(t, s, func(r core.Reader) (int, error) { n, _, err := r.ClosedOn(ctx, k, f.Machine.ID, from); return n, err })
+			if proven > 0 != (i == 2) {
+				t.Errorf("%s proves %d of a task (%s)", f.Resolution, proven, k.Kind)
+			}
+		}
+	}
+	for _, e := range []core.SpanEnd{core.SpanEnd(core.ResolvedRuledOut), core.SpanEnd(core.ResolvedNotAffected)} {
+		if e.Fixed() {
+			t.Errorf("a trend counts %s as fixed", e)
+		}
+	}
+}
+
 // The state of every machine that is scanned: what went wrong with the last scan, and when
 // one was good. A machine that is paused or removed is not among them.
 func TestMachineStates(t *testing.T) {

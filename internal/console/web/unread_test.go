@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -132,6 +133,28 @@ func TestPagesOfAnUnreadCheck(t *testing.T) {
 		if strings.Contains(words, bad) {
 			t.Errorf("%q is in\n%s", bad, file.Body)
 		}
+	}
+}
+
+type findingRuledOut struct{ core.Findings }
+
+func (r findingRuledOut) Get(ctx context.Context, p core.Principal, id string) (core.FindingDetail, error) {
+	d, err := r.Findings.Get(ctx, p, id)
+	d.Finding.Resolution = core.ResolvedRuledOut
+	return d, err
+}
+
+// A flaw that was ruled out says so once, and that nobody has changed the machine.
+func TestEvidenceOfWhatWasRuledOut(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	list, err := v.s.opts.Services.Findings.List(t.Context(), v.who, core.FindingFilter{States: []core.FindingState{core.FindingResolved}}, "", core.Ascending, core.Page{Limit: 1})
+	if err != nil || len(list.Items) != 1 {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	v.s.opts.Services.Findings = findingRuledOut{v.s.opts.Services.Findings}
+	words := strings.Join(strings.Fields(v.get("/findings/"+list.Items[0].ID+"/evidence").Body), " ")
+	if !strings.Contains(words, "In words Ruled out. The machine is as it was. A scan read it") {
+		t.Error(words)
 	}
 }
 

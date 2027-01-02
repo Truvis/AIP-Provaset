@@ -216,6 +216,7 @@ func TestFalseAlarmsMoveNothing(t *testing.T) {
 	}
 
 	// One check changes its mind, and one goes. Nobody has touched the machine.
+	b.wait(time.Hour)
 	again := alarm("CVE-2099-0102", "gzip", "1-1")
 	again.Title = "Another version of it"
 	b.pull(withAutomatic(set(3, line("bash", `"fixed":{"5-2":["2099-0101"]}`)), 3, again))
@@ -246,6 +247,19 @@ func TestFalseAlarmsMoveNothing(t *testing.T) {
 	}
 	if v, err := s.Get(bg, viewer, steps["gzip is out of date"].Key, core.FlawFilter{}, ""); err != nil || !v.RuledOut || v.Do != "Ruled out" {
 		t.Errorf("the page of gzip: %+v, %v", v.Vulnerability, err)
+	}
+
+	// The same alarms once more are nothing that was fixed and came back.
+	b.wait(time.Hour)
+	b.pull(withAutomatic(set(4, line("bash", `"fixed":{"5-2":["2099-0101"]}`)), 4, alarms...))
+	b.scan(m)
+	if f := b.findings(m)["CVE-2099-0102"]; f.State != core.FindingOpen || f.Episode() != 2 {
+		t.Fatalf("the alarm is back: %+v", f)
+	}
+	if back := ask(b, func(r core.Reader) ([]core.CameBack, error) {
+		return r.CameBack(bg, b.time().AddDate(0, 0, -1), b.time().AddDate(0, 0, 1))
+	}); len(back) != 0 {
+		t.Errorf("came back: %+v", back)
 	}
 }
 

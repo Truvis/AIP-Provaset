@@ -146,7 +146,7 @@ python -m provaforge.daily changed --out $W/again.json
 
 `python -m provaforge.daily issues` gives the number of the flaw, the system and its version, and nothing else of an issue. Anybody can write one, so it is a hint and no reason. Build that machine in the lab, let the program itself say what is true there, and ask the check that is in the content: `python -m provaforge.daily ask CVE CONTAINER --published`. `issues` says whose check it is.
 
-- It says safe, and the program says open: a wrong "safe". Take the check out today. A scanner shows it as "Only if" and never as safe, and it is still a wrong word about an open machine.
+- It says safe, and the program says open: a wrong "safe". Take the check out today. A scanner shows it as "Only if", or as "Not checked" where the version data has the flaw, and never as safe. It is still a wrong word about an open machine.
 - It says open, and the machine is safe for a reason that a page of the maker names: a wrong "open". Take it out.
 - It says open, and the machine is safe for a reason that no page names, or that somebody built up by hand: a limit, and no fault. The check stays.
 

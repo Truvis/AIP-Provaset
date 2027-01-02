@@ -544,7 +544,7 @@ func TestAJumpOfAddedDetectionsNeedsAPerson(t *testing.T) {
 	}
 	a.add(1, merged(many(1, 80), many(101, addedOnce+3*addedDaily), many(201, addedOnce+addedDaily+1)))
 	set := a.mustPull()
-	if set.AddedInfo.Status != model.BundleLastGood || !strings.Contains(set.AddedInfo.Reason, "a program makes at most 36 in that time") || len(set.Added.Detections) != 80+addedOnce+3*addedDaily {
+	if set.AddedInfo.Status != model.BundleLastGood || !strings.Contains(set.AddedInfo.Reason, "a program makes at most 36 in that time. docs/RUNBOOK.md, section 7.3,") || len(set.Added.Detections) != 80+addedOnce+3*addedDaily {
 		t.Fatalf("%+v", set.AddedInfo)
 	}
 	// A person takes the key out, pulls, and puts it back.

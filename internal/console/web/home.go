@@ -282,7 +282,10 @@ func leadWords(steps, closed, unread, left, unknown int) string {
 	if closed > 0 {
 		out = append(out, plural(steps, "One step closes ", sentence(word(steps))+" steps close ")+plural(closed, "1 CVE that applies here", "%s CVEs that apply here"))
 	}
-	if unread > 0 {
+	switch {
+	case unread > 0 && closed == 1:
+		out = append(out, "not reviewed")
+	case unread > 0:
 		out = append(out, num(unread)+" of them not reviewed")
 	}
 	if left > 0 {

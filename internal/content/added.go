@@ -195,8 +195,8 @@ func tooMany(old *model.Index) func(*model.Index) error {
 		}
 		days := int(max(idx.GeneratedAt.Sub(old.GeneratedAt), 0)/(24*time.Hour)) + 1
 		if most := addedOnce + addedDaily*days; fresh > most {
-			return fmt.Errorf("%w: it has %d detections that the copy of %s does not have, and a program makes at most %d in that time. A person who wants them takes the key out of %s, pulls, puts it back and pulls again",
-				ErrInvalidIndex, fresh, old.GeneratedAt.UTC().Format(time.DateOnly), most, OnlyAddDir)
+			return fmt.Errorf("%w: it has %d detections that the copy of %s does not have, and a program makes at most %d in that time. docs/RUNBOOK.md, section 7.3, says how a person lets them in",
+				ErrInvalidIndex, fresh, old.GeneratedAt.UTC().Format(time.DateOnly), most)
 		}
 		return nil
 	}

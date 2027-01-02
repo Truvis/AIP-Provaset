@@ -143,6 +143,9 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	}
 	page.Answer = map[bool]string{true: "A scan read the fixed version " + momentIn(now, f.ClosedAt) + ". " + rest,
 		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + momentIn(now, f.ClosedAt) + "."}[f.Resolution == core.ResolvedFixedVersion]
+	if f.Resolution == core.ResolvedRuledOut { // the head says the rest
+		page.Answer = "The machine is as it was. A scan read it " + momentIn(now, f.ClosedAt) + "."
+	}
 	if f.Resolution == core.ResolvedPackageGone { // and its program may be there
 		page.Answer += " " + cmp.Or(core.OldProgramsText(page.Machine.OldPrograms), "A program that ran before the removal has the old code until it is stopped.")
 	}

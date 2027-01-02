@@ -364,7 +364,7 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	in(&c, "f.resolution", f.Resolutions)
 	if f.DueMet != nil {
-		c.add("f.due_at > 0 AND f.closed_at " + map[bool]string{true: "<=", false: ">"}[*f.DueMet] + " f.due_at")
+		c.add("NOT " + ruledOutRow + " AND f.due_at > 0 AND f.closed_at " + map[bool]string{true: "<=", false: ">"}[*f.DueMet] + " f.due_at")
 	}
 	if len(f.Exceptions) > 0 {
 		var kinds []int

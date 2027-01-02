@@ -216,6 +216,7 @@ func TestNoStepClosesMoreThanItDoes(t *testing.T) {
 		{1, 1, 0, 1, 0, "One step closes 1 CVE that applies here, 1 more waits for an update"},
 		{2, 0, 0, 2, 7, "2 CVEs that apply here wait for an update, 7 not checked"},
 		{5, 2, 2, 0, 9, "Five steps close 2 CVEs that apply here, 2 of them not reviewed, 9 not checked"},
+		{5, 1, 1, 0, 5, "Five steps close 1 CVE that applies here, not reviewed, 5 not checked"},
 		{2, 0, 0, 0, 7, ""}, // nobody reads "0 apply" when nobody has looked
 	} {
 		if got := leadWords(x.steps, x.closed, x.unread, x.left, x.unknown); got != x.want {

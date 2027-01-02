@@ -158,6 +158,17 @@ func TestOldDataIsNoAnswer(t *testing.T) {
 	if m := only.AttacksAt(attackNow).Mark("CVE-2024-1111", true); m.Answer != model.AttackNotKnown || m.Missing != "one_list" {
 		t.Errorf("%+v", m)
 	}
+	signals, err := Parse(model.Bundle{Kind: model.BundleSignals, Path: "signals.json.gz", Records: 1, Feed: "cisa-kev", FeedTime: feedTime, URL: "https://kev.example/", Licence: "x"}, []byte(`{"kind":"signals","schema_version":"1.0","feed":"cisa-kev","feed_time":"2026-12-23T18:00:00Z","url":"https://kev.example/","licence":"x","kev":[{"id":"2023-4911","added":"2023-11-21","ransomware":false}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := data(nil, signals).AttacksAt(attackNow)
+	if m := old.Mark("CVE-2024-1111", true); m.Answer != model.AttackNotKnown || m.Missing != "one_list" {
+		t.Errorf("version 1: %+v", m)
+	}
+	if m := old.Mark("CVE-2023-4911", true); m.Answer != model.AttackUsed {
+		t.Errorf("version 1, a flaw that is used: %+v", m)
+	}
 	var none *Data
 	if r := none.Attack("CVE-2024-1111", attackNow, true); r.Answer != model.AttackNotKnown || r.Missing != "no_data" {
 		t.Errorf("%+v", r)

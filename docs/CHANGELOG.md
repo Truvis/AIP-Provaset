@@ -8,7 +8,7 @@ What a check that no person has read may do, and what the console counts because
 - **It makes no answer less urgent.** "Not checked" stays when it read a setting that looks shut. "Only if" from such a check is for flaws that nobody else has found.
 - **It rates what nobody has rated**, when it says high or critical, and the line says "Not reviewed".
 - **False alarms stand behind the others of their severity**, on the dashboard, in the lists, in reports and in `to_fix`.
-- **What was not repaired is not "fixed".** A finding that ends because the content says something else now is "Ruled out" (`ruled_out` in the API), for version data too. It is in no proof of fixes, in no list of fixed things and in no number of them. The history of a machine says "Not looked for any more" when a check was taken back, without a tick and without a link to a page that is gone.
+- **What was not repaired is not "fixed".** A finding that ends because the content says something else now is "Ruled out" (`ruled_out` in the API), for version data too. It is in no proof of fixes, in no list of fixed things and in no number of them, it keeps no due date, it finishes no task, and nothing of it is "open again" later. Numbers of days before this update stay as they were. The history of a machine says "Not looked for any more" when a check was taken back, without a tick and without a link to a page that is gone.
 - **A risk that was accepted for such an alarm** ends when somebody else finds the flaw too (`confirmed`).
 - **Numbers say how many of them nobody has reviewed:** "Five steps close 2 CVEs that apply here, 2 of them not reviewed".
 - **The evidence for a finding** says who rates it and who names the version. It put the words of a check into the mouth of the vendor.

@@ -226,7 +226,7 @@ func (t *deskTx) ClosedDates(ctx context.Context, q core.FindingFilter, since, b
 	list, err := w.matching(q)
 	var out []core.ClosedDates
 	for _, f := range list {
-		if !f.DueAt.IsZero() {
+		if !f.DueAt.IsZero() && !f.Resolution.RuledOut() {
 			late := f.ClosedAt.After(f.DueAt)
 			out = append(out, core.ClosedDates{Fix: f.Fix, Severity: f.Severity, Attacked: f.KEV, Met: btoi(!late), Missed: btoi(late)})
 		}
