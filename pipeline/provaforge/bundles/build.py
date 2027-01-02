@@ -755,13 +755,18 @@ class Builder:
         old = [e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "meta"]
         alone = all(e["feed"] == makers.CVE_LIST for e in old)  # no list of a distribution has given a title yet
         feed_time = states[self.meta_from[0]].feed_time
-        why, nobody_asked = "", False
+        why, nobody_asked, more = "", False, []
+        in_use = max(old, key=lambda e: e["feed_time"])["feed"] if old else ""
         if failed:
             why = f"meta: the titles come from {', '.join(self.meta_from)}, and {', '.join(failed)} was not read in this run"
             if nobody_asked := all(states[s].message.endswith("not asked for in this run") for s in failed) and len(failed) == len(self.meta_from):
                 why = "meta: not asked for in this run"  # no list failed, so no person has to hear of it
-        elif old and not alone and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
-            # Another order of --meta-from does this. A scanner refuses a file that goes back.
+        elif meta.before(in_use, name) and in_use not in {meta.FEEDS[s] for s in self.meta_from}:
+            # Debian's list has no severity. It gives only the titles that are missing.
+            why, nobody_asked = f"meta: the titles in use are those of {in_use}, which has the severities and was not asked for in this run", True
+            more = [self.texts[s] for s in self.meta_from]
+        elif in_use == name and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
+            # A scanner refuses a file that goes back. The clocks of two lists say nothing about each other (docs/SPEC.md, rule 6).
             why = f"meta: the titles would be from {feed_time} and the ones in use are from {newest}. A feed must not go back"
         if why:
             if alone and self.texts_of_makers:
@@ -769,9 +774,9 @@ class Builder:
                 return
             state = FeedState("meta", "titles", old[0]["feed"] if old else name, "kept" if old else "missing", why[:1000], max((e["feed_time"] for e in old), default=None), False)
             self.states.append(state)
-            if old and self.texts_of_makers:
-                self._add_titles(old)
-                added = "Those of the files from --prepared were added"
+            if old and (self.texts_of_makers or more):
+                self._add_titles(old, more)
+                added = "Those that were missing were added"
                 if not nobody_asked:
                     state.message += f". {added}"
                 info(f"bundle: {why}. {added}")
@@ -817,18 +822,19 @@ class Builder:
             self._write(f"meta/{year}.jsonl.gz", raw, records, header)
         self.states.append(FeedState("meta", "titles", makers.CVE_LIST, feed_time=time))
 
-    def _add_titles(self, old: list[dict[str, Any]]) -> None:
-        """The meta files in use, with the texts of the prepared files for flaws that have none yet."""
+    def _add_titles(self, old: list[dict[str, Any]], more: list[dict[str, dict[str, Any]]]) -> None:
+        """The meta files in use, with texts for flaws that have none yet: those of the lists in more, and of the prepared files."""
         assert self.previous is not None
         lines = {cve: line for e in old for cve, line in files.read_meta(self.previous.directory, e).items()}
-        lines.update(meta.merge(self.of_makers - lines.keys(), [self.texts_of_makers]))
+        lines.update(meta.merge((self.cves if more else self.of_makers) - lines.keys(), [*more, self.texts_of_makers]))
+        licences = [*([meta.LICENCES[s] for s in self.meta_from] if more else []), *([texts.LICENCE] if self.texts_of_makers else [])]
         by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for cve, line in lines.items():
             by_year[cve[:4]].append(line)
         heads = {e["year"]: e for e in old}
         for year in sorted(by_year):
             like = heads.get(year, old[0])
-            licence = like["licence"] if texts.LICENCE in like["licence"] else f"{like['licence']}; {texts.LICENCE}"
+            licence = "; ".join([like["licence"], *(one for one in licences if one not in like["licence"])])
             header = meta_head(like["feed"], licence, year, like["feed_time"])
             raw, records = files.meta_raw(by_year[year], header)
             self._write(f"meta/{year}.jsonl.gz", raw, records, header)

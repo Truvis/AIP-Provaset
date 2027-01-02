@@ -208,7 +208,12 @@ jobs:
       - name: Build the machines
         run: |
           for m in ssh-vuln rpm rhel-minor; do
-            docker build -q -f "lab/fixtures/$m/Dockerfile" -t "provaset-lab/$m:lab" lab/fixtures
+            # Once more, when a public server did not answer.
+            for wait in 30 60 0; do
+              docker build -q -f "lab/fixtures/$m/Dockerfile" -t "provaset-lab/$m:lab" lab/fixtures && break
+              [ "$wait" -gt 0 ] || exit 1
+              sleep "$wait"
+            done
           done
       - name: Run it with the detections of the repository, with the race detector
         run: make console-e2e CONSOLE_E2E_ARGS="-race"
@@ -253,6 +258,53 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # single words from the list above
           lab/console_kit/run.sh "$SYSTEM" $OPTIONS
+
+  # The same as a person does it, in Chromium: 18 machines with systemd, real updates from the
+  # servers of Debian, every link of every role. It takes about 30 minutes.
+  console-browser:
+    name: Console in a browser
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Build the console and the machines
+        run: |
+          # Once more, when a public server did not answer.
+          build() { for wait in 30 60 0; do docker build -q "$@" && return; [ "$wait" -gt 0 ] || exit 1; sleep "$wait"; done; }
+          build -t provaset:dev .
+          for m in ssh-vuln ssh-fixed ssh-vuln-lgt0 rpm nginx-vuln-on; do
+            build -f "lab/fixtures/$m/Dockerfile" -t "provaset-lab/$m:lab" lab/fixtures
+          done
+          build -f lab/console_browser/machine/Dockerfile -t provaset-cbr/machine:lab lab/fixtures
+      - name: Install the browser, the readers of its files and the pipeline
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /opt/browsers
+        run: |
+          sudo mkdir -p -m 777 "$PLAYWRIGHT_BROWSERS_PATH"
+          npm install --no-save --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright@1.63.0 jsqr@1.4.0 pngjs@7.0.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y -q --no-install-recommends poppler-utils unzip
+          python -m pip install -e ./pipeline
+      - name: Make version data of the public lists
+        run: |
+          mkdir -p dist/content && cp content/platforms.json dist/content/
+          # 1: everything is there, and the report has something to look at first.
+          python -m provaforge.cli bundle --out dist/bundles --content dist/content --downloads work/feeds --with-kernel-parts --with-applies \
+            --only debian --only redhat --only rocky --only kev --only attack --only ctid --only vulnrichment --meta-from redhat,debian || [ $? -eq 1 ]
+      # As root: files belong to the account of the console, and the mail server listens on port 465.
+      - name: Work with the console
+        run: |
+          sudo env "PATH=$PATH" "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" "NODE_PATH=$RUNNER_TEMP/browser/node_modules" PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
+            make console-browser PYTHON=python CONSOLE_BROWSER_ARGS="--bundles dist/bundles"
 
   # Every state of a machine that a check was proven on. All of them together need more disk and
   # memory than one computer here has.

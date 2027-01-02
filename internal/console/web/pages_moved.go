@@ -23,6 +23,20 @@ func (s *Server) ofException(r *Request) (string, error) {
 	return s.ofThing(r, s.opts.Services.Vulnerabilities.OfException)
 }
 
+// acceptMoved leads from the form for a new exception to the vulnerability that it was about:
+// a risk is accepted there.
+func (s *Server) acceptMoved(r *Request) (string, error) {
+	id := r.URL.Query().Get("finding")
+	if !core.ValidID(id) {
+		return "/vulnerabilities", nil
+	}
+	key, err := s.opts.Services.Vulnerabilities.OfFinding(r.Context(), r.Principal, id)
+	if err != nil {
+		return "", err
+	}
+	return vulnHref(key), nil
+}
+
 type thingFinder func(ctx context.Context, p core.Principal, id string) (key string, err error)
 
 // ofThing leads to the vulnerability that something belongs to.

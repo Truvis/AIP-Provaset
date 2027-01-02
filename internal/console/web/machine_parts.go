@@ -435,10 +435,18 @@ func inWords(n int) string {
 	return num(n)
 }
 
-// shortName is a machine in a sentence: the part before the first dot.
+// shortName is a machine in a sentence: the part before the first dot. An address has no such
+// part and stays whole: "Run this on 10" names no machine.
 func shortName(name string) string {
-	short, _, _ := strings.Cut(name, ".")
-	return core.Visible(short, 60)
+	if short, _, _ := strings.Cut(name, "."); !isAddress(name) {
+		name = short
+	}
+	return core.Visible(name, 60)
+}
+
+// isAddress reports whether the name of a machine is a number in a network, with a port or without.
+func isAddress(name string) bool {
+	return strings.Contains(name, ":") || strings.Trim(name, "0123456789./") == ""
 }
 
 // duration is how long something took, in its largest unit.

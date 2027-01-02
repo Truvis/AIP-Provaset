@@ -203,6 +203,15 @@ func TestBadFilesOfContent(t *testing.T) {
 	v.get("/settings/about").has(t, 200, "84 files have a problem")
 }
 
+// TestNameOfASource: a source has a name for people, and not the one of its file.
+func TestNameOfASource(t *testing.T) {
+	for _, feed := range []string{"provaset-readers", "kernel-cna", "amazon-alas"} {
+		if name := feedTitle(feed); strings.Contains(name, feed) || name == "" {
+			t.Errorf("%s is called %q", feed, name)
+		}
+	}
+}
+
 // TestContentThatIsRefused: content that came and was refused is not a line that is broken.
 func TestContentThatIsRefused(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")

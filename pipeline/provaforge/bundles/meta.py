@@ -32,6 +32,13 @@ LICENCES = {
 FEEDS = {REDHAT: "redhat-csaf-vex", DEBIAN: "debian-security-tracker", UBUNTU: "ubuntu-osv", SUSE: "suse-oval"}
 URL = config.CVE_ORG_URL
 
+
+def before(feed: str, other: str) -> bool:
+    """Whether the titles of one feed are better than those of another: it stands before it in DEFAULT_SOURCES."""
+    order = [FEEDS[s] for s in DEFAULT_SOURCES]
+    return feed in order and (other not in order or order.index(feed) < order.index(other))
+
+
 MAX_TITLE = 200
 MAX_REFERENCES = 4
 _HIDDEN = {"Cc", "Cf", "Zl", "Zp", "Cs", "Co", "Cn"}

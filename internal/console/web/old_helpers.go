@@ -277,7 +277,7 @@ func withoutDomain(s string) string {
 	if strings.ContainsAny(name, " /:,") || strings.Count(name, ".") < 2 || strings.HasSuffix(name, ".") || len(name) > core.MaxMachineName {
 		return s
 	}
-	return head + calledIn(name)
+	return head + shortName(name)
 }
 
 // verdictParts says how many machines have which verdict, the most urgent
@@ -424,15 +424,6 @@ func enumerate(names []string) string {
 	default:
 		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
 	}
-}
-
-// calledIn is a machine in a sentence: the part of its name before the first dot.
-// An address has no such part and stays as it is.
-func calledIn(name string) string {
-	if strings.Trim(name, "0123456789.") == "" || strings.Contains(name, ":") {
-		return core.Visible(name, 60)
-	}
-	return shortName(name)
 }
 
 // opens reports whether somebody may open the page at a path with its values in

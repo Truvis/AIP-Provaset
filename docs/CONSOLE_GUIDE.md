@@ -88,7 +88,7 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 3. **Compare the key.** The console shows the host key that the machine answered with. Print it on the machine itself with the command that stands there, and paste the line. This makes sure that nobody stands in between. The console does not log in before both are the same.
 4. **Check and scan.** The console logs in once and says what it can read and what it cannot. When something goes wrong, the page names it and shows what repairs it. Then start the first scan.
 
-**A Windows machine** is added in the same four steps, with **Windows** in the first one. In the place of the command of step 2 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
+**A Windows machine** is added in the same four steps, with **Windows** in the first one. In the place of the command of step 2 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11 for ARM, and with this console on none.
 
 **Many machines at once:** **Add from a list** takes a file or lines that you paste, such as `web-01,10.20.1.11,Web,shop`. It shows every line first, with the reason for each one that is left out.
 
@@ -135,17 +135,17 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 
 **"Tried here."** For some flaws the scan asks the machine itself, with an ordinary and harmless request: does the web server offer HTTP/2, does Redis answer without a password. The page says what was asked, what came back, when, and whether a person has read the test. When the flaw itself has answered, that counts more than a setting that says no. "Shut for us" holds for the account and the place of the scan alone, and changes no answer. Which tests there are comes with the content: **Settings, Detection content** says "On, 12 tests", or "None in this content yet". Tests that no person has read come in the part that may only add, and that part is off until its key is in place (`docs/RUNBOOK.md` section 7.3). When a test cannot be asked again, because of a limit, the time or the network, the page keeps an open door with the time of the last answer and says why. Tests with unusual input are off. An admin switches them on for a tag or a network on **Settings, Detection content, Real tests** (`docs/REAL_TESTS.md`).
 
-Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
+Begin on the page **Vulnerabilities**: each line is one thing to fix, and one update often ends many findings. What is used in attacks and applies here comes first. After you have updated a machine, press **Scan again to check** on the page of the update. This installs nothing, it looks. The scan takes some seconds. When a page still shows the state of before, load it again.
 
-A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Settings, Logins and keys** names it with the next step. There is the button **Try again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Settings, Logins and keys** names it with the next step. When you live with a risk, set the **Status** on the page of the vulnerability to **Accept the risk** and write down why. It comes back by itself when the time is over.
 
 **Programs that nobody packaged.** With version data about programs (see "Version data" below) a scan of a Linux machine also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks. The page of the machine then says that the version data covers it only in part. A directory that the account may not enter counts there as well: `scripts/scan-ssh.sh` on the same machine names each one.
 
-**"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, press **Accept risk or false alarm** on the page of the finding and write that down.
+**"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, set the **Status** to **False alarm** and write that down.
 
 **"Gets no security fixes any more."** The release or the program has reached its end. The line names no flaw. New flaws stay open for good, so plan the replacement.
 
-**An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
+**An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the dashboard, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
 **Which service has to restart?** The steps on the page of a vulnerability say it. "Restart sshd" stands there only when the last scan saw this program of the package run. For a kernel it is the machine. "Restart what still uses the old version" means that no scan has seen a program, and that others can use the package too.
 
@@ -179,7 +179,7 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 scripts/get-version-data.sh
 ```
 
-There are four kinds, and it gets all of them. With `--for "linux windows"` it gets only what you name, and the rest stays as it is.
+There are four kinds, and it gets all of them. With `--for "linux windows"` it gets only what you name, and the rest stays as it is. The name of one distribution works too: `--for debian` takes one or two minutes. Most severities come from the list of Red Hat, so without it most flaws are "Not rated" until the first run that has it.
 
 | Kind | For | First run | Later |
 | --- | --- | --- | --- |
@@ -194,7 +194,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **When a maker does not answer,** changes his page or breaks off, his old data stays in use, and the script names him with the reason. No finding goes away because of it. When a list changes much more than usual, the script holds that one list back and takes the others. Look at the reason and type `scripts/get-version-data.sh --accept`.
 
-**This data is for tests.** A program made it on your machine and no person has approved it. Every page and report says so. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and pages and reports name that person.
+**This data is for tests.** A program made it on your machine and no person has approved it. Every report says so, and **Settings, Detection content**. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and both name that person.
 
 ## 5a. What a scan did, and why a machine does not have a flaw
 
@@ -202,11 +202,11 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **Settings, Logs** has every run, with filters, and leaves the console as CSV or JSON.
 
-**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
+**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. For one check, the API says on which machines the last scan had another answer than the one before, and how long it took: `/api/v1/detections/ID/last-scan`.
 
 **Evidence as a file.** The page of a finding has a text file with everything behind the answer: what was read, the rule, its sources with their digests, the day, and the version of the content. At its end it names what is not in it, for example what your account may not read.
 
-**"Why was this CVE not reported here?"** Type the number on the page of the log, or on **Detections** for all machines at once. One of ten answers comes. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
+**"Why was this CVE not reported here?"** Type the number into the search, and its page has the answer for each machine. There are ten. Three say that the machine does not have the flaw, each with its proof. Five say **not known**, for example because the machine was not read or because Provaset has no data about the flaw. Not known never counts as good.
 
 **When you need help with a machine**, an operator makes a **support bundle** on the page of the log. It holds the log and the answers, with the names and addresses replaced, and no values of settings. The page shows all of the text first. You send it yourself, the console sends nothing.
 
@@ -235,7 +235,7 @@ Give machines **tags**, for example `web` or `berlin`. Plans and reports use the
 
 **A plan waits for the detection content.** After a start or an update the console loads it first, which takes up to some minutes with all version data. A run that is due starts then. When no content can be got, one message says `the scan waits for detection content` with the reason, and no scan runs and fails in the meantime. When its latest start time is over by then, it is left out, and its plan says so.
 
-**Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. It comes as a web page, PDF, Word, PowerPoint, Markdown, CSV or XLSX, whatever fits its type. A report can be planned as well.
+**Reports.** Five types: **Management summary**, **Work list**, **One machine**, **Proof of fixes** and **All data**. Choose the contents on the left, and the preview beside it changes. It comes as PDF, Word, Excel, CSV or text, whatever fits its type. A report keeps the numbers of the moment it was made. **Send it regularly** makes it again by plan.
 
 **Mail and webhooks.** The console sends nothing until you name the network of your mail server:
 
@@ -264,8 +264,8 @@ Give everybody an account of their own. The audit log names who did what.
 
 | When | What |
 | --- | --- |
-| Every day | Look at the overview: what is new, which machines could not be checked. **Programme** says how many exposed findings of each team are in no task, **Security** which scans start in the next three days |
-| For an audit | The start page **Audit** has the last 12 months, or one quarter: the machines, the scans and the findings that were open to attack, month by month |
+| Every day | Look at the dashboard: what to fix first, what is new, which machines could not be scanned |
+| For an audit | **Reports, Proof of fixes**. **Settings, Audit log** has who did what |
 | Now and then | **Settings, Detection content**: which checks could not be read on a machine, and which installed packages have no data. A flaw in one of these packages is not found |
 | Every night | `scripts/get-version-data.sh` and `scripts/backup-console.sh --keep 14`, see below |
 | Every 14 days at the latest | `scripts/update-content.sh`. Signed content has an end date, and after it every page warns. `get-version-data.sh` does this as well |
@@ -282,7 +282,7 @@ When a part of the data could not be read, the first line prints one sentence. c
 
 They need an account that may use Docker without typing a password, and on a fresh Ubuntu or Debian yours may not: `scripts/start-console.sh` then says `Docker needs administrator rights here`. You have two choices:
 
-- Start the two scripts by hand, the first one every 14 days at the latest.
+- Start the two scripts by hand, the first one every 14 days at the latest: the signed content ends then, and every page warns.
 - Type `sudo usermod -aG docker $USER`, log out, and log in again. From then on whoever gets into your account is an administrator of this machine without a password. On a machine that only runs Provaset many people accept that.
 
 Look the next morning whether it worked: **Settings, Detection content** says when the content was made, and `ls -l ~/provaset-data/backups` shows the backup.
@@ -360,10 +360,10 @@ Keep a copy of the new key. Older backups still need the old one, and the script
 **Other computers.** The way through SSH is the safest, because nobody else sees the console. To open the port for others on your network:
 
 ```sh
-scripts/start-console.sh --open 192.168.1.20
+scripts/start-console.sh --open
 ```
 
-The address is the one of this machine. Read the warning: the console holds the keys to your machines, and **a firewall such as ufw does not block a port that Docker opens**. Never open it to the internet. Switch one-time codes on for everybody first. The certificate changes, so compare the fingerprint again. `--close` takes it back.
+The script takes the address of this machine that you have typed for SSH, or its only one. At the screen of a machine with several addresses it asks. `--open 192.168.1.20` names one. Read the warning: the console holds the keys to your machines, and **a firewall such as ufw does not block a port that Docker opens**. Never open it to the internet. Switch one-time codes on for everybody first. The certificate changes, so compare the fingerprint again. `--close` takes it back.
 
 **Your own certificate.** Copy the certificate with its chain and its key to the machine:
 
@@ -446,7 +446,7 @@ The script checks the file first. When something is wrong it names the line, and
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
 | The host key of a machine changed | When you installed the machine again, an admin approves the new key. When nobody did, find out who answers there |
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
-| One CVE is missing at a machine | Ask on the page **Log** of the machine (section 5a). The answer names its reason |
+| One CVE is missing at a machine | Type its number into the search (section 5a). Its page has the answer for this machine, with the reason |
 | Something fails and no page says why | An admin finds the last 2,000 lines of the console itself in **Settings, Logs, The console** |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
@@ -466,7 +466,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.
 - Data of our own for Amazon Linux 2, Oracle Linux and Fedora. A scan reads what their own package manager knows about missing updates and says so. Flaws without an update are not in it. Other distributions, such as Photon or Arch, are read, and the scan says that it knows nothing about their versions.
-- Version data that a person has approved, and detections that a person has reviewed. Every page says so.
+- Version data that a person has approved, and detections that a person has reviewed. The reports and **Settings, Detection content** say so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
 - A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Scan now**.

@@ -1,6 +1,6 @@
 # A test lab on your Proxmox server
 
-One block of text, pasted into the shell of your Proxmox web page, builds three small virtual machines. An agent then installs Provaset on the first one, scans the other two, and the results are there to read. You do not need to be a developer.
+One block of text, pasted into the shell of your Proxmox web page, builds three small virtual machines. Whoever has the key, an agent or you, then installs Provaset on the first one and scans the other two. You do not need to be a developer.
 
 ## What it builds
 
@@ -27,22 +27,38 @@ The disks are thin: together they take about 5 GB at first, and more only when t
 
 ## Build it
 
+**First make the block,** on a Linux computer with this project (`git clone https://github.com/Truvis/AIP-Provaset.git provaset && cd provaset`). Did somebody send you one? Then begin with the list below.
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/provaset_lab
+scripts/proxmox/make-paste.sh --key-file ~/.ssh/provaset_lab.pub > block.txt
+```
+
+The key is the login to the three machines. The block holds its public half and both scripts as comments that the server unpacks, checksums that notice a damaged paste, and the call. Do not commit it. Two options:
+
+- `--like NUMBER` names a virtual machine of the server: `provaset-lab` gets its first card in the same network. Take one that your own computer reaches. Without it the server shows its machines and asks.
+- `--address 192.0.2.50/24 --gateway 192.0.2.1`, with a free address, when no router gives out addresses in that network.
+
+**Then build:**
+
 1. Open the web page of Proxmox. Click your **server** on the left, not a machine, then **Shell**.
-2. Copy the whole block that you were sent and paste it there (right click, or Ctrl+Shift+V). The last line then says `The whole text has arrived. Now press Enter once.` Do that. When you see a line with `STOPPED` above it, that is only a part of the text.
+2. Copy the whole block and paste it there (right click, or Ctrl+Shift+V). The last line then says `The whole text has arrived. Now press Enter once.` Do that. When you see a line with `STOPPED` above it, that is only a part of the text.
 3. Read what it shows and type `yes`. It asks twice.
 4. Leave the page open. It loads 1.6 GB and starts each machine once.
 
 When something interrupts it, type `bash /root/provaset-lab/create-lab.sh` and it goes on with what is missing. A machine that is finished is never built again.
 
-*For the person who sends the block:* `scripts/proxmox/make-paste.sh --key-file lab.pub --like NUMBER > block.txt` makes it. `NUMBER` is the virtual machine that the agent works from: `provaset-lab` gets its first card in the same network. The block holds both scripts as comments that the server unpacks, checksums that notice a damaged paste, and the call. Do not commit it. When no router gives out addresses in that network, add `--address 192.0.2.50/24 --gateway 192.0.2.1` with a free address. A lab that is there already has to be removed before.
+A lab that is there already has to be removed before, for example for another key.
 
 ## What to send back
 
-Only the lines between the two dashed lines at the end: the address of `provaset-lab`, three fingerprints of host keys, the numbers and networks of the machines, and the fingerprint of the key that can log in. Nothing in them is secret. Mark them with the mouse, then right click and **Copy**. Do not press Ctrl+C there: in this window it stops the program that runs.
+Did you make the block yourself? Then keep these lines: you need the address and the fingerprints to log in. Otherwise send back only the lines between the two dashed lines at the end: the address of `provaset-lab`, three fingerprints of host keys, the numbers and networks of the machines, and the fingerprint of the key that can log in. Nothing in them is secret. Mark them with the mouse, then right click and **Copy**. Do not press Ctrl+C there: in this window it stops the program that runs.
 
 `bash /root/provaset-lab/create-lab.sh` shows them again later. When everything is there it builds nothing, and it asks before it starts a machine that you have stopped.
 
 ## How the agent works then
+
+The agent is whoever has the key. When you work alone, that is you, and your computer stands in the place of the Windows machine.
 
 From the Windows machine to `provaset-lab`, and through it to the targets. The agent first writes this into `.ssh\config` of its account there, with the address that you sent:
 

@@ -232,7 +232,9 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 	if d != nil && origin == core.OriginDetection {
 		r.Reason = model.ReasonOf(&r, d)
 	}
-	r.Applies = m.answer(r)
+	if !m.pictureAnswer(&r) {
+		r.Applies = m.answer(r)
+	}
 	f.InUse, f.Applies = r.InUse, r.Applies
 	if d != nil {
 		f.DetectionSHA256 = digestOf(d)
@@ -241,7 +243,7 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 		f.Fix.Package = "nginx"
 	}
 	if origin == core.OriginFeed {
-		f.ApprovedBy = "R. Lindqvist"
+		f.ApprovedBy = batchName
 	}
 	if m.LastError != "" {
 		f.UncheckedSince = m.LastGoodScanAt

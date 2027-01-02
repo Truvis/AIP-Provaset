@@ -14,11 +14,11 @@ function playwright() {
 }
 
 /* Builds and starts internal/tools/consoledemo on a free port. */
-async function startConsole() {
+async function startConsole(...options) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "provaset-ui-"));
   const bin = path.join(dir, "consoledemo");
   execFileSync("go", ["build", "-o", bin, "./internal/tools/consoledemo"], { cwd: ROOT, stdio: "inherit" });
-  const child = spawn(bin, ["--port", "0"], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(bin, ["--port", "0", ...options], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
   // The console ends with this script, however it ends.
   const kill = () => { try { child.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); } catch { /* gone already */ } };
   process.on("exit", kill);

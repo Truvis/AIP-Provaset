@@ -96,10 +96,12 @@ func (t *tx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.Activ
 	}
 	if out.Changes, err = all(ctx, t, func(row scanner) (r core.ActivityChangeRow, err error) {
 		var work workPair
-		err = row.Scan(at{&r.At}, fromJSON{&r.By}, &r.Kind, &r.Reason, fromJSON{&work}, &r.FindingID, &r.DetectionID, &r.Machine.ID, &r.Machine.Name, at{&r.Until})
+		var fix string
+		err = row.Scan(at{&r.At}, fromJSON{&r.By}, &r.Kind, &r.Reason, fromJSON{&work}, &r.FindingID, &r.DetectionID, &r.Machine.ID, &r.Machine.Name, at{&r.Until}, &fix)
 		r.Before, r.After = work.Before, work.After
+		r.Fix, _ = core.FixFromStored(fix)
 		return r, err
-	}, `SELECT e.at, e.by_actor, e.kind, e.reason, e.work_json, f.id, d.id, m.id, m.name, f.accepted_until FROM finding_events e INDEXED BY finding_events_person JOIN findings f ON f.seq = e.finding JOIN detections d ON d.seq = f.detection
+	}, `SELECT e.at, e.by_actor, e.kind, e.reason, e.work_json, f.id, d.id, m.id, m.name, f.accepted_until, coalesce((SELECT fix FROM fixes WHERE seq = f.fix), '') FROM finding_events e INDEXED BY finding_events_person JOIN findings f ON f.seq = e.finding JOIN detections d ON d.seq = f.detection
 			JOIN machines m ON m.seq = f.machine
 		WHERE e.scan IS NULL AND e.at >= ? AND e.at < ? AND e.kind != 'machine_removed' AND NOT (e.kind = 'work' AND e.reason = '`+core.ReasonTask+`') ORDER BY e.at DESC, e.seq DESC LIMIT `+limit(maxActivityRows), within()...); err != nil {
 		return out, err

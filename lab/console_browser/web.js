@@ -24,7 +24,7 @@ function holes() {
     if (/^(?:undefined|null|NaN|<nil>|<no value>)$/.test(own)) out.push(`HOLE ${own}`);
     if (!own) out.push(`EMPTY ${e.tagName}.${e.className} in ${e.parentElement.textContent.trim().replace(/\s+/g, " ").slice(0, 80)}`);
   }
-  const text = document.body.innerText.replace(/[ \t]+/g, " ");
+  const text = document.body.innerText.replace(/\t+/g, " | ").replace(/[ \xa0]+/g, " ");
   for (const word of [/(?:^|\s)\(\)/, /“”/, /\bNaN\b/, /\b1 January 1\b/, /\b0001\b/, /, ,/, /: \./, /\b(?:by|of|in|on|since|from) \./, /\b[Cc]ontent 0\b(?! 0)/, /\bVersion 0\b(?!\.)/, /\b1 (?:machines|findings|updates|reports|days|messages|users|lines)\b/, /map\[/, /&(?:amp|lt|gt|#\d+);/]) {
     const m = word.exec(text);
     if (m) out.push(`HOLE ${JSON.stringify(text.slice(Math.max(0, m.index - 50), m.index + 50))}`);
@@ -150,9 +150,9 @@ class Person {
   async file(href) {
     const r = await this.tab.evaluate(async (at) => {
       const get = async (left) => { // a request that Chromium drops with the network is asked again
-        try { return await fetch(at, { credentials: "same-origin" }); } catch (e) { if (!left) throw e; await new Promise((ok) => setTimeout(ok, 400)); return get(left - 1); }
+        try { const res = await fetch(at, { credentials: "same-origin" }); return [res, new Uint8Array(await res.arrayBuffer())]; } catch (e) { if (!left) throw e; await new Promise((ok) => setTimeout(ok, 400)); return get(left - 1); }
       };
-      const res = await get(8), bytes = new Uint8Array(await res.arrayBuffer());
+      const [res, bytes] = await get(8);
       let text = "";
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
       return { status: res.status, name: /filename="?([^";]+)/.exec(res.headers.get("content-disposition") || "")?.[1], data: btoa(text) };
