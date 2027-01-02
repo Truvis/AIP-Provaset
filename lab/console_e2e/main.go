@@ -687,7 +687,7 @@ func (r *run) reports() {
 	// distribution behind it.
 	for _, kind := range kinds {
 		if kind != "machine" { // that one has to be chosen
-			r.admin.page("/reports?type="+kind, "page").hasNot("No preview", "too large to show here")
+			r.admin.page("/reports?type="+kind).hasNot("No preview", "too large to show here")
 		}
 	}
 	// The kinds of version 1 are still there for who asks for them through the API.
