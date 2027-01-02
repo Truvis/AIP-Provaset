@@ -20,8 +20,10 @@
 #                           one the console sends nothing. "" switches it off
 #   --find-in "LIST"        networks that the console may search for machines
 #   --port NUMBER           another port than 8443
-#   --open ADDRESS          open the port on this address of the machine, for
-#                           other computers. Read the warning first
+#   --open [ADDRESS]        open the port for other computers. Read the warning
+#                           first. ADDRESS is one of this machine. Without it
+#                           the script takes the one that you have typed for
+#                           SSH, or the only one, or it asks
 #   --close                 take that back
 #   --yes                   answer yes, and take the suggested network
 #   --dry-run               change nothing
@@ -39,14 +41,16 @@ SCRIPTS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPTS_DIR/lib/console.sh"
 
 networks='' mail='' find_in='' port='' open=''
-change=no close=no set_networks=no set_mail=no set_find=no
+change=no close=no open_it=no set_networks=no set_mail=no set_find=no
 while [ "$#" -gt 0 ]; do
     case $1 in
         --networks) option_value "$1" "$#"; networks=$2 set_networks=yes change=yes; shift ;;
         --mail-networks) option_value "$1" "$#"; mail=$2 set_mail=yes change=yes; shift ;;
         --find-in) option_value "$1" "$#"; find_in=$2 set_find=yes change=yes; shift ;;
         --port) option_value "$1" "$#"; port=$2 change=yes; shift ;;
-        --open) option_value "$1" "$#"; open=$2 change=yes; shift ;;
+        --open)
+            open_it=yes change=yes
+            case ${2---} in --*) ;; *) open=$2; shift ;; esac ;;
         --close) close=yes change=yes ;;
         --yes) ASSUME_YES=yes ;;
         --dry-run) DRY_RUN=yes ;;
@@ -63,11 +67,12 @@ esac
 case $open in
     0.0.0.0 | *[!0-9.]*) usage_error "--open needs one IPv4 address of this machine, for example 192.168.1.20" ;;
 esac
-[ -z "$open" ] || [ "$close" = no ] || usage_error "--open and --close do not go together"
+[ "$open_it" = no ] || [ "$close" = no ] || usage_error "--open and --close do not go together"
 [ "$set_networks" = no ] || [ -n "$networks" ] || usage_error "--networks needs at least one network"
 check_networks "$networks $mail $find_in"
 refuse_sudo
 need_install
+if [ "$open_it" = yes ] && [ -z "$open" ]; then choose_address; fi
 
 if [ "$DRY_RUN" = no ] && [ "$change" = no ] && console_made && console_running; then
     say "The console runs already."
