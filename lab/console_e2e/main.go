@@ -543,7 +543,7 @@ func (r *run) repair() {
 	f := r.finding(r.repaired)
 	check(text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "restart", "an update without a restart: %v", f)
 	r.leads("/findings/"+text(f, "id"), r.openssh) // the same thing as before, with its person and its date
-	r.admin.page(r.openssh, "Restart sshd", "Yes on 1 machine, not checked on 1", "sshd still runs from a program file of before the update: it has to be restarted")
+	r.admin.page(r.openssh, "Restart sshd", "Yes on 1 machine", "not checked on 1", "sshd still runs from a program file of before the update: it has to be restarted")
 	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd runs since before it.")
 	r.admin.page("/cve/"+cve, "1 machine has it, 1 not known", "The update is installed, the old version still runs")
 	r.admin.page("/", "1 to fix", "on db-01, web-01").hasNot("OpenSSH client is out of date")
