@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 // TestThingsOfScan: one thing to fix is new on a machine that had nothing of it, and gone when
@@ -23,6 +24,11 @@ func TestThingsOfScan(t *testing.T) {
 	old, worse := finding("1", linux, model.LevelHigh, FindingOpen), finding("2", linux, model.LevelCritical, FindingOpen)
 	waits := finding("3", kind(linux, FixNone), model.LevelLow, FindingOpen)
 	more := finding("5", kind(linux, FixNone), model.LevelLow, FindingOpen)
+	// The worst one is repaired first, and that version leaves the other one open.
+	later := finding("6", linux, model.LevelLow, FindingOpen)
+	later.FixedVersion = "10"
+	other := finding("7", linux, model.LevelLow, FindingOpen)
+	other.FixedVersion = "no version"
 	redis := finding("4", setting, model.LevelCritical, FindingOpen)
 	for name, x := range map[string]struct {
 		before  []Finding
@@ -32,6 +38,10 @@ func TestThingsOfScan(t *testing.T) {
 		"nothing": {before: []Finding{old}},
 		"the first ones, and the worst speaks": {changes: []FindingChange{to(old, FindingOpen, CauseMachine, "1"), to(worse, FindingOpen, CauseContent, "1"), to(redis, FindingOpen, CauseMachine, "")},
 			want: []ScanThing{{Fix: setting, DetectionID: "CVE-4", Title: "Title of 4", Severity: model.LevelCritical, Version: "2", Cause: CauseMachine}, {Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "2", Cause: CauseContent}}},
+		"two that different versions end": {changes: []FindingChange{to(worse, FindingOpen, CauseMachine, "1"), to(later, FindingOpen, CauseMachine, "1")},
+			want: []ScanThing{{Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Version: "10", Cause: CauseMachine}}},
+		"two that nobody can compare": {changes: []FindingChange{to(worse, FindingOpen, CauseMachine, "1"), to(other, FindingOpen, CauseMachine, "1")},
+			want: []ScanThing{{Fix: linux, DetectionID: "CVE-2", Title: "Title of 2", Severity: model.LevelCritical, Cause: CauseMachine}}},
 		"one more CVE of what is open": {before: []Finding{old}, changes: []FindingChange{to(worse, FindingOpen, CauseContent, "1")}},
 		"one of two is gone":           {before: []Finding{old, worse}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2")}},
 		"all are gone": {before: []Finding{old, worse}, changes: []FindingChange{to(old, FindingResolved, CauseMachine, "2"), to(worse, FindingResolved, CauseMachine, "2")},
@@ -55,7 +65,7 @@ func TestThingsOfScan(t *testing.T) {
 		for _, f := range x.before {
 			before[f.DetectionID] = f
 		}
-		got := ThingsOfScan(before, x.changes)
+		got := ThingsOfScan(before, x.changes, vercmp.OfUpdates)
 		if len(got) != len(x.want) {
 			t.Errorf("%s: %+v, want %+v", name, got, x.want)
 			continue
@@ -65,7 +75,7 @@ func TestThingsOfScan(t *testing.T) {
 				t.Errorf("%s:\n%+v, want\n%+v", name, got[i], x.want[i])
 			}
 		}
-		if n, want := CountThings(got), map[string]ScanCount{"the first ones, and the worst speaks": {New: 2}, "all are gone": {Fixed: 1}, "the update is in, and the rest waits for the maker": {Fixed: 1}, "an update and a new content": {Fixed: 1}, "another closed one counts nothing": {New: 1},
+		if n, want := CountThings(got), map[string]ScanCount{"the first ones, and the worst speaks": {New: 2}, "two that different versions end": {New: 1}, "two that nobody can compare": {New: 1}, "all are gone": {Fixed: 1}, "the update is in, and the rest waits for the maker": {Fixed: 1}, "an update and a new content": {Fixed: 1}, "another closed one counts nothing": {New: 1},
 			"the content says that it was never there": {RuledOut: 1}, "somebody can read it now": {RuledOut: 1}}[name]; n != want {
 			t.Errorf("%s: %+v, want %+v", name, n, want)
 		}

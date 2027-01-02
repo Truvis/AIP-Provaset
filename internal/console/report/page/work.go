@@ -255,13 +255,14 @@ func (b *builder) headline() (string, []Span) {
 	return done(says)
 }
 
-// waitingWords is "8 packages wait for an update from Debian."
+// waitingWords is "8 packages wait for an update from Debian." Without one maker for all of them
+// it says no more than that no update is known, as the pages do.
 func (b *builder) waitingWords(n int) string {
-	out := is(n, "1 package waits for an update", num(n)+" packages wait for an update")
-	if from := b.doc.Work.WaitsFor; from != "" {
-		out += " from " + from
+	from := b.doc.Work.WaitsFor
+	if from == "" {
+		return is(n, "1 package has no known update.", num(n)+" packages have no known update.")
 	}
-	return out + "."
+	return is(n, "1 package waits for an update", num(n)+" packages wait for an update") + " from " + from + "."
 }
 
 // waitingToo is what the head of every report says about what waits for its maker. It is open

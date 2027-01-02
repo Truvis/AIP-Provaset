@@ -93,9 +93,18 @@ func (s *Server) choiceMoved(r *Request) (string, error) {
 		}
 	}
 	for from, kind := range map[string]string{"machine": "machine:", "tag": "tag:", "owner": "owner:"} {
-		if x := q[from]; len(x) == 1 && x[0] != "" {
-			v.Set("on", kind+x[0])
+		x := q[from]
+		if len(x) != 1 || x[0] == "" {
+			continue
 		}
+		if from == "machine" && !core.ValidID(x[0]) { // the form of version 1 had names in its list
+			id, err := s.machineNamed(r.Context(), r, x[0])
+			if err != nil {
+				continue // the form asks for the machine
+			}
+			x = []string{id}
+		}
+		v.Set("on", kind+x[0])
 	}
 	if q.Get("when") == "plan" {
 		return address("/reports/plans/new", v), nil

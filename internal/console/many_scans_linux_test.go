@@ -17,6 +17,7 @@ import (
 	"provaset/internal/console/store"
 	"provaset/internal/content"
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 const nights = 90 // scans of all machines in the history
@@ -82,7 +83,7 @@ func fillScans(t *testing.T, file string) (first, last string) {
 			if err := tx.SaveFindings(ctx, changes, by); err != nil {
 				return err
 			}
-			return tx.SaveScanThings(ctx, x.ID, m.ID, core.ThingsOfScan(nil, changes))
+			return tx.SaveScanThings(ctx, x.ID, m.ID, core.ThingsOfScan(nil, changes, vercmp.OfUpdates))
 		}); err != nil {
 			t.Fatal(err)
 		}

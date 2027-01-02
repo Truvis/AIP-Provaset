@@ -312,7 +312,12 @@ func (s *Server) machineShow(w http.ResponseWriter, r *Request) error {
 	page := &machineVulnsPage{machineTop: top}
 	f, q, err := readVulnQuery(r)
 	if err != nil {
-		return err
+		// Before design A the address of a machine carried the filter and the sorting of the
+		// list that it was opened from. A link of then opens the machine.
+		if _, no := readMachineQuery(r.URL.Query()); no != nil {
+			return err
+		}
+		f, q = core.VulnFilter{}, url.Values{}
 	}
 	// The machine is the one of the page. Of other machines this page says nothing.
 	delete(q, "machine")

@@ -99,7 +99,7 @@ func TestActivity(t *testing.T) {
 	_, err = o.requests.Ask(bg, viewer, core.NewRequest{Kind: core.RequestDate, TeamID: o.data.ID})
 	no(t, err)
 	got = titles(list(viewer, core.ActivityFilter{}))
-	for _, want := range []string{"person: Otto Example set the owner to Shops for 120 findings", "person: Ada Example works on CVE-", "person: Otto Example made a task: Install openssh on ", "person: Hana Example reported as installed: Install openssh", "person: Hana Example wrote on Install openssh on ", "person: Vera Example asks Data platform for a date"} {
+	for _, want := range []string{"person: Otto Example set the owner to Shops for OpenSSH on 3 machines", "person: Ada Example works on CVE-", "person: Otto Example made a task: Install openssh on ", "person: Hana Example reported as installed: Install openssh", "person: Hana Example wrote on Install openssh on ", "person: Vera Example asks Data platform for a date"} {
 		if strings.Count(got, want) != 1 {
 			t.Errorf("%q is not there once:\n%s", want, got)
 		}

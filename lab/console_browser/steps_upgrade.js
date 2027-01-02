@@ -6,7 +6,8 @@ const fs = require("fs"), path = require("path");
 const { signedIn, signIn } = require("./steps_begin.js").help;
 const { offered } = require("./steps_office.js").help;
 const { last } = require("./steps_machine.js").help;
-const { shown, total } = require("./steps_work.js").help;
+const { api } = require("./steps_life.js").help;
+const { number, toFix } = require("./steps_work.js").help;
 const { NAME, crypto, docker, run, until } = require("./lab.js");
 
 const PEOPLE = [["m.okafor", "admin"], ["j.hale", "operator"], ["r.lindqvist", "reviewer"], ["l.costa", "viewer"]];
@@ -94,19 +95,17 @@ const parts = {
     for (const at of before.addresses) { const a = await p.file(at); if (a.status !== 200) lost.push(`${a.status} ${at}`); }
     ok(!lost.length, `the ${before.addresses.length} addresses of before still open`, [lost.length, ...lost.slice(0, 10)]);
     for (const name of Object.keys(now)) { const d = differences(before[name], now[name], name); ok(!d.length, `the same as before: ${name}`, [d.length, ...d.slice(0, 8)]); }
-    // What the older version could not know is not made up.
-    const exposed = now.findings[0];
-    await p.go("/findings/" + exposed.id); await p.view("upgraded-finding");
-    ok(!/No report found/.test(await p.text()), "about attacks the page does not say that somebody has looked", (await p.text()).slice(0, 1500));
-    await p.go("/machines/" + exposed.machine.id); await p.view("upgraded-machine");
-    await p.go(`/cve/${exposed.detection_id}`); await p.view("upgraded-cve");
-    await p.go(`/machines/${exposed.machine.id}/why?cve=${exposed.detection_id}`); await p.view("upgraded-why");
-    await p.go("/machines/" + exposed.machine.id, { look: false });
-    await p.click("main .tabs a:has-text('Log')"); await p.view("upgraded-log");
-    ok(/has left no log/.test(await p.text()), "the page of its log says that there is none", (await p.text()).slice(0, 700));
-    await p.go("/activity"); await p.view("upgraded-activity");
-    for (const view of ["management", "programme", "security", "work", "audit"]) { await p.go("/?view=" + view); await p.view("upgraded-start-" + view); }
-    for (const at of ["/scans/" + now.scans[0].id, "/exceptions", "/reports", "/schedules", "/tasks", "/logs", "/detections", "/settings/attacks", "/findings/closed", "/fixes"]) { await p.go(at); await p.view("upgraded" + at.replace(/[a-z2-7]{26}/, "one").replace(/\W+/g, "-")); }
+    // What the older version could not know is not made up. Its addresses lead to the new pages.
+    const exposed = now.findings[0], machine = exposed.machine, cve = exposed.detection_id, here = () => new URL(p.tab.url()).pathname;
+    await p.go("/findings/" + exposed.id); await p.view("upgraded-vulnerability");
+    ok(here().startsWith("/vulnerabilities/") && (await p.text()).includes(machine.name), "an old finding leads to its vulnerability", [here(), (await p.text()).slice(0, 900)]);
+    await p.go(`/machines/${machine.id}/why?cve=${cve}`); await p.view("upgraded-cve");
+    ok(here() === "/cve/" + cve && (await p.text()).includes(machine.name), "the page that said why leads to the page of the CVE", here());
+    ok(await p.tab.locator("main .say-not").count() > 0, "about attacks it says that nobody has looked", (await p.text()).slice(0, 900));
+    await p.go("/machines/" + machine.id); await p.view("upgraded-machine");
+    await p.go(`/machines/${machine.id}/history`); await p.view("upgraded-history");
+    ok(/First scan/.test(await p.text()), "its history begins with the first scan of then", (await p.text()).slice(0, 900));
+    for (const at of ["/vulnerabilities", "/machines", "/scans", "/scans/" + now.scans[0].id, "/exceptions", "/reports", "/schedules", "/logs", "/detections", "/findings/closed", "/fixes", "/settings/content"]) { await p.go(at); await p.view("upgraded" + at.replace(/[a-z2-7]{26}/, "one").replace(/\W+/g, "-")); }
     for (const e of now.exceptions) await p.go("/exceptions/" + e.id);
     for (const r of now.reports) await p.go("/reports/" + r.id);
   },
@@ -123,36 +122,47 @@ const parts = {
   async scan({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale"), before = JSON.parse(fs.readFileSync(lab.file("before.json")));
     for (const m of docker("ps", "-aq", "--filter", `name=^/${NAME}-`, "--filter", "status=exited").split("\n").filter(Boolean)) if (docker("inspect", "-f", "{{.Name}}", m) !== `/${NAME}-console`) docker("start", m);
-    await p.go("/scans/new"); await p.press("Start the scan");
-    const id = last(p.tab.url());
-    await until("the end of the scan", 400, async () => { await p.go("/scans/" + id, { look: false }); return !await p.tab.locator("main button:has-text('Cancel the scan')").count(); });
-    await p.go("/scans/" + id); await p.view("upgraded-scan");
+    await scanAll(p); await p.view("upgraded-scan");
     const checked = before.machines.filter((m) => m.last_good_scan_at && m.enabled !== false).length;
-    ok((await p.text()).includes(`${checked} of `), "the machines of before were checked", [checked, (await p.text()).slice(0, 400)]);
-    const now = { open: await total(p, "state=open"), exposed: await total(p, "state=open&verdict=exposed") };
+    ok((await p.text("main .head")).includes(`${checked} of `), "the machines of before were scanned", [checked, await p.text("main .head")]);
+    const open = async (more = "") => (await api(p, "/api/v1/findings/counts?state=open" + more)).total, now = { open: await open(), exposed: await open("&verdict=exposed") };
     ok(now.open === before.counts.open && now.exposed === before.findings.length, "the same content finds the same", [now, before.counts, before.findings.length]);
-    const m = before.findings[0];
-    await p.go(`/machines/${m.machine.id}/why?cve=${m.detection_id}`); await p.view("upgraded-why-scanned");
-    ok(/\nHas it\n/.test(await p.text()) && await p.tab.locator("main .log.plain li").count() > 0, "now the page knows why", (await p.text()).slice(0, 900));
-    await p.go("/machines/" + m.machine.id, { look: false });
-    await p.click("main .tabs a:has-text('Log')"); await p.view("upgraded-log-scanned");
+    const f = before.findings[0];
+    await p.go("/cve/" + f.detection_id); await p.view("upgraded-cve-scanned");
+    ok(/\bYes\b/.test(await p.tab.locator(`main tr:has-text("${f.machine.name}")`).first().innerText()), "the page says that it applies there, as before", await p.tab.locator(`main tr:has-text("${f.machine.name}")`).first().innerText());
+    const log = (await api(p, "/api/v1/logs?last=true&machine=" + f.machine.id)).items[0];
+    await p.go(`/scans/${log.scan_id}/machines/${log.position}/log`); await p.view("upgraded-log");
+    ok(await p.tab.locator("main .log h2").count() > 2, "and the scan has left a log", (await p.text()).slice(0, 700));
   },
 
   /* Newer content, with the lists about attacks that the older version did not have. */
   async lists({ lab, person, state, ok }) {
-    const p = await signedIn(person, state, "j.hale");
-    for (const n of [1, 2, 3]) lab.content(n, "release-new"); // other bundles begin a release of their own, and the number has to grow
-    await p.go("/settings/content"); await p.press("Update now");
-    await until("the new content", 180, async () => { await p.go("/settings/content", { look: false }); return /\n3\n/.test(await p.text("main")); });
-    await p.go("/settings/attacks"); await p.view("upgraded-attacks-read");
-    await p.go("/scans/new"); await p.press("Start the scan");
-    const id = last(p.tab.url());
-    await until("the end of the scan", 400, async () => { await p.go("/scans/" + id, { look: false }); return !await p.tab.locator("main button:has-text('Cancel the scan')").count(); });
-    await p.go("/?view=security"); await p.view("upgraded-security");
-    await p.go("/?view=management"); await p.view("upgraded-management");
-    await p.go("/machines"); ok(await shown(p) > 0, "the machines are there", await shown(p));
+    const p = await signedIn(person, state, "j.hale"), version = async () => { await p.go("/settings/content", { look: false }); return number(await p.text("main"), /Version ([\d,]+)/); }, before = await version();
+    for (let n = 1, made = 0; made <= before; n++) { lab.content(n, "release-new"); made = JSON.parse(fs.readFileSync(lab.file("release-new", "index.json"))).content_version; } // a release of its own, and the number has to grow
+    await p.press("Update now");
+    await until("the new content", 180, async () => await version() > before);
+    await p.look(); await p.view("upgraded-content");
+    const all = (await api(p, "/api/v1/findings/counts?state=open")).total;
+    await scanAll(p); await p.view("upgraded-scan-new-content");
+    await p.go("/"); await p.view("upgraded-dashboard");
+    await p.go("/vulnerabilities"); await p.view("upgraded-vulnerabilities");
+    const row = p.tab.locator("main .t-v tbody tr");
+    ok(await row.count() > 0 && await toFix(p) > 0, "the list says what there is to fix", await toFix(p));
+    await p.go("/vulnerabilities"); await p.tab.locator("main .t-v a.row").first().click(); await p.tab.waitForLoadState(); await p.view("upgraded-vulnerability-new-content");
+    ok((await api(p, "/api/v1/findings/counts?state=open")).total >= all, "no finding of before is gone", all);
+    await p.go("/cve/" + JSON.parse(fs.readFileSync(lab.file("before.json"))).findings[0].detection_id); await p.view("upgraded-cve-new-content");
+    ok(!await p.tab.locator("main .say-not").count(), "now the page knows whether attackers use it", await p.text("main .vh"));
   },
 };
+
+/* One scan of everything, to its end. */
+async function scanAll(p) {
+  await p.go("/scans/new"); await p.press("Start the scan");
+  const at = "/scans/" + last(p.tab.url());
+  await until("the end of the scan", 400, async () => { await p.go(at, { look: false }); return !await p.tab.locator("main [data-follow]").count(); });
+  await p.go(at);
+  return at;
+}
 
 const steps = {
   async upgrade(all) {

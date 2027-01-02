@@ -26,6 +26,21 @@ run() {
     "$@" >"$OUT" 2>&1 </dev/null || code=$?
     [ "$code" -eq "$want" ] || bad "$* ended with exit code $code and not $want"
 }
+# from_outside is run for a script that fetches images from public servers. When one of them did
+# not answer, the script says so and asks to be started again. A person does that, and so does this.
+from_outside() {
+    local n code
+    for n in 1 2 3; do
+        code=0
+        "$@" >"$OUT" 2>&1 </dev/null || code=$?
+        [ "$code" -ne 0 ] || return 0
+        grep -qE '50[0234] |unexpected status from|i/o timeout|TLS handshake timeout|connection reset|unexpected EOF|Temporary failure' "$OUT" || break
+        [ "$code" -eq 2 ] && grep -qF 'start this script again' "$OUT" || break
+        echo "  (a server did not answer: $(grep -m 1 -oE 'ERROR: .*' "$OUT" | cut -c1-160))"
+        sleep $((n * 20))
+    done
+    bad "$* ended with exit code $code and not 0"
+}
 says() { grep -qF -- "$1" "$OUT" || bad "missing: $1"; }
 says_not() { ! grep -qF -- "$1" "$OUT" || bad "must not be there: $1"; }
 is() { [ "$2" = "$3" ] || { [ ! -s "$BODY" ] || head -c 600 "$BODY" >&2; bad "$1: got \"$2\" and not \"$3\""; }; }
@@ -77,7 +92,7 @@ part_install() {
         rm -f "$HOME/images.tar"
         run 0 scripts/install.sh --yes --no-build
     else
-        run 0 scripts/install.sh --yes
+        from_outside scripts/install.sh --yes
     fi
     says "Provaset is installed"
     ok "scripts/install.sh, Docker $(dk version --format '{{.Server.Version}}')"
@@ -139,7 +154,7 @@ part_console() {
 
 part_work() {
     echo "== the first machine"
-    run 0 scripts/start-test-targets.sh --yes ssh-vuln
+    from_outside scripts/start-test-targets.sh --yes ssh-vuln
     # The network of the targets is a new one for the console.
     run 0 scripts/start-console.sh --networks "${KIT_ADDRESS%.*}.0/24 172.30.77.0/24"
     page /machines
@@ -391,7 +406,7 @@ part_after_restart() {
 
 part_end() {
     echo "== the end"
-    run 0 scripts/start-test-targets.sh --yes --updated
+    from_outside scripts/start-test-targets.sh --yes --updated
     scan_works
     is "CVE-2024-6387 after the update of the machine" "$(state_of CVE-2024-6387)" resolved
     run 0 scripts/collect-results.sh --yes

@@ -546,3 +546,24 @@ func TestThreatReports(t *testing.T) {
 	}
 	v.get(opensshPage()).hasNot(t, "Loader review")
 }
+
+// A decision about one CVE on one machine, as version 1 had them, is not told as one about all
+// of it.
+func TestADecisionAboutAPart(t *testing.T) {
+	hale := core.Actor{Kind: core.KindUser, Name: "j.hale", DisplayName: "J. Hale"}
+	page := &vulnPage{}
+	page.VulnDetail.Events = []core.VulnEvent{
+		{Kind: core.VulnAcceptedNow, By: hale, Text: "Behind the jump host", Flaw: "CVE-2024-6387", Machine: "web-02"},
+		{Kind: core.VulnAcceptedNow, By: hale, Machine: "web-02", Alarm: true},
+		{Kind: core.VulnOpenedAgain, By: hale, Flaw: "CVE-2024-6387"},
+		{Kind: core.VulnAcceptedNow, By: hale},
+		{Kind: core.VulnOpenedAgain},
+	}
+	page.events(time.Now())
+	want := []string{"J. Hale accepted the risk of CVE-2024-6387 on web-02", "J. Hale marked it on web-02 as a false alarm", "J. Hale opened CVE-2024-6387 again", "J. Hale accepted the risk", "The end of the exception opened it again"}
+	for i, x := range page.Events {
+		if x.Text != want[i] {
+			t.Errorf("%q, want %q", x.Text, want[i])
+		}
+	}
+}

@@ -120,6 +120,9 @@ func (s *Server) cvePage(w http.ResponseWriter, r *Request) error {
 		}
 	case x.Machines == 0:
 		page.Nothing = &Empty{Icon: "machines", Head: "No machine yet"}
+		if s.mayOpen(p, "/machines/new") {
+			page.Nothing.Actions = []Button{{Href: "/machines/new", Text: "Add a machine", Icon: "plus", Main: true}}
+		}
 	default:
 		page.Head = cveHead(x)
 		if page.Containers, err = s.containersAnywhere(ctx, r); err != nil {

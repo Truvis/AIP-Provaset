@@ -310,6 +310,7 @@ type ActivityChangeRow struct {
 	FindingID   string
 	DetectionID string
 	Machine     MachineRef
+	Fix         Fix
 	Until       time.Time // the end of the exception that covers it now
 }
 
@@ -779,6 +780,12 @@ func changeEntries(rows []ActivityChangeRow) []ActivityEntry {
 		if len(list) == 1 {
 			object = Visible(first.DetectionID, 100) + " on " + Visible(first.Machine.Name, MaxMachineName)
 			e.Path, e.about = "/findings/"+first.FindingID, On{OnFinding, first.FindingID}
+		} else if thing := first.Fix.Thing(); thing.Kind == FixUpdate && !slices.ContainsFunc(list, func(r ActivityChangeRow) bool { return r.Fix.Thing() != thing }) {
+			object = ProgramName(thing.Package) + " on " + Visible(first.Machine.Name, MaxMachineName)
+			if n := len(e.refs(machines)); n > 1 {
+				object = ProgramName(thing.Package) + " on " + Plural(n, "machine", "machines")
+			}
+			e.Path = vulnPage(thing)
 		}
 		e.Title = who(first.By) + " " + did + " " + object
 		out = append(out, e)

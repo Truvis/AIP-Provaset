@@ -42,6 +42,8 @@ func TestChangedHostKey(t *testing.T) {
 	v.checkPage(a)
 	k := pendingKey(t, v, m)
 	shown := k.ID + "/" + k.Fingerprint
+	// One machine can wait with two keys, so the list counts keys.
+	v.get("/settings/logins/host-keys").has(t, 200, " keys wait").hasNot(t, "machines wait")
 	v.post(page+"/decide", url.Values{"do": {"compare"}, "shown": {shown}, "line": {"no fingerprint"}}).has(t, 400, "Nothing was compared.")
 	v.post(page+"/decide", url.Values{"do": {"compare"}, "shown": {shown}, "line": {k.Fingerprint}}).has(t, 200, "It is the same key", "J. Hale compared it")
 	// An operator cannot accept it: not as the change that it is, not as a first key, and not with

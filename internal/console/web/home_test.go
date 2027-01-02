@@ -93,8 +93,10 @@ func TestFirstDays(t *testing.T) {
 	a := v.get("/").has(t, 200, "Add your first machine", "Add a machine", "Look in the network")
 	a.hasNot(t, "to fix", "Used in attacks", "Trend", "Nothing to fix", "0 new")
 	v.get("/vulnerabilities").has(t, 200, "No machine yet", "Add a machine").hasNot(t, "0 to fix", "Nothing matches", "Filter")
+	v.get("/cve/CVE-2024-6387").has(t, 200, "No machine yet", "Add a machine")
 	v.as("l.costa")
 	v.get("/").has(t, 200, "No machine yet").hasNot(t, "Add a machine")
+	v.get("/cve/CVE-2024-6387").has(t, 200, "No machine yet").hasNot(t, "Add a machine")
 
 	v = visit(t, demo.Options{Size: demo.Waiting}, "j.hale")
 	l := v.list(core.VulnFilter{})
