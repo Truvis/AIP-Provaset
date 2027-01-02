@@ -469,17 +469,29 @@ func (b *builder) machineHead() (string, []Span) {
 	return vis(m.Name, 200), text(plain(more + "."))
 }
 
+// beforeScans reports whether the time of a proof was over before the first scan.
+func (b *builder) beforeScans() bool {
+	p, first := b.doc.Period, b.doc.Work.FirstScan
+	return p != nil && first != "" && !first.Time().Before(p.To)
+}
+
 func (b *builder) proofHead() (string, []Span) {
 	w := b.doc.Work
 	n := len(w.Fixed)
 	span := b.span()
 	says := vulns(n) + " " + is(n, "was", "were") + " fixed"
 	var more []string
+	if b.beforeScans() {
+		return "Nobody scanned in this time", text(plain(upperFirst(span) + ". The first scan was on " + b.longDay(w.FirstScan.Time()) + "."))
+	}
 	if n == 0 {
 		says = "Nothing was fixed in this time"
 		more = append(more, upperFirst(span)+".")
 	} else {
 		more = append(more, upperFirst(span)+".", is(n, "A scan read the repaired version.", "A scan read each repaired version."))
+	}
+	if p := b.doc.Period; p != nil && w.FirstScan != "" && w.FirstScan.Time().After(p.From) {
+		more = append(more, "The first scan was on "+b.longDay(w.FirstScan.Time())+".")
 	}
 	back := 0
 	for _, x := range w.Back {
@@ -1401,6 +1413,9 @@ func doneSpans(d core.VulnDone) []Span {
 }
 
 func (b *builder) partBack() Section {
+	if b.beforeScans() {
+		return Section{}
+	}
 	w := b.doc.Work
 	if len(w.Back) == 0 {
 		return Section{Blocks: []Block{say("Nothing came back.")}}

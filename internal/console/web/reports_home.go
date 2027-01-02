@@ -41,7 +41,7 @@ type reportMaker struct {
 	Form      *Form
 	Types     []reportType
 	Templates []reportType
-	Of        string
+	Of, Was   string
 	For       string // what a report about one thing is about
 	Machines  *machineField
 	Who       *Field
@@ -242,7 +242,7 @@ func (s *Server) reportMaker(r *Request, refused *Form) (*reportMaker, error) {
 			return nil, err
 		}
 	}
-	d = c.Def
+	d, m.Was = c.Def, c.On
 	if err := s.choiceCards(r, c, m); err != nil {
 		return nil, err
 	}
@@ -346,6 +346,9 @@ func (s *Server) scopeChoice(r *Request, c *reportChoice, m *reportMaker) error 
 		}
 	} else {
 		f.First = []Option{{Value: "", Text: plural(len(list), "The machine", "All %s machines"), Selected: c.On == ""}}
+		if c.On == "each" || slices.ContainsFunc(list, func(m core.Machine) bool { return m.Owner != "" }) && len(list) > 1 {
+			f.First = append(f.First, Option{Value: "each", Text: "One report for each owner", Selected: c.On == "each"})
+		}
 		if c.Base != "" && scopeValue(c.Own.Scope) == "" && len(c.Own.Scope.Machines)+len(c.Own.Scope.Tags)+len(c.Own.Scope.Owners) > 0 {
 			f.First = append([]Option{{Value: "same", Text: scopeWords(c.Own.Scope, list), Selected: c.On == "same"}}, f.First...)
 		}
@@ -507,6 +510,13 @@ func formatWord(f core.ReportFormat) string {
 // newPreview turns the pages of the service into what the template draws.
 func newPreview(x core.ReportPreview, file core.ReportFormat) *previewPart {
 	p := &previewPart{File: "pages", Sheets: x.Sheets, Text: x.Text}
+	for _, s := range x.Sheets {
+		for i := range s.Texts {
+			if t := &s.Texts[i]; t.W > 0 && len(t.Text) <= 3 {
+				t.X, t.W, t.Middle = t.X+t.W/2, 0, true
+			}
+		}
+	}
 	switch {
 	case len(x.Tables) > 0:
 		p.File, p.Count = "table", count(len(x.Tables), "sheet", "sheets")

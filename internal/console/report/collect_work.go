@@ -240,7 +240,9 @@ func (c *collector) workFixed(w *frozen.Work, s *core.VulnService, asked []strin
 	if p := c.doc.Period; p != nil {
 		from, to = p.From, p.To
 	}
-	w.Fixed, err = s.Proven(c.ctx, c.r, asked, from, to)
+	if w.Fixed, err = s.Proven(c.ctx, c.r, asked, from, to); err == nil {
+		w.FirstScan, err = c.r.FirstScanDay(c.ctx)
+	}
 	return err
 }
 

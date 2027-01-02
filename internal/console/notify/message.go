@@ -175,7 +175,7 @@ func (s *Service) attach(ctx context.Context, d core.Destination, n core.Notice,
 				m.notes = append(m.notes, "The report is not attached. Its files are larger than 10 MB. Open it in the console.")
 				return nil
 			}
-			m.files = append(m.files, file{info.Name, f.ContentType(), data})
+			m.files = append(m.files, file{info.Name, info.ContentType(), data})
 		}
 		return nil
 	})

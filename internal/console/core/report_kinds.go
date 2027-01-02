@@ -300,6 +300,9 @@ type SheetText struct {
 	X, Y, W, Size float64
 	Font, Fill    string
 	Text          string
+	// Middle is set by a page that puts X in the middle of a short text, so that another width
+	// of a letter in the browser moves nothing.
+	Middle bool `json:"-"`
 }
 
 // SheetTable is a sheet of a workbook. Total is the number of its rows without the head.

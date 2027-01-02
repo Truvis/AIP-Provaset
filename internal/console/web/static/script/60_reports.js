@@ -23,7 +23,7 @@ PV.ready(() => {
   const f = $('form[data-report]');
   if (f) {
     const address = () => { const q = new URLSearchParams(new FormData(f)); q.delete('tab'); return '/reports?' + q; };
-    const show = refresh(() => live(address()), ['[data-desk]', '[data-cfg]', '[data-report]>.result', '[data-report]>[name=of]'], () => $('[data-desk]'));
+    const show = refresh(() => live(address()), ['[data-desk]', '[data-cfg]', '[data-report]>.result', '[data-report]>[name=of]', '[data-report]>[name=was]'], () => $('[data-desk]'));
     f.addEventListener('change', e => {
       if (e.target.name === 'tab') return;
       if (e.target.name === 'type') $$('[data-report]>[name=for],[data-report]>[name=ans],[data-report]>[name=attacked]').forEach(x => { if (!/^(vulnerability|cve)$/.test(e.target.value)) x.remove(); });

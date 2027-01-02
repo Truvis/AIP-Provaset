@@ -270,6 +270,25 @@ func TestWorkNotScanned(t *testing.T) {
 	}
 }
 
+// TestWorkBeforeTheFirstScan: a time in which nobody scanned is no time without a fix.
+func TestWorkBeforeTheFirstScan(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow, FirstScan: core.DayOf(sampleNow.AddDate(0, 0, -3))}
+	proof := func(from, to int) string {
+		return allText(t, drawnOf(t, core.ReportProof, w, func(d *frozen.Document) {
+			d.Period = &frozen.Period{Kind: core.PeriodDates, From: sampleNow.AddDate(0, 0, from), To: sampleNow.AddDate(0, 0, to)}
+		}))
+	}
+	if s := proof(-30, -10); !strings.Contains(s, "Nobody scanned in this time") || strings.Contains(s, "Nothing was fixed") || strings.Contains(s, "Nothing came back") {
+		t.Errorf("before the first scan: %s", s)
+	}
+	if s := proof(-30, 0); !strings.Contains(s, "The first scan was on 22 December 2026") {
+		t.Errorf("a time that began before it: %s", s)
+	}
+	if s := proof(-2, 0); strings.Contains(s, "The first scan") || !strings.Contains(s, "Nothing was fixed in this time") {
+		t.Errorf("a time after it: %s", s)
+	}
+}
+
 // TestWorkKeepsTheRating: an answer never lowers what something was rated, and each of the five
 // answers has its reason.
 func TestWorkKeepsTheRating(t *testing.T) {

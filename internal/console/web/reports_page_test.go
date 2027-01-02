@@ -118,6 +118,21 @@ func TestReportShowsWhatWasChosen(t *testing.T) {
 	a.shows(t, "5 tasks")
 	a = v.get("/reports?type=data&file=pdf&attacked=1").has(t, 200, "Used in attacks")
 	a.shows(t, "3 vulnerabilities")
+	// The brand for the machines with a tag comes with them, and goes again, until somebody
+	// chooses one.
+	oriel, usual := brandNamed(t, v, "Oriel IT services"), brandNamed(t, v, "Fennmark")
+	chosen := func(path, want string) {
+		t.Helper()
+		if a := v.get(path); !strings.Contains(a.Body, `value="`+want+`" selected`) {
+			t.Errorf("%s has not the brand %s", path, want)
+		}
+	}
+	chosen("/reports?type=work&on=tag:office", oriel)
+	chosen("/reports?type=work&of=work&part=tasks&on=tag:office&was=&brand="+usual, oriel)
+	chosen("/reports?type=work&of=work&part=tasks&on=owner:Web&was=tag:office&brand="+oriel, usual)
+	chosen("/reports?type=work&of=work&part=tasks&on=tag:office&was=tag:office&brand="+usual, usual)
+	// One for each owner.
+	v.post("/reports", url.Values{"type": {"work"}, "of": {"work"}, "part": {"tasks"}, "on": {"each"}, "brand": {""}, "file": {"pdf"}}).has(t, 200, "reports are being made, one for each owner")
 	// Nothing chosen is a problem that the page says, and no error.
 	a = v.get("/reports?type=management&of=management").has(t, 422, "There is no preview.", "Choose at least one part.")
 	v.checkPage(a)
@@ -182,6 +197,8 @@ func TestReportSaysWhatWasNotRead(t *testing.T) {
 			t.Errorf("%s: %s", name, x)
 		}
 	}
+	// Before the first scan nobody looked: that is no time without a fix.
+	v.get("/reports?type=proof&time=quarter").shows(t, "1 July to 30 September 2026", "The first scan was on 14 September 2026")
 	// What the severity was rated stays, whatever the answer is: this machine is protected.
 	v.get("/reports?type=cve&for=CVE-2024-6387").shows(t, "CVE-2024-6387: 8 machines have it, 9 not known", "bastion-02", "Protected", "High.")
 }

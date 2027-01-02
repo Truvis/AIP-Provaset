@@ -16,7 +16,8 @@ import (
 //
 //	type      one of the five, "vulnerability" or "cve", or "template:", "again:" and "plan:" with an id
 //	for       the key of a vulnerability, or a CVE
-//	on        the machines: "", "owner:Web", "tag:edge", "machine:<id>", or "same" for those of the base
+//	on        the machines: "", "each" for one report for each owner, "owner:Web", "tag:edge",
+//	          "machine:<id>", or "same" for those of the base. "was" is what stood there before
 //	part      the contents, and "of" the type that the boxes belong to
 //	who       a person or a team, for a work list
 //	sev, ans  severities and answers, and attacked=1
@@ -153,7 +154,9 @@ func (s *Server) readChoice(r *Request, v url.Values) (c reportChoice, err error
 		}
 	}
 	c.Own = c.Def
-	c.On = scopeValue(c.Def.Scope)
+	if c.On = scopeValue(c.Def.Scope); c.On == "" && c.Def.PerOwner && c.Def.Scope.All() {
+		c.On = "each"
+	}
 	if based && c.On == "" && len(c.Def.Scope.Machines)+len(c.Def.Scope.Tags)+len(c.Def.Scope.Owners) > 0 {
 		c.On = "same"
 	}
@@ -186,6 +189,8 @@ func (s *Server) applyChoice(r *Request, v url.Values, c *reportChoice) error {
 		kind, value, _ := strings.Cut(v.Get("on"), ":")
 		d.Scope, d.PerOwner = core.Scope{}, d.PerOwner && v.Get("on") == c.On
 		switch kind {
+		case "each":
+			d.PerOwner = true
 		case "machine":
 			d.Scope.Machines = []string{value}
 		case "tag":
@@ -209,8 +214,8 @@ func (s *Server) applyChoice(r *Request, v url.Values, c *reportChoice) error {
 			return core.Invalidf("sections", "Choose at least one part.")
 		}
 	}
-	if v.Has("brand") {
-		d.BrandID = strings.TrimSpace(v.Get("brand"))
+	if err := s.choiceBrand(r, v, c); err != nil {
+		return err
 	}
 	if d.Type == core.ReportWork && v.Has("who") {
 		if d.Person = strings.TrimSpace(v.Get("who")); d.Person == core.VulnMe {
@@ -259,6 +264,56 @@ func (s *Server) applyChoice(r *Request, v url.Values, c *reportChoice) error {
 		d.Formats = core.ReportFormats(d.Type)[:1]
 	}
 	return nil
+}
+
+// choiceBrand takes the brand that somebody chose. A brand can be the one for machines with a
+// tag: it comes with them, as long as nobody has chosen another one.
+func (s *Server) choiceBrand(r *Request, v url.Values, c *reportChoice) error {
+	chosen := strings.TrimSpace(v.Get("brand"))
+	moved := v.Has("was") && v.Get("was") != v.Get("on")
+	if v.Has("brand") && !moved {
+		c.Def.BrandID = chosen
+		return nil
+	}
+	if !v.Has("brand") && (c.Base != "" || c.On == "") {
+		return nil
+	}
+	brands, err := s.allBrands(r)
+	if err != nil {
+		return err
+	}
+	proposed := func(on string) (string, error) {
+		kind, value, _ := strings.Cut(on, ":")
+		tags := []string{}
+		switch kind {
+		case "tag":
+			tags = append(tags, value)
+		case "machine":
+			m, err := s.opts.Services.Machines.Get(r.Context(), r.Principal, value)
+			if err != nil {
+				return "", wrongChoice(err, "scope", "Choose a machine.")
+			}
+			tags = m.Tags
+		}
+		id := ""
+		for _, b := range brands {
+			if b.Tag != "" && slices.Contains(tags, b.Tag) {
+				return b.ID, nil
+			}
+			if b.Default {
+				id = b.ID
+			}
+		}
+		return id, nil
+	}
+	if v.Has("brand") {
+		before, err := proposed(v.Get("was"))
+		if c.Def.BrandID = chosen; err != nil || before != chosen {
+			return err
+		}
+	}
+	c.Def.BrandID, err = proposed(c.On)
+	return err
 }
 
 // filtered reports whether a type has the field about severities.

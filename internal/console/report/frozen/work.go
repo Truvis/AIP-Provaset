@@ -51,6 +51,9 @@ type Work struct {
 
 	Fixed []core.VulnProof `json:"fixed,omitempty"`
 	Back  []WorkBack       `json:"open_again,omitempty"`
+	// FirstScan is the first day of which the console knows anything, for a proof: before it
+	// nobody looked, and "nothing was fixed" would be wrong.
+	FirstScan core.Day `json:"first_scan_day,omitempty"`
 
 	// Quarters says how many due dates were kept, the running quarter first. NoDates is true
 	// when nobody has set any.
