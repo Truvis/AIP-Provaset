@@ -36,8 +36,7 @@ from .sources import Tree
 
 PROGRAM = debian.PACKAGE
 DAYS = 15
-PASSES = 2  # over the source: the files of the repairs, and those that name what leads there. A third one brings every driver in
-FILES = 60  # that stay taken apart. One of them can take 20 MB
+FILES = 200  # that stay taken apart. Most take 1 MB, and one of them can take 20
 MOST_REASON = 420  # characters of one sentence of the developers
 # Said to every reader of the kernel, behind the versions. Each sentence stands for a mistake that readers of Debian 13 made.
 ABOUT = """
@@ -115,7 +114,13 @@ def choose(
 
 
 class _Sight(Sight):
-    """The same for thousands of files of 40 KB: few of them stay taken apart, and who has a word is kept as numbers."""
+    """The same for thousands of files of 40 KB: few of them stay taken apart, who has a word is kept as numbers, and who names a block is
+    looked up once."""
+
+    def __init__(self, text: Callable[[str], str | None], paths: Iterable[str]) -> None:
+        super().__init__(text, paths)
+        self._numbers: dict[str, list[int]] | None = None
+        self._users: dict[tuple[str, str], list[Block]] = {}
 
     def file(self, path: str) -> blocks.File | None:
         found = self._files.pop(path) if path in self._files else None if (text := self._text(path)) is None else blocks.File(path, text)
@@ -132,7 +137,10 @@ class _Sight(Sight):
                     self._numbers[one].append(number)
         return {self._paths[number] for number in self._numbers.get(word, ())}
 
-    _numbers: dict[str, list[int]] | None = None
+    def users(self, block: Block) -> list[Block]:
+        if block.key not in self._users:
+            self._users[block.key] = super().users(block)
+        return self._users[block.key]
 
 
 def _leads(source: debian.Source, touched: dict[str, dict[str, repair.Touched]]) -> set[str]:
@@ -153,29 +161,20 @@ def _leads(source: debian.Source, touched: dict[str, dict[str, repair.Touched]])
 
 
 def sight_of(read: Callable[[places.Keep], debian.Source], touched: dict[str, dict[str, repair.Touched]]) -> tuple[Sight, debian.Source, set[str]]:
-    """(the files of the repairs and everything that leads to them, the source, the names that nobody has looked for any more)."""
+    """(the files of the repairs and everything that names what leads to them, the source, the names that were looked for in all of it)."""
     paths = {path for one in touched.values() for path in one}
     source = read(lambda name, *_: name in paths)
-    asked, names = set[str](), _leads(source, touched)
-    for _ in range(PASSES - 1):
-        fresh = {name.encode() for name in names - asked}
-        if not fresh:
-            break
+    asked = _leads(source, touched)
+    wanted = {name.encode() for name in asked}
 
-        def keep(name: str, _: str, body: bytes, fresh: set[bytes] = fresh) -> bool:
-            if name not in source.raw and name.endswith((".c", ".h")) and not name.startswith(debian.OUTSIDE) and same._X86.match(name) is None and not fresh.isdisjoint(re.findall(rb"[A-Za-z_]\w*", body)):
-                source.raw[name] = body
-            return False
+    def keep(name: str, _: str, body: bytes) -> bool:
+        if name not in source.raw and name.endswith((".c", ".h")) and not name.startswith(debian.OUTSIDE) and same._X86.match(name) is None and not wanted.isdisjoint(re.findall(rb"[A-Za-z_]\w*", body)):
+            source.raw[name] = body
+        return False
 
+    if wanted:
         read(keep)
-        asked |= names
-        sight = _Sight(source.text, source.raw)
-        names = {block.name for one in touched.values() for path, what in one.items() if (file := sight.file(path)) for name in what.names for block in _ends(sight, file.named(name)) if not block.static and len(block.name) > 3}
-    return _Sight(source.text, source.raw), source, names - asked
-
-
-def _ends(sight: Sight, start: list[Block]) -> list[Block]:
-    return [block for _, block in sight.way(start)[0]]
+    return _Sight(source.text, source.raw), source, asked
 
 
 def _notes(record: places.Record, rules: list[dict[str, Any]], settings: dict[str, str] | None) -> list[str]:
@@ -187,13 +186,13 @@ def _notes(record: places.Record, rules: list[dict[str, Any]], settings: dict[st
     return list(dict.fromkeys(out))
 
 
-def case_of(cve: str, release: str, record: places.Record, diff: str, rules: list[dict[str, Any]], settings: dict[str, str] | None, sight: Sight, unasked: set[str]) -> Case:
+def case_of(cve: str, release: str, record: places.Record, diff: str, rules: list[dict[str, Any]], settings: dict[str, str] | None, sight: Sight, asked: set[str]) -> Case:
     text = f"{record.title}\n{record.text.partition('has been resolved:')[2].strip() or record.text}"
     found = Case(PROGRAM, cve, {release: PROGRAM}, Page(cve, "\n".join(line.rstrip() for line in text.splitlines()), notes=_notes(record, rules, settings)))
     found.repairs = [repairs.Repair(repairs.SAID, places.PAGE.format(commit=record.repair), diff)]
     cases.find(found, {release: sight})
     place = found.places[release]
-    place.whole = place.whole and not any(block.name in unasked for block in (*place.touched, *(b for _, b in place.way)))
+    place.whole = place.whole and all(block.static or block.name in asked for block in (*place.touched, *(b for _, b in place.way)))  # the others can be called from files that nobody has looked at
     return found
 
 
@@ -254,10 +253,10 @@ def make(
                 info(f"CVE-{cve}: {exc}")
         reader = places.reader(downloads, head, build)
         touched = {cve: repair.touched(diff) for cve, diff in diffs.items()}
-        sight, _, unasked = sight_of(reader, touched)
+        sight, _, asked = sight_of(reader, touched)
     finally:
         downloads.close()
-    every = {cve: case_of(cve, release, told[f"CVE-{cve}"], diffs[cve], rules.get(cve, {}).get(series) or [], settings, sight, unasked) for cve in diffs}
+    every = {cve: case_of(cve, release, told[f"CVE-{cve}"], diffs[cve], rules.get(cve, {}).get(series) or [], settings, sight, asked) for cve in diffs}
     return write_all(release, build, [every[cve] for cve in chosen.flaws if cve in every], sight, work, name or f"kernel-{release}", secret={cve: every[cve] for cve in hidden if cve in every}, data=data, say=say)
 
 

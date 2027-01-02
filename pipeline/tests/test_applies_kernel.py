@@ -76,9 +76,9 @@ def test_what_leads_to_a_flaw_from_other_files():
     tree = {**TREE, "net/caller.c": "int somebody(struct thing *t)\n{\n\treturn thing_start(t);\n}\n", "net/far.c": "int from_far(void)\n{\n\treturn somebody(NULL);\n}\n", "net/another.c": "int nothing(void)\n{\n\treturn 0;\n}\n",
             "arch/arm64/x.c": "int other(void)\n{\n\treturn thing_start(NULL);\n}\n"}
     read, asked = reads(tree)
-    sight, source, unasked = kernelpackets.sight_of(read, {"2099-0001": repair.touched(DIFF)})
-    assert set(source.raw) == {"net/thing.c", "net/caller.c"} and len(asked) == kernelpackets.PASSES
-    case = kernelpackets.case_of("2099-0001", "ubuntu-24.04", record(), DIFF, [{"needs": ["NET", "THING"], "part": "thing"}], {"NET": "y", "THING": "m"}, sight, unasked)
+    sight, source, names = kernelpackets.sight_of(read, {"2099-0001": repair.touched(DIFF)})
+    assert set(source.raw) == {"net/thing.c", "net/caller.c"} and len(asked) == 2 and "thing_start" in names and "flawed" not in names
+    case = kernelpackets.case_of("2099-0001", "ubuntu-24.04", record(), DIFF, [{"needs": ["NET", "THING"], "part": "thing"}], {"NET": "y", "THING": "m"}, sight, names)
     way = [(step, block.name) for step, block in case.places["ubuntu-24.04"].way]
     assert {(1, "thing_ioctl"), (1, "thing_start"), (2, "somebody")} <= set(way)
     assert not case.places["ubuntu-24.04"].whole, "nobody has looked for who calls somebody"
