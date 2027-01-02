@@ -16,7 +16,7 @@ func (w *tour) whatIsNotChecked() {
 	// What is not checked is never shown as good.
 	c.page("/", "to fix", "Not scanned", "db-replica-03", "mail-01")
 	c.page("/machines/"+w.mounts["debian12"], "Scanned today", "The version data covers this system only in part", "OpenSSH is out of date")
-	c.page("/machines/"+w.mounts["alpine319"], "Not compared", "The content has no version data for alpine 3.19")
+	c.page("/machines/"+w.mounts["alpine319"], "Not compared", "The content has no version data for Alpine 3.19")
 	c.page("/machines", "2 not scanned, 2 not compared", "Not compared No version data")
 	c.page("/machines?versions=none", "edge-01").hasNot("web-01")
 	c.page("/machines/"+w.sshID, "Never scanned", "Not scanned", "The login was refused", "Nothing read yet").hasNot("Nothing to fix")
