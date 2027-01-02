@@ -258,7 +258,11 @@ def make(
     finally:
         downloads.close()
     every = {cve: case_of(cve, release, told[f"CVE-{cve}"], diffs[cve], rules.get(cve, {}).get(series) or [], settings, sight, asked) for cve in diffs}
-    return write_all(release, build, [every[cve] for cve in chosen.flaws if cve in every], sight, work, name or f"kernel-{release}", secret={cve: every[cve] for cve in hidden if cve in every}, data=data, say=say)
+    # The code that the repair changes is not in this source, or stood in another file. A reader would have the description alone.
+    unseen = [cve for cve in chosen.flaws if cve in every and not every[cve].files]
+    if unseen:
+        say(f"  left out: {len(unseen)} whose code nobody finds in {build} ({', '.join(unseen)})")
+    return write_all(release, build, [every[cve] for cve in chosen.flaws if cve in every and cve not in unseen], sight, work, name or f"kernel-{release}", secret={cve: every[cve] for cve in hidden if cve in every}, data=data, say=say)
 
 
 def write_all(release: str, build: str, some: list[Case], sight: Sight, work: Path, name: str, *, secret: dict[str, Case] | None = None, data: Path = whole.DATA, say: Any = print) -> list[packets.Made]:

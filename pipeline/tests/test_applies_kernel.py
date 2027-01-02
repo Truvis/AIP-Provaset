@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import shutil
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -106,18 +107,19 @@ def rows(folder, release, **statuses):
 def test_from_the_lists_to_an_answer(site, tmp_path, data, monkeypatch):
     """One flaw goes the whole way: it is chosen, two readers get folders, and what they write becomes a line."""
     offer(site, [V1, V2], proposed=[V4], differences={V4: whole_difference(V4, log=f"linux ({V4}) noble; urgency=medium\n\n  * CVE-2099-0005\n")})
-    rows(tmp_path / "rows", "ubuntu-24.04", unfixed=["2099-0001", "2099-0002", "2099-0005"], fixed={V3: ["2099-0003"], V1: ["2099-0004"]})
+    rows(tmp_path / "rows", "ubuntu-24.04", unfixed=["2099-0001", "2099-0002", "2099-0005", "2099-0006"], fixed={V3: ["2099-0003"], V1: ["2099-0004"]})
     rows(tmp_path / "rows", "debian-12", unfixed=["2099-0001"])
-    told = {f"CVE-2099-{n:04}": record(f"2099-{n:04}") for n in (1, 2, 3, 4, 5)}
+    told = {f"CVE-2099-{n:04}": record(f"2099-{n:04}") for n in (1, 2, 3, 4, 5)} | {"CVE-2099-0006": replace(record("2099-0006"), repair="f" * 40)}
     monkeypatch.setattr(kernelpackets, "Downloads", lambda place, **_: site.downloads(place))
     monkeypatch.setattr(places, "records", lambda work, cves, kernel, **_: {cve: told[cve] for cve in cves})
     monkeypatch.setattr(places, "younger_than", lambda *_: {"2099-0002"})
-    monkeypatch.setattr(places, "diff", lambda *_: DIFF)
+    monkeypatch.setattr(places, "diff", lambda work, downloads, repair: DIFF if repair == COMMIT else DIFF.replace("net/thing.c", "net/elsewhere.c"))
     monkeypatch.setattr(same, "read_rules", lambda: {"2099-0001": {"6.8": [{"needs": ["THING"], "part": "thing"}]}})
     told_ = []
     made = kernelpackets.make("ubuntu-24.04", V2, tmp_path / "work", tmp_path / "rows", NOW, data=data, say=told_.append)
     assert [case.cve for case in made[0].cases] == ["2099-0001", "2099-0003"] and len(made) == 1
     assert f"{V4} is on its way and repairs 1 of them" in told_ and any("1 younger than 15 days" in line for line in told_) and any("without hidden known answers" in line for line in told_)
+    assert f"  left out: 1 whose code nobody finds in {V2} (2099-0006)" in told_, "a reader would have its description alone"
     place = tmp_path / "work" / "packets" / "kernel-ubuntu-24.04-1"
     about = read_json(place / "packet.json")
     assert about["versions"] == {"linux/ubuntu-24.04": {"package": "linux", "version": V2}} and about["letters"] == {"ubuntu-24.04": "A"} and not about["guarded"]
