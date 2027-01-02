@@ -173,7 +173,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 
 **The first part of the report is enough to decide.** `make approve-batch` shows it, `make content-bundle` writes it at the top of `dist/bundles/report.md`, and an offered batch has it as the text of its pull request:
 
-1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw.
+1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw. When Debian has a new build of the kernel, one line says what became of the answers to "Does it apply here?": "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" (section 3.4b).
 2. *What came, went and changed.* In flaws, in packages and in rows. A row is what one list says about one flaw in one package of one release.
 3. *What is unusual, and why.* What is over a limit, a list that could not be read or was not taken, one that is older than it usually is, and every kind of change that happened more often than it usually does. Find out why. A real reason is, for example, a mass update of kernel CVEs. Whoever approves has to accept by its name what is over a limit. The rest is for you to judge.
 4. *What could hide a flaw.* Each kind of change after which a finding can end, how often it happened, and **how often it happens in a usual day or week**. Below it stand the systems and packages. Many rows of the same kernel flaws in thirty kernel packages are one event and not thirty, so kernels have lines of their own.
@@ -275,6 +275,25 @@ The sources are asked at the same time, each one politely. Every step is a proce
 `work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
 
 **In the repository** the workflow `version-data` does this each day, before it makes the batch (section 3.9). So a batch that is offered there has the same four kinds as the one that `scripts/get-version-data.sh` makes, by the same two programs. It holds a token that can only read while it does that. What the makers said stays in the cache of the default branch, and the next run goes on there. After 160 minutes the run makes the batch with what it has, and the change report names every maker that it did not get to. GitHub deletes a cache that nobody used for seven days. Then the next run asks for everything again.
+
+### 3.4b A new build of the kernel of Debian
+
+What a flaw takes was read for one build of the kernel (`docs/AUTHORING.md` section 9). `provaforge bundle --with-applies` looks at each run whether Debian has a newer one, compares the two sources, and carries every answer that code can show. Nobody starts it. `make content-bundle`, the workflow `version-data` and `scripts/get-version-data.sh` all do it.
+
+| | A day without a new build | A day with one |
+| --- | --- | --- |
+| On the wire | 0.5 MB, two lists of packages | 310 MB, the sources of both builds |
+| Time | some seconds | 1.5 to 2 minutes |
+| Disk, while it works | nothing | 310 MB. Afterwards nothing stays |
+| Memory | nothing | 250 MB on top of the run |
+
+Until a batch is released, the workflow does this again every day, because it compares with what is in use. On the machine of an owner it happens once for each build.
+
+| On the page | What it means | What to do |
+| --- | --- | --- |
+| "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE` |
+| "6.12.125-1 is out, and no answer was carried to it yet" | The source could not be had, or it has another form | Look at the messages of the run. The next run tries again. When it stays: `python -m provaforge.applies follow FILE --dry-run` says why |
+| Very few were carried | A gate changed, and everything behind it waits for one look | `follow FILE --left left.jsonl` names it: "the gate of own-networks-for-accounts changed". Section 9.1 of AUTHORING says what to do |
 
 ### 3.5 End of support of a release
 

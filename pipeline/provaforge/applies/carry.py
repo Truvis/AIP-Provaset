@@ -224,7 +224,7 @@ def follow(
             info(f"{package} {build}: comparing it with {base} for {len(jobs[base])} flaws")
             need = set().union(*(same.need(places.get(cve), gates) for cve in jobs[base]))
             both = same.Compared(*archive.both(base, build, need), gates=gates, rules=rules)
-            for cve in jobs[base]:
+            for cve in sorted(jobs[base], key=lambda c: sorted(places[c].files) if c in places else []):  # those of one file one after the other
                 found = both.shows(cve, of_file[cve]["all"], conditions, places.get(cve))
                 if found.why:
                     result.why[build, cve] = (base, found)

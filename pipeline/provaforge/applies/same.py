@@ -34,6 +34,7 @@ from .ccode import Code, Piece, Unreadable
 from .debian import OUTSIDE, Source, outside, series
 
 CODE = (".c", ".h")
+KEPT = 60  # files that stay taken apart. One of them can take 20 MB of memory
 DATA = Path(__file__).parent.parent / "data" / "applies"
 # The parts of the kernel behind the words of the fact kernel_service (internal/applies/facts.go).
 SERVICES = {"ksmbd": r"ksmbd", "nfsd": r"nfsd", "target": r"target_core_\w+|iscsi_target_mod", "nvmet": r"nvmet(?:_\w+)?", "rds": r"rds(?:_\w+)?", "rtrs": r"rtrs_\w+"}
@@ -108,12 +109,12 @@ class Compared:
     def code(self, source: Source, path: str) -> Code | None:
         """None for a file that is not there or cannot be taken apart."""
         key = (source.version, path)
-        if key not in self._codes:
-            text = source.text(path)
-            try:
-                self._codes[key] = None if text is None else Code(text)
-            except Unreadable:
-                self._codes[key] = None
+        if key in self._codes:
+            self._codes[key] = self._codes.pop(key)  # the last one that was used goes last
+        else:
+            self._codes[key] = _apart(source.text(path))
+            if len(self._codes) > KEPT:
+                del self._codes[next(iter(self._codes))]
         return self._codes[key]
 
     def _look(self, path: str) -> None:
@@ -124,7 +125,7 @@ class Compared:
         asked = [[" ".join(a.split()) for a in _ASKS.findall(t or "")] for t in texts]
         if more := [a for a in asked[1] if asked[1].count(a) > asked[0].count(a)]:
             self.asks[path] = more
-        codes = [self.code(s, path) for s in (self.old, self.new)]
+        codes = [_apart(t) for t in texts]  # not kept: there are some 700 files, and few of them are asked for again
         if any(c is None and t is not None for c, t in zip(codes, texts, strict=True)):
             self.moved[path] = None
             for text in texts:
@@ -357,6 +358,13 @@ class Compared:
                 out.no(text)
             out.files |= found.files
         return out
+
+
+def _apart(text: str | None) -> Code | None:
+    try:
+        return None if text is None else Code(text)
+    except Unreadable:
+        return None
 
 
 def _runs(piece: Piece) -> bool:

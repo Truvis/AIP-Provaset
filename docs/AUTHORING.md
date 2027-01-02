@@ -773,11 +773,49 @@ For the reviewer of a detection pull request. Tick every line or reject.
 ```bash
 cd pipeline
 python -m provaforge.applies check provaforge/data/applies/debian-13.jsonl
-python -m provaforge.applies carry --package linux --from 6.12.122-1 --to 6.12.123-1 --old DIR --new DIR --names FILES.json provaforge/data/applies/debian-13.jsonl
+python -m provaforge.applies places provaforge/data/applies/debian-13.jsonl --read 6.12.124-1      # after reading flaws of the kernel
 python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.jsonl
 ```
 
-`carry` adds the new version to the flaws whose files are the same in both sources, byte for byte, and names the others. They have to be read again.
+**When you have read a flaw of the kernel, write down where it is.** `places` asks the kernel developers for the repair of each flaw, takes the names of the functions from its diff, and looks them up in the source of the build that you have read. The result is `data/applies/linux/places.jsonl`. With it code can follow the flaw into the next build. Where the file has another name in an older kernel, `places` finds it when all the functions are in one file. Where it does not (`"missing"`), write the file and the functions in by hand. `null` in place of the names means that nobody knows where in the file the flaw is.
+
+**A new condition of the kernel needs its gate.** `data/applies/linux/gates.json` says for each condition which pieces of the kernel ask for it: for `kernel.unprivileged_bpf_disabled` the system call `bpf` and the functions behind it. When nothing asks, because a device is there or it is not, the list is empty and `asks` says so. A condition without an entry is never carried.
+
+### 9.1 The next build of the kernel
+
+Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 235 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
+
+**What is carried.** `provaforge/applies/same.py` shows for each flaw that every condition of it still holds, or says what is in the way:
+
+| The condition | What has to be the same |
+| --- | --- |
+| The part of the kernel that the flaw is in (`kernel_part`), or a service that is one part | The build rules beside the file and above it, and the ways in which the kernel asks for its parts. The code of the flaw may be another one: what is not loaded does not run |
+| A setting of the build (`kernel_config`) | The build rule asks for it, or the pieces that the repair touches are the same |
+| The code is not in this source (`build`) | The file or the function is still missing |
+| Everything else: a setting, a right, a mounted disk, a device, a person | 1. The flaw, every piece of its file that leads to it, and what these use. 2. No changed piece of any other file names one of them, and nothing that they call elsewhere changed. 3. The gate. 4. The settings of the build that stand in this code |
+
+What code cannot show is not carried. The flaw is "Not checked" for the new build then, and its reason names the build that was read and the answer there.
+
+**What is left** is one job for a build:
+
+```bash
+python -m provaforge.applies job provaforge/data/applies/debian-13.jsonl                            # is there one?
+python -m provaforge.applies follow provaforge/data/applies/debian-13.jsonl --left work/left.jsonl  # carry, and write the job
+```
+
+`work/left.jsonl` has one line for each flaw: its text, its repair, the old condition with its reasons, what is in the way, and the difference between the two builds in the files that matter. Two people read each of them, one after the other, and the second one does not see what the first one wrote:
+
+1. Is the old condition still right? Look at the difference first. Most of them touch something else in the same function.
+2. Then write the new build into `versions` of its line. Somebody who finds another condition writes a new line, for this build alone.
+3. A flaw that nobody can place stays as it is. "Not checked" is a good answer.
+4. "the gate of ... changed": every flaw behind this condition waits for one thing. Read the gate, prove it again in a machine with the new build, and write the build into `read_again` of the gate. The next run carries them all.
+5. `places` again, `check`, and a pull request. The file of the next batch has it.
+
+**For another package** there is no list of places. `carry` adds the new version to the flaws whose files are the same in both sources, byte for byte, and names the others:
+
+```bash
+python -m provaforge.applies carry --package qemu --from VERSION --to VERSION --old DIR --new DIR --names FILES.json provaforge/data/applies/debian-13.jsonl
+```
 
 ## 10. Rules that say what a device is
 

@@ -14,7 +14,7 @@ from typing import Any
 from .. import config
 from ..bundles import files
 from ..bundles.download import Downloads
-from ..bundles.model import Statement
+from ..bundles.model import UNDETERMINED, Statement
 from ..feeds import debian as tracker
 from ..util import parse_json, rfc3339
 from . import carry, debian, places
@@ -29,9 +29,12 @@ def statements(downloads: Downloads, release: str) -> dict[str, Statement]:
     flaws = parse_json(downloads.path(downloads.get(config.DEBIAN_TRACKER_DATA_URL, MAX_TRACKER)).read_bytes())[debian.PACKAGE]
     out: dict[str, Statement] = {}
     for cve, entry in flaws.items():
-        said = tracker.decide((entry.get("releases") or {}).get(suite)) if cve.startswith("CVE-") else ""
+        mine = (entry.get("releases") or {}).get(suite)
+        said = tracker.decide(mine) if cve.startswith("CVE-") else ""
         if isinstance(said, tuple):
             out[cve[4:]] = (said[0], said[1] or "")
+        elif isinstance(mine, dict) and mine.get("status") == "undetermined":
+            out[cve[4:]] = (UNDETERMINED, "")
     return out
 
 

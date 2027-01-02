@@ -27,6 +27,11 @@
 # has another form than before, keeps its old data, and the script says so. So
 # does a list that changed much more than usual, until you have looked at it.
 #
+# When Debian has a new kernel, the script also reads the sources of the last one
+# and of the new one (310 MB, two minutes), and carries what was read about the
+# flaws of the last one as far as the code around them is the same. Nothing of
+# that stays on the disk.
+#
 # THE FIRST RUN TAKES ONE TO TWO HOURS and downloads about 4 GB: the notices of
 # single makers are asked for one after the other, with a pause. The packages of
 # Linux distributions come first, in 5 to 30 minutes, and are in use from then
@@ -148,6 +153,7 @@ fi
 step "Read the public lists"
 began=$(date +%s)
 space=524288
+case " $systems " in *" debian "*) space=786432 ;; esac # with a new kernel its two sources
 case " $systems " in *" all "* | *" redhat "* | *" ubuntu "* | *" suse "*)
     # What was downloaded before is not fetched again. Red Hat has a new archive every week, and the old one goes after it.
     space=$((3145728 - $(du -sk -- "$data/downloads" | cut -f1)))

@@ -193,7 +193,7 @@ def test_the_page_says_it_in_one_line(site, tmp_path, monkeypatch):
     offer(site, [OLD, NEW])
     content = in_use(tmp_path, "first")
     summary, report, body = bundle(site, tmp_path, "second", content=content)
-    assert versions_of(body)["2099-0001"] == [OLD, NEW] and body[0]["feed_time"] == "2026-12-21T12:00:00Z" or body[0]["feed_time"] > FILE[0]["feed_time"]
+    assert versions_of(body)["2099-0001"] == [OLD, NEW] and body[0] == FILE[0], "the time is that of the readers"
     assert f"- The kernel of Debian 13, {NEW}: all 2 answers carried." in page(report)
     assert 'can be called "Protected"' not in page(report), "what was carried is nothing new"
     made = parse_json((tmp_path / "second" / "manifest.json").read_bytes())
@@ -208,6 +208,14 @@ def test_the_page_says_it_in_one_line(site, tmp_path, monkeypatch):
         assert again == body and "answers carried" not in page(report) and f"{NEW}: all 2 answers carried" in report
         assert summary["feeds"]["applies debian-13"] == "new"
     assert not sources_read(site, before)
+
+
+def test_an_old_checkout_does_not_replace_what_was_read_since(site, tmp_path, monkeypatch):
+    monkeypatch.setattr("provaforge.bundles.build.schemas.schema_errors", lambda *_: [])
+    later = [{**FILE[0], "feed_time": "2026-12-23T00:00:00Z"}, *FILE[1:3], flaws(["2099-0001", "2099-0002", "2099-0003"], ["the-gate"], versions=[OLD], checked=()), *FILE[4:]]
+    bundle(site, tmp_path, "first", now=later)
+    summary, _, body = bundle(site, tmp_path, "second", content=in_use(tmp_path, "first"))
+    assert body[0] == later[0] and "the one in use from 2026-12-23" in summary["feeds"]["applies debian-13"]
 
 
 def test_a_source_that_cannot_be_had_holds_up_nothing(site, tmp_path, monkeypatch):

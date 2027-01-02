@@ -906,9 +906,8 @@ class Builder:
                 loud_warning(f"bundle: nothing was carried to a new build of the kernel of Debian {head['release']}: {exc}")
         if then and now[1:] == then[1:]:
             return before  # type: ignore[return-value]  # the same bytes, so that nobody has to look at them again
-        if now[1:] == lines[1:]:
-            return raw
-        return b"".join(files.dump(line) + b"\n" for line in [{**head, "feed_time": rfc3339(self.now)}, *now[1:]])
+        # The time stays that of the readers: a file from before they went on must not replace a newer one.
+        return raw if now[1:] == lines[1:] else b"".join(files.dump(line) + b"\n" for line in now)
 
 
 def _has_applies(directory: Path) -> bool:
