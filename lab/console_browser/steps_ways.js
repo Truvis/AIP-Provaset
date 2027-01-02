@@ -79,10 +79,18 @@ const steps = {
   },
 
   async "no script"({ web, state, ok }) {
-    const p = await web.person("j.hale", { js: false, aside: true });
-    await p.go("/account");
-    if (p.tab.url().includes("/login")) await signIn(p, state);
-    for (const at of PAGES) { await p.go(at); ok(p.answer.status() === 200 && (await p.text()).length > 40, `without a script: ${at}`, p.answer.status()); }
+    const plain = async (name) => {
+      const who = await web.person(name, { js: false, aside: true });
+      await who.go("/account");
+      if (who.tab.url().includes("/login")) await signIn(who, state);
+      return who;
+    };
+    const p = await plain("j.hale"), admin = await plain("m.okafor");
+    for (const at of [...PAGES, "/settings/users", "/settings/audit", "/settings/notifications", "/settings/api"]) {
+      const who = /^\/settings\/(?:due-dates|about|users|audit|notifications|api)$/.test(at) ? admin : p; // pages of the admins
+      await who.go(at); ok(who.answer.status() === 200 && (await who.text()).length > 40, `without a script: ${at}`, who.answer.status());
+    }
+    await admin.close();
     await p.go("/"); await p.view("no-script-start");
     // One round of work: who does it, a scan that looks, and a comment.
     const at = await open(p, "zlib is out of date");
@@ -131,8 +139,11 @@ const steps = {
     for (const href of Object.keys(machines)) {
       await p.go(href, { look: false });
       const top = (await p.tab.locator("main .mid .v").allInnerTexts()).map((t) => number(t)), mine = (await p.tab.locator("main .chip b").allInnerTexts()).map((t) => number(t));
-      const links = await p.tab.locator("main .t-v a.row").evaluateAll((l) => l.map((a) => a.getAttribute("href").split(/[?#]/)[0]));
-      for (const k of links) keys.add(k);
+      for (let more = true; more;) {
+        for (const k of await p.tab.locator("main .t-v a.row").evaluateAll((l) => l.map((a) => a.getAttribute("href").split(/[?#]/)[0]))) keys.add(k);
+        const next = p.tab.locator("main .foot a[rel=next]");
+        if (more = await next.count() > 0) await p.go(await next.first().getAttribute("href"), { look: false });
+      }
       ok(top.slice(0, mine.length).join() === mine.join(), `${machines[href].name}: the head and the list of its page`, [top, mine]);
     }
     ok(keys.size === fix, "what is to fix on all machines together is the list", [keys.size, fix]);

@@ -494,6 +494,15 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 	if len(got) != 3 || got[0].Kind != core.VulnNoted || got[0].Text != note || got[1].Kind != core.VulnOpenedAgain || got[2].Kind != core.VulnAcceptedNow || !got[2].Alarm || got[2].Text != "behind a firewall" || got[2].By.Name != anna.Name {
 		t.Errorf("the decisions: %+v", got)
 	}
+	if got[1].Flaw+got[1].Machine+got[2].Flaw+got[2].Machine != "" {
+		t.Errorf("a decision about everything names a part: %+v", got)
+	}
+	// Before design A a risk was accepted for one finding. That is not the risk of all of it.
+	c.t = now.Add(5 * time.Hour)
+	except(t, s, core.ExceptionAcceptedRisk, now.AddDate(0, 1, 0), fs[0])
+	if got = look(); len(got) != 4 || got[0].Flaw != "CVE-2099-0001" || got[0].Machine != "app-01" {
+		t.Errorf("the decision about one finding: %+v", got)
+	}
 	// Comments on a finding of it, and not those on another one.
 	update(t, s, func(tx core.Tx) error {
 		for i, f := range []core.Finding{fs[2], other} {

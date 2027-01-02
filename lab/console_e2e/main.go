@@ -95,7 +95,12 @@ func check(ok bool, format string, args ...any) {
 	}
 }
 
+// patience multiplies every limit of wait. The race detector makes the console about ten
+// times slower, and then a limit says nothing about it.
+var patience time.Duration = 1
+
 func wait(what string, limit time.Duration, f func() bool) {
+	limit *= patience
 	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
 		if f() {
 			return
@@ -154,6 +159,9 @@ func main() {
 	until := flag.String("until", "", "end after the step whose name begins like this, for a look with -keep: -until repair")
 	flag.Parse()
 
+	if *race {
+		patience = 10
+	}
 	r := &run{until: *until, only: *only, image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
 	code := 0
 	func() {
@@ -684,9 +692,14 @@ func (r *run) reports() {
 	kinds := form.Names["type"]
 	check(len(kinds) == 5, "%d kinds of reports", len(kinds))
 	// The page shows each of them before anybody makes it, also with the lists of a whole
-	// distribution behind it.
+	// distribution behind it. It gives up after a moment, and with these lists the race detector
+	// needs more than that.
+	slow := patience > 1 && r.release != ""
+	if slow {
+		fmt.Println("  not looked at: the previews, which the race detector makes too slow with version data")
+	}
 	for _, kind := range kinds {
-		if kind != "machine" { // that one has to be chosen
+		if kind != "machine" && !slow { // that one has to be chosen
 			r.admin.page("/reports?type="+kind).hasNot("No preview", "too large to show here")
 		}
 	}

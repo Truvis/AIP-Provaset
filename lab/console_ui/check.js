@@ -26,7 +26,9 @@ function inPage(old) {
     // A cell with a line below it that a style of another page has made something else: the line breaks there.
     if (W > 720) document.querySelectorAll("main td,main th").forEach((e) => { const c = getComputedStyle(e); if (c.display !== "table-cell" && c.display !== "none" && c.borderBottomWidth !== "0px") r.push(`no cell ${name(e)} ${c.display}`); });
     document.querySelectorAll(".card>*,.fix>*,.agrid>*").forEach((e) => { const a = e.getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(); if (e.offsetParent && a.width && a.right > q.right + 1 && !e.closest(".pop")) r.push("over " + name(e)); });
-    if (W > 720) document.querySelectorAll("td.wide").forEach((e) => { const b = e.getBoundingClientRect(); if (b.width && b.width < 120 && e.innerText.trim().length > 8) r.push("narrow " + name(e) + " " + Math.round(b.width)); });
+    // A name that stands in one line has the room that it needs, however narrow its column is.
+    const broken = (e) => { const x = document.createRange(); x.selectNodeContents(e); return new Set([...x.getClientRects()].filter((c) => c.width > 1).map((c) => Math.round(c.bottom / 8))).size > 1; };
+    if (W > 720) document.querySelectorAll("td.wide").forEach((e) => { const b = e.getBoundingClientRect(); if (b.width && b.width < 120 && e.innerText.trim().length > 8 && broken(e.querySelector("b, a") || e)) r.push("narrow " + name(e) + " " + Math.round(b.width)); });
     if (W < 700) document.querySelectorAll("main a.btn,main button:not(.sr),main select,main input:not([type=checkbox]):not([type=radio]):not([type=hidden])").forEach((e) => { const b = e.getBoundingClientRect(); if (b.height && b.height < 24 && !e.matches(".take,.info")) r.push("small " + name(e) + " " + b.height); });
   }
   const html = document.documentElement.outerHTML;

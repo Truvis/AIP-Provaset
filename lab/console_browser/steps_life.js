@@ -70,12 +70,12 @@ const steps = {
     await p.click("main #refused a >> nth=0"); await p.view("login-machine-off");
     ok(/nobody answers|no answer|no connection/i.test(await p.text()), "with what to look at", (await p.text()).slice(0, 700));
     await p.go("/scans"); await p.view("scans-with-failure");
-    ok(/1 of 2[\s\S]*1 not scanned/.test(await p.text("main .t-s tbody tr")), "the scan says what it has not read", await p.text("main .t-s tbody tr"));
+    ok(/0 of 1[\s\S]*1 not scanned/.test(await p.text("main .t-s tbody tr")), "the scan says what it has not read", await p.text("main .t-s tbody tr"));
     await p.click("main .t-s tbody a.row"); await p.view("scan-failed");
     ok(new RegExp(LONG).test(await p.text()) && !/Fixed\s*[1-9]/.test(await p.text()), "its page names the machine and no repair", (await p.text()).slice(0, 500));
     ok((await api(p, `/api/v1/findings/counts?state=open&machine=${state.long}`)).total === open, "the scan closed nothing", open);
     await p.go("/"); await p.view("dashboard-machine-off");
-    ok((await p.text()).includes(LONG) && /1 of 2 machines/.test(await p.text()), "the dashboard names it and does not call it checked", (await p.text()).slice(0, 1500));
+    ok((await p.text()).includes(LONG + " was not read") && /Not scanned/.test(await p.text()), "the dashboard names it and does not call it checked", (await p.text()).slice(0, 1500));
     await p.go("/vulnerabilities");
     ok(/1 machine was not scanned/.test(await p.text("main .head")), "and the list beside its numbers", await p.text("main .head"));
     await until("the message about it", 60, () => lab.hooks.slice(hooks).some((h) => /"kind":"(?:machine\.unreachable|scan\.failed)"/.test(h.body)));

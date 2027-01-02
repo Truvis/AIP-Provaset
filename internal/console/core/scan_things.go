@@ -94,7 +94,9 @@ type TargetThings struct {
 }
 
 // ThingsOfScan says what a scan has changed on a machine, counted in things to fix. before
-// are its findings as they were, in any order. compare says which of two versions is higher.
+// are its findings as they were, in any order, and compare says which of two versions is higher.
+// The version of a new thing is the one that ends all of it, as the list of vulnerabilities says
+// it, and not the one of its worst finding.
 func ThingsOfScan(before map[string]Finding, changes []FindingChange, compare model.CompareFunc) []ScanThing {
 	type state struct {
 		was, is int // open findings

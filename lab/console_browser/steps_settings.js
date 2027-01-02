@@ -4,17 +4,22 @@
 const fs = require("fs");
 const { signedIn, signIn } = require("./steps_begin.js").help;
 const { password } = require("./steps_life.js").help;
-const { records } = require("./steps_work.js").help;
+const { number, records } = require("./steps_work.js").help;
 const { until, run } = require("./lab.js");
 
 const steps = {
   async content({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
     await p.go("/settings/content"); await p.view("content-1");
-    ok(/Version 1[\s\S]*Checks: 6/.test(await p.text()), "release 1 has six checks", (await p.text()).slice(0, 600));
+    // The first release follows the one that the version data was compared with (--after), so its number is not always 1.
+    const now = async () => { const t = await p.text(); return { version: number(t, /Version ([\d,]+)/) || 0, checks: number(t, /Checks:\s+([\d,]+)/) || 0 }; };
+    const before = await now();
+    ok(before.version > 0 && before.checks > 0, "the page says which release is in use, and how many checks it has", (await p.text()).slice(0, 600));
     lab.content(2);
     await p.press("Update now");
-    await until("the new content", 120, async () => { await p.go("/settings/content", { look: false }); return /Checks: 7/.test(await p.text()); });
+    await until("the new content", 120, async () => { await p.go("/settings/content", { look: false }); return (await now()).version > before.version; });
+    const after = await now();
+    ok(after.version === before.version + 1 && after.checks === before.checks + 1, "the next release has one check more", [before, after]);
     await p.look();
     await p.shot("content", { full: true });
     const checks = "/settings/content/checks";

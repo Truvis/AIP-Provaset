@@ -115,6 +115,7 @@ type vulnOther struct {
 	Answer          core.Answer
 	Text, Href, Why string
 	Keep            string
+	More            bool // not one CVE but the number of the others
 }
 
 // vulnFlaws are the CVEs.
@@ -779,7 +780,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		for _, y := range h.Others {
 			z := vulnOther{Answer: y.Answer, Text: core.Visible(y.ID, 60), Why: y.Why, Keep: core.Visible(y.Keep, 200)}
 			if y.ID == "" {
-				z.Text, z.Href = count(y.N, "more CVE", "more CVEs"), here.with("ans", string(y.Answer))
+				z.More, z.Text, z.Href = true, count(y.N, "more CVE", "more CVEs"), here.with("ans", string(y.Answer))
 			} else if core.IsCVE(y.ID) {
 				z.Href = flawHref(y.ID)
 			}
@@ -1071,6 +1072,14 @@ func (p *vulnPage) events(now time.Time) {
 	for _, e := range p.VulnDetail.Events {
 		who := core.Visible(e.By.Public(), 60)
 		x := vulnEvent{When: dayTime(now, e.At)}
+		// A decision of before design A could be about a part of it.
+		it, on := "it", ""
+		if e.Flaw != "" {
+			it = core.Visible(e.Flaw, 60)
+		}
+		if e.Machine != "" {
+			on = " on " + core.Visible(e.Machine, 100)
+		}
 		switch e.Kind {
 		case core.VulnFound:
 			x.Text = "Found by " + map[bool]string{true: "the first scan", false: "a scan"}[e.First]
@@ -1084,15 +1093,18 @@ func (p *vulnPage) events(now time.Time) {
 			x.Text, x.Quote = cmp.Or(who, "Somebody")+" wrote a note", core.Visible(e.Text, 4000)
 		case core.VulnAcceptedNow:
 			x.Text = cmp.Or(who, "Somebody") + " accepted the risk"
-			if e.Alarm {
-				x.Text = cmp.Or(who, "Somebody") + " marked it as a false alarm"
+			if e.Flaw != "" {
+				x.Text += " of " + it
+			}
+			if x.Text += on; e.Alarm {
+				x.Text = cmp.Or(who, "Somebody") + " marked " + it + on + " as a false alarm"
 			}
 			if !e.Until.IsZero() && !e.Alarm {
 				x.Text += " until " + longDay(e.Until)
 			}
 			x.Quote = core.Visible(e.Text, 1000)
 		case core.VulnOpenedAgain:
-			x.Text, x.Quote = cmp.Or(who, "The end of the exception")+" opened it again", core.Visible(e.Text, 1000)
+			x.Text, x.Quote = cmp.Or(who, "The end of the exception")+" opened "+it+on+" again", core.Visible(e.Text, 1000)
 		case core.VulnAskedNow:
 			if x.Text, x.Quote = cmp.Or(who, "Somebody")+" asked to accept the risk", core.Visible(e.Text, 1000); !e.Until.IsZero() {
 				x.Text += " until " + longDay(e.Until)

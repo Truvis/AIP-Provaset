@@ -191,6 +191,8 @@ func TestMovedAddresses(t *testing.T) {
 		"/findings?q=CVE-2024-6387":                                  "/vulnerabilities?q=CVE-2024-6387",
 		"/findings?machine=" + finding.Machine.ID:                    "/vulnerabilities?machine=" + finding.Machine.ID,
 		"/findings?priority=nonsense":                                "/vulnerabilities",
+		"/exceptions/new?finding=" + finding.ID:                      vulnHref(core.VulnKey(finding.Fix)),
+		"/exceptions/new?detection=CVE-2024-6387&scope=all":          "/vulnerabilities",
 		"/tasks?who=mine":                                            "/vulnerabilities?who=me",
 		"/machines/export?format=csv&owner=Web":                      "/reports/data/machines?format=csv&owner=Web",
 		"/for-me":                                                    "/vulnerabilities?who=me",
@@ -203,6 +205,11 @@ func TestMovedAddresses(t *testing.T) {
 			t.Errorf("%s leads to %q, want %q", from, a.Header.Get("Location"), want)
 		}
 	}
+	// The address of a machine had the query of the list that it was opened from.
+	for _, q := range []string{"?findings=exposed", "?order=desc&sort=name", "?access=reduced&owner=Web+team&sort=last_scan", "?credential=" + finding.Machine.ID, "?kind=ssh&group=owner"} {
+		v.get(machineHref(finding.Machine.ID)+q).has(t, 200, finding.Machine.Name, "Filter")
+	}
+	v.get(machineHref(finding.Machine.ID)+"?nonsense=1").has(t, 400, "There is no filter with the name")
 	// Who could not open the old page does not learn where the new one is.
 	v.as("l.costa")
 	if a := v.send("GET", "/settings/walls", nil, nil); a.Status != http.StatusForbidden {
