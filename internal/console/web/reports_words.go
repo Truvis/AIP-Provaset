@@ -44,22 +44,6 @@ func fileSize(n int64) string {
 // lastDay is the last day of a period whose end is not part of it.
 func lastDay(to time.Time) time.Time { return to.Add(-time.Nanosecond) }
 
-// longPeriod is the same for a sentence with the year.
-func longPeriod(r core.Report) string {
-	if r.From.IsZero() || r.To.IsZero() {
-		at := r.AsOf
-		if at.IsZero() {
-			at = r.CreatedAt
-		}
-		return "State of " + longDay(at) + ", " + at.UTC().Format("15:04") + " UTC"
-	}
-	from, to := r.From.UTC(), lastDay(r.To).UTC()
-	if from.Year() == to.Year() {
-		return from.Format("2 January") + " to " + longDay(to)
-	}
-	return longDay(from) + " to " + longDay(to)
-}
-
 // periodText says what time a definition asks for.
 func periodText(p core.ReportPeriod) string {
 	switch p.Kind {

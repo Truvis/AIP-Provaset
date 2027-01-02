@@ -33,7 +33,8 @@ func (s *Server) customReportAPI() []Route {
 
 // ReportCatalogue is what a program can choose from.
 type ReportCatalogue struct {
-	// Types are the nine types, Parts the sections of a custom report.
+	// Types are the kinds of the page Reports, the two about one thing, and the nine of
+	// version 1. Parts are the sections of a custom report.
 	Types    []ReportTypeChoice   `json:"types"`
 	Parts    []core.CustomPart    `json:"parts"`
 	Columns  []ColumnChoice       `json:"columns"`
