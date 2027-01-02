@@ -8,7 +8,7 @@
 - **Ctrl-C stops `scripts/get-version-data.sh` on Debian 13.** Docker runs there through a `sudo` that gives it a terminal of its own, so the script did not hear of it and went on with the next lists.
 - **After such a stop new data could not be signed:** "the list titles has another name or stands twice". Two lists had one name. What a stopped run of before has left on the disk is read right too.
 - **SUSE rates only what has neither a rating nor a score.** Its word is that of a whole update. Because of it about 1,500 flaws with a score below 7, mostly of Chromium, were called critical, and about 800 others got milder than with 0.4.0. The first run with all lists held titles and severities back for that, 10,172 of 73,958 entries, and asked for `--accept`. Now they are as with 0.4.0, 5,500 flaws that had no rating get one, and nothing is asked.
-- **Did you take all Linux lists with a build of `main` from before this?** Then some 3,900 flaws get milder now, and the script holds the titles back once: "less severe than before". Type `scripts/get-version-data.sh --accept`.
+- **Did you take all Linux lists with a build of `main` from before this?** Then about 4,000 flaws get milder now, and the script holds the titles back once: "less severe than before". Type `scripts/get-version-data.sh --accept`.
 - **The way back to the version of before** is more than the backup. `docs/RUNBOOK.md` section 8.1 has the commands.
 
 ## After a second look at the daily checks, 2 January 2027
