@@ -8,8 +8,8 @@ module.exports = async ({ ok, visit }) => {
   let v = await visit({ path: "/machines", open: { pace: "1ms" } });
   const all = number(await v.text(".head .sub"));
   ok((await v.text(".foot .count")) === `1 to 25 of ${all}`, "the list names its total");
-  const first = await v.texts(".ml tbody tr");
-  ok(/Not scanned/.test(first[0]), "what was not scanned stands first: " + first[0].slice(0, 60));
+  const first = await v.texts(".ml tbody tr"), away = number(await v.text('.chip:has-text("Not scanned") b'));
+  ok(away > 5 && !/Not scanned/.test(first[0]) && (await v.text(".behind")).startsWith(`${away} machines were not scanned`), "the worst one stands first, and above it how many were not scanned: " + first[0].slice(0, 60));
   for (const name of ["High", "Not scanned"]) {
     const n = number(await v.text(`.chip:has-text("${name}") b`));
     await v.press(`.chip:has-text("${name}")`);
@@ -41,12 +41,15 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.click(".wb [data-copy]");
   ok((await v.tab.evaluate(() => navigator.clipboard.readText())).startsWith("sudo useradd"), "it is copied");
   await v.press(".wb > .next .btn.main");
-  ok((await v.texts(".wiz .now h2")).join() === "Compare the key", "the third step compares the key");
+  ok((await v.texts(".wiz .now h2")).join() === "Compare the key" && (await v.texts(".wiz .done h2")).join() === "The machine", "the third step compares the key, and the second one has no tick before a login has worked");
   await v.tab.fill("#line", "256 SHA256:" + "A".repeat(43) + " x"); await v.press(".wb .next .btn.main");
   ok(/two different keys/.test(await v.text(".result.bad")), "two keys that differ stop it");
   await v.press(".wb .next a.btn.main");
   const shown = (await v.text(".fp")).replace(/\s/g, "");
-  await v.tab.fill("#line", "256 " + shown + " root@shop-03 (ED25519)"); await v.press(".wb .next .btn.main");
+  // All three keys that the machine prints, pasted with the keyboard: the field makes spaces of the line breaks.
+  const other = "SHA256:" + "A".repeat(43);
+  await v.tab.evaluate((t) => navigator.clipboard.writeText(t), `256 ${other} root@shop-03 (ECDSA)\n256 ${shown} root@shop-03 (ED25519)\n3072 ${other} root@shop-03 (RSA)\n`);
+  await v.tab.focus("#line"); await v.tab.keyboard.press("Control+V"); await v.press(".wb .next .btn.main");
   await v.tab.waitForFunction(() => /Start the first scan|Check again/.test(document.querySelector(".wb")?.innerText || ""), null, { timeout: 20000 });
   ok((await v.texts(".reads li")).length === 4, "the last step says what can be read, and the page follows by itself");
   ok((await v.texts(".reads .q, .reads li.q")).join().includes("could not be opened"), "and what cannot");
@@ -62,12 +65,24 @@ module.exports = async ({ ok, visit }) => {
     await v.press(`.tabs a:has-text("${tab}")`);
     ok((await v.text("main")).includes(text) && (await v.texts(".mid .v")).map(number).join() === head.join(), `${tab} has ${text} and the same head`);
   }
-  await v.press(".mh .acts a"); await v.tab.fill("#mowner", "Data"); await v.press(".df .btn.main");
+  // From a machine to what it has: it stands first there.
+  await v.to("/machines/" + ids.web); await v.press(".t-v a.row");
+  ok(/web-01/.test(await v.text(".averd")) && (await v.texts(".hosts summary b"))[0] !== "" && [undefined, "web-01"].includes((await v.texts(".hosts summary b"))[0]), "the page of a vulnerability begins with the machine that somebody comes from");
+  await v.to("/machines/" + ids.web); await v.press(".mh .acts a"); await v.tab.fill("#mowner", "Data"); await v.press(".df .btn.main");
   ok(/Owner: Data/.test(await v.text(".mh")), "another owner");
   await v.press(".mh .acts form .btn.main");
   ok(/Scanning web-01|waits for its turn|Scanned today/.test(await v.text("main")), "Scan now");
   await v.to("/machines/" + ids.web + "/remove"); await v.tab.fill("#why", "Gone"); await v.press(".df .btn.main");
   ok(number(await v.text(".head .sub")) === all, "one came and one is gone");
+  await v.close();
+
+  // All machines of a filter in one go, also those of the next pages, and back to the same list.
+  v = await visit({ path: "/machines?sys=%3DDebian+12", size: "500" });
+  const n = Number(/of (\d+)/.exec(await v.text(".foot .count"))[1]);
+  await v.tab.check("[data-pick-all]"); await v.press(`[data-pickbar] a:has-text("Edit all ${n}")`);
+  ok(n > 50 && (await v.text("h1")) === `Edit ${n} machines`, `all ${n} that match, and not only those of the page`);
+  await v.tab.fill("#mowner", "Night shift"); await v.press(".df .btn.main");
+  ok(/sys=/.test(v.tab.url()) && (await v.texts(".ml td.hp")).every((x) => x === "Night shift"), "a new owner for all of them, on the list with its filter");
   await v.close();
 
   // Without a script everything is there and works.

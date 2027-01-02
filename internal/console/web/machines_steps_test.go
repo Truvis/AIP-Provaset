@@ -189,3 +189,23 @@ func TestNewLoginWhileStopped(t *testing.T) {
 		t.Error("the page says that the login was changed, and it was not")
 	}
 }
+
+// The first sentence of an empty console names what can be added, and nothing else.
+func TestFirstSentenceIsTrue(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Empty}, "j.hale")
+	v.get("/").has(t, 200, "Add your first machine", "Linux over SSH, a web address or a mounted disk.").hasNot(t, "Windows", "VMware")
+	kinds := v.get("/machines/new")
+	for _, k := range addKinds([]string{"x"}) {
+		kinds.has(t, 200, k.Name)
+	}
+	if got := kindsSaid(nil); got != "Linux over SSH or a web address" {
+		t.Errorf("without a mounted disk: %q", got)
+	}
+}
+
+// One scan has one time, in the head of a machine, in its history and in the list.
+func TestOneScanHasOneTime(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	v.get("/machines?q=web-01").has(t, 200, "Today, 05:12")
+	v.get(machineHref(machineOf("web-01"))+"/history").has(t, 200, "Scanned today, 05:12", "Today05:12Scanned")
+}

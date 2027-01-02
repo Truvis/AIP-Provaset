@@ -34,8 +34,10 @@ type importPreviewPage struct {
 	More      int
 	Good, Bad int
 	Note      string
-	Button    string
-	Kept      []Hidden
+	// Networks says once why some addresses are not allowed, and who changes that.
+	Networks string
+	Button   string
+	Kept     []Hidden
 }
 
 func (importPreviewPage) Place() string { return "/machines" }
@@ -46,6 +48,9 @@ type importRow struct {
 	Sub                  string
 	Problem              string
 }
+
+// notAllowed is how the service begins when an address is in no network of the configuration.
+const notAllowed = "This console may not connect to "
 
 // importRows is how many lines the preview shows.
 const importRows = 200
@@ -168,7 +173,12 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 			if !good {
 				var all []string
 				for _, y := range l.Problems {
-					all = append(all, core.Visible(y.Message, 300))
+					text := core.Visible(y.Message, 300)
+					if strings.HasPrefix(text, notAllowed) { // the whole story is the same for each of them
+						page.Networks = cmp.Or(page.Networks, core.Visible(y.Message, 600))
+						text = "It is in no network that Provaset may scan."
+					}
+					all = append(all, text)
 				}
 				x.Problem = strings.Join(all, " ")
 			}

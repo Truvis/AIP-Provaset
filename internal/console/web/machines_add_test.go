@@ -270,7 +270,7 @@ func TestImportMachines(t *testing.T) {
 	v.post("/machines/import", url.Values{"lines": {"shop-03,10.20.0.73,Web,shop\nshop-04,nowhere at all,Web,shop"}, "dkey": {"none"}}).has(t, 200, "Add 1 machine", "2 lines, 1 is left out", "shop-03", "Line 2:")
 	// The numbers are those of the lines that were pasted, on the page and in the file.
 	twice := url.Values{"lines": {"shop-10,10.20.99.110,Web,shop\nshop-11,8.8.8.8,Web,shop\nshop-12,10.20.99.110,Web,\"shop, internet\""}, "dkey": {"none"}}
-	v.post("/machines/import", twice).has(t, 200, "Add 1 machine", "Line 2:", "Line 3: Line 1 has the same address.")
+	v.post("/machines/import", twice).has(t, 200, "Add 1 machine", "Line 2: It is in no network that Provaset may scan.", "Line 3: Line 1 has the same address.", "Which networks Provaset may scan", "may only reach 10.0.0.0/8")
 	if bad := v.post("/machines/import", with(twice, "do", "problems")); !strings.Contains(bad.Body, "\n2,shop-11,") || !strings.Contains(bad.Body, "\n3,shop-12,") {
 		t.Errorf("the file with the problems: %s", bad.Body)
 	}
