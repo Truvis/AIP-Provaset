@@ -21,9 +21,9 @@ import (
 	"provaset/internal/realtest/ask"
 )
 
-// Real tests (docs/REAL_TESTS.md). They come last, when it is known which flaws a machine
-// has, and only those that answer for one of them are asked. A result never closes a
-// finding and never lowers one.
+// Real tests (docs/REAL_TESTS.md). They come when it is known which flaws a machine has, and
+// only those that answer for one of them are asked. A result never closes a finding and never
+// lowers one.
 
 // Limits for one machine in one scan (section 5 there).
 const (

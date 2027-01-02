@@ -307,6 +307,7 @@ A file in `added/` is checked against the keys of `only-add/` and no others, and
 | A name that the first part has as well | The first part counts, also when this engine cannot use its test |
 | `taken_back` in the first part | Names of tests that the added part must not bring. The scanner keeps them: when the file is missing later, they still count, and while it is there and cannot be used, no test of the added part runs. So the owner of the first key can end a bad test at once, also when the program makes it again each day. No tool writes the list yet ([LIMITS.md](LIMITS.md) 7.4e). The same member in the added part is refused, with the whole file |
 | Expiry | Past the expiry of the added index none of its tests runs |
+| Order | The tests of the first part go first, before the added detections read anything from the machine. Those of this part get the places, the seconds and the connection that are left |
 | What its results do | Section 6. An open door can make "only if" and "not checked" a yes, and "not exposed" a "nobody knows". Nothing else |
 
 When a person has read a test of the program, that person puts the name into `reviewed_by` in `content/tests/<id>.json`. It goes into the first part as soon as that one carries tests.
