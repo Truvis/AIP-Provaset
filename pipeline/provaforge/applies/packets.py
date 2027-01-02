@@ -203,7 +203,9 @@ class Writer:
             what = {repairs.GIVEN: "Its repair", repairs.SAID: "Its repair", repairs.GUESSED: "A guess: this could be its repair"}[repair.how]
             out.append(f"{what}, {repair.where}:\n```diff\n{short(repair.diff)}\n```")
         if not case.repairs:
-            out.append("Nobody has found its repair." + (" The code below is what its text names." if case.files else ""))
+            out.append("Nobody has found its repair.")
+        if case.named and case.files:
+            out.append("The code below is what its text names, and not what a repair changes.")
         for path in case.files:
             if where := self.built.get((case.program, path)):
                 others = [p for p in self.packages if p not in where]

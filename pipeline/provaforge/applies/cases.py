@@ -145,7 +145,7 @@ def find(case: Case, sights: dict[str, Sight]) -> None:
             some, gone = touched(repairs.without_remarks(repairs.code_only(repair.diff)), sight)
             spots += some
             lost += gone
-        if not spots and not case.repairs:
+        if not spots:
             spots, case.named = by_name(" ".join([case.page.text, *case.page.posts.values()]), sight), True
         if len(spots) > MOST_TOUCHED:
             spots = sorted(spots, key=lambda s: -len(s.lines))[:MOST_TOUCHED]
