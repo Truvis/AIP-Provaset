@@ -55,8 +55,11 @@ const steps = {
     ok(p.tab.url() === lab.base + "/setup", "a console without a user leads to the first page", p.tab.url());
     ok(p.answer.headers()["content-security-policy"]?.includes("default-src 'none'"), "the policy of the page is there", p.answer.headers()["content-security-policy"]);
     await p.view("setup");
-    // The command that the page shows, typed on the server.
-    const command = await p.copied(p.tab.locator("main .cmd").first());
+    // The lab has no start script of its own, and the one of this computer is not touched. The
+    // other command that the page shows, typed on the server.
+    const fold = p.tab.locator("details", { hasText: "Started without the script?" });
+    await fold.locator("summary").click();
+    const command = await p.copied(fold.locator(".cmd"));
     const shown = execFileSync("sh", ["-c", command.replace("provaset-console", `${NAME}-console`)], { encoding: "utf8" });
     ok(shown.includes(lab.token()), "the command of the page shows the token", [command, shown]);
     const who = { dn: "M. Okafor", name: "m.okafor", pw: PASSWORD["m.okafor"], pw2: PASSWORD["m.okafor"] };
