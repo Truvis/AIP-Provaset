@@ -66,7 +66,7 @@ func pendingKey(t *testing.T, v *visitor, machine string) core.HostKey {
 // nobody compared needs a reason.
 func TestHostKeysAtOnce(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.post("/machines/import", url.Values{"do": {"store"}, "expect": {"3"}, "lines": {"name,address,credential\nweb-05,10.20.1.15,fleet\nweb-06,10.20.1.16,fleet\nweb-07,10.20.1.17,fleet\n"}}).has(t, 200, "3 machines were added", "Compare their keys next")
+	v.post("/machines/import", url.Values{"do": {"store"}, "expect": {"3"}, "lines": {"name,address,credential\nweb-05,10.20.1.15,fleet\nweb-06,10.20.1.16,fleet\nweb-07,10.20.1.17,fleet\n"}}).has(t, 200, "3 machines were added", "I did it, compare the keys")
 	page := v.get("/host-keys").has(t, 200, "web-05", "web-06", "web-07", "Compare many at once")
 	var values, lines []string
 	for _, m := range regexp.MustCompile(`name="key" value="([^"]+)" data-item="web-0[567]"`).FindAllStringSubmatch(page.Body, -1) {

@@ -291,7 +291,7 @@ func TestVersionData(t *testing.T) {
 	d.write("13", "libssl3 openssl 3.5.0-1", "openssl openssl 3.5.0-1", "vim vim 9.1-1")
 	b.scan(m)
 	machine = b.read(m)
-	if machine.VersionState != core.VersionNone || !strings.Contains(machine.Versions.Text(), "no version data for debian 13") {
+	if machine.VersionState != core.VersionNone || !strings.Contains(machine.Versions.Text(), "no version data for Debian 13") {
 		t.Errorf("a release without data: %+v", machine.Versions)
 	}
 	for _, id := range []string{"CVE-2099-0003", "CVE-2099-0005", "CVE-2099-0007"} {
