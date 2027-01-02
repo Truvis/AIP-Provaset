@@ -707,7 +707,7 @@ func (t *tx) VulnDecisions(ctx context.Context, thing core.Fix, limit int) ([]co
 	return all(ctx, t, func(row scanner) (e core.VulnEvent, err error) {
 		var kind core.EventKind
 		var reason, note string
-		err = row.Scan(at{&e.At}, &kind, fromJSON{&e.By}, &reason, &e.Alarm, &note)
+		err = row.Scan(at{&e.At}, &kind, fromJSON{&e.By}, &reason, &e.Alarm, &note, &e.Flaw, &e.Machine)
 		switch kind {
 		case core.EventAccepted, core.EventAcceptanceExtended:
 			e.Kind, e.Text = core.VulnAcceptedNow, reason
@@ -717,12 +717,14 @@ func (t *tx) VulnDecisions(ctx context.Context, thing core.Fix, limit int) ([]co
 			e.Kind, e.Text = core.VulnNoted, note
 		}
 		return e, err
-	}, withThings+`, decided AS (SELECT e.at, e.kind, e.by_actor, min(e.seq) AS one FROM finding_events e INDEXED BY finding_events_decided JOIN findings f ON f.seq = e.finding
+	}, withThings+`, decided AS (SELECT e.at, e.kind, e.by_actor, min(e.seq) AS one, count(DISTINCT f.detection) AS flaws, count(DISTINCT f.machine) AS machines FROM finding_events e INDEXED BY finding_events_decided JOIN findings f ON f.seq = e.finding
 			WHERE `+decidedEvents+` AND f.fix IN (SELECT fix FROM things)
 				AND (e.kind != 'work' OR e.work_json != '' AND coalesce(e.work_json ->> '$.before.note', '') != coalesce(e.work_json ->> '$.after.note', '') AND e.work_json ->> '$.after.note' != '')
 			GROUP BY e.at, e.kind, e.by_actor ORDER BY e.at DESC LIMIT `+fmt.Sprint(limit)+`)
-		SELECT e.at, e.kind, e.by_actor, e.reason, coalesce(a.snapshot ->> '$.false_alarm', 0), CASE e.kind WHEN 'work' THEN e.work_json ->> '$.after.note' ELSE '' END
-		FROM decided d JOIN finding_events e ON e.seq = d.one LEFT JOIN snapshots a ON a.seq = e.after ORDER BY e.at DESC`, asJSON{rows})
+		SELECT e.at, e.kind, e.by_actor, e.reason, coalesce(a.snapshot ->> '$.false_alarm', 0), CASE e.kind WHEN 'work' THEN e.work_json ->> '$.after.note' ELSE '' END,
+			CASE WHEN d.flaws = 1 AND EXISTS (SELECT 1 FROM findings o WHERE o.fix IN (SELECT fix FROM things) AND o.detection != f.detection) THEN (SELECT id FROM detections WHERE seq = f.detection) ELSE '' END,
+			CASE WHEN d.machines = 1 AND EXISTS (SELECT 1 FROM findings o WHERE o.fix IN (SELECT fix FROM things) AND o.machine != f.machine) THEN (SELECT name FROM machines WHERE seq = f.machine) ELSE '' END
+		FROM decided d JOIN finding_events e ON e.seq = d.one JOIN findings f ON f.seq = e.finding LEFT JOIN snapshots a ON a.seq = e.after ORDER BY e.at DESC`, asJSON{rows})
 }
 
 // VulnHistory goes over all spans once. They are grouped by what is alike first: nearly all

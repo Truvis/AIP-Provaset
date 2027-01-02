@@ -21880,6 +21880,10 @@ components:
           format: date-time
         false_alarm:
           type: boolean
+        flaw:
+          type: string
+        machine:
+          type: string
         trigger:
           type: string
           enum:
