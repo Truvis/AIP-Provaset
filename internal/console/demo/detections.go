@@ -59,7 +59,7 @@ var (
 )
 
 // batchName is who approved the version data of the sample.
-const batchName = "R. Lindqvist"
+var batchName = "R. Lindqvist"
 
 // expatFixes are the fixed versions of one flaw on every release, so that one
 // page of the version data is complete. The release without a fix is one that no

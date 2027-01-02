@@ -207,7 +207,7 @@ func (w *World) triedOn(m *machine) (out []model.Tried) {
 			network.Flaws = append(network.Flaws, f.DetectionID)
 		case f.Fix.Package == "nginx":
 			web.Flaws = append(web.Flaws, f.DetectionID)
-		case strings.HasPrefix(f.Fix.Package, "linux") && numberOf(f.DetectionID)%40 == 15:
+		case needsRing(f):
 			ring.Flaws = append(ring.Flaws, f.DetectionID)
 		}
 	}

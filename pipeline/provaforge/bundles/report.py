@@ -36,7 +36,7 @@ from ..applies import write as applies
 from ..gather.kinds import KINDS, kind_of
 from ..kernelparts import write as kernelparts
 from ..util import sha256_hex
-from . import attacks, files, makers, sizes, summary, told
+from . import attacks, files, makers, meta, sizes, summary, told
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 from .summary import (
     FIRST_FIX, GONE, KERNEL, KNOWN_FIX, LEVELS, LIMITED, LOST_LIST, LOWER, NO_ANSWER, OLDER_LISTED, OTHER, SAYS_CLEAN, WAS_OPEN, WEAKER,
@@ -692,7 +692,9 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         return out
 
     titles, exploited = Titles(*others("meta", files.read_meta)), Exploited(*others("signals", files.read_signals))
-    churn["meta"] += titles.changed + len(titles.removed)
+    titles_from, came_from = (next((e["feed"] for e in listed if e["kind"] == "meta"), "") for listed in (entries, in_use))
+    # A better list gives every title a new text. What counts then is what is gone or milder.
+    churn["meta"] += (len(titles.faded) if came_from and meta.before(titles_from, came_from) else titles.changed) + len(titles.removed)
     churn[files.SIGNALS_PATH] += len(exploited.removed) + len(exploited.no_ransomware)
 
     # The lists about attacks: what says less than before could hide that a flaw is used.

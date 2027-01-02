@@ -166,6 +166,28 @@ ssh_address() {
     own_addresses | grep -xF -e "$typed" || true
 }
 
+# choose_address sets $open for --open without an address: the one that the
+# person has typed for SSH, the only one, or the one that they name. The first
+# one of several is mostly the way to the internet, and often nobody reaches it.
+choose_address() {
+    open=$(ssh_address)
+    [ -z "$open" ] || return 0
+    all=$(own_addresses)
+    [ -n "$all" ] || fail "No address of this machine was found." "Name it: scripts/start-console.sh --open ADDRESS"
+    case $all in
+        *[!0-9.]*) ;; # more than one line
+        *) open=$all; return 0 ;;
+    esac
+    say "This machine has several addresses. Which one does your own computer reach?"
+    printf '%s\n' "$all" | sed 's/^/    /'
+    if [ ! -t 0 ] || [ "$ASSUME_YES" = yes ] || [ "$DRY_RUN" = yes ]; then
+        fail "The script does not choose one of them." "Name it: scripts/start-console.sh --open ADDRESS"
+    fi
+    printf 'Address: '
+    IFS= read -r open || true
+    printf '%s\n' "$all" | grep -qxF -e "$open" || fail "This machine does not have the address $open." "Nothing was changed."
+}
+
 # check_config <image> <file> lets the program itself check a configuration.
 check_config() {
     if ! console_once "$1" "$2" check-config >"$TEMP_DIR/check.log" 2>&1; then

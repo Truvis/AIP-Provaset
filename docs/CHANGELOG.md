@@ -1,5 +1,11 @@
 # What changes from version to version
 
+## After the first try of the README, 2 January 2027
+
+- **`scripts/start-console.sh --open` finds the address itself:** the one that you have typed for SSH, or the only one. At the screen of a machine with several addresses it asks. `--open ADDRESS` works as before.
+- **Severities after a run for one distribution.** `scripts/get-version-data.sh --for debian` and then the run for everything left each flaw "Not rated", for up to a week. The other way round, a run for Debian alone took the severities of Red Hat away. Now the list with the severities wins, and the other one adds the titles that are missing. Was this your order? Run `scripts/get-version-data.sh` once.
+- **A machine without a name** is called by its whole address. Before, pages said "Run this on 10".
+
 ## Scripts, 1 January 2027
 
 - **Nobody has to build Provaset any more.** GitHub builds both images from the branch `main` and publishes them as `ghcr.io/truvis/provaset`. `scripts/install.sh` and `scripts/update-console.sh` fetch them when they come from exactly the source code of your checkout. When there are none, when GitHub does not answer, or with `--build`, they are built on your machine as before.

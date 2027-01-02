@@ -100,7 +100,7 @@ DEMO_ARGS ?=
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
 	content-release-index content-bundle content-lists sources-doc sources-check approve-batch approve-version-data lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
-	console-demo console-ui-test console-browser console-kit
+	console-demo console-ui-test readme-pictures console-browser console-kit
 
 all: vet test build
 
@@ -133,6 +133,10 @@ console-ui-test:
 	node lab/console_ui/check.js
 	node lab/console_ui/check.js --no-script --widths 1440,390
 	node lab/console_ui/behave.js
+
+## readme-pictures: take the pictures of README.md again, into docs/images (needs Playwright)
+readme-pictures:
+	node lab/console_ui/pictures.js
 
 ## schema-check: check the JSON Schemas and their fixtures with Python jsonschema
 schema-check:

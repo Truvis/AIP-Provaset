@@ -4,6 +4,41 @@ Written on 2026-12-26. This page is about firewalls, gateways, switches, storage
 
 **Read this first: no real appliance was asked.** One simulator and three real programs ran on one Linux machine (section 4). Everything else was tried on answers that were written after the documentation of the maker, or copied from recordings of real devices. The word "written" below means that.
 
+## 0. Ask one device
+
+From the machine that `scripts/install.sh` has set up. The web console has no page for devices yet. The example is a FortiGate at `192.0.2.1`, over SNMPv3. These steps were run against a program that answers as one.
+
+1. **On the device** make one SNMPv3 user named `provaset` that may only read, with SHA-256 and AES-128. Section 2 has the pages of the makers. For its two secrets:
+
+   ```sh
+   mkdir -p ~/provaset-data/devices && cd ~/provaset-data/devices
+   openssl rand -hex 16 >fw1-auth; openssl rand -hex 16 >fw1-privacy; chmod 600 fw1-*
+   ```
+
+2. **Write `devices.yaml`** into the same directory. `examples/devices.yaml` explains each line and shows the other ways.
+
+   ```yaml
+   version: 1
+   devices:
+     - target: snmp://provaset@192.0.2.1
+       auth_secret_file: fw1-auth
+       privacy_secret_file: fw1-privacy
+   ```
+
+3. **Ask it.**
+
+   ```sh
+   sudo docker run --rm --network host --read-only --cap-drop ALL --user "$(id -u):$(id -g)" \
+     -v "$HOME/provaset-data/devices:/devices:ro" -v "$HOME/provaset-data/content:/content:ro" \
+     provaset:dev scan --devices /devices/devices.yaml --content /content --target snmp://provaset@192.0.2.1 --format table
+   ```
+
+   The first time it sends no secret. It stops and names the engine id of the device. Compare that on the device, write it below the target as `engine_id: 80001f...`, and start the command again.
+
+4. **No flaw and the line "there is no version data"** means that nothing was compared. `scripts/get-version-data.sh` gets the data, or `--for network` that alone, in about an hour.
+
+To take the access away, delete the user on the device and the directory `~/provaset-data/devices`. VMware needs no user: `--target api+vsphere://192.0.2.5` asks for what every visitor may see.
+
 ## 1. The ways
 
 | Target | For | Login | Before the login a person approves |

@@ -250,6 +250,29 @@ class Start(ConsoleTest):
         self.assertIn("  public_url: https://localhost:8443\n", self.config())
         self.assertIn("  aliases: []\n", self.config())
 
+    def test_open_finds_the_address_that_the_person_reaches(self) -> None:
+        # The only one of the machine, and other options beside it.
+        result = self.box.run("start-console.sh", "--dry-run", "--open", "--port", "9443")
+        self.assertIn("would listen on: 127.0.0.1:9443 and 192.0.2.7:9443\n", result.stdout)
+        for more in (("--open",), ("--open", "--yes")):
+            self.assertIn("and 192.0.2.7:8443\n", self.box.run("start-console.sh", "--dry-run", *more).stdout)
+        # Two of them, and the first one is the way to the internet: the one that was typed for SSH.
+        (self.box.fake / "neighbours").write_text("")
+        result = self.box.run("start-console.sh", "--dry-run", "--open", SSH_CONNECTION="198.51.100.1 50000 198.51.100.7 22")
+        self.assertIn("and 198.51.100.7:8443\n", result.stdout)
+        # On the screen of the machine itself nobody knows it, and the script does not guess.
+        for more in ((), ("--yes",), ("--dry-run",)):
+            result = self.box.run("start-console.sh", "--open", *more)
+            self.assertRefused(result, "does not choose one of them")
+            self.assertIn("    192.0.2.7\n    198.51.100.7\n", result.stdout)
+        self.assertFalse(self.dir.exists())
+        for answer in ("192.0.2.99", "", "-v"):
+            code, text = self.box.answer(answer, "start-console.sh", "--open", prompt=b"Address: ")
+            self.assertEqual(code, 2, text)
+            self.assertIn("does not have the address", text)
+        self.assertFalse(self.dir.exists())
+        self.assertRefused(self.box.run("start-console.sh", "--open", "--close"), "do not go together")
+
     def test_an_address_that_a_person_has_set_stays(self) -> None:
         self.made()
         text = self.config().replace("public_url: https://localhost:8443", "public_url: https://console.example.com")
@@ -514,7 +537,12 @@ class VersionData(base.ScriptTest):
         self.assertNotIn("--gathered", self.bundle())
         self.box.run("get-version-data.sh", "--for", "alpine")
         self.assertIn("--only alpine --only kev --only debian --meta-from debian", self.bundle())
-        self.box.run("get-version-data.sh", "--for", "redhat debian")
+        # A list of titles that is asked for and not read keeps the old titles, without a severity.
+        for names, options in (("debian redhat", "--only debian --only redhat --only kev --meta-from redhat,debian"), ("redhat", "--only redhat --only kev --meta-from redhat"),
+                               ("suse", "--only suse --only kev --only debian --meta-from debian,suse"), ("suse alpine redhat", "--only kev --meta-from redhat,suse")):
+            self.box.run("get-version-data.sh", "--for", names)
+            self.assertIn(options, self.bundle())
+        self.box.run("get-version-data.sh", "--for", "linux")
         self.assertNotIn("--meta-from", self.bundle())
 
     def test_a_kind_alone(self) -> None:

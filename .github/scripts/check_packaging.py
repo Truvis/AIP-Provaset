@@ -94,6 +94,8 @@ REQUIRED_FILES = [
     "docs/VM_TESTING.md",
     "docs/CONSOLE_GUIDE.md",
     "docs/PROXMOX_LAB.md",
+    "docs/COMMAND_LINE.md",
+    "docs/DEVELOPING.md",
     "examples/README.md",
     "examples/console/docker-compose.yml",
     "examples/console/docker-compose.open.yml",
@@ -126,6 +128,8 @@ DOC_FILES = [
     "docs/VM_TESTING.md",
     "docs/CONSOLE_GUIDE.md",
     "docs/PROXMOX_LAB.md",
+    "docs/COMMAND_LINE.md",
+    "docs/DEVELOPING.md",
     "examples/README.md",
 ]
 
@@ -1141,14 +1145,64 @@ LIMITS_PHRASES = ["No real appliance was asked", "Programs were tried with writt
                   "docs/SOURCES.md", "reviewed by a person", "named approver", "lab validation",
                   "not parity"]
 RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
-README_PHRASES = ["What this is", "What this is not", "Deploy it", "make build", "make test", "make e2e",
-                  "rootfs:", "ssh://", "content pull", "review", "docs/LIMITS.md"]
+# What a person who installs it has to find on the first page, and what may not be left out there.
+README_PHRASES = ["## Deploy it", "## What you need", "### Give Provaset access", "### Take the access away", "`-Undo`", "userdel provaset",
+                  "Only scan machines that you own or may scan", "Never open the console to the internet",
+                  "## What it does not do", "## What is not ready", "No person has approved a check or version data",
+                  "no real appliance was asked", "on none that people use", "make build", "make e2e", "docs/LIMITS.md"]
+COMMAND_LINE_PHRASES = ["rootfs:", "ssh://", "content pull", "Exit codes", "affected_exposure_unknown"]
+DEVELOPING_PHRASES = ["make build", "make test", "make e2e", "make content-release-dev", "The review gate", "reviewed_by", "docs/LIMITS.md"]
+# The pictures of the README, each one light and dark (lab/console_ui/pictures.js).
+PICTURES = "docs/images"
+ONE_PICTURE, ALL_PICTURES = 250_000, 2_000_000
+# The link stands on a line of its own: <source> begins a block for GitHub, and behind <a><picture> on one line it falls out
+# of the picture. Then nobody sees the dark one.
+PICTURE = re.compile(r'(?:^<a href="([^"]+)">\n)?<picture>(.*?)</picture>', re.S | re.M)
 # Top-level directories whose contents other builders own. A path under one
 # of these that does not exist yet is reported as a note, not a failure.
 OTHER_OWNERS = ("lab/", "pipeline/", "content/", "internal/", "cmd/", "bin/")
 PATH_IN_TICKS = re.compile(r"`((?:docs|examples|scripts|schema|content|internal|cmd|lab|pipeline|\.github)/[A-Za-z0-9_./-]+)`")
 MD_LINK = re.compile(r"\[[^\]]+\]\(([^)\s#]+)(?:#[^)]*)?\)")
 FENCE = re.compile(r"^```([A-Za-z0-9_-]*)\n(.*?)^```", re.M | re.S)
+
+
+def heading_anchors(text: str) -> set[str]:
+    """The anchors that GitHub gives to the headings of a page."""
+    out = set()
+    for title in re.findall(r"^#{1,6} (.+)$", FENCE.sub("", text), re.M):
+        out.add(re.sub(r"[^\w\- ]", "", title.strip().lower()).replace(" ", "-"))
+    return out
+
+
+def check_readme_page() -> None:
+    """The pictures of the README: there, small, light and dark, with a text and a link to the large one, and none that nothing shows. And its links into a page."""
+    if not exists("README.md"):
+        return
+    text = read("README.md")
+    shown = set()
+    for link, block in PICTURE.findall(text):
+        dark = re.search(r'<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)">', block)
+        light = re.search(r'<img src="([^"]+)" width="\d+" alt="([^"]*)">', block)
+        if not check(bool(dark and light), f"README.md: a picture needs a dark <source> and an <img> with src, width and alt: {block.strip()[:120]}"):
+            continue
+        check(dark[1] == light[1].replace("-light.", "-dark.") != light[1], f"README.md: {light[1]} and {dark[1]} are not the same picture in light and dark")
+        check(link == light[1], f"README.md: {light[1]}: GitHub makes it small and links no <picture>. Put <a href=\"{light[1]}\"> on the line before it")
+        check(len(light[2]) >= 60, f"README.md: {light[1]}: the text for people who cannot see it is too short")
+        shown |= {dark[1], light[1]}
+    check(len(re.findall(r"<img\b|!\[", text)) == len(PICTURE.findall(text)), "README.md: a picture stands outside of <picture>, so it has no dark one")
+    for rel in sorted(shown):
+        if check(exists(rel), f"README.md: shows {rel}, which does not exist"):
+            size = (ROOT / rel).stat().st_size
+            check(size <= ONE_PICTURE, f"{rel}: {size} bytes, and a picture may have {ONE_PICTURE}")
+    there = listed_files(PICTURES) if (ROOT / PICTURES).is_dir() else []
+    for rel in there:
+        check(rel in shown, f"{rel}: README.md does not show it")
+    total = sum((ROOT / rel).stat().st_size for rel in there)
+    check(total <= ALL_PICTURES, f"{PICTURES}: {total} bytes, and all pictures together may have {ALL_PICTURES}")
+    for target, anchor in re.findall(r"\]\(([^)\s#]*)#([^)\s]+)\)", FENCE.sub("", text)):
+        rel = target or "README.md"
+        if not re.match(r"^[a-z][a-z0-9+.-]*:", rel) and exists(rel):
+            check(anchor in heading_anchors(read(rel)), f"README.md: {rel} has no heading for #{anchor}")
 
 
 def check_docs() -> None:
@@ -1212,7 +1266,8 @@ def check_docs() -> None:
         check(steps == ["1", "2", "3", "4", "5", "6"], "docs/SECURITY.md: the verification order must list steps 1 to 6 in order")
         for phrase in SECURITY_PHRASES:
             check(phrase.lower() in sec.lower(), f"docs/SECURITY.md: does not mention: {phrase}")
-    for rel, phrases in (("docs/LIMITS.md", LIMITS_PHRASES), ("docs/RUNBOOK.md", RUNBOOK_PHRASES), ("README.md", README_PHRASES)):
+    for rel, phrases in (("docs/LIMITS.md", LIMITS_PHRASES), ("docs/RUNBOOK.md", RUNBOOK_PHRASES), ("README.md", README_PHRASES),
+                         ("docs/COMMAND_LINE.md", COMMAND_LINE_PHRASES), ("docs/DEVELOPING.md", DEVELOPING_PHRASES)):
         if exists(rel):
             low = read(rel).lower()
             for phrase in phrases:
@@ -1338,6 +1393,7 @@ def check_secrets() -> None:
 
 SECTIONS = [
     ("docs", check_docs),
+    ("first page", check_readme_page),
     ("dockerfile", check_dockerfile),
     ("compose", check_compose),
     ("examples", check_configs),

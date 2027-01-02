@@ -517,7 +517,7 @@ func (w *World) contentStatus() core.ContentStatus {
 		out.Reviewed += btoi(d.Provenance.Reviewed())
 	}
 	if w.opts.Size == Large {
-		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ReadAt: feedsRead}
+		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: batchName, ReadAt: feedsRead}
 		// One kind is missing, so that the page shows how it says that.
 		out.Kinds = []model.DataKindState{
 			{Kind: model.DataLinux, Files: 12, Statements: 61_304, Oldest: feedsRead, Newest: feedsRead, Attacked: 308},

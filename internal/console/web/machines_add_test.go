@@ -72,6 +72,40 @@ func TestAddMachine(t *testing.T) {
 	v.post("/machines", form).has(t, 403)
 }
 
+// Who types an address and no name has a machine that is called like its address. Every
+// sentence has the whole of it: "Run this on 10" names no machine.
+func TestAddAnAddressWithoutAName(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+	const addr = "10.30.0.13"
+	whole := func(a answer) answer {
+		t.Helper()
+		if m := regexp.MustCompile(`\b(?:on|from|of|Add|Open|with|Scanning) 10(?:[^.0-9]|$)[^.]{0,20}`).FindString(a.text()); m != "" {
+			t.Errorf("%s calls the machine 10: %q", a.Path, m)
+		}
+		return a
+	}
+	step := whole(v.post("/machines", url.Values{"kind": {"linux"}, "addr": {addr}}).has(t, 200, "Add "+addr, "Run this on "+addr))
+	id := idIn(t, step)
+	seen := whole(v.post("/machines/"+id+"/host-key/fetch", fieldsOn(step, "/machines/"+id+"/host-key/fetch")).has(t, 200, "Show the key on "+addr+" itself", "Line from "+addr))
+	form := fieldsOn(seen, "/machines/"+id+"/host-key")
+	form.Set("by", "hand")
+	whole(v.post("/machines/"+id+"/host-key", form))
+	time.Sleep(20 * time.Millisecond)
+	whole(v.post("/machines/"+id+"/check", nil))
+	time.Sleep(20 * time.Millisecond)
+	page := whole(v.get(machineHref(id)).has(t, 200, "Scanned today"))
+	if !regexp.MustCompile(`<h1>\s*` + regexp.QuoteMeta(addr)).MatchString(page.Body) {
+		t.Errorf("the title cuts the address: %.300s", page.text())
+	}
+	windows := v.post("/machines", url.Values{"kind": {"windows"}, "addr": {"10.30.0.15"}})
+	whole(windows.has(t, 200, "Save this file on 10.30.0.15"))
+	for name, want := range map[string]string{"web-01.prod.example.com": "web-01", "10.0.0.5": "10.0.0.5", "10.0.0.5:2222": "10.0.0.5:2222", "2001:db8::7": "2001:db8::7", "::ffff:10.0.0.5": "::ffff:10.0.0.5", "7.example.com": "7", "db": "db"} {
+		if got := shortName(name); got != want {
+			t.Errorf("%s is called %s, and not %s", name, got, want)
+		}
+	}
+}
+
 // Everything that is wrong is said at once, nothing is lost and nothing is stored.
 func TestAddMachineRefused(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
