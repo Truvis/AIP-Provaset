@@ -25,7 +25,7 @@ On every page the rules of `lab/console_ui/checks.js` are checked: width, cut te
 
 ## What is needed
 
-- Docker with Compose, and rights to run a privileged container: one kind of machine has systemd inside. About 2 GB of memory for 16 small machines.
+- Root on this machine: files belong to the account of the console, and the mail server listens on port 465. Docker with Compose, and rights to run a privileged container: one kind of machine has systemd inside. About 2 GB of memory for 16 small machines.
 - Node 22, Playwright with its Chromium, and the modules `jsqr` and `pngjs`, which read the QR code (Apache-2.0 and MIT, not part of the repository). `PROVASET_JSQR` and `PROVASET_PNGJS` can name them.
 - `openssl`, `unzip`, `pdftotext` and `pdftoppm` (poppler-utils), and Python with the packages of `pipeline/`. `PYTHON` names another one.
 - The image of the console from `make docker`, the machines of `lab/run.sh`, and the one with systemd:

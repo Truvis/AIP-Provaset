@@ -286,7 +286,10 @@ jobs:
           done
           build -f lab/console_browser/machine/Dockerfile -t provaset-cbr/machine:lab lab/fixtures
       - name: Install the browser, the readers of its files and the pipeline
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /opt/browsers
         run: |
+          sudo mkdir -p -m 777 "$PLAYWRIGHT_BROWSERS_PATH"
           npm install --no-save --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright@1.63.0 jsqr@1.4.0 pngjs@7.0.0
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
           sudo apt-get install -y -q --no-install-recommends poppler-utils unzip
@@ -297,8 +300,11 @@ jobs:
           # 1: everything is there, and the report has something to look at first.
           python -m provaforge.cli bundle --out dist/bundles --content dist/content --downloads work/feeds --with-kernel-parts --with-applies \
             --only debian --only redhat --only rocky --only kev --only attack --only ctid --only vulnrichment --meta-from redhat,debian || [ $? -eq 1 ]
+      # As root: files belong to the account of the console, and the mail server listens on port 465.
       - name: Work with the console
-        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" make console-browser PYTHON=python CONSOLE_BROWSER_ARGS="--bundles dist/bundles"
+        run: |
+          sudo env "PATH=$PATH" "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" "NODE_PATH=$RUNNER_TEMP/browser/node_modules" PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
+            make console-browser PYTHON=python CONSOLE_BROWSER_ARGS="--bundles dist/bundles"
 
   # Every state of a machine that a check was proven on. All of them together need more disk and
   # memory than one computer here has.
