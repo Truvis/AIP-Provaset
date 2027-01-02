@@ -446,7 +446,20 @@ python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/
 
 ### Every day, without a person
 
-`python -m provaforge.daily` has the steps that are code: `preflight` (can this session work?), `worklist` (what to do today, with the reason), `attacked` and `ask` (for the agent that attacks a check), `place` (a check that passed goes into the content), `changed` (which older ones have to be opened again) and `digest`. `python -m provaforge.ledger` reads and extends `content/ledger.jsonl`, `python -m provaforge.onlyadds` says whether a run kept to what it may write, and `python -m provaforge.added` makes and signs the part that may only add. The procedure is `docs/RUN-PROMPTS.md`.
+`python -m provaforge.daily` has the steps that are code:
+
+| Steps | What they do |
+| --- | --- |
+| `preflight`, `hosts` | Can this session work, and which hosts does it need? |
+| `worklist`, `sift` | What to do today, with the reason, and what to put off before anybody reads it |
+| `machines` | The plain machines of the lab, for one more reader |
+| `ask`, `attacked` | For the agent that attacks a check: asks a machine and writes it down, and says whether it is enough |
+| `place`, `place-test` | The last gate: a check, or a real test without one, goes into the content |
+| `refresh`, `changed`, `issues` | What changed behind older checks, and what users reported as wrong |
+| `save`, `publish`, `digest` | Pushes the branch, brings it into main when every check is green, and says what was done |
+| `rule` | For the owner: holds main |
+
+`python -m provaforge.ledger` reads and extends `content/ledger.jsonl`, `python -m provaforge.onlyadds` says whether a run kept to what it may write, and `python -m provaforge.added` makes and signs the part that may only add. The procedure is `docs/RUN-PROMPTS.md`.
 
 ## Costs and limits
 
