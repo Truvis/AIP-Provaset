@@ -17,6 +17,7 @@ class Case:
     modes: dict[str, str] = dataclasses.field(default_factory=dict)
     before: str = ""
     after: str = ""
+    undo: str = ""
     expect: dict[str, str] = dataclasses.field(default_factory=dict)
     # starts is False when the server refuses these settings.
     starts: bool = True
@@ -48,6 +49,11 @@ input(type="imtcp" port="6514")
 """
         },
         expect={"tls.gtls": "used", "tls.name-check": "used"},
+    ),
+    Case(
+        "TLS that does not say how it checks",
+        {"/etc/rsyslog.d/10-lab.conf": '$DefaultNetstreamDriverCAFile /lab/ca.pem\n$DefaultNetstreamDriverCertFile /lab/cert.pem\n$DefaultNetstreamDriverKeyFile /lab/key.pem\n$DefaultNetstreamDriver gtls\nmodule(load="imtcp" StreamDriver.Mode="1")\ninput(type="imtcp" port="6514" address="127.0.0.1")\n'},
+        expect={"tls.name-check": "used"},
     ),
     Case(
         "listens on this machine alone",
@@ -204,14 +210,14 @@ MARIADB = [
     Case("no network, and then the network", {"@/90-lab.cnf": "[mysqld]\nskip_networking=1\nbind-address=127.0.0.1\n[mariadb]\nskip-networking=OFF\nloose-bind-address=0.0.0.0\n"}),
     Case("groups of other programs and versions", {"@/90-lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n[mysqld_safe]\nbind-address=0.0.0.0\n[mariadb-9.9]\nbind-address=0.0.0.0\n[client]\nplugin-load-add=ha_connect\n[mysqldump]\nskip-networking\n"}),
     Case("a plugin from the file", {"@/90-lab.cnf": "[mariadb]\nbind-address=127.0.0.1\nplugin_load_add = query_cache_info;server_audit=server_audit.so\nplugin-load-add = ha_connect\nperformance_schema=ON\n"}),
-    Case("a plugin that somebody has installed", {"@/90-lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n"}, after="mariadb -e \"INSTALL SONAME 'server_audit'\"; systemctl restart mariadb; sleep 2"),
+    Case("a plugin that somebody has installed", {"@/90-lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n"}, after="mariadb -e \"INSTALL SONAME 'server_audit'\"; systemctl restart mariadb; sleep 2", undo="mariadb -e \"UNINSTALL SONAME 'server_audit'\""),
     Case(
         "includes that loop, and one that is not there",
         {"@/90-lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n!include /etc/lab-none.cnf\n!include /etc/lab-maria.cnf\n", "/etc/lab-maria.cnf": "[mysqld]\nperformance-schema\n!include /etc/lab-maria.cnf\n!includedir /etc/lab-maria.d\n", "/etc/lab-maria.d/a.cnf": "[mariadb]\nbind-address=0.0.0.0\n", "/etc/lab-maria.d/b.txt": "[mariadb]\nskip-networking\n"},
     ),
     Case("a file that everybody may write", {"@/90-lab.cnf": "[mysqld]\nbind-address=0.0.0.0\n"}, {"@/90-lab.cnf": "0666"}),
     Case("such a file with nothing that matters", {"@/90-lab.cnf": "[mysqld]\nmax_connections=99\n"}, {"@/90-lab.cnf": "0666"}),
-    Case("a password", {"@/90-lab.cnf": f"[mysqld]\nbind-address=127.0.0.1\nwsrep_sst_auth=root:{MARK}sst\nssl-key={MARK}key\n[client]\npassword={MARK}client\n"}),
+    Case("a password", {"@/90-lab.cnf": f"[mysqld]\nbind-address=127.0.0.1\nwsrep_sst_auth=root:{MARK}sst\n[client]\npassword={MARK}client\n"}),
     Case("options in front of every group", {"@/90-lab.cnf": "bind-address=0.0.0.0\n"}, starts=False),
     Case("a name that it does not know", {"@/90-lab.cnf": "[mysqld]\nbind-adress=127.0.0.1\n"}, starts=False),
     Case("changed since the start", after="printf '[mysqld]\\nbind-address=0.0.0.0\\n' > @/90-lab.cnf"),

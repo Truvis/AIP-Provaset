@@ -256,6 +256,7 @@ func (p *rsParser) text(name, s string) error {
 		switch lower := strings.ToLower(word); {
 		case word == "":
 		case rsExprAfter[lower]:
+			p.conf.call = p.conf.call || lower == "call_indirect"
 			n, err := p.expression(name, rest[len(word):], lower)
 			if err != nil {
 				return err
@@ -756,12 +757,7 @@ func (c *rsConf) answers() (func(string) told, error) {
 				})
 			}) || slices.ContainsFunc(c.lines, func(l rsLine) bool { return strings.Contains(l.name, "driver") && is("gtls")(l.value) }))
 		case "tls.name-check":
-			return usedIf(slices.ContainsFunc(objects, func(o rsObject) bool {
-				return slices.ContainsFunc(sortedKeys(o.params), func(n string) bool {
-					v := o.params[n]
-					return strings.HasSuffix(n, "authmode") && (!v.plain || slices.ContainsFunc(v.values, is("x509/name", "name")))
-				})
-			}) || slices.ContainsFunc(c.lines, func(l rsLine) bool { return strings.HasSuffix(l.name, "authmode") && is("x509/name")(l.value) }))
+			return usedIf(c.nameCheck(objects))
 		case "tls.expired-certificates":
 			return usedIf(param(notOff, "streamdriver.permitexpiredcerts", "streamdriverpermitexpiredcerts"))
 		case "file-names-from-messages":
@@ -800,6 +796,49 @@ func (c *rsConf) answers() (func(string) told, error) {
 		}
 		return unread("this engine has no reader for it")
 	}, nil
+}
+
+// nameCheck reports whether the name in a certificate decides who may connect. That is so when a
+// connection with TLS says so, and also when it says nothing (SetAuthMode in nsd_gtls.c).
+func (c *rsConf) nameCheck(objects []rsObject) bool {
+	named := func(s string) bool { return strings.EqualFold(s, "x509/name") || strings.EqualFold(s, "name") }
+	tls := func(s string) bool { return strings.Trim(s, "0 ") != "" }
+	// The mode of each connection, and whether it says how it checks. An input has what its module says.
+	silent, moduleSays := false, false
+	for _, o := range objects {
+		mode, says := false, false
+		for name, v := range o.params {
+			switch {
+			case strings.HasSuffix(name, "authmode"):
+				if says = true; !v.plain || slices.ContainsFunc(v.values, named) {
+					return true
+				}
+			case strings.HasSuffix(name, "driver.mode"), strings.HasSuffix(name, "drivermode"):
+				mode = mode || !v.plain || slices.ContainsFunc(v.values, tls)
+			}
+		}
+		moduleSays = moduleSays || o.kind == "module" && says && rsModule(o.params["load"].one()) == "imtcp"
+		silent = silent || mode && !says && o.kind != "input"
+	}
+	for _, o := range objects {
+		if _, says := o.params["streamdriver.authmode"]; o.kind == "input" && !says && !moduleSays {
+			if v, ok := o.params["streamdriver.mode"]; ok && (!v.plain || slices.ContainsFunc(v.values, tls)) {
+				silent = true
+			}
+		}
+	}
+	modes, checks := 0, 0
+	for _, l := range c.lines {
+		switch {
+		case strings.HasSuffix(l.name, "authmode"):
+			if checks++; named(l.value) {
+				return true
+			}
+		case strings.HasSuffix(l.name, "drivermode") && tls(l.value):
+			modes++
+		}
+	}
+	return silent || modes > checks
 }
 
 // input reports whether an input of one module has a parameter with a value that test takes.

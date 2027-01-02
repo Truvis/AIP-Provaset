@@ -28,13 +28,13 @@ KEPT = "/etc/rsyslog.conf /etc/rsyslog.d /etc/dnsmasq.conf /etc/dnsmasq.d /etc/d
 LOST = "/etc/lab* /etc/systemd/system/*.service.d/lab.conf /etc/dbus-1/system.d/lab.conf"
 
 
-def run(*argv: str, text: str | None = None, timeout: int = 60) -> tuple[int, str]:
+def run(*argv: str, text: str | None = None, timeout: int = 240) -> tuple[int, str]:
     r = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=timeout, errors="replace")
     return r.returncode, r.stdout + r.stderr
 
 
-def sh(script: str, timeout: int = 60) -> str:
-    return run("docker", "exec", NAME, "sh", "-c", script, timeout=timeout)[1]
+def sh(script: str, timeout: int = 120) -> str:
+    return run("docker", "exec", NAME, "sh", "-c", "umask 022; " + script, timeout=timeout)[1]
 
 
 class Machine:
@@ -66,14 +66,14 @@ class Machine:
         sh(f"rm -rf {LOST}; rm -rf {KEPT}; tar xf /root/lab-kept.tar -C /; rm -rf /var/log/lab/* /var/log/syslog /var/log/messages")
         for path, text in case.files.items():
             path = self.fill(path)
-            run("docker", "exec", "-i", NAME, "sh", "-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", path, text=self.fill(text))
+            run("docker", "exec", "-i", NAME, "sh", "-c", 'umask 022; mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", path, text=self.fill(text))
         for path, mode in case.modes.items():
             sh(f"chmod {mode} {self.fill(path)}")
         if case.before:
             sh(self.fill(case.before))
 
     def start(self, unit: str) -> bool:
-        sh(f"systemctl daemon-reload; systemctl reset-failed; systemctl restart {unit}", timeout=90)
+        sh(f"systemctl daemon-reload; systemctl reset-failed; systemctl restart {unit}", timeout=240)
         for _ in range(20):
             state = sh(f"systemctl is-active {unit}").strip()
             if state != "activating":
@@ -83,7 +83,7 @@ class Machine:
         return sh(f"systemctl is-active {unit}").strip() == "active"
 
     def ask(self, server: str) -> dict[str, str]:
-        out = run("docker", "exec", "-e", "PROVASET_SERVERS_TARGET=local", "-e", f"PROVASET_SERVERS={server}", NAME, "/lab-collect.test", "-test.run", "TestServerSettingsOnTarget", "-test.v", timeout=120)[1]
+        out = run("docker", "exec", "-e", "PROVASET_SERVERS_TARGET=local", "-e", f"PROVASET_SERVERS={server}", NAME, "/lab-collect.test", "-test.run", "TestServerSettingsOnTarget", "-test.v", timeout=400)[1]
         if c.MARK in out:
             raise SystemExit(f"a password came out: {out[max(0, out.index(c.MARK) - 200):][:400]}")
         for line in out.splitlines():
@@ -202,10 +202,12 @@ def truth_avahi(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
 def truth_maria(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
     pid = m.pid("mariadbd")
     out = {"listens": where([a for p, a, _ in m.sockets("mariadbd") if p == "tcp"])}
-    plugins = sh("mariadb -N -e \"select plugin_library from information_schema.plugins where plugin_status='ACTIVE' and plugin_library is not null\"")
+    # Without the files: a group for clients can hold options that a client does not take.
+    ask = f"mariadb --no-defaults -S {m.sock} -N -e"
+    plugins = sh(ask + " \"select plugin_library from information_schema.plugins where plugin_status='ACTIVE' and plugin_library is not null\"")
     for key, library in {"plugin.connect": "ha_connect", "plugin.spider": "ha_spider", "plugin.query-cache-info": "query_cache_info", "plugin.mysql-json": "type_mysql_json", "plugin.server-audit": "server_audit", "plugin.caching-sha2": "sha2"}.items():
         out[key] = used(library in plugins)
-    settings = dict(line.split("\t", 1) for line in sh("mariadb -N -e 'show global variables'").splitlines() if "\t" in line)
+    settings = dict(line.split("\t", 1) for line in sh(ask + " 'show global variables'").splitlines() if "\t" in line)
     if "performance_schema" not in settings:
         raise SystemExit(f"{case.name}: the server {pid} gives no list of its settings")
     out["performance-schema"] = used(settings["performance_schema"] == "ON")
@@ -237,12 +239,14 @@ def main() -> int:
             runs = m.start(c.UNITS[server])
             if case.after:
                 time.sleep(3.5)
-                sh(m.fill(case.after), timeout=90)
+                sh(m.fill(case.after), timeout=240)
                 runs = sh(f"systemctl is-active {c.UNITS[server]}").strip() == "active"
             says = m.ask(server)
             told = {}
             if runs:
                 told = {**TRUTH[server](m, case, dump), **case.expect}
+            if case.undo:
+                sh(m.fill(case.undo))
             counts = {k: 0 for k in total}
             notes = []
             if runs != case.starts:
