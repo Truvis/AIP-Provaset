@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -290,6 +292,25 @@ func TestAStolenKeyGoesWithAFailedPull(t *testing.T) {
 	}
 	if b.content.Automatic("CVE-2099-0100") || b.content.ActiveDetection("CVE-1") == nil {
 		t.Error("the first part has to stay, and the other one has to go")
+	}
+}
+
+// TestEveryStartTellsOfTheDailyChecks: scripts/take-daily-checks.sh starts the console and waits for
+// the line that says what came of them, also when they are those of before.
+func TestEveryStartTellsOfTheDailyChecks(t *testing.T) {
+	b := newBench(t)
+	b.set = withAutomatic(contentSet(1, "CVE-1"), 1, automaticCheck("CVE-2099-0100", "vim", "9.1-1"))
+	b.start()
+	var log bytes.Buffer
+	b.content.log = slog.New(slog.NewTextHandler(&log, nil))
+	for _, started := range []bool{true, false} {
+		b.content.asked.Store(!started)
+		log.Reset()
+		_, err := b.content.Pull(bg, operator)
+		no(t, err)
+		if n := strings.Count(log.String(), `msg="automatic detections" status=current`); n != btoi(started) {
+			t.Errorf("just started: %v, %d lines:\n%s", started, n, log.String())
+		}
 	}
 }
 
