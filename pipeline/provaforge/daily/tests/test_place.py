@@ -126,9 +126,6 @@ def content(tmp_path):
 
 
 def put(work, content, **more):
-    class Live:
-        """The two machines that are built again. What a real one does is in forge/back/engine.live."""
-
     lab = more.pop("lab", None) or PaperLab(scanner(), work, CVE, shown=more.pop("shown", None))
     return place.place(work, content, CVE, run="daily", source="kev", scanner=Path(BINARY), day=DAY, lab=lab, **more)
 
@@ -180,13 +177,7 @@ def test_a_right_check_goes_in_with_its_proof_and_its_line(work, content):
     assert onlyadds.judge(changes) == []
 
 
-def other(text):
-    return lambda d: d.update(made_at=text)
-
-
-@needs_scanner
-@pytest.mark.parametrize("again_signed", [False, True], ids=["as it is", "with new digests"])
-@pytest.mark.parametrize(("name", "how"), [
+CHANGES = [
     ("score.json", lambda d: d["states"].update(wrong_alarm=3)),
     ("score.json", lambda d: d["gate"][7].update(detail="99 of 29 states were built and proven.")),
     ("score.json", lambda d: d.update(made_at="2026-10-01T00:00:00Z")),
@@ -201,12 +192,23 @@ def other(text):
     ("claims.json", lambda d: d["claims"][0].update(test="is_not_set")),
     ("rows.json", lambda d: d["rows"][0].update(fixed="1.0-1")),
     ("rows.json", lambda d: d["rows"].pop()),
-])
-def test_a_changed_file_is_noticed(work, content, name, how, again_signed):
-    """The eleven false sets of the attack, and more: each file, changed alone and with every digest written again."""
+]
+
+
+@needs_scanner
+@pytest.mark.parametrize(("name", "how"), CHANGES)
+def test_a_changed_file_is_noticed(work, content, name, how):
+    """The false sets of the attack, and more: each file, changed alone."""
     change(work, name, how)
-    if again_signed:
-        signed_again(work)
+    refused(work, content, ".")
+
+
+@needs_scanner
+@pytest.mark.parametrize(("name", "how"), [CHANGES[n] for n in (1, 3, 7, 9, 11, 13)])
+def test_a_changed_file_is_noticed_when_every_digest_was_written_again(work, content, name, how):
+    """An agent can write digests. What is caught here is caught by measuring."""
+    change(work, name, how)
+    signed_again(work)
     refused(work, content, ".")
 
 

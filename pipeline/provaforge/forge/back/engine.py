@@ -221,7 +221,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     documents = {"form": form, "states": table, "detection": check, "proof": shown, "attacks": tried, "rows": rows, "claims": claims}
     early = rows_module.too_early(rows, options.know, options.lists)
     if early:
-        options.rows_checked = "; ".join(early)[:300]
+        options.rows_checked = "; ".join([*filter(None, [options.rows_checked]), *early])[:300]
     score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, quotes_checked=options.quotes_checked, front_checked=options.front_checked,
                         rows_said=options.rows_said, made_at=made_at, lab_seconds=lab_seconds, questions=options.questions)
     documents["score"] = score
@@ -250,7 +250,7 @@ def again(work: Path, cve: str, scanner: Scanner, lists: Path | None, dress: Any
     it. For the machines of the lab the records are read again, and the check is asked again about the facts in them. So a word
     that somebody wrote into a score, a proof or an attack changes nothing but the list of differences.
     """
-    from .container import LabError, Records
+    from .container import Records
 
     where = forge_dir(work, cve)
     old = {name: read_json(path) for name, path in (("states", where.states), ("proof", where.proof), ("attacks", where.attacks), ("score", where.score), ("detection", where.detection_dir / f"{cve}.json")) if path.is_file()}
@@ -270,7 +270,7 @@ def again(work: Path, cve: str, scanner: Scanner, lists: Path | None, dress: Any
             made = run_documents(form, rows, claims, scanner, into, options)
             path = into.detection_dir / "accepted" / f"{cve}.json"
             made["accepted"] = read_json(path) if path.is_file() else None
-    except (LabError, PipelineError, KeyError, TypeError, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001 - a file that somebody changed can break this at any place, and each of them is a reason to stop
         return {}, [f"it cannot be worked out again from the records of the lab: {type(exc).__name__}: {exc}"[:300]]
     out = []
     if lab is not None and lab.missed:
@@ -303,6 +303,13 @@ def _where(name: str, old: dict[str, Any], new: dict[str, Any]) -> str:
     return ""
 
 
+def same_images(lab: Any, where: contracts.ForgeDir) -> Any:
+    """The lab with the images that the records of this flaw name, whatever prefix they were built under."""
+    path = where.root / "lab" / "images.json"
+    lab.image_prefix = (read_json(path).get("prefix") if path.is_file() else None) or lab.image_prefix
+    return lab
+
+
 PLAIN = (("set-to-vulnerable", "exposed"), ("set-to-safe", "not_exposed"), ("not-set", "not_exposed"))  # the plain open machine, and the first that is shut
 
 
@@ -314,7 +321,7 @@ def live(work: Path, cve: str, scanner: Scanner, lab: Any) -> tuple[int, list[st
     form, shown, table = read_json(where.form), read_json(where.proof), read_json(where.states)
     pictures, claims, rows = where.root / "images.json", read_json(where.claims), read_json(where.rows)["rows"]
     options = options_of(form, claims, Published(None), lab, read_json(pictures) if pictures.is_file() else None)
-    lab.kept = None
+    same_images(lab, where).kept = None
     by_id, asked, out = {r["state"]: r for r in shown["results"] if r["proven"] == "yes"}, 0, []
     wanted = [next((name for name, truth in PLAIN if truth == word and by_id.get(name, {}).get("truth") == word), None) for word in ("exposed", "not_exposed")]
     path, ends = where.detection_dir / f"{cve}.json", rows_of_form(form, rows)
