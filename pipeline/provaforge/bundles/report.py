@@ -814,7 +814,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         lines.append(f"- {len(fresh)} files about something else than packages are new. Nothing can be compared, and a new file takes no finding away: " + ", ".join(f"`{path}`" for path in fresh) + ".")
     if not moves and not held:
         lines += [
-            f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
+            f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed. A severity or a link where none was does not count.",
             f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, more for three habits of Debian and Ubuntu, and {MAX_SUSPICIOUS:.0%} of the release for the kernels of Ubuntu and Red Hat. For a file about Windows, a device or programs it is {FEW_OF_OTHERS} flaws. Each such row is listed below.",
             f"- Lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their list or not more than {FEW_SUSPICIOUS}. They are listed below.",
         ] if in_use else [f"- First batch: no move can be measured. No system has less than {1 - MAX_MOVE:.0%} of the entries that are expected."]

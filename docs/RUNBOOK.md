@@ -187,7 +187,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 
 | What | Limit |
 | --- | --- |
-| Rows that came, went or changed in any way | 10% |
+| Rows that came, went or changed in any way. Of the titles not those that gained a severity or a link where none was | 10% |
 | Rows that are gone, that say "not affected" and did not before, a lower fixed version, a new fix in a version that the package already had, a first fix with nothing to compare, and the like | 20 rows of each kind |
 | Debian: rows that said "affected" and now say "not affected" | 100 rows |
 | Ubuntu: rows that are gone. Ubuntu has no words for "not affected" and takes the row away | 500 rows |
@@ -758,7 +758,7 @@ An update that does not start goes back by itself. This is for one that runs, an
    scripts/restore-console.sh --master-key ~/provaset-data-new/console/master.key ~/provaset-data-new/backups/FILE
    ```
 
-   Without git, go into the old project directory in the place of `git checkout`. When you have replaced the master key since the update, name the old one.
+   `install.sh` builds the old program, which takes 3 to 15 minutes. Without git, go into the old project directory in the place of `git checkout`. When you have replaced the master key since the update, name the old one.
 
 Users, machines, keys, findings and version data are then those of the backup. Scan again. Nights that `cron` runs go on with the old scripts.
 
