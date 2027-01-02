@@ -155,15 +155,22 @@ part_work() {
     run 0 scripts/start-test-targets.sh --console-key "$(shown '(restrict ssh-ed25519 [A-Za-z0-9+/=]+)')"
     says "address 172.30.77.11"
     cp "$OUT" "$WORK/host-keys"
-    step="/machines/new?machine=$(machine)&step=identity"
-    send "$step" "/machines/$(machine)/host-key/fetch"
-    page "$step"
+    # A machine from the API waits until somebody asks for its host key.
+    keys=/settings/logins/host-keys
+    send "$keys" "$keys" "silent=$(machine)"
+    is "the question for the host key" "$STATUS" 303
+    n=0
+    until [ "$(api GET "/api/v1/machines/$(machine)" | get host_key)" = pending ]; do
+        n=$((n + 1))
+        [ "$n" -lt 30 ] || bad "the machine shows no host key"
+        sleep 1
+    done
+    page "$keys/$(machine)"
     seen=$(shown '(SHA256:[A-Za-z0-9+/]{43})')
-    waiting=$(grep -oE 'action="/host-keys/[a-z2-7]{26}/compare"' "$BODY" | head -n 1 | cut -d/ -f3)
     line=$(grep -F "$seen" "$WORK/host-keys") || bad "the console shows $seen, which is no key of the machine"
-    send "$step" "/host-keys/$waiting/compare" "line=$line"
+    send "$keys/$(machine)" "$keys/$(machine)/decide" do=compare "line=$line"
     is "the comparison of the host key" "$STATUS" 303
-    send "$step" "/host-keys/$waiting/approve"
+    send "$keys/$(machine)" "$keys/$(machine)/decide" do=approve
     is "the approval of the host key" "$STATUS" 303
     ok "added, host key compared"
     scan_works
