@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
@@ -591,5 +592,27 @@ func TestLargeScan(t *testing.T) {
 	v.checkPage(run)
 	if n := len(v.get("/scans/new").Body); n > 300_000 {
 		t.Errorf("the form has %d bytes", n)
+	}
+}
+
+// A scan that was stopped before the first answer has one kind of machine only: no empty row
+// stands above its list.
+func TestNothingToChooseInAScan(t *testing.T) {
+	targets := make([]core.ScanTarget, 8)
+	for i := range targets {
+		targets[i].State, targets[i].Machine.Name = core.TargetCancelled, fmt.Sprintf("web-%02d", i+1)
+	}
+	table := func() *scanPage {
+		r := &Request{Request: httptest.NewRequest("GET", "/scans/x", nil)}
+		page := &scanPage{}
+		(&Server{}).scanTable(r, page, listQuery{path: "/scans/x", q: url.Values{}}, core.ScanCancelled, targets)
+		return page
+	}
+	if page := table(); page.Filters != nil {
+		t.Errorf("the row of filters is there: %+v", page.Filters)
+	}
+	targets[0].State = core.TargetCompleted
+	if page := table(); page.Filters == nil {
+		t.Error("two kinds of machines, and no way to choose")
 	}
 }
