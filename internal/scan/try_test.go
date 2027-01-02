@@ -117,9 +117,9 @@ func tryHost(t *testing.T, set *content.Set, conf string, edit func(*loginHost),
 	t.Helper()
 	files := map[string]string{}
 	if conf != "" {
-		files["etc/demo.conf"] = "Mode " + conf + "\n"
+		files["etc/sysctl.d/demo.conf"] = "Mode " + conf + "\n"
 	} else {
-		files["etc/demo.conf"] = "-> /nowhere/outside" // cannot be read
+		files["etc/sysctl.d/demo.conf"] = "-> /nowhere/outside" // cannot be read
 	}
 	l := &lab{t: t, hosts: map[string]*fakeHost{loginTarget: debianHost("1.0-1", files)}}
 	var ran []string
@@ -144,7 +144,7 @@ func tryHost(t *testing.T, set *content.Set, conf string, edit func(*loginHost),
 }
 
 func conditional(t *testing.T, more ...[]byte) *content.Set {
-	return contentSet(t, append([][]byte{detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space"))}, more...)...)
+	return contentSet(t, append([][]byte{detection(t, "CVE-2099-0001", withKV("/etc/sysctl.d/demo.conf", "space"))}, more...)...)
 }
 
 // TestOpenMakesStronger: an open door that is all that a flaw needs makes an unknown answer
@@ -253,7 +253,7 @@ func TestBothPartsThatOnlyAdd(t *testing.T) {
 		{"the setting is open, the door shut", "open", "refused 1", model.VerdictExposed, model.TryShut},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			set := withAdded(t, contentSet(t), detection(t, "CVE-2099-0001", automatically, withKV("/etc/demo.conf", "space")))
+			set := withAdded(t, contentSet(t), detection(t, "CVE-2099-0001", automatically, withKV("/etc/sysctl.d/demo.conf", "space")))
 			test, issues := realtest.Lint(bytes.Replace(kernelTest("kernel-bpf", true, "CVE-2099-0001"), []byte(`"reviewed_by":[]`), []byte(`"reviewed_by":["Jane Example"]`), 1))
 			if model.HasErrors(issues) {
 				t.Fatal(issues)
@@ -545,7 +545,7 @@ func TestAttackedFirst(t *testing.T) {
 // may only add cannot use them up with tests of their own, so that one that a person has read
 // is never put.
 func TestAddedGoesLast(t *testing.T) {
-	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space")), detection(t, "CVE-2099-0002", func(d map[string]any) { d["kev"] = true })), true,
+	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withKV("/etc/sysctl.d/demo.conf", "space")), detection(t, "CVE-2099-0002", func(d map[string]any) { d["kev"] = true })), true,
 		kernelTest("z-read", true, "CVE-2099-0001"))
 	set.Added = &content.Set{}
 	for i := range maxTries + 5 {

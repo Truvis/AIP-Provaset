@@ -1,6 +1,7 @@
 package content
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -254,6 +255,14 @@ func TestFilesThatClaimTooMuchAreRefused(t *testing.T) {
 		"about the release":         {model.PlatformEOLID, nil, "is no CVE"},
 		"about something of ours":   {"PROVASET-TEST-0001", nil, "is no CVE"},
 		"sends a request by itself": {"CVE-2099-0002", withProbes, "sends requests"},
+		"reads a file of passwords": {"CVE-2099-0002", asksFor("/etc/ipsec.secrets"), "not one of the files that the engine knows"},
+		"asks for too much": {"CVE-2099-0002", func(d map[string]any) {
+			list := d["requires"].([]any)
+			for i := range model.MaxAddedRequests + 1 {
+				list = append(list, map[string]any{"fact": "file", "path": fmt.Sprintf("/etc/%d", i)})
+			}
+			d["requires"] = list
+		}, "may ask for 16"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := withAdder(t)
@@ -270,6 +279,13 @@ func TestFilesThatClaimTooMuchAreRefused(t *testing.T) {
 				t.Errorf("from the directory: %v, %s", err, state(set))
 			}
 		})
+	}
+}
+
+// asksFor adds the content of one more file to what a detection asks for.
+func asksFor(path string) func(map[string]any) {
+	return func(d map[string]any) {
+		d["requires"] = append(d["requires"].([]any), map[string]any{"fact": "kv", "path": path, "format": "space"})
 	}
 }
 

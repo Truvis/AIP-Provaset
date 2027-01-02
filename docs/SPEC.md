@@ -782,9 +782,21 @@ A program writes checks every day, and GitHub publishes them without a person (`
 
 It answers for the CVE of its id and for no alias, it decides about no package, and it ends no finding of an earlier scan that rests on anything else. Findings that only such a detection makes have `reviewed: false` and `review: "made automatically, not reviewed"`. `automatic` of a finding has what the detection says, and `content.added` of a report says which copy was used.
 
+**What it may have read.** The engine refuses a detection of this part that asks for anything else (`internal/model/addedreads.go`):
+
+| Fact | What is allowed |
+| --- | --- |
+| `kv`, the keys and values of a file | A closed list of files that hold no secret by the manual of their program, such as `/etc/ssh/ssh_config` and `/etc/sysctl.d/*.conf`, and `/proc/sys/` |
+| `ini`, `directives`, `xmlconf`, `jsonconf`, `yamlconf` | A file with the name that the program of this format has (`smb.conf`, `redis.conf`). The engine returns the named settings alone and hides the secrets among them |
+| The others | As for every detection. `file` has the owner, the mode and the size of a file and nothing of what it holds |
+
+A condition can take a value apart letter by letter, so hiding values on a page would not do. A detection that needs another file waits for a person who reads it, or for a new engine.
+
+**What it may cost a machine.** One detection asks for at most 16 things. All of them together may send 100 commands to one machine, and begin none after 3 minutes or a third of the time that is left. Files that they name are looked at together, so that this is enough for a few hundred. What the ration was not enough for is not judged and named in `incomplete`. The connection stays open: what is in use and the real tests come after this part.
+
 **Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes.
 
-**What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, and can take back what only the key itself has said.
+**What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, can take back what only the key itself has said, and decides which of the files above are read on a machine.
 
 ### 7.8 Real tests
 

@@ -44,7 +44,7 @@ type fakeHost struct {
 	released chan struct{}
 	// delay slows the host down, so that it finishes after its neighbours.
 	delay time.Duration
-	// lag is how long reading a file below etc/slow takes.
+	// lag is how long reading a file etc/sysctl.d/slow-... takes.
 	lag time.Duration
 
 	mu     sync.Mutex
@@ -80,7 +80,7 @@ func (f *fakeTransport) ReadFile(ctx context.Context, p string, max int64) ([]by
 		return nil, err
 	}
 	f.note(&f.h.reads, p)
-	if strings.HasPrefix(p, "/etc/slow/") {
+	if strings.HasPrefix(p, "/etc/sysctl.d/slow-") {
 		time.Sleep(f.h.lag)
 	}
 	if f.h.stuck {

@@ -166,6 +166,14 @@ func AddedRules(det *model.Detection) []model.Issue {
 	if det.Validation.Tier != model.TierT2 && det.Validation.Tier != model.TierT3 {
 		refuse("/validation/tier", "tier %s may say that a machine is safe, and nothing that is only added may. Use T3", det.Validation.Tier)
 	}
+	if n := len(det.Requires); n > model.MaxAddedRequests {
+		refuse("/requires", "it asks a machine for %d things, and one detection that nobody has read may ask for %d", n, model.MaxAddedRequests)
+	}
+	for i, r := range det.Requires {
+		if err := model.AddedMayAsk(r); err != nil {
+			refuse(fmt.Sprintf("/requires/%d", i), "%s", err)
+		}
+	}
 	if len(det.Probes) > 0 {
 		refuse("/probes", "it sends requests. A question to a machine is a real test of its own (docs/REAL_TESTS.md)")
 	}

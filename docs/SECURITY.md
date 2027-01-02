@@ -161,6 +161,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | T | File content or command output is crafted to break a parser | Size caps. A truncated or partly readable source makes the fact unknown, never empty. Target data is never placed in a command. The third-party reader of rpm databases runs in a process of its own, so a crash costs one target its package list | Parsers are not fuzzed yet |
 | R | None of note | | |
 | I | Content is used to read secrets from a target | Closed fact catalogue, path allowlist and deny list, enforced on the scanner and not only at lint time | See 2.6 I |
+| I | The key that may only add is stolen, or its program is talked into something, and a detection reads passwords from every machine | The engine gives a detection of this part a closed list of files that hold no secret, and refuses every other one when the content is loaded (`docs/SPEC.md` section 7.7). | Which settings of those files are read is still decided by the key |
 | D | The scanner harms a target | Collection is read-only. No exploit code. Probes are GET, HEAD or OPTIONS without a body, at most three requests per detection | No global request rate limit per target |
 | E | A hostile target forces the scanner back to old content | Last known good is used only when activation of a new set fails. A failure during a scan never triggers it | |
 
