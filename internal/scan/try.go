@@ -431,7 +431,7 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 	r := &ask.Runner{Ledger: s.opts.ledger(), Rest: s.opts.testRest}
 	p.runner = r
 	r.Machine.Run = func(ctx context.Context, argv []string, limit time.Duration) (*ask.Output, error) {
-		res, err := t.Run(ctx, argv, limit)
+		res, err := t.Run(collect.Fresh(ctx), argv, limit) // whether a door is open now
 		if errors.Is(err, collect.ErrCommandNotFound) {
 			return nil, ask.ErrNoCommand
 		}

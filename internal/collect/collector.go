@@ -361,6 +361,8 @@ func cause(err error) string {
 		return errTooSlow.Error()
 	case errors.Is(err, ErrRation):
 		return ErrRation.Error()
+	case errors.Is(err, ErrOver):
+		return ErrOver.Error()
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
 	case errors.Is(err, context.Canceled):

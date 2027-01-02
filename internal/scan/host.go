@@ -30,11 +30,13 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		return nil
 	}
 	defer t.Close()
+	ctx = collect.WithMemory(ctx)
 
 	s.step(tr.Target, StepRead)
 	var containers *model.Containers
+	late := false
 	facts, err := s.guard(ctx, t, func() (facts *model.Facts, err error) {
-		facts, containers, err = s.collect(ctx, t, log)
+		facts, containers, late, err = s.collect(ctx, t, log)
 		return facts, err
 	})
 	if err != nil {
@@ -76,6 +78,9 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		results.answer(det, finding, eval.Decides(det, facts, options))
 	}
 	results.finish(tr, s.started)
+	if late {
+		tr.Incomplete = append(slices.Clone(tr.Incomplete), "the time for this machine was nearly over while its programs and settings were read. Its list of packages was read before that and counts. What was not read is not known")
+	}
 	j := newJudged(s)
 	if j.parts(ctx, facts); ctx.Err() != nil {
 		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
@@ -160,6 +165,13 @@ func (s *scanner) open(ctx context.Context, target string, log *model.Tracer) (c
 // its target is over. A variable, so that tests can lower it.
 var stopGrace = 10 * time.Second
 
+// Before the end of the time of a target nothing new is read for this long: what was read has to
+// be compared, and the command that runs then has to end. It is a part of the time at most.
+const (
+	readSpare = 2 * time.Minute
+	readShare = 5
+)
+
 // guard runs a collection so that no call into a transport can outlive the
 // target's time. When ctx ends the transport is closed, which releases a
 // call that waits for the other side. A call that still does not return is
@@ -219,41 +231,50 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 // affected by version, so the facts of all other detections would be read
 // from the target and then ignored. The verdicts are the same as with every
 // fact collected.
-func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (*model.Facts, *model.Containers, error) {
+//
+// The list of packages gets all the time there is. What comes after it stops a while before the
+// end, and late is true then: a slow machine would otherwise lose the list and everything that
+// it says, every night again.
+func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (_ *model.Facts, _ *model.Containers, late bool, err error) {
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
+	}
+	if end, ok := ctx.Deadline(); ok {
+		rest := collect.Until(end.Add(-min(time.Until(end)/readShare, readSpare)))
+		ctx = collect.WithRation(ctx, rest)
+		defer func() { late = rest.Empty() }()
 	}
 	if !s.data.Covers(facts.OS) {
 		if err := collect.Advisories(ctx, t, facts); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 	}
 	if err := s.strayKernel(ctx, t, facts); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	served, err := s.ask(ctx, t, facts, s.dets, s.evalFor(facts), log)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if err := s.also(ctx, t, facts, served); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	// Only now is it known that nothing else is asked, so the processes are
 	// listed once more.
 	containers, err := collect.Last(ctx, t, facts, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
-	return facts, containers, nil
+	return facts, containers, false, nil
 }
 
 // ask collects what detections need: steps 3 and 4 of collect. served are the requests that

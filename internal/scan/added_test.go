@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"provaset/internal/collect"
 	"provaset/internal/content"
 	"provaset/internal/model"
 )
@@ -464,5 +465,48 @@ func TestAddedPartCannotEndTheScan(t *testing.T) {
 				t.Errorf("the connection was closed %d times", h.closed)
 			}
 		})
+	}
+}
+
+// TestTheEndOfTheTimeKeepsThePackages: a slow machine whose time ends while its settings are
+// read keeps its list of packages and every flaw that the versions say. What was not read is
+// not known, and the report says why. It failed as a whole before, every night again.
+func TestTheEndOfTheTimeKeepsThePackages(t *testing.T) {
+	const n = 60
+	h := demoHost()
+	h.lag = 25 * time.Millisecond
+	var dets [][]byte
+	for i := range n {
+		h.files[fmt.Sprintf("etc/sysctl.d/slow-%02d.conf", i)] = "Mode closed\n"
+		dets = append(dets, detection(t, fmt.Sprintf("CVE-2099-03%02d", i), withKV(fmt.Sprintf("/etc/sysctl.d/slow-%02d.conf", i), "space")))
+	}
+	set := withRows(t, contentSet(t, dets...), nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}})
+	tr := scanOne(t, set, h, func(o *Options) { o.TargetTimeout = time.Second })
+	if f := findingOf(tr, "CVE-2099-0001"); f == nil || f.Verdict != model.VerdictExposed {
+		t.Errorf("what the list of packages says is lost: %+v", f)
+	}
+	read, unread := 0, 0
+	for i := range n {
+		switch f := findingOf(tr, fmt.Sprintf("CVE-2099-03%02d", i)); {
+		case f == nil:
+			t.Fatalf("flaw %d is gone", i)
+		case f.Verdict == model.VerdictAffectedNotExposed:
+			read++
+		case f.Verdict == model.VerdictAffectedExposureUnknown && len(f.MissingFacts) > 0:
+			unread++
+		default:
+			t.Errorf("flaw %d: %s", i, f.Verdict)
+		}
+	}
+	if read < 3 || unread < 3 {
+		t.Errorf("%d settings were read and %d were not", read, unread)
+	}
+	if !slices.ContainsFunc(tr.Incomplete, func(s string) bool {
+		return strings.Contains(s, "nearly over while its programs and settings were read")
+	}) {
+		t.Errorf("nobody says so: %q", tr.Incomplete)
+	}
+	if !slices.ContainsFunc(tr.Unknown, func(u model.UnknownFact) bool { return u.Reason == collect.ErrOver.Error() }) {
+		t.Errorf("nobody says why: %+v", tr.Unknown)
 	}
 }
