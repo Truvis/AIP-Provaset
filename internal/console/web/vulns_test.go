@@ -241,6 +241,9 @@ func TestAskToAcceptOnThePage(t *testing.T) {
 	if d := v.vuln(x.Key); d.Status == core.VulnAccepted {
 		t.Error("a question that was refused has accepted the risk")
 	}
+	// Who asked finds the answer on the page, and can ask again.
+	v.as("l.costa")
+	v.get(page).has(t, 200, "L. Costa asked to accept the risk until ", "It is switched off in January.", "J. Hale refused to accept it, so it stays open", "Ask to accept the risk")
 }
 
 func TestCommentsOnThePage(t *testing.T) {
@@ -448,7 +451,7 @@ func TestACVEBeforeTheContentIsLoaded(t *testing.T) {
 		n := notLoaded{v.s.opts.Services.Content, v.s.opts.Services.Attacks, core.ContentStatus{Loading: loading}}
 		v.s.opts.Services.Content, v.s.opts.Services.Attacks = n, n
 		a := v.get("/cve/CVE-2024-6387").has(t, 200, "The detection content is not loaded yet")
-		a.hasNot(t, "There is no data about this number", "Nobody knows yet", "no lists about attacks")
+		a.hasNot(t, "There is no data about this number", "Nobody knows yet", "no lists about attacks", "Not rated")
 		if strings.Contains(a.text(), "a moment after a start") != loading {
 			t.Errorf("loading %v: %s", loading, a.text())
 		}

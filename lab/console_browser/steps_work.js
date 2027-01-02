@@ -25,6 +25,7 @@ async function open(p, words, query = "") {
 const steps = {
   async exception({ person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
+    if (state.accepted) { await p.go(state.accepted); await choose(p, "main #status", "open"); delete state.accepted; } // from an earlier run
     const before = await toFix(p);
     const at = await open(p, "Perl is out of date");
     const sev = await p.text("main .vh .tags");
@@ -68,7 +69,7 @@ const steps = {
     ok(/L\. Costa asks to accept the risk/.test(await p.text("main .ctl")) && /Can it wait\?/.test(await p.text("main .ctl")), "who decides sees the question on the page", await p.text("main .ctl"));
     await p.press("Refuse");
     ok(/Refused, it stays open/.test(await p.text("body")) && await toFix(p) === before - 1, "refused, it stays open");
-    await v.go(other); await v.view("asked-answer"); ok(/refused/i.test(await v.text("main #activity")), "and who asked reads the answer", await v.text("main #activity"));
+    await v.go(other); await v.view("asked-answer"); ok(/J\. Hale refused/.test(await v.text("main #activity")), "and who asked reads the answer", await v.text("main #activity"));
   },
 
   async search({ person, state, ok }) {
