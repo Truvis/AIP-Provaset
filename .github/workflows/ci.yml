@@ -37,6 +37,8 @@ jobs:
         run: go build ./...
       - name: Format check and vet
         run: make vet
+      - name: Install the program that reads the text of a PDF
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils
       - name: Test
         run: go test -count=1 ./...
 
