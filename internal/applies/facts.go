@@ -40,7 +40,7 @@ const (
 	FactBuild         = "build"          // the version is one of those that were read: read, another
 	FactAccounts      = "accounts"       // some, none
 	FactRights        = "rights"         // names: capabilities that a container or a program without root has. some, none
-	FactInstances     = "instances"      // name: sshd, key: a setting of any of them, with every Match block
+	FactInstances     = "instances"      // name: a server, key: a setting of any of them. servers.go has the lists
 	FactBoot          = "boot"           // name: how the machine starts
 	FactVirt          = "virt"           // kvm, xen, microsoft, vmware, other, none
 	FactDiskOptions   = "disk_options"   // names: features and options of ext4. on, off
@@ -162,13 +162,7 @@ func (a Ask) Check() error {
 		if err := has(true, false, true, false); err != nil {
 			return err
 		}
-		if a.Name != "sshd" {
-			return fmt.Errorf("fact %s is there for sshd only", a.Fact)
-		}
-		if slices.Contains(moreOfSSHD, a.Key) {
-			return nil
-		}
-		return one(sshdKeyRE, a.Key)
+		return checkServer(a.Name, a.Key)
 	case FactLibraryUsers:
 		if err := cmpErr(has(true, false, false, true), one(packageRE, a.Name)); err != nil {
 			return err

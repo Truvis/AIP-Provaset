@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"provaset/internal/applies"
 	"provaset/internal/model"
 )
 
@@ -48,6 +49,8 @@ type server struct {
 	// in "*" stands for all that begin so.
 	vars []string
 
+	// args takes the command line apart for a program that has rules of its own.
+	args func([]string) (serverStart, error)
 	// starters are other commands that start the program.
 	starters map[string]starter
 	// madeBy are programs of the catalogue that start this one.
@@ -255,6 +258,9 @@ func (s *server) parse(args []string) (serverStart, error) {
 			return v
 		}
 		return Redacted
+	}
+	if s.args != nil {
+		return s.args(args)
 	}
 	if s.Name == "redis-server" {
 		return parseRedisArgs(args), nil
@@ -703,6 +709,22 @@ func (d *discovery) configOf(s *server, exe, dir string, start serverStart, env 
 			return one(at(start.operands[0], dir))
 		}
 		return nil, fmt.Errorf("its command line does not name one configuration file")
+	case applies.ServerRsyslog:
+		if f, ok := start.last("f"); ok {
+			return one(at(f, dir))
+		}
+		if packaged {
+			return []string{"/etc/rsyslog.conf"}, nil
+		}
+	case applies.ServerAvahi:
+		if f, ok := start.last("f", "file"); ok {
+			return one(at(f, dir))
+		}
+		if packaged {
+			return []string{"/etc/avahi/avahi-daemon.conf"}, nil
+		}
+	case applies.ServerDnsmasq, applies.ServerMariaDB:
+		return []string{}, nil // their readers know where the files are
 	}
 	return nil, fmt.Errorf("the configuration file that %s reads without an option is not known", printable(exe, 100))
 }

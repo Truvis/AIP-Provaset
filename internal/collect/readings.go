@@ -857,10 +857,35 @@ func (r *reader) tunnels() {
 	}
 }
 
-// instances asks the settings of every sshd, with those of its Match blocks and of the
-// options that it was started with.
+// instances asks the settings of servers. Everything that starts something on the machine is
+// looked at for it, once for all of them.
 func (r *reader) instances() {
-	list := r.by[applies.FactInstances]
+	of := map[string][]applies.Ask{}
+	for _, a := range r.by[applies.FactInstances] {
+		of[a.Name] = append(of[a.Name], a)
+	}
+	about := &model.Facts{OS: r.facts.OS, Pkg: r.facts.Pkg}
+	c := &collector{t: r.c.t, live: true, facts: about}
+	r.sshd(c, of["sshd"])
+	for _, name := range applies.Servers() {
+		list := of[name]
+		if len(list) == 0 {
+			continue
+		}
+		var keys []string
+		for _, a := range list {
+			keys = append(keys, a.Key)
+		}
+		answers := c.askServer(r.ctx, name, keys)
+		for _, a := range list {
+			r.set(a, answers[a.Key])
+		}
+	}
+}
+
+// sshd asks the settings of every sshd, with those of its Match blocks and of the options that it
+// was started with.
+func (r *reader) sshd(c *collector, list []applies.Ask) {
 	if len(list) == 0 {
 		return
 	}
@@ -878,15 +903,14 @@ func (r *reader) instances() {
 		return
 	}
 	req := model.FactRequest{Fact: model.FactInstances, Name: "sshd", Keys: model.Keys(slices.Compact(keys)...)}
-	about := &model.Facts{OS: r.facts.OS, Pkg: r.facts.Pkg}
-	if err := (&collector{t: r.c.t, live: true, facts: about}).serve("reading the settings of sshd", r.ctx, []model.FactRequest{req}); err != nil {
+	if err := c.serve("reading the settings of sshd", r.ctx, []model.FactRequest{req}); err != nil {
 		for _, a := range list {
 			r.set(a, model.NotRead("The settings of sshd could not be read."))
 		}
 		return
 	}
 	for _, a := range list {
-		r.set(a, sshdReading(about, a.Key))
+		r.set(a, sshdReading(c.facts, a.Key))
 	}
 }
 

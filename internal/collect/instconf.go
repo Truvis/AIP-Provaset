@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"provaset/internal/applies"
 	"provaset/internal/model"
 )
 
@@ -448,6 +449,18 @@ func locate(mounts []mountEntry, p string) string {
 	return cur.dev + ":" + cleanAbs(cur.root+"/"+rest)
 }
 
+// beforeChroot returns what avahi-daemon saw when it read its settings. It goes into another root
+// directory afterwards, and then the kernel shows no mount of it. A child of it opens files for it,
+// and stays outside.
+func (d *discovery) beforeChroot(p *procEntry) []mountEntry {
+	for _, pid := range d.table.pids {
+		if c := d.table.byPID[pid]; c.ppid == p.pid && c.comm == p.comm && !c.zombie {
+			return parseMounts(string(d.procFile(strconv.Itoa(pid), "mountinfo")))
+		}
+	}
+	return nil
+}
+
 // sameView returns why processes may see other files at the given paths than
 // this engine does, "" when they see the same.
 func (d *discovery) sameView(procs []*procEntry, paths []string) string {
@@ -461,6 +474,9 @@ func (d *discovery) sameView(procs []*procEntry, paths []string) string {
 	}
 	for _, p := range procs {
 		mounts := parseMounts(string(d.procFile(strconv.Itoa(p.pid), "mountinfo")))
+		if mounts == nil && p.comm == applies.ServerAvahi {
+			mounts = d.beforeChroot(p)
+		}
 		if mounts == nil {
 			return "which file systems the program sees is not known"
 		}
