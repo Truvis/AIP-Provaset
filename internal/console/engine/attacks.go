@@ -58,7 +58,11 @@ func (c *Content) AttackRecord(cve string) *model.AttackRecord {
 
 // AttackSources implements core.AttackContent.
 func (c *Content) AttackSources() ([]model.AttackSource, string) {
-	d, now := c.data(c.active.Load()), c.now()
+	a := c.active.Load()
+	d, now := c.data(a), c.now()
+	if a == nil { // the moments after a start, and a console that never had any
+		return d.AttackSources(now), model.AttackNoContent
+	}
 	return d.AttackSources(now), d.AttacksAt(now).Missing()
 }
 

@@ -148,8 +148,8 @@ const steps = {
     await until("the end of the search", 240, async () => { await p.tab.reload(); return !await p.tab.locator("main [data-follow]").count(); });
     await p.look();
     await p.shot("discovery-result");
-    const text = await p.text("main .nets");
-    ok(/1[45] known/.test(text), "it has found the machines, and knows them", text);
+    const text = await p.text();
+    ok(/In your list 15/.test(text) && /db-replica-01\s+10\.\d+\.\d+\.23/.test(text), "it has found the machines, and knows them", text);
   },
 
   async schedule({ person, state, ok }) {
@@ -166,7 +166,7 @@ const steps = {
     await p.tab.locator("main [name=at]").fill("01:00");
     await p.press("Plan the scan");
     await p.view("plan-made");
-    ok(/Planned: (?:Today|Tomorrow|\w+day,)[^\n]*01:00/.test(await p.text("body")), "it is planned, with the day and the hour of the next one", (await p.text("body")).slice(0, 700));
+    ok(/Planned: (?:today|tomorrow|\w+day,)[^\n]*01:00/.test(await p.text("body")), "it is planned, with the day and the hour of the next one", (await p.text("body")).slice(0, 700));
     await p.click("main .t-s a.row >> nth=0"); await p.view("plan");
     ok(/Next[\s\S]{0,60}01:00/.test(await p.text("main .plan-kv")), "its page says when it runs", await p.text());
     // One that starts in the next minutes, on its own, for the machines with a tag.
@@ -179,9 +179,9 @@ const steps = {
     await p.view("plan-once");
     await p.press("Plan the scan");
     state.soon = at.getTime();
-    ok(/Planned: Today/.test(await p.text("body")), "a scan for later", (await p.text("body")).slice(0, 500));
+    ok(/Planned: today/.test(await p.text("body")), "a scan for later", (await p.text("body")).slice(0, 500));
     await p.shot("plans");
-    await until("the scan of the plan", 240, async () => { await p.go("/scans?st=done", { look: false }); return /By a plan|Planned|web, /i.test(await p.text("main .t-s tbody tr >> nth=0")) && await p.tab.locator("main .t-s tbody tr").first().innerText().then((t) => /\b[345] of [345]\b/.test(t)); });
+    await until("the scan of the plan", 240, async () => { await p.go("/scans?st=done", { look: false }); return /^Scan on [\s\S]*Tag web[\s\S]*\b5 of 5\b/.test(await p.text("main .t-s tbody tr >> nth=0")); });
     await p.look(); await p.view("scans-of-plan");
     ok(Date.now() - state.soon < 120000, "it starts on its own, in time", (Date.now() - state.soon) / 1000);
     await p.click("main .t-s tbody a.row"); await p.view("scan-of-plan");

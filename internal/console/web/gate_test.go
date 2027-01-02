@@ -35,6 +35,11 @@ func TestSearch(t *testing.T) {
 	v.get("/search?q=port+22").has(t, 200, "Ports", "22 tcp", "sshd on ")
 	v.get("/search?q=443/tcp").has(t, 200, "443 tcp", "nginx")
 	v.get("/search?q=stop").has(t, 200, "Stop all scans")
+	// Who knows only the team finds its machines.
+	if a = v.get("/search?q=platf").has(t, 200, "Owners and tags", "Platform"); !strings.Contains(a.Body, `href="/machines?who=%3DPlatform"`) {
+		t.Error("a team does not lead to its machines")
+	}
+	v.get("/machines?who=%3DPlatform").has(t, 200, "Platform").hasNot(t, "Back office", "Nothing matches")
 	v.get("/search?q=nothing-has-this-name").has(t, 200, "0 results", "Nothing has this name.")
 	v.get("/search?q=").has(t, 200, "Search")
 	v.get("/search?q="+strings.Repeat("x", 201)).has(t, 400)

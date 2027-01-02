@@ -137,3 +137,17 @@ func TestAttackerNeeds(t *testing.T) {
 		}
 	}
 }
+
+// Only content without lists is said to have none. A flaw that the content does not name, or that
+// is newer than the lists, has a reason of its own.
+func TestWhyNobodyKnowsOfAttacks(t *testing.T) {
+	const none = "the content has no lists about attacks"
+	seen := map[string]string{}
+	for _, missing := range []string{model.AttackNoData, model.AttackOldData, model.AttackNotNamed, model.AttackUnread, model.AttackTooNew, model.AttackNoContent} {
+		text := AttacksMissingText(missing)
+		if other, twice := seen[text]; text == "" || twice || (text == none) != (missing == model.AttackNoData) {
+			t.Errorf("%s is %q, as %s is", missing, text, other)
+		}
+		seen[text] = missing
+	}
+}

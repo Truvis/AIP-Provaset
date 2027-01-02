@@ -101,6 +101,24 @@ func (s *Server) searched(r *Request, first int) (*searchPage, error) {
 		return nil, err
 	}
 	add(machines)
+	// A team or a tag leads to its machines.
+	owners := searchGroup{Name: "Owners and tags"}
+	for _, by := range []struct {
+		group      core.MachineGrouping
+		icon, name string
+		before     string // of the value in the address
+	}{{core.GroupOwner, "team", "who", "="}, {core.GroupTag, "list", "tag", ""}} {
+		counts, err := services.Machines.Count(ctx, p, core.MachineFilter{}, by.group)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range counts {
+			if c.Key != "" && strings.Contains(strings.ToLower(c.Key), strings.ToLower(text)) {
+				owners.Hits = append(owners.Hits, searchHit{Icon: by.icon, Text: core.Visible(c.Key, 100), Href: address("/machines", url.Values{by.name: {by.before + c.Key}}), Sub: count(c.Machines, "machine", "machines")})
+			}
+		}
+	}
+	add(owners)
 	vulns := searchGroup{Name: "Vulnerabilities", All: address("/vulnerabilities", url.Values{"q": {text}})}
 	for _, v := range slices.Concat(things.Items, things.Waits) {
 		if len(vulns.Hits) > first {

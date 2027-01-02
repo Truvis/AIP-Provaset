@@ -425,6 +425,36 @@ func (n noLists) Home(ctx context.Context, p core.Principal) (core.Home, error) 
 	return h, err
 }
 
+// notLoaded is the content in the moments after the start of the console.
+type notLoaded struct {
+	core.Content
+	core.Attacks
+	core.ContentStatus
+}
+
+func (n notLoaded) Status(context.Context, core.Principal) (core.ContentStatus, error) {
+	return n.ContentStatus, nil
+}
+
+func (n notLoaded) CVE(_ context.Context, _ core.Principal, id string) (core.CVEPage, error) {
+	return core.CVEPage{ID: id}, nil
+}
+
+// "There is no data about this number" needs content that was asked. After a start it takes some
+// seconds until there is any, and then nobody knows that either.
+func TestACVEBeforeTheContentIsLoaded(t *testing.T) {
+	for _, loading := range []bool{true, false} {
+		v := visit(t, demo.Options{}, "j.hale")
+		n := notLoaded{v.s.opts.Services.Content, v.s.opts.Services.Attacks, core.ContentStatus{Loading: loading}}
+		v.s.opts.Services.Content, v.s.opts.Services.Attacks = n, n
+		a := v.get("/cve/CVE-2024-6387").has(t, 200, "The detection content is not loaded yet")
+		a.hasNot(t, "There is no data about this number", "Nobody knows yet", "no lists about attacks")
+		if strings.Contains(a.text(), "a moment after a start") != loading {
+			t.Errorf("loading %v: %s", loading, a.text())
+		}
+	}
+}
+
 func TestListsAboutAttacksAreMissing(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.s.opts.Services.Vulnerabilities = noLists{v.s.opts.Services.Vulnerabilities}

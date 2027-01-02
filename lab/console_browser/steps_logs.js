@@ -69,8 +69,8 @@ const steps = {
     ok(said["bastion-02"].join() === "has,Yes" && said["web-03"].join() === "has,Only if" && /^somebody changes LoginGraceTime 0/.test(why["web-03"]), "one has it, and one has a setting that stands in the way", [said, why["web-03"]]);
     ok(["kiosk-lobby-01", "app-legacy-01"].every((n) => said[n][0] === "unknown" && said[n][1] === "Not checked"), "one that was never read and one without version data are not known, and never clean", [said, why]);
     // The findings behind it.
-    const open = (await api(p, `/api/v1/findings?state=open&detection=${CVE}&limit=200`)).items.map((f) => f.machine.name);
-    ok(JSON.stringify([...new Set(open)].sort()) === JSON.stringify(have.sort()), "the open findings are those of the same machines", [open, have]);
+    const open = (await api(p, `/api/v1/findings?state=open&detection=${CVE}&limit=200`)).items, sure = open.filter((f) => f.verdict !== "version_unknown").map((f) => f.machine.name), unsure = open.filter((f) => f.verdict === "version_unknown").map((f) => f.machine.name);
+    ok(JSON.stringify(sure.sort()) === JSON.stringify(have.sort()) && unsure.every((n) => unknown.includes(n)), "the open findings are those of the same machines", [sure, unsure, have, unknown]);
     // What to fix names the same machines, each with the same answer.
     await p.go(state.ssh);
     for (const at of [null, ...await p.tab.locator("main #applies .foot a").evaluateAll((l) => l.map((a) => a.getAttribute("href")))]) {
@@ -83,6 +83,8 @@ const steps = {
     // A number that nobody knows is not known everywhere, and never "no".
     await p.go("/cve/CVE-2026-999999"); await p.view("cve-unknown");
     ok(/Nobody knows yet/.test(await p.text()) && !/does not have it|No machine/i.test(await p.text()), "a flaw that nobody knows is not known", (await p.text()).slice(0, 700));
+    ok(!/no lists about attacks/.test(await p.text()), "and the page does not say that the lists about attacks are missing, which are there", (await p.text()).slice(0, 400));
+    if (await p.tab.locator("main button:has-text('Do not tell me')").count()) await p.press("Do not tell me"); // from an earlier run
     await p.press("Tell me when there is"); ok(/Do not tell me/.test(await p.text()), "and somebody can wait for it");
     // One that attackers use.
     await p.go("/cve/CVE-2023-4911"); await p.shot("cve-attacked", { full: true });
