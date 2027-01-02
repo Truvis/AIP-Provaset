@@ -125,6 +125,16 @@ def test_a_commit_that_brought_the_flaw_in_is_no_repair():
     assert repairs.commits_of(page) == [("https://github.com/a/b", "2" * 40)]
 
 
+@pytest.mark.parametrize(("file", "text", "home"), [
+    ("debian/upstream/metadata", "Bug-Database: https://github.com/x/wrong/issues\nRepository: https://gitlab.freedesktop.org/xorg/lib/libX11.git\n", "https://gitlab.freedesktop.org/xorg/lib/libX11"),
+    ("debian/watch", "version=4\nhttps://github.com/fail2ban/fail2ban/tags .*/v?(\\d\\S+)\\.tar\\.gz\n", "https://github.com/fail2ban/fail2ban"),
+    ("debian/control", "Homepage: https://example.com/\n", ""),
+])
+def test_where_the_makers_keep_their_source(file, text, home):
+    tree = sources.Tree("1", package="x", raw={file: text.encode()})
+    assert repairs.home(tree, {}) == home and repairs.home(tree, {"x": "https://github.com/a/b"}) == "https://github.com/a/b"
+
+
 def test_what_changes_no_code_is_left_out():
     diff = "diff --git a/tests/a.c b/tests/a.c\n--- a/tests/a.c\n+++ b/tests/a.c\n@@ -1 +1 @@\n-a\n+b\n" + REPAIR.partition("\n")[2].replace("--- a", "diff --git a/relp.c b/relp.c\n--- a", 1)
     assert "tests/a.c" not in repairs.code_only(diff) and "relp.c" in repairs.code_only(diff)

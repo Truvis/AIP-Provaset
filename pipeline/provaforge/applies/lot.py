@@ -248,7 +248,7 @@ def _folders(number: int, drawn: list[str], work: Path) -> list[Path]:
         hidden = [k for name in names for k in shelf.of(name)][: known.MANY]
         texts = {cve: one for name in names for cve, one in read_json(work / "packets" / name / "cases.json").items()}
         some = sorted({*(cve for _, cve in group), *(f"CVE-{k.cve}" for k in hidden)}, key=lambda cve: _sum(f"{number} {cve}"))
-        given = packets.again(read_json(work / "packets" / names[0] / "readme.json"), texts, some)
+        given = packets.again(packets.joint([read_json(work / "packets" / name / "readme.json") for name in names]), texts, some)
         folder = work / "lots" / str(number) / f"part-{n}"
         for file, text in given.items():
             write_text(folder / file, text)

@@ -69,6 +69,7 @@ export PROVASET_KNOWN_ANSWERS=/somewhere/else/known-answers.jsonl
 300 calm answers of each system are drawn and read by somebody fresh. All of them, when there are fewer. They are mixed with known answers that are open, and the folder does not say what it is.
 
 - **Nobody can draw again until it fits.** The seed comes from the packets and from the line before in `lots.jsonl`, and both are written down. `check` draws every lot again, and a changed line is an error.
+- **Commit `lots.jsonl` after every step**, and push it. A line that was taken out of the middle is an error, and one that was never pushed leaves no trace.
 - **Where the fresh reader lets more in**, look at the source, and write down who was wrong: `lot settle 1 CVE-... --wrong ours --why "..."`. When nobody is sure, it was ours.
 - **One wrong answer of ours fails the lot.** Find the cause, read its packet again, write the cause down with the test that holds it, and draw a new lot.
 - **A wrong answer after a release** is written down with `lot wrong`. It loses its checker at once. **With two of them everything stops:** no packet, no join, no lot, and no answer of any packet says more than "Only if", until `lot cause` names a test for each.

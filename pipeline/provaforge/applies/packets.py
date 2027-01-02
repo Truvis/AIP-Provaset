@@ -333,6 +333,12 @@ def again(words: dict[str, str], texts: dict[str, dict[str, str]], some: list[st
     return bound(words, [f"{texts[cve]['text']}\n\n{texts[cve]['code']}\n" for cve in some], len(some))
 
 
+def joint(some: list[dict[str, str]]) -> dict[str, str]:
+    """The words of several packets as one: every version, condition and question that one of them has."""
+    lines = lambda name: "\n".join(dict.fromkeys(line for words in some for line in words[name].splitlines()))  # noqa: E731
+    return {"what": " and ".join(dict.fromkeys(words["what"] for words in some)), **{name: lines(name) for name in ("versions", "conditions", "questions")}}
+
+
 def bound(words: dict[str, str], some: list[str], number: int) -> dict[str, str]:
     """Pieces of text in as few parts as an agent can read at once, and the README before them."""
     parts: list[list[str]] = []
