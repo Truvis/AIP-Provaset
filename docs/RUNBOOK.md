@@ -174,7 +174,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 
 **The first part of the report is enough to decide.** `make approve-batch` shows it, `make content-bundle` writes it at the top of `dist/bundles/report.md`, and an offered batch has it as the text of its pull request:
 
-1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw. When Debian has a new build of the kernel, one line says what became of the answers to "Does it apply here?": "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" (section 3.4b).
+1. *In one look.* How many things are over a limit, whether every list was read, and how many changes could hide a flaw. When Debian has a new build of the kernel, one line says what became of the answers to "Does it apply here?": "6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader" (section 3.4b).
 2. *What came, went and changed.* In flaws, in packages and in rows. A row is what one list says about one flaw in one package of one release.
 3. *What is unusual, and why.* What is over a limit, a list that could not be read or was not taken, one that is older than it usually is, and every kind of change that happened more often than it usually does. Find out why. A real reason is, for example, a mass update of kernel CVEs. Whoever approves has to accept by its name what is over a limit. The rest is for you to judge.
 4. *What could hide a flaw.* Each kind of change after which a finding can end, how often it happened, and **how often it happens in a usual day or week**. Below it stand the systems and packages. Many rows of the same kernel flaws in thirty kernel packages are one event and not thirty, so kernels have lines of their own.
@@ -292,7 +292,7 @@ Until a batch is released, the workflow does this again every day, because it co
 
 | On the page | What it means | What to do |
 | --- | --- | --- |
-| "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE`. The daily run does a part of it and offers that as a pull request |
+| "6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE`. The daily run does a part of it and offers that as a pull request |
 | "6.12.125-1 is out, and no answer was carried to it yet" | The source could not be had, or it has another form | Look at the messages of the run. The next run tries again. When it stays: `python -m provaforge.applies follow FILE --dry-run` says why |
 | A build of which everything was carried has fewer answers in the next batch | Somebody has repaired the tool, a gate or a place, or taken an answer back. Everything was compared again, and some of it does not hold | Nothing. Those that are gone wait for a reader |
 | Very few were carried | A gate changed, and everything behind it waits for one look | `follow FILE --left left.jsonl` names it: "the gate of own-networks-for-accounts changed". Section 9.1 of AUTHORING says what to do |

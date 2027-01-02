@@ -1036,9 +1036,9 @@ class ShowBatch(unittest.TestCase):
 
     def test_a_new_build_of_the_kernel_has_its_line(self) -> None:
         row = "| `rows/debian-13.jsonl.gz` | 100 | 104 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |"
-        page = "- The kernel of Debian 13, 6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader.\n- **The kernel of Debian 12, 6.1.190-1 is out, and no answer was carried to it yet.**\n\n---\n\n"
+        page = "- The kernel of Debian 13, 6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader.\n- **The kernel of Debian 12, 6.1.190-1 is out, and no answer was carried to it yet.**\n\n---\n\n"
         text = " ".join(show_batch.render({}, page + self.report(row) + "- The kernel of Debian 13, 6.12.125-1: a line of the full list: CVE-2099-0001\n").split())
-        self.assertIn("The kernel of Debian 13, 6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader", text)
+        self.assertIn("The kernel of Debian 13, 6.12.125-1: 261 of 337 answers hold (261 carried by code), 76 wait for a reader", text)
         self.assertIn("The kernel of Debian 12, 6.1.190-1 is out, and no answer was carried to it yet", text)
         self.assertNotIn("full list", text)
 

@@ -227,6 +227,11 @@ class GitHub:
         found = [p for p in self.ask(f"pulls?state=open&head={quote(owner)}:{quote(branch)}&per_page=100") if self.own(p, of=(*BRANCHES, READINGS)) and p["head"]["ref"] == branch]
         return found[0] if found else None
 
+    def last_pull(self, branch: str) -> dict[str, Any] | None:
+        """The newest pull request of a branch, also one that the owner has closed."""
+        found = [p for p in self.ask(f"pulls?state=all&head={quote(self.repo.split('/')[0])}:{quote(branch)}&per_page=100") if self.own(p, of=(READINGS,)) and p["head"]["ref"] == branch]
+        return max(found, key=lambda pull: pull["number"], default=None)
+
     def open_pull(self, branch: str, title: str, body: str, base: str = "main") -> dict[str, Any]:
         return self.pull_of(branch) or self.ask("pulls", "POST", {"title": title, "head": branch, "base": base, "body": body})
 

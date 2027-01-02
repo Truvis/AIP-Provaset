@@ -16,7 +16,7 @@ from ..bundles import files
 from ..bundles.download import Downloads
 from ..bundles.model import UNDETERMINED, Statement
 from ..feeds import debian as tracker
-from ..util import parse_json, rfc3339
+from ..util import PipelineError, parse_json, rfc3339
 from . import carry, debian, places
 
 MAX_TRACKER = 512 * 1024 * 1024
@@ -48,8 +48,8 @@ def _read(file: Path) -> tuple[list[dict[str, Any]], str, str]:
     return lines, lines[0]["release"], debian.series(max(carry.known_of(lines, debian.PACKAGE), key=debian.order))
 
 
-def job(file: Path, work: Path) -> dict[str, Any] | None:
-    """The one job for the newest build, null when no flaw waits."""
+def look(file: Path, work: Path) -> tuple[list[dict[str, Any]], str, str, dict[str, Statement]]:
+    """(the file, its release, the newest build, what Debian says about each flaw). Asks for two small lists and the tracker, and reads no source."""
     lines, release, kernel = _read(file)
     downloads = Downloads(work / "feeds", pause_seconds=1)
     try:
@@ -57,37 +57,50 @@ def job(file: Path, work: Path) -> dict[str, Any] | None:
         said = statements(downloads, release)
     finally:
         downloads.close()
-    build = newest(lines, builds)
-    waits = carry.waiting(lines, said, build)
-    looked = build in carry.known_of(lines, debian.PACKAGE)
-    if not waits:
+    return lines, release, newest(lines, builds), said
+
+
+def what_waits(build: str, lines: list[dict[str, Any]], said: dict[str, Statement]) -> str:
+    return carry.line_of(build, lines, said) if build in carry.known_of(lines, debian.PACKAGE) else f"{build} is new, and no answer was carried to it yet"
+
+
+def job(file: Path, work: Path) -> dict[str, Any] | None:
+    """The one job for the newest build, null when no flaw waits."""
+    lines, release, build, said = look(file, work)
+    if not (waits := carry.waiting(lines, said, build)):
         return None
     return {
-        "package": debian.PACKAGE, "distro": lines[0]["distro"], "release": release, "build": build, "carried": looked, "flaws": ["CVE-" + cve for cve in waits],
-        "what": carry.line_of(build, lines, said) if looked else f"{build} is new, and no answer was carried to it yet",
+        "package": debian.PACKAGE, "distro": lines[0]["distro"], "release": release, "build": build, "carried": build in carry.known_of(lines, debian.PACKAGE), "flaws": ["CVE-" + cve for cve in waits],
+        "what": what_waits(build, lines, said),
         "first": f"python -m provaforge.applies follow {file} --left LEFT.jsonl",
     }
 
 
-def follow(file: Path, work: Path, now: datetime, *, left: Path | None = None, folder: Path | None = None, keep: bool = False) -> list[str]:
-    """Carry a file on and write it. Returns what to say: one line for each build."""
+def follow(file: Path, work: Path, now: datetime, *, left: Path | None = None, folder: Path | None = None, keep: bool = False, build: str | None = None) -> list[str]:
+    """Carry a file on and write it. Returns what to say: one line for each build. With a build it goes as far as this one, and ends with an
+    error when its source cannot be had."""
     lines, release, kernel = _read(file)
     downloads = Downloads(work / "feeds", pause_seconds=1)
     try:
         builds = debian.builds(downloads, release, kernel)
+        if build is not None:
+            builds = {version: one for version, one in builds.items() if debian.order(version) <= debian.order(build)}
+            if newest(lines, builds) != build:
+                raise PipelineError(f"Debian does not offer the kernel {build} any more, or somebody has read a newer one")
         said = statements(downloads, release)
         result = carry.follow(lines, None, said, carry.Archive(downloads, builds, folder=folder), thorough=left is not None, **carry.load())
     finally:
         downloads.close()
-    out = [carry.line_of(build, result.lines, said) for build in result.waiting]
-    out += [f"{build} could not be compared: {why}" for build, why in result.failed.items()]
+    if build in result.failed:
+        raise PipelineError(f"{build} could not be compared: {result.failed[build]}")
+    out = [carry.line_of(version, result.lines, said) for version in result.waiting]
+    out += [f"{version} could not be compared: {why}" for version, why in result.failed.items()]
     if not carry.equal(lines, result.lines) and not keep:
         if result.lines[1:] != lines[1:]:
             result.lines[0] = {**result.lines[0], "feed_time": rfc3339(now)}
         file.write_bytes(b"".join(files.dump(line) + b"\n" for line in result.lines))
     if left is not None:
-        build = newest(result.lines, builds)
-        text = [files.dump(one) + b"\n" for one in waits_for_reader(result, build, work, kernel)]
+        text = [files.dump(one) + b"\n" for one in waits_for_reader(result, newest(result.lines, builds), work, kernel)]
         left.write_bytes(b"".join(text))
         out.append(f"{left}: {len(text)} flaws")
     return out

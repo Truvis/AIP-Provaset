@@ -234,6 +234,23 @@ need_install() {
     have_image "$SCANNER_IMAGE" || fail "The scanner image $SCANNER_IMAGE is missing." "Run scripts/install.sh again."
     have_image "$TOOLS_IMAGE" || fail "The image $TOOLS_IMAGE is missing." "Run scripts/install.sh again."
 }
+# version_data_too_old says what is left to do when the version data in use does not
+# name the builds of the kernel that were read (version 1.0 of the file). Since 0.7.0
+# the scanner believes no answer about a flaw of the kernel without that.
+version_data_too_old() {
+    for file in "$DATA_DIR"/content/applies/*.jsonl.gz; do
+        [ -f "$file" ] || continue
+        gzip -dc -- "$file" 2>/dev/null | LC_ALL=C awk '
+            NR == 1 && !/"schema_version" *: *"1\.0"/ { exit 1 }
+            /"package" *: *"linux"/ { found = 1; exit 0 }
+            END { exit !found }' || continue
+        say ""
+        say "ONE MORE STEP: new version data, once. What is in use does not say which kernel was read, so"
+        say "the flaws of the Linux kernel stay \"Not checked\" until then. This takes some minutes:"
+        say "  scripts/get-version-data.sh --for debian"
+        return 0
+    done
+}
 need_content() {
     [ -e "$DATA_DIR/state/content.json" ] || [ -n "$(ls -A -- "$DATA_DIR/state" 2>/dev/null)" ] ||
         fail "There is no detection content yet." "Run scripts/update-content.sh first."

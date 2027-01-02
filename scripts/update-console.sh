@@ -12,7 +12,8 @@
 #   2. makes a backup and keeps a copy of the data,
 #   3. stops the console, starts the new one and waits until it works. When it
 #      does not, the old program comes back with the data of before,
-#   4. signs the detections of the new version.
+#   4. signs the detections of the new version, and says so when this version
+#      needs new version data too.
 #
 # The console is away for less than a minute in step 3. A scan that runs then is
 # marked as interrupted.
@@ -140,10 +141,11 @@ if [ -n "$(dk ps -q --filter label=com.docker.compose.project=provaset-host)" ];
     compose_service up -d >/dev/null 2>&1 || warn "The scanner in the background did not start again. Run scripts/install.sh."
 fi
 step "4. The detections of the new version"
-"$SCRIPTS_DIR/update-content.sh" || warn "The detections were not updated. The console goes on with those it has. Run scripts/update-content.sh again."
+PROVASET_UPDATE=console "$SCRIPTS_DIR/update-content.sh" || warn "The detections were not updated. The console goes on with those it has. Run scripts/update-content.sh again."
 if [ "$was" = stopped ]; then
     console_down
     say "The console was stopped before the update, so it is stopped again."
 fi
 say ""
 say "Done. The backup from before the update: $BACKUP"
+version_data_too_old

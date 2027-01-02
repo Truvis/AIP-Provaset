@@ -89,7 +89,7 @@ class StandIn:
         wanted = {k: unquote(v) for k, v in (pair.split("=", 1) for pair in query.split("&") if "=" in pair)}
         pulls = self.state["pulls"]
         if (method, path) == ("GET", "pulls"):
-            some = [self._pull(p) for p in pulls if p["state"] == "open"]
+            some = [self._pull(p) for p in pulls if p["state"] == "open" or wanted.get("state") == "all"]
             if "head" in wanted:
                 owner, branch = wanted["head"].split(":", 1)
                 some = [p for p in some if p["head"]["ref"] == branch and p["head"]["repo"]["full_name"].split("/")[0] == owner]

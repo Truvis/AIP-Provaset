@@ -132,7 +132,7 @@ def test_a_new_build(site, tmp_path):
     first, second = result.lines[0]["builds"]
     assert (first["version"], second["version"]) == (OLD, NEW) and first["source"] == digest(source_package(TREES[OLD])) and second["settings"] == first["settings"] == {"amd64": debian.digest_of(SETTINGS)}
     assert "shown" not in first and list(second["shown"]) == [OLD] and second["rules_of"] == OLD
-    assert result.waiting == {NEW: []} and carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers carried"
+    assert result.waiting == {NEW: []} and carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers hold (2 carried by code)"
     assert not list((tmp_path / "feeds").glob("*.deb")), "the sources do not stay on the disk"
 
 
@@ -140,7 +140,7 @@ def test_the_next_one_changes_the_flaw(site, tmp_path):
     offer(site, [OLD, NEW, NEWER])
     result, said = follow(site, tmp_path, thorough=True)
     assert versions_of(result.lines) == {"2099-0001": [OLD, NEW], "2099-0002": [OLD, NEW, NEWER], "2099-0003": [OLD], "2099-0004": [OLD, NEW, NEWER]}
-    assert result.waiting[NEWER] == ["2099-0001"] and carry.line_of(NEWER, result.lines, said) == f"{NEWER}: 1 of 2 answers carried, 1 waits for a reader"
+    assert result.waiting[NEWER] == ["2099-0001"] and carry.line_of(NEWER, result.lines, said) == f"{NEWER}: 1 of 2 answers hold (1 carried by code), 1 waits for a reader"
     base, shown = result.why[NEWER, "2099-0001"]
     assert base == NEW and "flawed changed" in shown.why[0] and "+\treturn t->a + 1;" in result.difference[NEW, NEWER, "net/thing.c"]
 
@@ -169,7 +169,7 @@ def test_a_flaw_that_takes_something_else_in_a_later_build(site, tmp_path, monke
     assert rules.errors(result.lines) == []
     assert [(line["versions"], line["all"]) for line in result.lines[4:] if "2099-0002" in line["ids"]] == [([OLD], ["the-gate"]), ([NEW, NEWER], ["the-second-gate"])]
     assert carry.known_of(result.lines, "linux") == {OLD, NEW, NEWER}
-    assert carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers carried" and carry.line_of(NEWER, result.lines, said) == f"{NEWER}: 1 of 2 answers carried, 1 waits for a reader"
+    assert carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers hold (2 read for this build)" and carry.line_of(NEWER, result.lines, said) == f"{NEWER}: 1 of 2 answers hold (1 carried by code), 1 waits for a reader"
     # Nothing of the old line comes back with what an earlier run has carried.
     earlier, _ = follow(site, tmp_path, now=lines(file[1:4], [flaws(["2099-0001", "2099-0002"], ["the-gate"], versions=[OLD]), flaws(["2099-0003"], ["the-second-gate"], versions=[OLD]), *FILE[4:]]))
     again, _ = follow(site, tmp_path, now=file, before=earlier.lines)
@@ -364,14 +364,14 @@ def test_the_page_says_it_in_one_line(site, tmp_path, monkeypatch):
     monkeypatch.setattr("provaforge.bundles.build.schemas.schema_errors", lambda *_: [])
     offer(site, [OLD])
     _, report, _ = bundle(site, tmp_path, "first")
-    assert "answers carried" not in report and f"{NEW} is out, and no answer was carried to it yet.**" in page(report), "a flaw is repaired in a build that no list has"
+    assert "answers hold" not in report and f"{NEW} is out, and no answer was carried to it yet.**" in page(report), "a flaw is repaired in a build that no list has"
 
     offer(site, [OLD, NEW])
     content = in_use(tmp_path, "first")
     summary, report, body = bundle(site, tmp_path, "second", content=content)
     assert versions_of(body)["2099-0001"] == [OLD, NEW] and body[0]["feed_time"] == FILE[0]["feed_time"], "the time is that of the readers"
     assert [b["version"] for b in body[0]["builds"]] == [OLD, NEW]
-    assert f"- The kernel of Debian 13, {NEW}: all 2 answers carried." in page(report)
+    assert f"- The kernel of Debian 13, {NEW}: all 2 answers hold (2 carried by code)." in page(report)
     assert 'can be called "Protected"' not in page(report), "what was carried is nothing new"
     made = parse_json((tmp_path / "second" / "manifest.json").read_bytes())
     manifest.check_form(made)
@@ -382,7 +382,7 @@ def test_the_page_says_it_in_one_line(site, tmp_path, monkeypatch):
     content = in_use(tmp_path, "second")
     for name, offline in (("third", False), ("fourth", True)):
         summary, report, again = bundle(site, tmp_path, name, content=content, offline=offline)
-        assert again == body and "answers carried" not in page(report) and f"{NEW}: all 2 answers carried" in report
+        assert again == body and "answers hold" not in page(report) and f"{NEW}: all 2 answers hold (2 carried by code)" in report
         assert summary["feeds"]["applies debian-13"] == "new"
     assert not sources_read(site, before)
 
@@ -411,7 +411,7 @@ def test_one_job_for_a_build(site, tmp_path, monkeypatch):
     first = work.job(path, tmp_path / "work")
     assert first["build"] == NEWER and not first["carried"] and "no answer was carried" in first["what"]
     told = work.follow(path, tmp_path / "work", NOW)
-    assert told == [f"{NEW}: all 2 answers carried", f"{NEWER}: 1 of 2 answers carried, 1 waits for a reader"]
+    assert told == [f"{NEW}: all 2 answers hold (2 carried by code)", f"{NEWER}: 1 of 2 answers hold (1 carried by code), 1 waits for a reader"]
     job = work.job(path, tmp_path / "work")
     assert job["flaws"] == ["CVE-2099-0001"] and job["what"] == told[1] and job["carried"]
     assert parse_json(path.read_bytes().splitlines()[0])["feed_time"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -420,3 +420,10 @@ def test_one_job_for_a_build(site, tmp_path, monkeypatch):
     path.write_text(re.sub(rf'"versions":\["{OLD}","{NEW}"\],("carried":\["{NEW}"\],"ids":\["2099-0001"\])', rf'"versions":["{OLD}","{NEW}","{NEWER}"],\1', text), encoding="utf-8")
     write.check(path)
     assert work.job(path, tmp_path / "work") is None
+
+
+def test_the_line_says_what_was_carried_and_what_was_read():
+    """"All 337 answers carried" was wrong: readers had looked at 107 of them again."""
+    assert carry.sentence(NEW, 230, 107, 0) == f"{NEW}: all 337 answers hold (230 carried by code, 107 read for this build)"
+    assert carry.sentence(NEW, 1250, 11, 1) == f"{NEW}: 1,261 of 1,262 answers hold (1,250 carried by code, 11 read for this build), 1 waits for a reader"
+    assert carry.sentence(NEW, 0, 0, 3) == f"{NEW}: 0 of 3 answers hold, 3 wait for a reader"

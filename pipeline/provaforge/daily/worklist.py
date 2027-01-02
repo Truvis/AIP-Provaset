@@ -397,7 +397,7 @@ def text(document: dict[str, Any]) -> str:
     if document["spare"]:
         out.append(f"Spare, in case that no page names the condition: {', '.join(one['id'] for one in document['spare'])}")
     if build := document.get("build"):
-        out.append(f"The kernel: nobody could look whether a build waits for a reader ({build['failed']})" if "failed" in build else f"The kernel, one job beside them (step 8a): {build['what']}")
+        out.append(f"The kernel: nobody could look whether a build waits for a reader ({build['failed']})" if "failed" in build else f"The kernel{', one job beside them (step 8a)' if build['open'] else ''}: {build['what']}")
     out.append(f"{len(document['by_code'])} were settled by code, {document['later']} wait for another day.")
     return "\n".join(out)
 

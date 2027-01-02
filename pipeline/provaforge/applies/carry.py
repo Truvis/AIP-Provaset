@@ -205,13 +205,18 @@ def with_carried(lines: list[dict[str, Any]], package: str, carried: dict[str, s
     return out
 
 
+def can_hold(line: dict[str, Any], build: str) -> bool:
+    """Whether the line has an answer for an earlier build that nobody has taken back since."""
+    base = max((v for v in line["versions"] if debian.order(v) < debian.order(build)), key=debian.order, default=None)
+    return base is not None and not stopped(line, base, build)
+
+
 def with_read(lines: list[dict[str, Any]], package: str, flaws: set[str], build: str) -> list[dict[str, Any]]:
     """The lines with one more build that readers have looked at, for some flaws. It goes into "versions" of their newest line and never into
     "carried", so nothing of it is believed because of the code. Where somebody has taken the answer back it is refused."""
     n = lines[0]["conditions"]
     newest = flaws_of(lines, package)
-    read = lambda cve: max((v for v in newest[cve]["versions"] if debian.order(v) < debian.order(build)), key=debian.order, default=None) if cve in newest else None  # noqa: E731
-    if wrong := sorted(cve for cve in flaws if (base := read(cve)) is None or stopped(newest[cve], base, build)):
+    if wrong := sorted(cve for cve in flaws if cve not in newest or not can_hold(newest[cve], build)):
         raise PipelineError(f"nobody has an answer for {', '.join(wrong[:5])} that could hold for {build}: it has no line, or somebody has taken it back")
     out = lines[: 1 + n]
     for line in lines[1 + n :]:
@@ -497,16 +502,16 @@ def waiting(lines: list[dict[str, Any]], statements: dict[str, Statement], build
     )
 
 
-def sentence(build: str, carried: int, waits: int) -> str:
-    """The one line about a build that a person reads."""
-    if not waits:
-        return f"{build}: all {carried:,} answers carried"
-    return f"{build}: {carried:,} of {carried + waits:,} answers carried, {waits:,} {'waits' if waits == 1 else 'wait'} for a reader"
+def sentence(build: str, carried: int, read: int, waits: int) -> str:
+    """The one line about a build that a person reads: how many answers hold for it, and what each of them rests on."""
+    what = ", ".join(text for number, text in ((carried, f"{carried:,} carried by code"), (read, f"{read:,} read for this build")) if number)
+    return f"{build}: {'all ' if not waits else ''}{carried + read:,}{f' of {carried + read + waits:,}' if waits else ''} answers hold{f' ({what})' if what else ''}" + (f", {waits:,} {'waits' if waits == 1 else 'wait'} for a reader" if waits else "")
 
 
 def line_of(build: str, lines: list[dict[str, Any]], statements: dict[str, Statement]) -> str:
-    there = len({cve for line in _answers(lines, debian.PACKAGE) if build in line["versions"] for cve in line["ids"] if is_open(statements.get(cve), build)})
-    return sentence(build, there, len(waiting(lines, statements, build)))
+    there = [line for line in _answers(lines, debian.PACKAGE) if build in line["versions"] for cve in line["ids"] if is_open(statements.get(cve), build)]
+    carried = sum(build in line.get("carried", ()) for line in there)
+    return sentence(build, carried, len(there) - carried, len(waiting(lines, statements, build)))
 
 
 def load() -> dict[str, Any]:
