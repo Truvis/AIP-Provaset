@@ -315,6 +315,7 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		all[i].DueAt = time.Time{} // without a date: what an exception does to it is the business of other tests
 	}
 	compare("after the exceptions", core.FindingFilter{}, func(core.Finding) bool { return true })
+	compare("one machine after the exceptions", core.FindingFilter{Machines: []string{machines[1].ID}}, func(f core.Finding) bool { return f.Machine.ID == machines[1].ID })
 }
 
 func TestClosedVulnerabilities(t *testing.T) {

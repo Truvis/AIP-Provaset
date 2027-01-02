@@ -182,7 +182,7 @@ func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]
 		return "", nil, err
 	}
 	some := ""
-	if !quick && !exact && by == byDetection {
+	if !quick && !exact && by == byDetection && len(f.Machines) != 1 { // the rows of one machine are read at once
 		if n, some, quick, err = t.flawsOnSome(ctx, f); err != nil {
 			return "", nil, err
 		}
@@ -532,7 +532,13 @@ func (t *tx) VulnFlawCounts(ctx context.Context, f core.FindingFilter, things []
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	query, args, err := t.flawsOfThings(ctx, f, rows, byDetection, false)
+	// A machine has each flaw once, so its numbers are enough. The page of a vulnerability asks
+	// for twenty machines one by one.
+	by, n, from := byDetection, "count(*)", eachFlaw
+	if len(f.Machines) == 1 {
+		by, n, from = byMachine, "sum(n)", "%s"
+	}
+	query, args, err := t.flawsOfThings(ctx, f, rows, by, by == byMachine)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +547,7 @@ func (t *tx) VulnFlawCounts(ctx context.Context, f core.FindingFilter, things []
 		err = row.Scan(&c.Thing, &answer, &level, &c.Attacked, &c.N)
 		c.Answer, c.Severity = core.AnswerAt(answer), levelOfRank(level)
 		return c, err
-	}, withThings+"SELECT thing, answer, level, kev, count(*) FROM ("+fmt.Sprintf(eachFlaw, query)+") GROUP BY 1, 2, 3, 4", append([]any{asJSON{rows}}, args...)...)
+	}, withThings+"SELECT thing, answer, level, kev, "+n+" FROM ("+fmt.Sprintf(from, query)+") GROUP BY 1, 2, 3, 4", append([]any{asJSON{rows}}, args...)...)
 }
 
 func (t *tx) VulnFlaws(ctx context.Context, f core.FindingFilter, thing core.Fix) ([]core.VulnFlaw, error) {
@@ -758,8 +764,8 @@ func (t *tx) VulnHistory(ctx context.Context, days []core.Day) ([]core.SeverityC
 		}
 		return x, nil
 	}, `SELECT (SELECT fix FROM fixes WHERE seq = g.fix), g.facet, g.use, g.start_day, g.end_day FROM (
-			SELECT f.fix AS fix, s.facet AS facet, f.use AS use, s.start_day AS start_day, s.end_day AS end_day FROM finding_spans s JOIN findings f ON f.seq = s.finding
-			WHERE s.accepted = 0 AND s.end_day > ? GROUP BY f.fix, s.facet, f.use, s.start_day, s.end_day) g`, number(days[0]))
+			SELECT DISTINCT f.fix AS fix, s.facet AS facet, f.use AS use, s.start_day AS start_day, s.end_day AS end_day FROM finding_spans s JOIN findings f ON f.seq = s.finding
+			WHERE s.accepted = 0 AND s.end_day > ?) g`, number(days[0]))
 	if err != nil {
 		return out, err
 	}

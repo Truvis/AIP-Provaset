@@ -309,7 +309,7 @@ func (s *Server) historyOfPeople(r *Request, id, name string, from, until time.T
 	n := int(until.Sub(from).Hours()/24) + 2
 	f := core.ActivityFilter{MachineID: id, Kinds: []core.ActivityKind{core.ActivityPerson}, Days: min(max(n, 1), core.MaxActivityDays), To: until}
 	list, err := everything(r.Context(), func(ctx context.Context, page core.Page) (core.List[core.ActivityEntry], error) {
-		list, err := s.opts.Services.Activity.List(ctx, r.Principal, f, page)
+		list, err := s.opts.Services.Activity.List(ctx, r.Principal, f.Alone(), page)
 		return core.List[core.ActivityEntry]{Items: list.Items, Next: list.Next}, err
 	}, 5*core.MaxPageSize)
 	if err != nil {
