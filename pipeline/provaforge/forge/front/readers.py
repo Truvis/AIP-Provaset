@@ -232,7 +232,7 @@ class Handoff:
             asked = read_json(folder / "packet.json")
             if asked["key"] == packet.key() or (folder / "documents.md").read_text(encoding="utf-8") != packet.evidence or (folder / "task.md").read_text(encoding="utf-8").strip() != packet.task.strip():
                 continue
-            return checked(packet, Answer("ok", read_json(folder / "answer.json"), (folder / "model.txt").read_text(encoding="utf-8").strip(), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
+            return checked(packet, Answer("ok", read_json(folder / "answer.json"), packets.model_of(folder), older={"key": asked["key"], "rules_version": asked["rules_version"]}))
         return None
 
     def _one(self, packet: Packet) -> Answer:

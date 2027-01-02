@@ -199,6 +199,11 @@ def test_nobody_has_to_name_a_model(packet, tmp_path):
             (tmp_path / "reading-a" / "model.txt").unlink()
         answer = way.ask([packet])[0]
         assert (answer.status, answer.model) == ("ok", "unnamed")
+    # The same when an answer to older rules is taken.
+    where = tmp_path / "reading-a" / "packet.json"
+    where.write_text(json.dumps(json.loads(where.read_text()) | {"key": "0" * 64, "rules_version": "0.9"}))
+    answer = readers.Handoff(tmp_path, older=True).ask([packet])[0]
+    assert (answer.status, answer.model) == ("ok", "unnamed") and answer.older["rules_version"] == "0.9"
 
 
 def test_readers_apart_find_nothing_of_each_other(tmp_path):

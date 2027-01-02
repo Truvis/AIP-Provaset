@@ -284,8 +284,12 @@ def read_handoff(packet: Packet, directory: Path) -> tuple[dict[str, Any], str]:
         raise PipelineError(f"{folder}: the answer belongs to another packet")
     answer = read_json(folder / "answer.json")
     contracts.require(packet.schema_name, answer)
+    return answer, model_of(folder)
+
+
+def model_of(folder: Path) -> str:
     named = folder / "model.txt"
-    return answer, (named.read_text(encoding="utf-8").strip() if named.is_file() else "") or UNNAMED
+    return (named.read_text(encoding="utf-8").strip() if named.is_file() else "") or UNNAMED
 
 
 def size(packet: Packet) -> dict[str, int]:
