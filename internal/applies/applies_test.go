@@ -344,6 +344,49 @@ func TestShutBy(t *testing.T) {
 	}
 }
 
+// A build that has the repair, or another way in, takes something else than the one before. The
+// flaw has two lines then, each about its own versions, and a build in neither of them gets the
+// reason of the newest.
+func TestAnotherConditionInAnotherBuild(t *testing.T) {
+	conditions, flaws := testLines()
+	next := strings.Replace(flaw("2099-0001", `["c-proven"]`, `["checker"]`), "6.12.122-1", `6.12.123-1","6.12.124-1`, 1)
+	raw := text(conditions, append(flaws, next))
+	file, err := Parse(entryOf(raw), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for version, want := range map[string]struct {
+		answer model.Answer
+		why    string
+	}{
+		"6.12.122-1": {model.AnswerProtected, "a-proven 1"},
+		"6.12.123-1": {model.AnswerNotInUse, "Not here at all"},
+		"6.12.124-1": {model.AnswerNotInUse, "Not here at all"},
+		"6.12.125-1": {model.AnswerNotChecked, "Read for 6.12.124-1 (there: Not in use), not for 6.12.125-1"},
+	} {
+		facts := machine("1", "1", "1", "none")
+		facts.Kernel.PackageVersion = version
+		facts.Pkg["linux-image-6.12.122+deb13-amd64"] = model.PkgFact{Version: version, Manager: model.ManagerDpkg, Source: "linux", Arch: "amd64"}
+		f := finding("CVE-2099-0001", &model.Use{State: model.UseNow, How: model.HowBuiltIn})
+		asks := []string{}
+		for _, a := range Wants(file, []model.Finding{f}, nil) {
+			asks = append(asks, a.Reading())
+		}
+		if !slices.Contains(asks, "sysctl:kernel.a") || !slices.Contains(asks, "sysctl:kernel.c") {
+			t.Errorf("%s: asked for %q", version, asks)
+		}
+		if got := New(file, facts, nil).Of(&f); got.Answer != want.answer || got.Why != want.why {
+			t.Errorf("%s: %+v, want %+v", version, got, want)
+		}
+	}
+	for _, versions := range []string{`6.12.122-1`, `6.12.121-1","6.12.122-1`} {
+		raw := text(conditions, append(flaws, strings.Replace(next, `6.12.123-1","6.12.124-1`, versions, 1)))
+		if _, err := Parse(entryOf(raw), raw); err == nil || !strings.Contains(err.Error(), "stands twice") {
+			t.Errorf("two lines about 6.12.122-1: %v", err)
+		}
+	}
+}
+
 func TestParseRefuses(t *testing.T) {
 	conditions, flaws := testLines()
 	with := func(at int, old, new string) func() []byte {

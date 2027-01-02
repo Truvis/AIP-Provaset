@@ -434,7 +434,7 @@ def test_places_and_gates_fit_the_flaws():
     loaded = carry.load()
     assert not loaded["places"].keys() - flaws.keys()
     for cve, place in loaded["places"].items():
-        assert re.fullmatch(r"[0-9a-f]{40}", place.repair), cve
+        assert re.fullmatch(r"(?:[0-9a-f]{40})?", place.repair), cve  # "" for a flaw that the kernel developers have never repaired
         for path, pieces in place.files.items():
             assert not path.startswith("/") and ".." not in path and (pieces is None or pieces == sorted(set(pieces))), cve
     for line in flaws.values():

@@ -63,6 +63,10 @@
     ]
    }
   },
+  "card-of-a-virtual-machine": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
   "ciphers-in-the-network-card": {
    "asks": "Drivers that offer no work of TLS, IPsec or MACsec to the kernel",
    "files": {},
@@ -111,6 +115,29 @@
      "tlsdev_ops",
      "xfrmdev_ops",
      "macsec_ops"
+    ]
+   }
+  },
+  "ext4-fast-commit-of-any-disk": {
+   "asks": "What the disk was made with, or an option that root gives when it is mounted",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/ext4/super.c": [
+     "ext4_fs_type",
+     "ext4_param_data",
+     "ext4_check_opt_consistency"
+    ],
+    "fs/ext4/ext4.h": [
+     "FAST_COMMIT",
+     "EXT4_FEATURE_COMPAT_FAST_COMMIT"
     ]
    }
   },
@@ -240,6 +267,40 @@
     ]
    }
   },
+  "folders-of-the-host": {
+   "asks": "Who may mount, and that virtiofs is not open to accounts",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/fuse/virtio_fs.c": [
+     "virtio_fs_type"
+    ]
+   }
+  },
+  "fuse-tools-installed": {
+   "asks": "Who may mount FUSE: root, a program with its rights, and an account in a space of users of its own",
+   "files": {
+    "fs/super.c": [
+     "mount_capable",
+     "sget_fc"
+    ],
+    "fs/namespace.c": [
+     "may_mount",
+     "do_new_mount",
+     "path_mount"
+    ],
+    "fs/fuse/inode.c": [
+     "fuse_fs_type"
+    ]
+   }
+  },
   "gpio-chip": {
    "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
    "files": {}
@@ -273,6 +334,16 @@
    "files": {
     "net/ipv6/ip6_input.c": [
      "ip6_rcv_core"
+    ]
+   }
+  },
+  "load-balancer-set-up": {
+   "asks": "/proc/net/ip_vs, and CAP_NET_ADMIN of the network for whoever sets up a service",
+   "files": {
+    "net/netfilter/ipvs/ip_vs_ctl.c": [
+     "ip_vs_info_seq_show",
+     "do_ip_vs_set_ctl",
+     "ip_vs_genl_ops"
     ]
    }
   },
@@ -508,6 +579,10 @@
     ]
    }
   },
+  "perf-tools-installed": {
+   "asks": "A package of the machine. No piece of the kernel asks for a right or a setting",
+   "files": {}
+  },
   "programs-of-bpf-loaded": {
    "asks": "/proc/kallsyms, where the kernel lists every program of BPF",
    "files": {
@@ -642,6 +717,14 @@
     ]
    }
   },
+  "rsa-of-an-amd-processor": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
+  "rsa-of-the-host": {
+   "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
+   "files": {}
+  },
   "runs-on-hyper-v": {
    "asks": "The machine has such a device or it has not. No piece of the kernel asks for a right or a setting.",
    "files": {}
@@ -725,6 +808,15 @@
     "kernel/nsproxy.c": [
      "copy_namespaces",
      "unshare_nsproxy_namespaces"
+    ]
+   }
+  },
+  "vrf-set-up": {
+   "asks": "Whether a packet came through a card below a VRF",
+   "files": {
+    "include/net/ip.h": [
+     "ipv4_l3mdev_skb",
+     "inet_sdif"
     ]
    }
   },

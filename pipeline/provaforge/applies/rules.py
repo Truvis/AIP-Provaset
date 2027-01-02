@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from .. import schemas
+from .. import schemas, versions
 
 KINDS = ("condition", "flaws")
 # What a condition of each shape can ask. The same table is in internal/applies/parse.go, and a test holds them together.
@@ -70,8 +70,9 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
         last = name
         conditions[name] = line
         out += [f"line {number}: {name}: {e}" for e in _condition(line)]
+    kind = versions.DEB if head["distro"] in ("debian", "ubuntu") else versions.RPM
     used: set[str] = set()
-    seen: set[tuple[str, str]] = set()
+    seen: dict[tuple[str, str], list[str]] = {}
     for number, line in enumerate(body[n:], 2 + n):
         found = schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/applies_flaws", line)
         out += [f"line {number}: {e}" for e in found]
@@ -86,9 +87,13 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
                 elif len(many) > 1 and "fact" not in conditions[name]:
                     out.append(f"line {number}: {name} has no fact and cannot be one of several")
         for cve in line["ids"]:
-            if (line["package"], cve) in seen:
+            # A flaw can take something else in a later version, and has a line for each then. The newest one stands last.
+            before = seen.setdefault((line["package"], cve), [])
+            if set(before) & set(line["versions"]) or line["ids"].count(cve) > 1:
                 out.append(f"line {number}: {cve} stands twice for {line['package']}")
-            seen.add((line["package"], cve))
+            elif before and versions.highest(kind, before) == versions.highest(kind, [*before, *line["versions"]]):
+                out.append(f"line {number}: {cve} was read for a newer version of {line['package']} in an earlier line")
+            before += line["versions"]
     if len(body) <= n:
         out.append("the file names no flaw")
     out += [f"no flaw takes the condition {name}" for name in sorted(set(conditions) - used)]

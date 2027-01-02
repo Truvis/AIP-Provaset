@@ -723,6 +723,8 @@ func IsSource(eco model.Ecosystem, source string) bool
 func IsImage(eco model.Ecosystem, name string) bool
 func Installed(pkgs map[string]model.PkgFact) bool
 func IsModules(eco model.Ecosystem, name string) bool
+// Whether a package of a kernel source brings a program of its own: perf, bpftool (SPEC section 5.4).
+func IsTool(eco model.Ecosystem, name string) bool
 type State int                                                   // NotKnown, Known, KnownPackage, Foreign
 type Current struct { State State; Release, Package, Version, Why string }
 func Which(facts *model.Facts) Current                           // the kernel that runs

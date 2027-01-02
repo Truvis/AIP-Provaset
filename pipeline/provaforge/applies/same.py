@@ -50,7 +50,7 @@ _X86 = re.compile(r"arch/(?!x86/)[a-z0-9]+/")
 class Place:
     """Where the repair of a flaw is, in the source of the build that was read."""
 
-    repair: str  # the commit of the kernel developers
+    repair: str  # the commit of the kernel developers. "" when there is none, and a reader has found the place
     files: dict[str, list[str] | None]  # a file to the pieces that the repair touches. None: nobody knows which
     missing: tuple[str, ...] = ()  # files that the build does not have
 

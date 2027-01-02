@@ -219,6 +219,51 @@ func TestKernelWithoutData(t *testing.T) {
 	}
 }
 
+// A flaw whose files are in no kernel is not "No part of a kernel" on a machine that has the
+// program which is built from them: perf and bpftool come from the source of the kernel.
+func TestToolsFromTheSourceOfTheKernel(t *testing.T) {
+	const image = "linux-image-6.12.90+deb13.1-amd64"
+	raw := []byte(`{"kind":"kernel","schema_version":"1.0","feed":"kernel-cna","feed_time":"2026-12-24T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","trees":[{"name":"6.12","version":"6.12.90","checked":[{"distro":"debian","release":"13","build":"6.12.90-2","parts":9,"named":9,"denied":0}]}],"rules":1}
+{}
+{"ids":["2099-0001"],"rules":[0]}
+{"ids":["2099-0008"],"rules":[]}
+`)
+	parts, err := kernelparts.Parse(model.Bundle{Kind: model.BundleKernel, Path: "kernel.jsonl.gz", Feed: "kernel-cna", FeedTime: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC), URL: "https://www.cve.org/CVERecord?id={id}", Licence: "CVE Terms of Use", Records: 3}, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(id string, change func(*model.Facts)) model.Use {
+		facts := machineWith(running())
+		facts.Kernel = &model.KernelFact{Release: "6.12.90+deb13.1-amd64", Package: image, PackageVersion: "6.12.90-2"}
+		facts.Pkg["linux-libc-dev"], facts.Pkg["linux-headers-6.12.90+deb13.1-amd64"] = pkg("linux", "dpkg"), pkg("linux", "dpkg")
+		change(facts)
+		f := finding(id, "linux", image)
+		return *New(facts, true, parts, &kernelparts.Machine{}).Of(&f)
+	}
+	perf := func(f *model.Facts) { f.Pkg["linux-perf"] = pkg("linux", "dpkg") }
+	for _, c := range []struct {
+		what, id string
+		change   func(*model.Facts)
+		want     model.Use
+	}{
+		{"no such program", "CVE-2099-0008", func(*model.Facts) {}, model.Use{State: model.UseNotBuilt, How: model.HowNoKernel}},
+		{"perf, and nobody looked at its files", "CVE-2099-0008", perf, model.Use{State: model.UseNotKnown, How: model.HowNoList}},
+		{"perf on the disk", "CVE-2099-0008", func(f *model.Facts) {
+			perf(f)
+			f.Running.Looks["linux-perf"] = model.PackageLook{Read: true, Programs: true}
+		}, model.Use{State: model.UseOnDisk, How: model.HowNotRunning}},
+		{"perf runs", "CVE-2099-0008", func(f *model.Facts) {
+			perf(f)
+			f.Running.Packages = append(f.Running.Packages, model.PackageUse{Package: "linux-perf", How: model.HowRuns, Programs: []string{"perf"}})
+		}, model.Use{State: model.UseNow, How: model.HowRuns, Part: "perf"}},
+		{"a flaw of the kernel itself", "CVE-2099-0001", perf, model.Use{State: model.UseNow, How: model.HowBuiltIn}},
+	} {
+		if got := ask(c.id, c.change); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.what, got, c.want)
+		}
+	}
+}
+
 func TestUsersAndInventory(t *testing.T) {
 	facts := machineWith(running())
 	facts.Pkg["own"] = model.PkgFact{Version: "3", Manager: "rpm", Vendor: model.NoVendor}

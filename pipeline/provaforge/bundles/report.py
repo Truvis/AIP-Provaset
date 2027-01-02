@@ -568,8 +568,7 @@ def _calmer(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directo
                 continue
             read = applies.read(files.raw_of(where, entry), entry["path"])
             what = {name: json.dumps([c.get(key) for key in ("fact", "open", "shut", "loose", "word")], sort_keys=True) for name, c in read.conditions.items() if c["proven"] and c.get("word") != "only_if"}
-            for (package, cve), text in read.takes.items():
-                versions, needs, checked = json.loads(text)
+            for package, cve, (versions, needs, checked) in ((package, cve, one) for (package, cve), text in read.takes.items() for one in json.loads(text)):
                 if not checked:
                     continue
                 for names in needs:

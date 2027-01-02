@@ -120,11 +120,7 @@ func Wants(file *File, findings []model.Finding, parts Parts) []Ask {
 	for i := range findings {
 		f := &findings[i]
 		for _, a := range f.Affected {
-			l, ok := file.Of(source(a), f.ID)
-			if !ok {
-				continue
-			}
-			for _, names := range l.All {
+			for names := range file.takes(source(a), f.ID) {
 				for _, name := range names {
 					switch ask := file.Conditions[name].Fact; {
 					case ask == nil || ask.Fact == FactBuild || ask.Fact == FactPackages:
@@ -223,7 +219,7 @@ func (j *Judge) line(f *model.Finding, a model.AffectedPackage) (*Flaws, bool) {
 	if a.Place != "" {
 		return nil, false
 	}
-	return j.file.Of(source(a), f.ID)
+	return j.file.Of(source(a), f.ID, j.version(a))
 }
 
 // unreadCheck reports whether a detection that no person has read has found its condition there,

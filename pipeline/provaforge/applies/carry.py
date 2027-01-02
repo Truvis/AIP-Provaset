@@ -86,23 +86,33 @@ def says(line: dict[str, Any]) -> str:
 
 
 def flaws_of(lines: list[dict[str, Any]], package: str) -> dict[str, dict[str, Any]]:
-    """Flaw to its line."""
+    """Flaw to its line. Where a later version takes something else, a flaw has several, and the last one is the newest (rules.py)."""
     return {cve: line for line in lines[1 + lines[0]["conditions"] :] if line["package"] == package for cve in line["ids"]}
 
 
+def _answers(lines: list[dict[str, Any]], package: str) -> list[dict[str, Any]]:
+    """The lines about flaws of which somebody has read something. Of the others the file says only that nobody has."""
+    n = lines[0]["conditions"]
+    shapes = {c["condition"]: c["shape"] for c in lines[1 : 1 + n]}
+    return [line for line in lines[1 + n :] if line["package"] == package and any(shapes[name] != "not-read-yet" for names in line["all"] for name in ([names] if isinstance(names, str) else names))]
+
+
 def answers_of(lines: list[dict[str, Any]], package: str) -> dict[str, dict[str, Any]]:
-    """The same for the flaws of which somebody has read something. Of the others the file says only that nobody has."""
-    shapes = {c["condition"]: c["shape"] for c in lines[1 : 1 + lines[0]["conditions"]]}
-    return {cve: line for cve, line in flaws_of(lines, package).items() if any(shapes[n] != "not-read-yet" for names in line["all"] for n in ([names] if isinstance(names, str) else names))}
+    """Flaw to its newest line, for the flaws of which somebody has read something."""
+    newest = flaws_of(lines, package)
+    return {cve: line for line in _answers(lines, package) for cve in line["ids"] if newest[cve] is line}
 
 
 def known_of(lines: list[dict[str, Any]], package: str) -> set[str]:
-    return {version for line in flaws_of(lines, package).values() for version in line["versions"]}
+    return {version for line in lines[1 + lines[0]["conditions"] :] if line["package"] == package for version in line["versions"]}
 
 
 def with_versions(lines: list[dict[str, Any]], package: str, more: dict[str, set[str]]) -> list[dict[str, Any]]:
-    """The lines with more versions for some flaws. Flaws of which the same is said for the same versions stand in one line."""
+    """The lines with more versions for some flaws. Flaws of which the same is said for the same versions stand in one line.
+
+    What is carried comes from the newest line of a flaw. An older one is about its own versions and stays as it is."""
     n = lines[0]["conditions"]
+    newest = flaws_of(lines, package)
     out: list[dict[str, Any]] = lines[: 1 + n]
     place: dict[tuple[str, tuple[str, ...]], dict[str, Any]] = {}
     for line in lines[1 + n :]:
@@ -110,7 +120,7 @@ def with_versions(lines: list[dict[str, Any]], package: str, more: dict[str, set
             out.append(line)
             continue
         for cve in line["ids"]:
-            versions = tuple(sorted({*line["versions"], *more.get(cve, ())}, key=debian.order))
+            versions = tuple(sorted({*line["versions"], *(more.get(cve, ()) if newest[cve] is line else ())}, key=debian.order))
             key = (says(line), versions)
             if key not in place:
                 place[key] = {**line, "versions": list(versions), "ids": []}
@@ -264,7 +274,7 @@ def sentence(build: str, carried: int, waits: int) -> str:
 
 
 def line_of(build: str, lines: list[dict[str, Any]], statements: dict[str, Statement]) -> str:
-    there = sum(build in line["versions"] and is_open(statements.get(cve), build) for cve, line in answers_of(lines, debian.PACKAGE).items())
+    there = len({cve for line in _answers(lines, debian.PACKAGE) if build in line["versions"] for cve in line["ids"] if is_open(statements.get(cve), build)})
     return sentence(build, there, len(waiting(lines, statements, build)))
 
 

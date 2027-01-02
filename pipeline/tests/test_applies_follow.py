@@ -141,6 +141,24 @@ def test_the_next_one_changes_the_flaw(site, tmp_path):
     assert versions_of(third.lines)["2099-0002"] == [OLD, NEW, NEWER]
 
 
+def test_a_flaw_that_takes_something_else_in_a_later_build(site, tmp_path, monkeypatch):
+    """It has a line for each. What is carried on is the newest one, and the older one stays with its own build."""
+    monkeypatch.setitem(GATES["gates"], "the-second-gate", GATES["gates"]["the-gate"])
+    offer(site, [OLD, NEW, NEWER])
+    second = condition("the-second-gate", proven=PROOF, fact={"fact": "sysctl", "key": "kernel.gate"})
+    file = lines([*CONDITIONS[:1], second, *CONDITIONS[1:]], [flaws(["2099-0001"], ["the-gate"], versions=[OLD, NEW]), flaws(["2099-0002"], ["the-gate"], versions=[OLD]), flaws(["2099-0002"], ["the-second-gate"], versions=[NEW]), *FILE[4:]], "2026-12-20T00:00:00Z")
+    assert rules.errors(file) == []
+    result, said = follow(site, tmp_path, now=file)
+    assert rules.errors(result.lines) == []
+    assert [(line["versions"], line["all"]) for line in result.lines[4:] if "2099-0002" in line["ids"]] == [([OLD], ["the-gate"]), ([NEW, NEWER], ["the-second-gate"])]
+    assert carry.known_of(result.lines, "linux") == {OLD, NEW, NEWER}
+    assert carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers carried" and carry.line_of(NEWER, result.lines, said) == f"{NEWER}: 1 of 2 answers carried, 1 waits for a reader"
+    # Nothing of the old line comes back with what an earlier run has carried.
+    earlier, _ = follow(site, tmp_path, now=lines(file[1:4], [flaws(["2099-0001", "2099-0002"], ["the-gate"], versions=[OLD]), flaws(["2099-0003"], ["the-second-gate"], versions=[OLD]), *FILE[4:]]))
+    again, _ = follow(site, tmp_path, now=file, before=earlier.lines)
+    assert [line["versions"] for line in again.lines[4:] if "2099-0002" in line["ids"]] == [[OLD], [NEW, NEWER]]
+
+
 def test_a_build_that_is_gone_from_the_lists(site, tmp_path):
     offer(site, [NEW])  # the archive still has the files of the one that was read
     result, _ = follow(site, tmp_path)

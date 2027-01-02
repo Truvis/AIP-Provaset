@@ -18,6 +18,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"iter"
 	"regexp"
 	"slices"
 	"strings"
@@ -193,7 +194,7 @@ type File struct {
 	Architectures   []string
 	Conditions      map[string]*Condition
 	lines           []Flaws
-	byID            map[string]map[cve.ID]int32 // package, flaw, line
+	byID            map[string]map[cve.ID][]int32 // package, flaw, its lines: one for every version that takes something else
 }
 
 type header struct {
@@ -242,7 +243,7 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 	if n := bytes.Count(rest, []byte{'\n'}); n != entry.Records || n <= h.Conditions {
 		return nil, fmt.Errorf("the file has %d lines after the header, the index says %d and %d of them are conditions", n, entry.Records, h.Conditions)
 	}
-	f := &File{Distro: h.Distro, Release: h.Release, Architectures: h.Architectures, Conditions: make(map[string]*Condition, h.Conditions), byID: map[string]map[cve.ID]int32{}}
+	f := &File{Distro: h.Distro, Release: h.Release, Architectures: h.Architectures, Conditions: make(map[string]*Condition, h.Conditions), byID: map[string]map[cve.ID][]int32{}}
 	used, last := map[string]bool{}, ""
 	for number := 2; len(rest) > 0; number++ {
 		var text []byte
@@ -456,7 +457,7 @@ func (f *File) flaws(text []byte, used map[string]bool) error {
 	}
 	ids := f.byID[l.Package]
 	if ids == nil {
-		ids = map[cve.ID]int32{}
+		ids = map[cve.ID][]int32{}
 		f.byID[l.Package] = ids
 	}
 	at := int32(len(f.lines))
@@ -465,27 +466,57 @@ func (f *File) flaws(text []byte, used map[string]bool) error {
 		if err != nil {
 			return fmt.Errorf("%q: %w", clip(s), err)
 		}
-		if _, twice := ids[id]; twice {
-			return fmt.Errorf("%s stands twice for %s", id, clip(l.Package))
+		// A flaw can take something else in another version. Two lines about the same version would
+		// be two answers.
+		for _, other := range ids[id] {
+			if other == at || slices.ContainsFunc(l.Versions, func(v string) bool { return slices.Contains(f.lines[other].Versions, v) }) {
+				return fmt.Errorf("%s stands twice for %s", id, clip(l.Package))
+			}
 		}
-		ids[id] = at
+		ids[id] = append(ids[id], at)
 	}
 	l.IDs = nil // the index has them
 	f.lines = append(f.lines, l)
 	return nil
 }
 
-// Of returns what a flaw of a source package takes. ok is false when nobody has read it.
-func (f *File) Of(pkg, id string) (l *Flaws, ok bool) {
-	c, valid := cve.ParseCVE(id)
-	if f == nil || !valid {
-		return nil, false
+// Of returns what a flaw of a source package takes in one version: the line that has the
+// version, and else the last one, which is the newest. ok is false when nobody has read it.
+func (f *File) Of(pkg, id, version string) (l *Flaws, ok bool) {
+	for l = range f.linesOf(pkg, id) {
+		if slices.Contains(l.Versions, version) {
+			return l, true
+		}
 	}
-	at, ok := f.byID[pkg][c]
-	if !ok {
-		return nil, false
+	return l, l != nil
+}
+
+// linesOf are the lines about a flaw of a source package, in the order of the file.
+func (f *File) linesOf(pkg, id string) iter.Seq[*Flaws] {
+	return func(yield func(*Flaws) bool) {
+		c, valid := cve.ParseCVE(id)
+		if f == nil || !valid {
+			return
+		}
+		for _, at := range f.byID[pkg][c] {
+			if !yield(&f.lines[at]) {
+				return
+			}
+		}
 	}
-	return &f.lines[at], true
+}
+
+// takes are the groups of conditions of a flaw in every version that was read.
+func (f *File) takes(pkg, id string) iter.Seq[[]string] {
+	return func(yield func([]string) bool) {
+		for l := range f.linesOf(pkg, id) {
+			for _, names := range l.All {
+				if !yield(names) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // SettingsOf are the settings of a server that the conditions of the file ask for, so that

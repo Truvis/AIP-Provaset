@@ -81,6 +81,19 @@ def test_rules_refuse(where, change, why):
     assert rules.errors(GOOD) == []
 
 
+def test_a_flaw_can_take_something_else_in_a_later_version():
+    """One line for each, each about its own versions, and the newest one last: the scanner names that one where nobody has read a version."""
+    def file(*more):
+        return [*GOOD, *(flaws(["2099-0001"], ["bbb"], versions=v) for v in more)]
+
+    assert rules.errors(file(["6.12.123-1", "6.12.124-1"])) == [] and rules.errors(file(["6.12.123-1"], ["6.12.124-1"])) == []
+    for versions in (["6.12.122-1"], ["6.12.122-1", "6.12.124-1"]):
+        assert any("stands twice" in e for e in rules.errors(file(versions)))
+    assert any("read for a newer version" in e for e in rules.errors(file(["6.12.99-1"])))
+    takes = write.read(b"".join(files.dump(line) + b"\n" for line in file(["6.12.123-1"])), "a file").takes
+    assert json.loads(takes["linux", "2099-0001"]) == [[["6.12.122-1"], ["aaa"], True], [["6.12.123-1"], ["bbb"], True]] and len(takes) == 3
+
+
 def test_a_person_has_no_fact_and_no_proof():
     person = {k: v for k, v in condition("ppp", shape="person", word="only_if").items() if k not in ("fact", "open", "shut", "shown")}
     good = lines([person], [flaws(["2099-0001"], ["ppp"])])
@@ -206,6 +219,8 @@ def test_the_doors_of_real_tests_are_known_to_the_conditions():
     for test in tests.values():
         for flaw in test["flaws"]:
             for takes in flaws.get(flaw["id"], []):
+                if takes == {"kernel-source-has-the-code"}:  # a later build that has the repair: nothing there can answer
+                    continue
                 assert any(test["door"] in conditions[name] for name in takes), f"{test['id']} tries a door for {flaw['id']} that none of its conditions names"
     for name, doors in conditions.items():
         for door in doors - {name}:

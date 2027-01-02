@@ -216,13 +216,36 @@ func (j *Judge) closed(p model.Part) model.Use {
 func (j *Judge) source(id, source, binary string) model.Use {
 	fact, installed := j.facts.Pkg[binary]
 	if installed && kernels.IsSource(ecosystem(fact.Manager), source) && kernels.IsImage(ecosystem(fact.Manager), binary) {
-		return j.ofKernel(id, binary)
+		u := j.ofKernel(id, binary)
+		// The files with the flaw are in no kernel. A program that was built from the same source
+		// can have them, such as perf, and then the question is what the machine does with that one.
+		if u.How == model.HowNoKernel {
+			if tools := j.tools(); len(tools) > 0 {
+				if t := j.packages(source, tools); t.State.Rank() > u.State.Rank() {
+					return t
+				}
+			}
+		}
+		return u
 	}
 	names := j.bySource[source]
 	if len(names) == 0 && installed {
 		names = []string{binary}
 	}
 	return j.packages(source, names)
+}
+
+// tools are the installed packages with a program from the source of a kernel.
+func (j *Judge) tools() (names []string) {
+	for source, all := range j.bySource {
+		for _, name := range all {
+			if eco := ecosystem(j.facts.Pkg[name].Manager); kernels.IsSource(eco, source) && kernels.IsTool(eco, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func ecosystem(manager string) model.Ecosystem {
