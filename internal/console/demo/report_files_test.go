@@ -74,6 +74,16 @@ func TestReportFiles(t *testing.T) {
 					if err != nil {
 						t.Fatalf("%s %s: %v", typ, f, err)
 					}
+					switch body := string(file.Contents); f {
+					case core.FormatHTML:
+						if strings.Contains(body, "<script") || strings.Contains(body, "onerror=alert(1)>") {
+							t.Errorf("%s: a name is markup in the HTML", typ)
+						}
+					case core.FormatText:
+						if strings.ContainsAny(body, "\x1b\u202e\x00") {
+							t.Errorf("%s: a name has a control sign in the text", typ)
+						}
+					}
 					if len(file.Contents) == 0 || outline.Answer == "" {
 						t.Errorf("%s %s has %d bytes and says %q", typ, f, len(file.Contents), outline.Answer)
 					}

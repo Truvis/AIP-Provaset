@@ -1,0 +1,456 @@
+package report
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/csv"
+	"io"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"provaset/internal/console/core"
+	"provaset/internal/console/report/frozen"
+	"provaset/internal/console/report/page"
+	"provaset/internal/model"
+)
+
+// The reports that count things to fix: their numbers, what they say about machines that
+// nobody has scanned, and hostile text in every kind of file.
+
+// whole is a definition of a type with everything that it can have.
+func whole(typ core.ReportType, b *bench) core.ReportDefinition {
+	def := core.ReportDefinition{Type: typ, Title: core.ReportTypeLabel(typ), Period: core.DefaultPeriod(typ)}
+	for _, x := range core.ReportSections(typ) {
+		def.Sections = append(def.Sections, x.Name)
+	}
+	if typ == core.ReportMachine {
+		def.Scope.Machines = []string{b.machines[0].ID}
+	}
+	return def
+}
+
+// csvFiles reads a CSV, alone or several in an archive.
+func csvFiles(t *testing.T, data []byte) map[string][][]string {
+	t.Helper()
+	out := map[string][][]string{}
+	read := func(name string, data []byte) {
+		r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
+		rows, err := r.ReadAll()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		out[name] = rows
+	}
+	if !bytes.HasPrefix(data, []byte("PK")) {
+		read("", data)
+		return out
+	}
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		part, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read(f.Name, part)
+	}
+	return out
+}
+
+// TestWorkNumbers: every number of a report comes from the same rows, in every kind of file.
+func TestWorkNumbers(t *testing.T) {
+	b := newBench(t, estate{machines: 30, days: 60, feed: 4})
+	r := b.make(t, whole(core.ReportManagement, b))
+	list := b.make(t, whole(core.ReportLists, b))
+	w, short := b.document(t, list).Work, b.document(t, r).Work
+	if short.Numbers != w.Numbers || short.ByAnswer != w.ByAnswer || short.Total != w.Total || len(short.Rows) != 5 {
+		t.Errorf("two reports have two sets of numbers: %+v and %+v", short.Numbers, w.Numbers)
+	}
+	if w.Numbers.ToFix == 0 || w.Total != w.Numbers.ToFix || len(w.Rows) != w.Total {
+		t.Fatalf("%d to fix, %d in all and %d rows", w.Numbers.ToFix, w.Total, len(w.Rows))
+	}
+	late, attacked, answers, levels := 0, 0, core.AnswerCounts{}, core.SeverityCounts{}
+	for _, x := range w.Rows {
+		if !x.DueAt.IsZero() && x.DueAt.Before(b.clock) {
+			late++
+		}
+		if x.Attacked {
+			attacked++
+		}
+		answers.Add(x.Answer, 1)
+		levels.Add(x.Severity)
+	}
+	if late != w.Numbers.Late || attacked != w.Numbers.Attacked || answers != w.ByAnswer || levels != w.Numbers.Severities {
+		t.Errorf("the rows have %d late, %d used in attacks, %v and %v; the numbers say %+v and %+v", late, attacked, answers, levels, w.Numbers, w.ByAnswer)
+	}
+	things := 0
+	for _, x := range short.People {
+		things += x.Things
+	}
+	if things != w.Total {
+		t.Errorf("the people have %d of %d", things, w.Total)
+	}
+	// Each machine stands in one group (MUST-HOLD 23).
+	if n := w.Scanned + w.NotScanned + w.NotCompared + w.Paused; n != len(w.Machines) || n != 30 {
+		t.Errorf("%d machines in the groups, %d in all", n, len(w.Machines))
+	}
+	// The lists have the same rows, and the head of each file the same number.
+	if rows := csvFiles(t, b.download(t, list, core.FormatCSV))["vulnerabilities.csv"]; len(rows) != w.Total+1 {
+		t.Errorf("the CSV has %d rows, want %d", len(rows)-1, w.Total)
+	}
+	if rows := workbook(t, b.download(t, list, core.FormatXLSX))["Vulnerabilities"]; len(rows) != w.Total+1 {
+		t.Errorf("the workbook has %d rows, want %d", len(rows)-1, w.Total)
+	}
+	says := strconv.Itoa(w.Total)
+	for _, f := range []core.ReportFormat{core.FormatText, core.FormatHTML, core.FormatMarkdown} {
+		if !strings.Contains(string(b.download(t, r, f)), says) {
+			t.Errorf("%s does not say %s", f, says)
+		}
+	}
+	if text := pdfText(t, b.download(t, r, core.FormatPDF)); text != "" && !strings.Contains(squeeze(text), squeeze(r.Outline.Answer)) {
+		t.Errorf("the PDF does not open with %q", r.Outline.Answer)
+	}
+	if r.Outline.Open != w.Total || r.Outline.Checked != w.Scanned || r.Outline.Machines != len(w.Machines) {
+		t.Errorf("the outline says %+v", r.Outline)
+	}
+}
+
+// TestShowIsTheFile: the preview has the pages of the PDF, with the same words.
+func TestShowIsTheFile(t *testing.T) {
+	b := newBench(t, estate{machines: 12, days: 40, feed: 1})
+	for _, typ := range core.ReportKinds() {
+		def := whole(typ, b)
+		def.Formats = []core.ReportFormat{core.FormatPDF}
+		shown, err := b.svc.Show(ctx, operator, def, core.FormatPDF)
+		if err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+		r := b.make(t, def)
+		if !shown.About && shown.Pages != r.Outline.Pages {
+			t.Errorf("%s: the preview has %d pages, the file %d", typ, shown.Pages, r.Outline.Pages)
+		}
+		if shown.Says != r.Outline.Answer {
+			t.Errorf("%s: the preview says %q, the file %q", typ, shown.Says, r.Outline.Answer)
+		}
+		text := squeeze(pdfText(t, b.download(t, r, core.FormatPDF)))
+		if text == "" {
+			continue // no program here reads a PDF
+		}
+		for _, x := range shown.Sheets[0].Texts {
+			if s := squeeze(x.Text); len(s) > 6 && !strings.Contains(text, s) && !strings.Contains(x.Text, "R-") {
+				t.Errorf("%s: %q is in the preview and not in the file", typ, x.Text)
+			}
+		}
+		made, err := b.svc.ShowMade(ctx, as(core.RoleViewer), r.ID)
+		if err != nil || len(made.Sheets) == 0 || made.Says != shown.Says {
+			t.Errorf("%s: a report that was made shows %q, %v", typ, made.Says, err)
+		}
+	}
+	if _, err := b.svc.Show(ctx, as(core.RoleViewer), whole(core.ReportWork, b), core.FormatPDF); core.AsError(err).Code != core.CodeForbidden {
+		t.Errorf("a viewer makes a preview: %v", err)
+	}
+}
+
+// drawnOf are the pages of a document that a test has written.
+func drawnOf(t *testing.T, typ core.ReportType, w *frozen.Work, change func(d *frozen.Document)) *page.Page {
+	t.Helper()
+	d := &frozen.Document{Format: frozen.Format, ID: core.NewID(), Type: typ, Title: core.ReportTypeLabel(typ), AsOf: sampleNow, Zone: "UTC", Sections: core.ReportUsual(typ), MachineList: []frozen.Machine{}, Work: w}
+	d.Content.Known, d.Content.Version = true, 42
+	for i := range w.Machines {
+		w.Machines[i].Machine = i
+		d.MachineList = append(d.MachineList, frozen.Machine{ID: core.NewID(), Name: "host-" + strconv.Itoa(i), Owner: "Web"})
+	}
+	if change != nil {
+		change(d)
+	}
+	p, err := page.Build(d, core.MaxReportRows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestWorkDates: one date kept, three that are over and still open: a quarter was kept
+// (MUST-HOLD 10).
+func TestWorkDates(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow, Quarters: []frozen.WorkQuarter{{Name: "2026-Q4", From: sampleNow.AddDate(0, -2, 0), To: sampleNow.AddDate(0, 0, 7), Met: 1, Passed: 3}}}
+	p := drawnOf(t, core.ReportManagement, w, func(d *frozen.Document) { d.Sections = append(d.Sections, core.PartDates) })
+	if s := allText(t, p); !strings.Contains(s, "25%") || strings.Contains(s, "100%") {
+		t.Errorf("the dates kept: %s", s)
+	}
+	w.Quarters, w.NoDates = nil, true
+	p = drawnOf(t, core.ReportManagement, w, func(d *frozen.Document) { d.Sections = append(d.Sections, core.PartDates) })
+	if s := allText(t, p); !strings.Contains(s, "No due dates are set") || strings.Contains(s, "0 late") || strings.Contains(s, "0%") {
+		t.Errorf("without due dates: %s", s)
+	}
+}
+
+// TestWorkWithoutAttackData: when nobody knows what attackers use, no number says zero
+// (MUST-HOLD 4).
+func TestWorkWithoutAttackData(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow, Total: 1}
+	w.Numbers.ToFix, w.Numbers.Severities.High = 1, 1
+	w.Rows = []core.VulnRow{{Vulnerability: core.Vulnerability{Title: "OpenSSH is out of date", Severity: model.LevelHigh, Answer: core.AnswerYes, Machines: 1}}}
+	s := allText(t, drawnOf(t, core.ReportManagement, w, func(d *frozen.Document) { d.Content.AttacksMissing = "not_published" }))
+	if !strings.Contains(s, "attack") || regexp.MustCompile(`(?i)(none|no one|0 of 1|not one) (is|are)? ?used in attacks`).MatchString(s) {
+		t.Errorf("without attack data: %s", s)
+	}
+	if known := allText(t, drawnOf(t, core.ReportManagement, w, nil)); known == s {
+		t.Error("with attack data it says the same")
+	}
+}
+
+// TestWorkNotScanned: a machine that nobody has read is named, in every type, and never looks
+// clean (MUST-HOLD 16).
+func TestWorkNotScanned(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkNotScanned, Trouble: core.TroubleLogin}}, NotScanned: 1}
+	for _, typ := range core.ReportKinds() {
+		s := allText(t, drawnOf(t, typ, w, nil))
+		if !strings.Contains(s, "host-0") || !regexp.MustCompile(`(?i)not scanned|no scan|not read`).MatchString(s) || regexp.MustCompile(`(?i)nothing to fix|nothing is open|nothing was fixed`).MatchString(s) {
+			t.Errorf("%s: %s", typ, s)
+		}
+	}
+	w = &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}, {State: frozen.WorkPaused}, {State: frozen.WorkNotCompared}}, Scanned: 1, Paused: 1, NotCompared: 1, LastScanAt: sampleNow}
+	s := allText(t, drawnOf(t, core.ReportManagement, w, nil))
+	for _, want := range []string{"host-1", "host-2", "aused", "1 of 3"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%q is not in %s", want, s)
+		}
+	}
+}
+
+// TestWorkKeepsTheRating: an answer never lowers what something was rated, and each of the five
+// answers has its reason.
+func TestWorkKeepsTheRating(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow}
+	for i, a := range core.Answers() {
+		w.Rows = append(w.Rows, core.VulnRow{Vulnerability: core.Vulnerability{Title: "Thing " + strconv.Itoa(i), Severity: model.LevelCritical, Answer: a, Machines: 1}, Why: "Reason " + strconv.Itoa(i)})
+		w.ByAnswer.Add(a, 1)
+	}
+	w.Total = len(w.Rows)
+	w.Numbers.ToFix, w.Numbers.Severities.Critical = w.Total, w.Total
+	p := drawnOf(t, core.ReportLists, w, func(d *frozen.Document) { d.Sections = []string{core.PartOpen} })
+	n := 0
+	for _, s := range p.Sections {
+		for _, x := range s.Blocks {
+			if table, ok := x.(*page.Table); ok {
+				for _, r := range table.Rows {
+					row := ""
+					for _, c := range r.Cells {
+						row += page.CellText(c, " ") + "|"
+					}
+					if !strings.HasPrefix(row, "Critical|") || !strings.Contains(row, core.Answers()[n].Word()) || !strings.Contains(row, "Reason "+strconv.Itoa(n)) {
+						t.Errorf("the row of %s: %s", core.Answers()[n], row)
+					}
+					n++
+				}
+			}
+		}
+	}
+	if n != 5 {
+		t.Errorf("%d rows", n)
+	}
+}
+
+// TestWorkCut: a list that is cut says how long it is.
+func TestWorkCut(t *testing.T) {
+	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow, Total: core.MaxReportRows + 700}
+	w.Numbers.ToFix, w.Numbers.Severities.Low = w.Total, w.Total
+	for range w.Total {
+		w.Rows = append(w.Rows, core.VulnRow{Vulnerability: core.Vulnerability{Title: "A thing", Severity: model.LevelLow, Answer: core.AnswerYes, Machines: 1}})
+	}
+	p := drawnOf(t, core.ReportLists, w, func(d *frozen.Document) { d.Sections = []string{core.PartOpen} })
+	if s := allText(t, p); !regexp.MustCompile(`[\d,]+ of 20,700 are shown|[\d,]+ of [\d,]+ are shown`).MatchString(s) {
+		t.Errorf("the cut list does not name its total: %.300s", s)
+	}
+	if p.TotalRows != w.Total || p.Rows >= w.Total {
+		t.Errorf("%d of %d rows", p.Rows, p.TotalRows)
+	}
+}
+
+// TestWorkFixed: what was closed stands with the version that a scan has read, and what came
+// back stands beside it (MUST-HOLD 24.7).
+func TestWorkFixed(t *testing.T) {
+	b := newBench(t, estate{machines: 30, days: 80, feed: 3})
+	def := whole(core.ReportProof, b)
+	def.Period = core.ReportPeriod{Kind: core.PeriodDays, Days: 60}
+	doc := b.document(t, b.make(t, def))
+	w := doc.Work
+	if len(w.Fixed) == 0 {
+		t.Fatal("nothing was fixed in the sample")
+	}
+	for _, x := range w.Fixed {
+		if len(x.On) == 0 {
+			t.Errorf("%s was fixed on no machine", x.Title)
+		}
+		for _, m := range x.On {
+			if m.At.Before(doc.Period.From) || m.At.After(doc.Period.To) {
+				t.Errorf("%s was fixed on %s, outside of %s to %s", x.Title, m.At, doc.Period.From, doc.Period.To)
+			}
+		}
+	}
+	p, err := page.Build(doc, core.MaxReportRows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := allText(t, p)
+	if !strings.Contains(s, "were fixed") && !strings.Contains(s, "was fixed") || !strings.Contains(s, " has ") {
+		t.Errorf("the proof: %.400s", s)
+	}
+	if n := len(w.Back); n > 0 && strings.Contains(s, "Nothing came back") {
+		t.Errorf("%d came back and the report says nothing did", n)
+	}
+}
+
+// TestWorkWithHostileText: a name of a machine is text in every kind of file. It is no
+// formula, no markup, no link and no control sign.
+func TestWorkWithHostileText(t *testing.T) {
+	b := hostileBench(t)
+	for _, x := range strings.Fields("details summary caption header footer code i colgroup col") { // of the template plain.html
+		ownTags[x] = true
+	}
+	brand, err := b.svc.SaveBrand(ctx, operator, core.BrandInput{Brand: core.Brand{Name: `<script>1</script>`, PreparedBy: `"><img src=x>`, Contact: `</style>`, Footer: "=1+1", Accent: "#0a6b80"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range core.ReportKinds() { // the two about one thing are in internal/console/demo
+		def := whole(typ, b)
+		def.Title, def.BrandID, def.Formats = `=1+1 <script>alert(1)</script>`, brand.ID, core.ReportFormats(typ)
+		r := b.make(t, def)
+		html := string(b.download(t, r, core.FormatHTML))
+		for _, m := range openTag.FindAllStringSubmatch(html, -1) {
+			if !ownTags[strings.ToLower(m[2])] {
+				t.Errorf("%s: the HTML has a tag <%s that the template does not write", typ, m[2])
+			}
+		}
+		for _, bad := range []string{"<script", "onerror=alert(1)>", "href=\"javascript", "\u202e", "\u200b", "\x00", "scanaccount", "secretlogin", "</style><", "http-equiv=\"refresh"} {
+			if strings.Contains(html, bad) {
+				t.Errorf("%s: the HTML has %q", typ, bad)
+			}
+		}
+		for name, rows := range csvFiles(t, b.download(t, r, core.FormatCSV)) {
+			for _, row := range rows {
+				for _, c := range row {
+					if c == "" {
+						continue
+					}
+					if _, err := strconv.ParseFloat(c, 64); err != nil && strings.ContainsRune("=+-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20", []rune(c)[0]) {
+						t.Errorf("%s %s: a cell begins like a formula: %q", typ, name, c)
+					}
+					if strings.ContainsAny(c, "\r\x00\u202e") || strings.Contains(c, "scanaccount") || strings.Contains(c, "secretlogin") {
+						t.Errorf("%s %s: a cell has %q", typ, name, c)
+					}
+				}
+			}
+		}
+		workbook(t, b.download(t, r, core.FormatXLSX)) // reads every sheet, and fails on a formula
+		for _, f := range []core.ReportFormat{core.FormatDOCX, core.FormatPPTX} {
+			o := readOffice(t, b.download(t, r, f)) // every part is XML, and every link leads into the file
+			if text := o.text(); strings.Contains(text, "scanaccount") || strings.ContainsAny(text, "\u202e\x00") {
+				t.Errorf("%s: the %s has an account or a hidden sign", typ, f)
+			}
+		}
+		if text := string(b.download(t, r, core.FormatText)); strings.ContainsAny(text, "\x1b\x00\u202e\u200b\x07") || strings.Contains(text, "scanaccount") || strings.Contains(text, "secretlogin") {
+			t.Errorf("%s: the text has a control sign or an account", typ)
+		}
+		checkMarkdown(t, string(b.download(t, r, core.FormatMarkdown)))
+		if text := pdfText(t, b.download(t, r, core.FormatPDF)); strings.Contains(text, "scanaccount") || strings.Contains(text, "secretlogin") {
+			t.Errorf("%s: the PDF names an account", typ)
+		}
+		if shown, err := b.svc.Show(ctx, operator, def, core.FormatPDF); err != nil || len(shown.Sheets) == 0 {
+			t.Errorf("%s has no preview: %v", typ, err)
+		} else {
+			for _, x := range shown.Sheets[0].Texts {
+				if strings.ContainsAny(x.Text, "\u202e\u200b\x00\u00a0") {
+					t.Errorf("%s: the preview has %q", typ, x.Text)
+				}
+			}
+		}
+	}
+}
+
+// TestOldPlansMakeTheNewKinds: a plan of version 1 makes the report of today, and one that
+// hands rows to a program stays as it was.
+func TestOldPlansMakeTheNewKinds(t *testing.T) {
+	b := newBench(t, estate{machines: 6, days: 20})
+	save := func(name string, def core.ReportDefinition) core.ReportPlan {
+		t.Helper()
+		def.Title = name
+		x, err := b.svc.SavePlan(ctx, operator, core.ReportPlan{Name: name, Definition: def, Destinations: []string{}, Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	for _, x := range []struct {
+		name string
+		def  core.ReportDefinition
+		want core.ReportType
+		part string
+	}{
+		{"Board", core.ReportDefinition{Type: core.ReportExecutive, Formats: []core.ReportFormat{core.FormatPDF}, Period: core.DefaultPeriod(core.ReportExecutive), Sections: []string{"answer", "trend"}}, core.ReportManagement, core.PartTrend},
+		{"Fixes", core.ReportDefinition{Type: core.ReportRemediation, Formats: []core.ReportFormat{core.FormatPDF, core.FormatXLSX}}, core.ReportWork, core.PartTasks},
+		{"Closed", core.ReportDefinition{Type: core.ReportClosed, Formats: []core.ReportFormat{core.FormatPDF}, Period: core.ReportPeriod{Kind: core.PeriodPreviousMonth}}, core.ReportProof, ""},
+		{"Rows", core.ReportDefinition{Type: core.ReportTechnical, Formats: []core.ReportFormat{core.FormatJSON}}, core.ReportTechnical, ""},
+		{"Changes", core.ReportDefinition{Type: core.ReportChanges, Formats: []core.ReportFormat{core.FormatPDF}, Period: core.DefaultPeriod(core.ReportChanges)}, core.ReportChanges, ""},
+	} {
+		made, err := b.svc.RunPlan(ctx, operator, save(x.name, x.def).ID)
+		if err != nil || len(made) != 1 {
+			t.Fatalf("%s: %v", x.name, err)
+		}
+		d := made[0].Definition
+		if d.Type != x.want || d.Title != x.name || x.part != "" && len(d.Sections) > 0 && !slices.Contains(d.Sections, x.part) || d.Period != x.def.Period && x.want != core.ReportManagement {
+			t.Errorf("%s makes %+v", x.name, d)
+		}
+		b.svc.step(ctx)
+		if r := b.report(t, made[0].ID); r.State != core.ReportReady {
+			t.Errorf("%s is %s: %s", x.name, r.State, r.Error)
+		}
+	}
+}
+
+// TestMarkAndKeep: what an admin decided holds for the next report, and a mark of its own
+// stays.
+func TestMarkAndKeep(t *testing.T) {
+	b := newBench(t, estate{machines: 3, days: 10})
+	def := whole(core.ReportManagement, b)
+	def.Formats = []core.ReportFormat{core.FormatText}
+	has := func(r core.Report, want string) {
+		t.Helper()
+		if s := string(b.download(t, r, core.FormatText)); !strings.Contains(s, want) {
+			t.Errorf("the foot of the report has not %q:\n%s", want, s[max(0, len(s)-300):])
+		}
+	}
+	r := b.make(t, def)
+	has(r, "Internal. ")
+	if d := r.ExpiresAt.Sub(r.CreatedAt); d != 400*day {
+		t.Errorf("it stays %v", d)
+	}
+	if err := b.svc.SaveSettings(ctx, as(core.RoleAdmin), core.ReportSettings{Mark: core.StampConfidential, KeepDays: 730}); err != nil {
+		t.Fatal(err)
+	}
+	r = b.make(t, def)
+	has(r, "Confidential. ")
+	if d := r.ExpiresAt.Sub(r.CreatedAt); d != 730*day {
+		t.Errorf("it stays %v", d)
+	}
+	def.Handling = "TLP:AMBER"
+	has(b.make(t, def), "TLP:AMBER")
+	for _, in := range []core.ReportSettings{{Mark: "Secret"}, {KeepDays: 5}} {
+		if err := b.svc.SaveSettings(ctx, as(core.RoleAdmin), in); core.AsError(err).Code != core.CodeInvalid {
+			t.Errorf("%+v is stored: %v", in, err)
+		}
+	}
+	if err := b.svc.SaveSettings(ctx, operator, core.ReportSettings{}); core.AsError(err).Code != core.CodeForbidden {
+		t.Errorf("an operator decides: %v", err)
+	}
+}
