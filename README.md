@@ -9,7 +9,7 @@ A vulnerability scanner for your own machines, in one container with a web conso
 </picture>
 </a>
 
-Sample data, as in all pictures. Click one to see it large. This is a prototype: read [what is not ready](#what-is-not-ready) before you rely on a result.
+Sample machines, as in all pictures. Click one to see it large. This is a prototype: read [what is not ready](#what-is-not-ready) before you rely on a result.
 
 ## Deploy it
 
@@ -65,7 +65,7 @@ Compare its host key: run the next line there too, and paste the answer. Provase
 </picture>
 </a>
 
-**7. Scan it.** Wait until the terminal says `PART ONE IS DONE`. Press **Update now** under Settings, Detection content. Then open the machine under Machines and press **Scan now**. It takes some seconds.
+**7. Scan it.** Wait until the terminal says `PART ONE IS DONE`, or until the run for Debian alone has ended. Press **Update now** under Settings, Detection content. Then open the machine under Machines and press **Scan now**. It takes some seconds.
 
 <a href="docs/images/first-result-light.webp">
 <picture>
@@ -74,7 +74,7 @@ Compare its host key: run the next line there too, and paste the answer. Provase
 </picture>
 </a>
 
-These numbers are those of a real Debian 13 with the kernel 6.12.122-1, the one build whose flaws were read. With another kernel most of its flaws are "Not checked" ([why](#what-is-not-ready)).
+The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1, the one build whose flaws were read. With another kernel most of its flaws are "Not checked" ([why](#what-is-not-ready)).
 
 **8. Make a report:** Reports, **Make PDF**, then the button with PDF at the top right. There are five kinds, once or regularly, also as Word, Excel, CSV or text.
 
@@ -93,7 +93,7 @@ These numbers are those of a real Debian 13 with the kernel 6.12.122-1, the one 
 | Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |
 | Close the port | `scripts/start-console.sh --close`. It shows the way through SSH |
 | It does not work | `scripts/check-machine.sh`, and [what to do](docs/CONSOLE_GUIDE.md#16-when-something-goes-wrong) |
-| Remove Provaset | [Five commands](docs/VM_TESTING.md#7-taking-everything-away) |
+| Remove Provaset | [The commands](docs/VM_TESTING.md#7-taking-everything-away) |
 
 Never open the console to the internet: it holds the keys to your machines. Everything after this is in the [guide](docs/CONSOLE_GUIDE.md).
 
