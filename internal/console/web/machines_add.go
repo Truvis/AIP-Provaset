@@ -783,7 +783,7 @@ func noAnswer(host, port, message string, sources []string, windows bool) *addPr
 	case strings.Contains(message, "network") && strings.Contains(message, "allow"): // the console may not go there
 		return &addProblem{Lead: "Provaset may not connect to " + host, Text: core.Visible(message, 300), Address: true}
 	case strings.Contains(message, "refused"):
-		x.Lead, x.Text, x.Say = "Port "+port+" is closed at "+host, "", "Somebody answers there, and no SSH server does. This shows on the machine whether sshd runs, and at which port:"
+		x.Lead, x.Text, x.Say = "Port "+port+" is closed at "+host, "", "Somebody answers there, and no SSH server does. "+runs
 	}
 	if len(sources) > 0 {
 		x.Folds = append(x.Folds, addFold{Head: "A firewall stands between them", Say: "Let " + core.Visible(joinWords(sources), 200) + " through to port " + port + "."})

@@ -49,7 +49,9 @@
         "proof_sha256",
         "attacks_sha256",
         "detection_sha256",
-        "rows_sha256"
+        "rows_sha256",
+        "engine",
+        "code_sha256"
       ],
       "properties": {
         "claims_sha256": {
@@ -72,6 +74,16 @@
         },
         "rows_sha256": {
           "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The scanner that answered: its version and the hash of its file."
+        },
+        "code_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "The engine that made all of this: the hash over its code, its shapes, its schemas and the recipes of the lab."
         }
       }
     },
@@ -130,7 +142,12 @@
               "mutations_noticed",
               "no_finding_elsewhere",
               "no_secret",
-              "nothing_left_the_lab"
+              "nothing_left_the_lab",
+              "form_from_readings",
+              "every_condition_read",
+              "default_as_shown",
+              "open_called_open",
+              "shut_machine_asked"
             ]
           },
           "passed": {
@@ -145,8 +162,8 @@
           }
         }
       },
-      "minItems": 14,
-      "maxItems": 14
+      "minItems": 19,
+      "maxItems": 19
     },
     "states": {
       "type": "object",
@@ -158,6 +175,8 @@
         "wrong_safe",
         "known_limit",
         "wrong_alarm",
+        "too_weak",
+        "not_known",
         "not_run"
       ],
       "properties": {
@@ -182,6 +201,14 @@
           "minimum": 0
         },
         "wrong_alarm": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "too_weak": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_known": {
           "type": "integer",
           "minimum": 0
         },
@@ -201,6 +228,8 @@
         "wrong_safe",
         "known_limit",
         "wrong_alarm",
+        "too_weak",
+        "not_known",
         "not_run"
       ],
       "properties": {
@@ -225,6 +254,14 @@
           "minimum": 0
         },
         "wrong_alarm": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "too_weak": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_known": {
           "type": "integer",
           "minimum": 0
         },

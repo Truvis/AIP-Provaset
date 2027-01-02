@@ -45,6 +45,8 @@ type VulnService struct {
 // VulnContent is what the service asks the content.
 type VulnContent interface {
 	ActiveDetection(id string) *model.Detection
+	// Automatic reports whether an active detection is one that no person has read.
+	Automatic(id string) bool
 	AttackSources() ([]model.AttackSource, string)
 }
 
@@ -65,6 +67,38 @@ type thing struct {
 	kinds         map[FixKind]bool
 	past          []TaskRef // the work that ended with a proof
 	hosts         int       // machines that have something of it, also those that only wait for the maker
+	later         []string  // the versions behind Beyond
+	// says counts the open findings by answer, rates those whose answer counts by the rank of their
+	// severity, and rest the others. unread has the same numbers of those that rest on a detection
+	// that no person has read.
+	says, unread thingCounts
+}
+
+type thingCounts struct{ says, rates, rest [8]int }
+
+// unreadRating reports whether the worst word about a thing comes from detections alone that no
+// person has read: every finding with its severity, or every one with its answer.
+func (t *thing) unreadRating() bool {
+	alone := func(all, unread int) bool { return all > 0 && unread >= all }
+	if alone(t.says.says[t.Answer.Place()], t.unread.says[t.Answer.Place()]) {
+		return true
+	}
+	if t.counting >= 0 {
+		return alone(t.says.rates[t.counting], t.unread.rates[t.counting])
+	}
+	return t.any >= 0 && alone(t.says.rest[t.any], t.unread.rest[t.any])
+}
+
+// count adds findings to says or unread. rated is set when the severity is theirs.
+func (c *thingCounts) count(answer Answer, severity model.Level, rated bool, n int) {
+	c.says[answer.Place()] += n
+	switch {
+	case !rated:
+	case answer.Counts():
+		c.rates[max(severity.Rank(), 0)] += n
+	default:
+		c.rest[max(severity.Rank(), 0)] += n
+	}
 }
 
 // decided reports whether everything is under an exception.
@@ -99,6 +133,7 @@ func (s *VulnService) things(ctx context.Context, r Reader, base FindingFilter) 
 			}
 		} else {
 			t.open += c.N
+			t.says.count(c.Answer, c.Severity, true, c.N)
 			if c.Fix.Kind.Waits() {
 				t.waits += c.N
 			}
@@ -122,12 +157,21 @@ func (s *VulnService) things(ctx context.Context, r Reader, base FindingFilter) 
 			add(c, true)
 		}
 	}
+	unread, err := r.VulnUnread(ctx, base)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range unread {
+		if t := out[c.Fix.Thing()]; t != nil {
+			t.unread.count(c.Answer, c.Severity, c.Own, c.N)
+		}
+	}
 	for _, t := range out {
 		rank := t.counting
 		if rank < 0 {
 			rank = t.any
 		}
-		t.Severity = levelAt(rank)
+		t.Severity, t.UnreadRating = levelAt(rank), t.unreadRating()
 		for _, k := range fixOrder {
 			if t.kinds[k] {
 				t.Fix = t.fix
@@ -363,7 +407,7 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		for i, t := range part {
 			p := places[i]
 			t.on(p)
-			t.FixedVersion, t.Versions, t.FirstSeenAt, t.hosts = p.FixedVersion, p.Versions, p.FirstSeen, p.Machines
+			t.FixedVersion, t.Versions, t.Unread, t.later, t.FirstSeenAt, t.hosts = p.FixedVersion, p.Versions, p.Unread, p.Later, p.FirstSeen, p.Machines
 			t.CVEs, t.Left = AnswerCounts{}, AnswerCounts{}
 		}
 		if decided == 0 {
@@ -398,35 +442,29 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 				}
 			}
 		}
-		setting := ""
-		if det := s.content.ActiveDetection(t.FlawID); det != nil {
-			for _, m := range det.Mitigations {
-				setting = cmp.Or(setting, m.Setting)
-			}
-		}
-		t.say(setting)
+		t.say(s.settingOf(t.FlawID))
 	}
 	return nil
 }
 
-// leftOf counts what of each thing waits for its maker, and so stays open when somebody has done
-// everything else.
+// leftOf counts what of each thing stays open when somebody has done everything that can be done:
+// what waits for its maker, and what only a detection that no person has read calls repaired, in a
+// later version than the one to install.
 func leftOf(ctx context.Context, r Reader, f FindingFilter, things []*thing) error {
 	var mixed []*thing
 	var fixes []Fix
 	f.Fixes = nil
 	for _, t := range things {
 		switch {
-		case t.waits == 0:
-		case t.waits == t.open:
+		case t.waits > 0 && t.waits == t.open:
 			t.Left = t.CVEs
-		default:
-			mixed, fixes = append(mixed, t), append(fixes, t.fix)
-			for _, part := range t.fix.Parts() {
-				if part.Kind.Waits() && t.kinds[part.Kind] {
-					f.Fixes = append(f.Fixes, part.Key())
-				}
+		case len(t.later) > 0:
+			if err := t.leftLater(ctx, r, f); err != nil {
+				return err
 			}
+		case t.waits == 0:
+		default:
+			mixed, fixes, f.Fixes = append(mixed, t), append(fixes, t.fix), append(f.Fixes, t.waiting()...)
 		}
 	}
 	if len(mixed) == 0 {
@@ -440,6 +478,47 @@ func leftOf(ctx context.Context, r Reader, f FindingFilter, things []*thing) err
 		t.Waiting = t.Left.Total()
 	}
 	return err
+}
+
+// waiting are the keys of the parts of a thing that wait for the maker.
+func (t *thing) waiting() (out []string) {
+	for _, part := range t.fix.Parts() {
+		if part.Kind.Waits() && t.kinds[part.Kind] {
+			out = append(out, part.Key())
+		}
+	}
+	return out
+}
+
+// leftLater is leftOf for a thing with flaws that are beyond its update. A flaw that waits on one
+// machine and is beyond on another one counts once. Few things are like this.
+func (t *thing) leftLater(ctx context.Context, r Reader, f FindingFilter) error {
+	left := map[string]Answer{}
+	add := func(list []VulnFlaw) {
+		for _, x := range list {
+			if was, known := left[x.ID]; !known || x.Answer.Place() < was.Place() {
+				left[x.ID] = x.Answer
+			}
+		}
+	}
+	later, err := r.VulnLater(ctx, f, t.fix, t.later)
+	if err != nil {
+		return err
+	}
+	if add(later); t.waits > 0 {
+		f.Fixes = t.waiting()
+		waits, err := r.VulnFlaws(ctx, f, t.fix)
+		if err != nil {
+			return err
+		}
+		add(waits)
+		t.Waiting = len(waits)
+	}
+	t.Beyond = len(later)
+	for _, a := range left {
+		t.Left.Add(a, 1)
+	}
+	return nil
 }
 
 // on takes over on which machines it is.
@@ -1152,7 +1231,16 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if reader, ok := s.content.(FlawReader); ok {
 		h.Applies.Needs = Visible(reader.Needs(f.Fix.Distro, f.Fix.Release, f.Fix.Package, f.DetectionID), 300)
 	}
-	if det == nil || f.Origin != OriginDetection {
+	if det == nil || f.Origin != OriginDetection && result.Automatic == nil {
+		return nil
+	}
+	if s.content.Automatic(det.ID) { // its words and its settings stand on its page alone
+		if !slices.Contains(d.Automatic, det.ID) {
+			d.Automatic = append(d.Automatic, det.ID)
+		}
+		return nil
+	}
+	if f.Origin != OriginDetection {
 		return nil
 	}
 	if d.Summary == "" && !(d.Fix.Kind == FixUnread && d.Fix.Package == "") { // then its flaws are of many programs

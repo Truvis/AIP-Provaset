@@ -28,6 +28,9 @@ type Flaw struct {
 	// names it. Reviewed is who has read that detection.
 	Studied  string
 	Reviewed []string
+	// Automatic is the detection that a program has made for it and that no person has read,
+	// "" without one. It answers for no machine here. What it finds is a finding.
+	Automatic string
 	// Probe is true when a web address can be checked for it.
 	Probe bool
 	// Statements are those of the version data and of the detection, by release.
@@ -245,7 +248,9 @@ type CVEPage struct {
 	Known bool `json:"known"`
 	// Detection is the detection that was written for it, Through the one that
 	// answers for it under another number. Without both, version data decides.
+	// Automatic is one that a program has made and that no person has read.
 	Detection  string            `json:"detection,omitempty"`
+	Automatic  string            `json:"automatic,omitempty"`
 	Through    string            `json:"through,omitempty"`
 	ReviewedBy []string          `json:"reviewed_by"`
 	References []model.Reference `json:"references"`
@@ -461,7 +466,7 @@ func answerInShort(x *model.Explanation) string {
 func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare model.CompareFunc, now time.Time) {
 	say := func(a model.WhyAnswer, reason string) { x.Answer, x.Reason = a, reason }
 	if n := m.Finding; n != nil && n.State == FindingOpen {
-		x.FindingID, x.Package, x.Installed, x.Fixed, x.urgency = n.ID, Visible(n.Package, 200), Visible(n.InstalledVersion, 200), n.FixedVersion, Urgency(n.Shown(), n.Priority, n.KEV)
+		x.FindingID, x.Package, x.Installed, x.Fixed, x.urgency = n.ID, Visible(n.Package, 200), Visible(n.InstalledVersion, 200), n.FixedVersion, Urgency(n.Shown(), n.Priority, n.KEV, n.Reviewed)
 		x.Applies, x.Vulnerability = n.Answer(), VulnKey(n.Fix)
 		if x.Late, x.Work = n.Overdue(now), n.Work.State; !n.Accepted(now) { // an accepted one has no date
 			x.DueAt = n.DueAt
@@ -582,6 +587,8 @@ func (f *Flaw) fromPackages(x *CVEMachine, m CVEMachineRow, active int64, compar
 		reason := "Nothing in the content names this CVE"
 		if f.TakenBack {
 			reason = "The content has taken back what it said about this CVE"
+		} else if f.Automatic != "" {
+			reason = "Only a check that nobody has reviewed names this CVE"
 		}
 		say(model.AnswerNoData, reason)
 		return

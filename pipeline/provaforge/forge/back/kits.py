@@ -7,9 +7,11 @@ and nothing triggers a flaw: a kit reads versions and settings.
 
 from __future__ import annotations
 
+import copy
 import re
 import shlex
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +23,17 @@ from .material import ECOSYSTEM, Material, MaterialError, Settings
 HERE = Path(__file__).resolve().parent
 
 
+@lru_cache(maxsize=1)
+def _file() -> dict[str, Any]:
+    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))
+
+
 def recipes() -> dict[str, dict[str, Any]]:
-    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["kits"]
+    return copy.deepcopy(_file()["kits"])
 
 
 def images() -> dict[str, dict[str, Any]]:
-    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["images"]
+    return copy.deepcopy(_file()["images"])
 
 
 def put(path: str, text: str) -> str:
@@ -85,10 +92,12 @@ class Kit:
     background: bool = False  # the program does not put itself into the background
     runs: bool = True  # the packaged service runs in this container. False for a domain controller without a domain
     others: dict[str, str] = field(default_factory=dict)  # what only this program has, by name
-    release: str = "debian 12"  # distribution and release of the image, as the rows name them
+    release: str = "debian 12"  # distribution and release of the image, as the rows name them. Missing in recipes.yaml: the image is made on demand
     fixed: list[str] = field(default_factory=list)  # fixtures of the same release with a fixed build. The rows say which one fits
     fixed_prepare: str = ""  # shell that takes affected packages away which such a fixture kept
     by_hand: str = ""  # shell that starts the program with its main file where no init system runs
+    default: str = ""  # shell with which the program itself says what holds when nothing is set. Empty: its test shows every setting, or it does not say
+    said: Any = None  # front.said.Said: what the pages call open and safe, by the claims of two readings. Without claims the form has to do, and no check is accepted then
 
     @property
     def manager(self) -> str:
@@ -117,6 +126,17 @@ class Kit:
     def safe_text(self, word: str) -> str:
         return self.file_text(self.material.safe_lines() if word == "safe" else self.material.unset_lines())
 
+    def quiet_word(self) -> str:
+        """The machine from which a state or an attack is made: one that is shut by a value. Where nobody has named such a value,
+        and where a line cannot stand twice, it is one on which nothing was set."""
+        if self.program in ("nginx", "miniserv"):
+            return "unset"
+        try:
+            self.safe_text("safe")
+        except MaterialError:
+            return "unset"
+        return "safe"
+
     def safe_line(self) -> tuple[str, str]:
         """(setting, value) that closes the flaw. Raises when safe means that a line is missing."""
         lines = [line for line in self.material.safe_lines() if line[1] is not None]
@@ -134,9 +154,14 @@ class Kit:
 
     # what holds
 
+    @property
+    def keys(self) -> list[str]:
+        """The settings that the program is asked about: those of the form, and those that the pages name. Where the two differ, the lab shows it."""
+        return sorted({*self.material.keys, *(self.said.keys if self.said is not None else ())})
+
     def look(self, arguments: str) -> str:
         """Shell that asks the program's own test command what holds with these arguments."""
-        keys = "|".join(re.escape(k.rsplit("/", 1)[-1]).replace("\\ ", " ") for k in self.material.keys)
+        keys = "|".join(re.escape(k.rsplit("/", 1)[-1]).replace("\\ ", " ") for k in self.keys)
         return self.test.replace("%A", arguments).replace("%K", keys)
 
     def look_file(self, path: str) -> str:
@@ -144,8 +169,8 @@ class Kit:
 
     def settings(self, output: str) -> Settings:
         """The output of look as settings, by the names of the form."""
-        names = {k.rsplit("/", 1)[-1].lower(): k for k in self.material.keys}
-        out: Settings = {k: [] for k in self.material.keys}
+        names = {k.rsplit("/", 1)[-1].lower(): k for k in self.keys}
+        out: Settings = {k: [] for k in self.keys}
         for line in output.splitlines():
             key, tab, value = line.partition("\t")
             if tab and key.strip().lower() in names:
@@ -153,7 +178,28 @@ class Kit:
                 out[names[key.strip().lower()]].append({"value": value, "args": split_words(value), "block": 1, "blocks": [1]})
         return out
 
+    def meaning(self, shown: str, default: str, version: str) -> tuple[str, str]:
+        """(open, safe or unknown, why) for a machine, from what the program shows and what the pages say. The form is the thing
+        that is tried here, so it has no word in this. Only where no claims stand behind a form, as in the known set, it has to do."""
+        settings, unset = self.settings(shown), {key: places[-1]["value"] for key, places in self.settings(default).items() if places}
+        if self.said is not None:
+            word = self.said.means(settings, unset)
+            return word.means, word.why
+        return self.material.means(settings, version, self.scheme), "by the form, because no claims are there"
+
     # start and stop
+
+    def once_more(self) -> str:
+        """Starts the program with its main file again and keeps its own status and its own words, for a text that it may not take."""
+        if self.init == "systemd":
+            return (f"{{ systemctl daemon-reload; systemctl reset-failed {self.unit}; systemctl restart {self.unit}; s=$?; sleep 1; systemctl is-failed --quiet {self.unit} && s=1; "
+                    f"systemctl status {self.unit} --no-pager -n 8; }} > /tmp/forge-says 2>&1; exit $s")
+        start = re.sub(r"[;\n]\s*sleep [0-9.]+\s*$", "", self.by_hand or self.start).strip() or "true"
+        behind = start.endswith("&")
+        start = start.rstrip("& ").replace(">/dev/null 2>&1", "").replace("2>/dev/null", "").strip()
+        *first, last = [part.strip() for part in start.split(";")]
+        last = f"timeout 5 {last}; s=$?; [ $s = 124 ] && s=0" if behind else f"{last}; s=$?"  # one that stays in the foreground runs when it has to be ended
+        return f"{{ {self.stop or 'true'}\n{'; '.join([*first, last])}; }} > /tmp/forge-says 2>&1; exit $s"
 
     def go(self, word: str) -> str:
         """Brings the packaged service into "running" or "stopped", enabled in both."""
@@ -178,22 +224,39 @@ def split_words(text: str) -> list[str]:
 
 def kit(name: str, material: Material) -> Kit:
     entry = dict(recipes()[name])
-    prefer = entry.pop("prefer", {})
+    prefer, shut = entry.pop("prefer", {}), entry.pop("shut", {})
     material.words = tuple(entry.pop("words", material.words))  # type: ignore[assignment]
-    material.prefer = {k: v for k, v in prefer.items() if k in material.keys}
+    material.prefer = {k: v for name, v in prefer.items() for k in material.keys if k.lower() == name.lower()}
+    material.shut = {k: v for k, v in shut.items() if k in material.keys}
     return Kit(name=name, material=material, **entry)
 
 
-def for_form(form: dict[str, Any]) -> list[Kit]:
-    """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven."""
+def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = None, said: Any = None) -> list[Kit]:
+    """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven.
+    said: what the pages say (front.said.Said), which decides what is true on each machine.
+    pictures are the images that were made for this flaw (on_demand.py). A kit with one of them has the release of the image."""
     from .machine import slots_of
-    from .material import of_form
+    from .material import for_the_lab
 
     slots, shape_id = slots_of(form), form["shape"]["id"]
     out = []
     for name, entry in recipes().items():
-        if entry["program"] == slots.get("program") or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
-            made = of_form(shape_id, slots)
-            if made is not None:
+        if entry["program"] == (slots.get("program") or slots.get("module_of")) or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
+            made = for_the_lab(shape_id, slots)
+            if made is None:
+                continue
+            if entry.get("release"):
                 out.append(kit(name, made))
+            elif picture := (pictures or {}).get(entry["image"]):
+                ready = f"{entry['image']}-fixed"
+                one = replace(kit(name, made), release=picture["release"], fixed=[ready] if ready in (pictures or {}) else [])
+                if slots.get("modules") and "only-these-modules" in one.others:
+                    one.prepare += one.others["only-these-modules"].replace("%M", " ".join(shlex.quote(m) for m in slots["modules"])) + "\n"
+                out.append(one)
+    if any(k.image in (pictures or {}) for k in out):
+        # The machines with the builds of this flaw say more than older ones. Of those only the ones stay that show something else.
+        covered = {name for k in out if k.image in (pictures or {}) for name in k.adds}
+        out = [k for k in out if k.image in (pictures or {}) or set(k.adds) - covered]
+    for one in out:
+        one.said = said
     return sorted(out, key=lambda k: bool(k.adds))

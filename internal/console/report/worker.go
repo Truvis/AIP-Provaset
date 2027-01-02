@@ -588,12 +588,14 @@ func (s *Service) readContent(ctx context.Context, few bool) (c contentState, er
 	}
 	if active, ok := s.content.(interface {
 		ActiveDetection(id string) *model.Detection
+		Automatic(id string) bool
 	}); ok {
 		// Detection would search all version data as well, for each flaw of the report.
-		c.detail = active.ActiveDetection
+		c.detail, c.automatic = active.ActiveDetection, active.Automatic
 		return c, err
 	}
-	known := map[string]*model.Detection{}
+	known, automatic := map[string]*model.Detection{}, map[string]bool{}
+	c.automatic = func(id string) bool { c.detail(id); return automatic[id] }
 	c.detail = func(id string) *model.Detection {
 		if d, ok := known[id]; ok {
 			return d
@@ -602,7 +604,7 @@ func (s *Service) readContent(ctx context.Context, few bool) (c contentState, er
 		if err != nil {
 			d.Detection = nil // it left the content
 		}
-		known[id] = d.Detection
+		known[id], automatic[id] = d.Detection, d.Row.Automatic
 		return d.Detection
 	}
 	return c, err

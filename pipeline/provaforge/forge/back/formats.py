@@ -34,6 +34,8 @@ def line(reader: str, key: str, value: str, args: list[str] | None = None) -> st
     """One setting as one line, without the section it stands in."""
     kind = style(reader)
     name = key.rsplit("/", 1)[-1]
+    if reader == "httpd" and key.startswith("module/"):
+        return f"LoadModule {name} /usr/lib/apache2/modules/mod_{name.removesuffix('_module')}.so" if value == "on" else ""
     if kind == "space":
         return f"{name} {value}".rstrip()
     if kind == "equals" or kind == "ini":

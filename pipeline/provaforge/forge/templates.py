@@ -69,10 +69,17 @@ def _words(values: list[str]) -> str:
     return "|".join(re.escape(value).replace("\\ ", " ").replace("\\-", "-") for value in values)
 
 
+# A character that the program replaces, %u in a command of Samba. It stands anywhere, also in quotes or behind "--user=",
+# a capital is another one, and two percent signs are a plain one.
+SUBSTITUTE = re.compile(r"^%[A-Za-z]$")
+
+
 def value_pattern(op: str, values: list[str]) -> str:
     """The pattern for the operators that compare the value as a text, in the syntax of RE2."""
     if op in ("equals", "not_equals"):
         return f"(?i)^({_words(values)})$"
+    if op in ("contains", "contains_not") and all(SUBSTITUTE.match(value) for value in values):
+        return f"(^|[^%])(%%)*({'|'.join(values)})"
     if op in ("contains", "contains_not"):
         return f"(?i)(^|[,[:space:]])({_words(values)})($|[,[:space:]])"
     if op == "matches":
@@ -155,8 +162,20 @@ def _is_a_chain(bands: list[dict[str, Any]]) -> bool:
         ends[i][1] is not None and ends[i][1] == ends[i + 1][0] for i in range(len(ends) - 1))
 
 
-def when_not_set(check: dict[str, Any], carriers: list[dict[str, Any]]) -> str:
-    """The answer for a machine where the setting is not there: true, false or unknown, per version."""
+def _shorter(bands: list[dict[str, Any]], answers: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The bands for an expression that never says "not exposed". Safe and not known are one answer there, because false becomes
+    unknown, so only the versions in which the default opens the flaw have to be told from the others."""
+    out: list[tuple[dict[str, Any], str]] = []
+    for band, answer in zip(bands, ["true" if a == "true" else "false" for a in answers]):
+        if out and out[-1][1] == answer and out[-1][0].get("before") == band.get("from"):
+            out[-1] = ({**out[-1][0], "before": band.get("before")}, answer)
+        else:
+            out.append((dict(band), answer))
+    return [band for band, _ in out], [answer for _, answer in out]
+
+
+def when_not_set(check: dict[str, Any], carriers: list[dict[str, Any]], *, may: bool = True) -> str:
+    """The answer for a machine where the setting is not there: true, false or unknown, per version. may: the check can say "not exposed"."""
     if check["op"] in ("is_set", "is_not_empty"):
         return "false"
     if check["op"] == "is_not_set":
@@ -168,6 +187,8 @@ def when_not_set(check: dict[str, Any], carriers: list[dict[str, Any]]) -> str:
         return UNKNOWN
     if covered and len(set(answers)) == 1:
         return answers[0]
+    if not may and "true" in answers:
+        bands, answers = _shorter(bands, answers)
     per_carrier = []
     for carrier in carriers:
         out = answers[-1] if covered else UNKNOWN
@@ -209,7 +230,7 @@ def _file_readers(file: dict[str, Any]) -> list[Reader]:
     return [Reader(f"{file['fact']}[{literal(path)}]", tokens=file["fact"] == "kv") for path in file["paths"]]
 
 
-def render_check(check: dict[str, Any], reader: Reader, carriers: list[dict[str, Any]]) -> str:
+def render_check(check: dict[str, Any], reader: Reader, carriers: list[dict[str, Any]], *, may: bool = True) -> str:
     """One setting: true when it has a value that opens the flaw, or is not set and the default does."""
     op, key = check["op"], check["key"]
     places = reader.places(key)
@@ -229,7 +250,7 @@ def render_check(check: dict[str, Any], reader: Reader, carriers: list[dict[str,
         if op not in NEGATED and ANY_OTHER not in safe:
             all_safe = f"{places}.all(t, t.matches({literal(value_pattern('equals', safe))}))" if safe else "false"
             test = f"({test} || ({all_safe} ? false : {UNKNOWN}))"
-        return f"({reader.is_set(key)} ? {test} : {when_not_set(check, carriers)})"
+        return f"({reader.is_set(key)} ? {test} : {when_not_set(check, carriers, may=may)})"
     if op == "is_set":
         return f"{places}.size() > 0"
     if op == "is_not_set":
@@ -246,7 +267,7 @@ def render_check(check: dict[str, Any], reader: Reader, carriers: list[dict[str,
             safe = check["safe_values"]
             known = f'setting({places}, "").matches({literal(value_pattern("equals", safe))})' if safe else "false"
             test = f"({test} || ({known} ? false : {UNKNOWN}))"
-    return f"({places}.size() > 0 ? {test} : {when_not_set(check, carriers)})"
+    return f"({places}.size() > 0 ? {test} : {when_not_set(check, carriers, may=may)})"
 
 
 def render_place(check: dict[str, Any], variable: str) -> str:
@@ -299,11 +320,11 @@ def render_rule(rule: dict[str, Any], reader: Reader) -> str:
     return f"{reader.places(rule['key'])}.exists(r, {' && '.join(tests)})"
 
 
-def render_clauses(clauses: list[dict[str, Any]], reader: Reader, carriers: list[dict[str, Any]]) -> str:
+def render_clauses(clauses: list[dict[str, Any]], reader: Reader, carriers: list[dict[str, Any]], *, may: bool = True) -> str:
     """Every clause has to hold, and in each clause one part is enough."""
     out = []
     for clause in clauses:
-        parts = [render_rule(part, reader) if "match" in part else render_check(part, reader, carriers)
+        parts = [render_rule(part, reader) if "match" in part else render_check(part, reader, carriers, may=may)
                  for part in clause["any_of"]]
         out.append(parts[0] if len(parts) == 1 else "(" + " || ".join(parts) + ")")
     return " && ".join(out)
@@ -540,6 +561,15 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
     if variant not in entry["expression"]:
         raise TemplateError(f"{shape_id}: the form names neither a program nor a file that this shape can read")
 
+    wanted = entry["not_exposed"]
+    allowed = wanted["allowed"]
+    if "complete_statement" in wanted["needs"] and not complete_statement:
+        allowed = False
+    if "of_program" in wanted["needs"] and not slots.get("program"):
+        allowed = False
+    if "no_section" in wanted["needs"] and "section" in slots:
+        allowed = False
+
     def pieces(reader: Reader | None) -> dict[str, str]:
         out = {"unknown": UNKNOWN}
         if slots.get("program"):
@@ -550,11 +580,11 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
             out["known_from"] = "false"  # nobody says it, so the setting never makes a machine safe
         if reader is not None:
             if "check" in slots:
-                out["check"] = render_check(slots["check"], reader, carriers)
+                out["check"] = render_check(slots["check"], reader, carriers, may=allowed)
             if "section" in slots:
                 out["parts"] = render_section(slots["section"], reader, carriers, flat=flat)
             elif "clauses" in slots:
-                out["parts"] = render_clauses(slots["clauses"], reader, carriers)
+                out["parts"] = render_clauses(slots["clauses"], reader, carriers, may=allowed)
             if "rules" in slots:
                 out["rules"] = _one_of(slots["rules"], reader)
                 out["any_rule"] = _any_line(slots["rules"], reader)
@@ -597,15 +627,6 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
     else:
         cores = [_fill_expression(template, pieces(None))]
     core = cores[0] if len(cores) == 1 else " || ".join(f"({c})" for c in cores)
-
-    wanted = entry["not_exposed"]
-    allowed = wanted["allowed"]
-    if "complete_statement" in wanted["needs"] and not complete_statement:
-        allowed = False
-    if "of_program" in wanted["needs"] and not slots.get("program"):
-        allowed = False
-    if "no_section" in wanted["needs"] and "section" in slots:
-        allowed = False
 
     if not allowed and shape_id != "custom":
         core = f"{{true: true}}[{core}]"

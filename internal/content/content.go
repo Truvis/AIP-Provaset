@@ -75,6 +75,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -185,6 +186,9 @@ type PullOptions struct {
 	EngineVersion string
 	// Validate checks every detection. Required.
 	Validate Validator
+	// ValidateWithin is Validate with an end, for the part that may only add. Nil means that
+	// Validate is used, and then one file can hold up that part.
+	ValidateWithin func(ctx context.Context, raw []byte) (*model.Detection, []model.Issue)
 	// SelfTest runs embedded tests for rule 5. Nil means Validate already
 	// ran them, which is true for eval.Lint.
 	SelfTest SelfTester
@@ -201,6 +205,10 @@ type PullOptions struct {
 	// is older than this. Zero means stale content is used and flagged.
 	// Content that is not past expires_at is never refused for its age.
 	MaxContentAge time.Duration
+	// First, when set, gets the first part as soon as it is active, while the part that may
+	// only add is still to be looked at. Its AddedInfo says that, and is nil when that part is
+	// off. WithAdded gives it the one that is in use.
+	First func(*Set)
 	// Now is the clock. Nil means time.Now. Tests inject a fixed time.
 	Now func() time.Time
 	// Keep says which older versions stay in the state directory when a new one becomes
@@ -212,8 +220,10 @@ type PullOptions struct {
 	// with one that refuses a redirect to another host.
 	HTTPClient *http.Client
 
-	// adds is set for the pull of the part that may only add.
+	// adds is set for the pull of the part that may only add. more refuses an index that has
+	// grown too fast (added.go).
 	adds bool
+	more func(*model.Index) error
 	// hooks is fault injection for this package's own tests.
 	hooks *pullHooks
 }
@@ -280,8 +290,10 @@ type Set struct {
 }
 
 // Empty reports whether the set has nothing to check a target with: no
-// detection and no version rows.
-func (s *Set) Empty() bool { return len(s.Detections) == 0 && !s.Rows.HasRows() }
+// detection in either part and no version rows.
+func (s *Set) Empty() bool {
+	return len(s.Detections) == 0 && !s.Rows.HasRows() && (s.Added == nil || len(s.Added.Detections) == 0)
+}
 
 // Info renders the set as the content block of a report. now is the report
 // time, used for the content age.

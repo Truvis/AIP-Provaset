@@ -47,7 +47,7 @@ func (c *Content) AttackRecord(cve string) *model.AttackRecord {
 	if a != nil && r.Answer != core.AttackUsed {
 		// Our own detection says that CISA lists the flaw, and the list in the
 		// content is an older one or not there. The scanner believes the detection.
-		if det := a.byID[cve]; det != nil && det.KEV {
+		if a.saysUsed(cve) {
 			r.Answer, r.Missing = core.AttackUsed, ""
 			r.Statements = append(r.Statements, model.AttackStatement{Feed: model.FeedKEV, Publisher: "CISA", Hand: model.HandAuthority, Signal: model.SignalAttemptsOrSuccess, URL: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=" + cve,
 				Title: "Named by the detection. The content has no entry of the list", AttackReview: model.AttackReview{By: model.MadeByPerson}})
@@ -139,6 +139,11 @@ func (a *activeSet) flaw(cve string) (core.Flaw, bool) {
 		f.Title, f.Severity, f.References = m.Title, m.Severity, append(f.References, m.References...)
 	}
 	det := a.byID[cve]
+	if det != nil && a.automatic[cve] {
+		// What no person has read stands on the page of its own. Its rows end nothing: no
+		// machine is called free of the flaw because of them, and no row of a maker goes.
+		det, f.Automatic = nil, cve
+	}
 	if det == nil && f.Through != "" {
 		det = a.byID[f.Through]
 	}
@@ -255,9 +260,13 @@ func (m attackMarker) used(id string) bool {
 
 // own reports whether our own detection says that CISA lists the flaw. The
 // scanner believes it, also when the list in the content is an older one.
-func (m attackMarker) own(id string) bool {
-	det := m.set.byID[id]
-	return det != nil && det.KEV
+func (m attackMarker) own(id string) bool { return m.set.saysUsed(id) }
+
+// saysUsed is own for a set. What a program has written and no person has read is a claim and
+// not known: the page of that detection has it.
+func (a *activeSet) saysUsed(id string) bool {
+	det := a.byID[id]
+	return det != nil && det.KEV && !a.automatic[id]
 }
 
 // newStates are the states of findings that a scan has opened, for flaws that

@@ -1,0 +1,23 @@
+# What a program does when a setting is not written, for each version of the project. Version 1, 2027-01-01.
+#
+# Advisories mostly leave this open, and a reader can only conclude it. What stands here was read in the source code of the
+# project or said by the program itself, and has its place. It fills the slot "default" of a form when no sentence of a page
+# states one, and it goes before a sentence that says something else. The lab asks the program of its own version again
+# (back/prove_states.defaults), so a wrong line here stops a check and does not get into it.
+#
+# bands    from and before are versions of the project, in one chain without a gap. value null: not known, and never guessed
+# also     other names of the same setting. A page that names one of them names no other way to close the flaw
+# read_in  the files of the project, with the words that say it
+version: 1
+defaults:
+  - program: mongod
+    setting: net.compression.compressors
+    also: [networkMessageCompressors]  # the same setting on the command line, by the line short_name of the file below
+    bands:
+      - {from: null, before: "3.6", value: null}
+      - {from: "3.6", before: "4.1", value: snappy}
+      - {from: "4.1", before: "4.2", value: null}  # builds of a development line, which changed it twice
+      - {from: "4.2", before: null, value: "snappy,zstd,zlib"}
+    read_in:
+      - {versions: [3.6.3, 3.6.23, 4.0.0, 4.0.28], url: "https://github.com/mongodb/mongo/blob/r4.0.28/src/mongo/transport/message_compressor_registry.cpp", words: 'const auto kDefaultConfigValue = "snappy"_sd;'}
+      - {versions: [4.2.0, 4.2.24, 4.4.29, 5.0.31, 6.0.26, 7.0.25, 8.0.16, 8.2.2], url: "https://github.com/mongodb/mongo/blob/r7.0.25/src/mongo/transport/message_compressor_options_server.idl", words: "default: 'snappy,zstd,zlib'"}

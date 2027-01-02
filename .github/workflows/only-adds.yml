@@ -1,13 +1,20 @@
-# The rule for the run that works without a person: its
-# pull requests hold checks, their proofs, real tests that only ask, and new
-# lines of the ledger, and nothing else. A workflow, the engine, a key or an
-# approval in one of them makes this check red, and the run merges nothing red.
+# The rule for what comes without a person (docs/RUN-PROMPTS.md): checks, their
+# proofs, real tests that only ask, and new lines of the ledger, and nothing
+# else. A workflow, the engine, a key or an approval makes this check red,
+# unless the owner of the repository has opened the pull request and pushed last
+# to it, or has approved it as it is now. After an approval start the check again.
 #
 # It is the one workflow with the trigger pull_request_target. That one takes
 # this file and the program from the default branch, so a pull request cannot
 # change the rule by which it is judged. It is safe here, because nothing of the
 # pull request is checked out or started: the program asks GitHub for the files
 # and reads them as data. There is no secret, and the token can only read.
+#
+# Since 2 December 2026 GitHub starts this trigger in a public repository only
+# where a policy for Actions allows it. Without one the run ends as
+# startup_failure, without a job, and the check is never there. The owner makes
+# the policy for this one file: python -m provaforge.daily rule --make
+# (docs/RUNBOOK.md section 7.3). Who renames this file changes the policy too.
 name: only-adds
 
 on:
@@ -40,5 +47,7 @@ jobs:
           PYTHONPATH: pipeline
           PULL: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          # Who pushed, opened or changed it. Starting the check again keeps the name.
+          BY: ${{ github.event.sender.login }}
         run: |
-          python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO"
+          python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO" --by "$BY"

@@ -4,13 +4,15 @@
   "made_at": "2026-12-25T21:00:00Z",
   "shape": "server-setting",
   "inputs": {
-    "claims_sha256": "d8696d0a69b07eb7df4272d89238c32374040e74db55642241d161af4c406d7e",
-    "form_sha256": "908116bd67a6246f0773db3248904df7a304cb0dea6d660327cbbbf51b958012",
-    "states_sha256": "a1c2a0a86bc651e199b2ce8007b0724964410d47941dbec9e7f3e532345138ae",
-    "proof_sha256": "c0fdc5162a8777eb44377087b5b1a72143b3ac0eafae71c43f700cf31762ecfd",
-    "attacks_sha256": "9d66d93fdb542bf979ac3985a8701a3548dc454917c7f2132f4c422809083b4e",
+    "claims_sha256": "23cf93f3269e98fbdf3b5f05043b1d4195659c1cea50e5cf8940e557856ff744",
+    "form_sha256": "a28578219a12b4dbba982aa6e4c47e2cb02a310792769ab34967b80e0cbb5aed",
+    "states_sha256": "266a413707993327f74af6e5f33a4e7e54efff1091357ef48643133f0e93f929",
+    "proof_sha256": "628aa06a4b1ee124b956a0a4b2e942297118db8c9c14928620b7db2b660b3857",
+    "attacks_sha256": "12b129025e14e3bf16244a5fe02697cad6216bfdbae43ceac9b722d2c6346e3a",
     "detection_sha256": "b3b3caaff34267d3499e454571151b5ac205d043d86ff39e8d7606e599b0cd68",
-    "rows_sha256": "470d588a7a5097131ac95d0663feb642015c7bca9d130c646a2266fb119d8a0a"
+    "rows_sha256": "470d588a7a5097131ac95d0663feb642015c7bca9d130c646a2266fb119d8a0a",
+    "engine": "provaset 0.3.0",
+    "code_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "decision": "fall_back",
   "tier": "T2",
@@ -86,6 +88,31 @@
       "line": "nothing_left_the_lab",
       "passed": "yes",
       "detail": "Nothing ran on a network."
+    },
+    {
+      "line": "form_from_readings",
+      "passed": "not_run",
+      "detail": "The two readings of this example were written by hand."
+    },
+    {
+      "line": "every_condition_read",
+      "passed": "yes",
+      "detail": "Every condition of the pages stands in the check."
+    },
+    {
+      "line": "default_as_shown",
+      "passed": "not_run",
+      "detail": "No program was asked."
+    },
+    {
+      "line": "open_called_open",
+      "passed": "not_run",
+      "detail": "No open machine was built."
+    },
+    {
+      "line": "shut_machine_asked",
+      "passed": "not_run",
+      "detail": "No machine was built."
     }
   ],
   "states": {
@@ -95,6 +122,8 @@
     "wrong_safe": 0,
     "known_limit": 1,
     "wrong_alarm": 0,
+    "too_weak": 0,
+    "not_known": 0,
     "not_run": 1
   },
   "attacks": {
@@ -104,6 +133,8 @@
     "wrong_safe": 0,
     "known_limit": 1,
     "wrong_alarm": 0,
+    "too_weak": 0,
+    "not_known": 0,
     "not_run": 15
   },
   "wrong_safe": [],

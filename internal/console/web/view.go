@@ -22,6 +22,8 @@ func (s *Server) functions() template.FuncMap {
 	return template.FuncMap{
 		// asset is the address of a static file with its digest.
 		"asset": s.asset,
+		// unreadmark stands at what a detection says that no person has read.
+		"unreadmark": func() string { return core.AutomaticDetection },
 		// visible shows text from a target or from content: {{visible .Banner 200}}.
 		"title":   title,
 		"beside":  beside,

@@ -265,6 +265,9 @@ func (t *table) automatic(a *model.AddedInfo) {
 		return
 	}
 	t.line("  automatic  %s that a program has made and no person has read, generated %s, key %s", plural(a.DetectionsLoaded, "detection"), stamp(a.GeneratedAt), dash(clean(a.KeyID, 64)))
+	if a.Stale {
+		t.line("             WARNING: they were good until %s, and nothing newer came", stamp(a.ExpiresAt))
+	}
 	if a.Status == model.BundleLastGood {
 		t.line("             an older copy is in use: %s", clean(a.Reason, tableTextMax))
 	}
@@ -559,6 +562,13 @@ func (t *table) classes(groups []*Update) {
 // updateTo names the version that ends a group. Several that cannot be compared are not cut in the
 // middle: the one that is needed could be missing.
 func updateTo(u *Update) string {
+	if u.Unread && u.FixedVersion != "" {
+		return versionOf(u) + " (not reviewed)"
+	}
+	return versionOf(u)
+}
+
+func versionOf(u *Update) string {
 	if u.Above { // the fixed version is below the installed one, and no update leads there
 		return "newest build of " + clean(u.Subscription, 64)
 	}
@@ -788,7 +798,11 @@ func (t *table) details(f *model.Finding) {
 	}
 	for _, x := range f.Tried {
 		if x.Result != model.TryNotChecked {
-			t.line("%stried: %s, %s (%s)", in, x.Result, clean(x.Text, tableTextMax), clean(x.Test, 64))
+			unread := ""
+			if !x.Reviewed {
+				unread = ", made automatically and not reviewed"
+			}
+			t.line("%stried: %s, %s (%s%s)", in, x.Result, clean(x.Text, tableTextMax), clean(x.Test, 64), unread)
 		}
 	}
 	for _, n := range f.Notes {

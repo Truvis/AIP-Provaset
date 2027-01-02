@@ -91,6 +91,15 @@ def _ranges(rows):
     return [(r["introduced"], r["fixed"]) for r in rows]
 
 
+def test_product_rows_take_no_build_of_a_distribution():
+    versions = [("1:10.0p1-5ubuntu5", "1:10.0p1-5ubuntu5.1"), ("0", "9.2p1-2+deb12u9"), ("9.0p1", "10.3p1")]
+    document = {"cveMetadata": {"cveId": "CVE-2026-0001"}, "containers": {"cna": {"affected": [{"product": "openssh", "versions": [
+        {"status": "affected", "version": start, "lessThan": end, "versionType": "dpkg"} for start, end in versions]}]}}}
+    rows, skipped = cve_feed.product_rows(cve_feed.parse_cve_record(document), {"openssh": ["openssh"]}, "https://example.org/r")
+    assert [(r["introduced"], r["fixed"]) for r in rows] == [("9.0p1", "10.3p1")]
+    assert sum("build of a distribution" in s["reason"] for s in skipped) == 2
+
+
 def test_product_rows_refuse_free_text():
     record = cve_feed.parse_cve_record(_cve("CVE-2021-23017"))
     rows, skipped = cve_feed.product_rows(record, {"nginx": ["nginx web server, nginx plus"]}, "https://example.org/r")

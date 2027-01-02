@@ -45,6 +45,9 @@ type ToFix struct {
 	FixedVersion  string   `json:"fixed_version,omitempty"`
 	FixedVersions []string `json:"fixed_versions,omitempty"`
 	Subscription  string   `json:"subscription,omitempty"`
+	// Unread is true for what only detections say that no person has read. It is an entry of its
+	// own, also when somebody else names an update of the same package.
+	Unread bool `json:"unread,omitempty"`
 	// InstalledIsHigher is that of AffectedPackage: the number of the installed build is above
 	// the one with the fix, and it does not have it.
 	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`

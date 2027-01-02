@@ -12,7 +12,6 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
-	"provaset/internal/vercmp"
 )
 
 type findings struct {
@@ -150,7 +149,7 @@ func (w *World) pick(q core.FindingFilter, sort core.FindingSort, order core.Ord
 	urgency := map[*finding]int{}
 	if sort == core.SortFindingUrgency {
 		for _, f := range out {
-			urgency[f] = core.Urgency(f.Shown(), f.Priority, f.KEV)
+			urgency[f] = core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed)
 		}
 	}
 	late := func(f *finding) time.Time {
@@ -234,7 +233,7 @@ func grouped(list []core.Finding, key func(core.Finding) string) [][]core.Findin
 	urgency := func(g []core.Finding) int {
 		n := 0
 		for _, f := range g {
-			n = max(n, core.Urgency(f.Shown(), f.Priority, f.KEV))
+			n = max(n, core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed))
 		}
 		return n
 	}
@@ -325,16 +324,13 @@ func (w *World) fixes(f core.FindingFilter) ([]core.FixGroup, error) {
 	var out []core.FixGroup
 	for _, g := range grouped(list, func(f core.Finding) string { return core.StoredFix(f.Fix) }) {
 		x := core.FixGroup{Key: g[0].Fix.Key(), Fix: g[0].Fix, Findings: len(g)}
-		var versions, owners []string
+		var owners []string
 		machines, detections := map[string]bool{}, map[string]bool{}
 		for _, f := range g {
 			detections[f.DetectionID] = true
 			if !machines[f.Machine.ID] {
 				machines[f.Machine.ID] = true
 				owners = append(owners, w.machineAt[f.Machine.ID].Owner)
-			}
-			if f.FixedVersion != "" && !slices.Contains(versions, f.FixedVersion) {
-				versions = append(versions, f.FixedVersion)
 			}
 			switch f.Shown() {
 			case model.VerdictExposed:
@@ -358,12 +354,15 @@ func (w *World) fixes(f core.FindingFilter) ([]core.FixGroup, error) {
 			slices.SortFunc(x.Names, func(a, b core.MachineRef) int { return fold(a.Name, b.Name) })
 			x.Names = x.Names[:min(len(x.Names), core.MaxFixNames)]
 		}
-		if x.Kind == core.FixUpdate {
-			slices.Sort(versions)
-			highest, ok := core.Highest(x.Ecosystem, versions, vercmp.OfUpdates)
-			if x.FixedVersion = highest; !ok {
-				x.Versions = versions
+		r := reachOf(func(yield func(*core.Finding) bool) {
+			for i := range g {
+				if !yield(&g[i]) {
+					return
+				}
 			}
+		}, x.Ecosystem)
+		if x.Unread = r.Unread; x.Kind == core.FixUpdate {
+			x.FixedVersion, x.Versions, x.Beyond = r.Version, r.Versions, r.Beyond
 			restart := core.RestartOf(x.Fix, w.programsOf(x.Fix, nil))
 			x.Restart = &restart
 		}
@@ -429,7 +428,7 @@ func (w *World) count(f core.FindingFilter) ([]core.FindingCount, error) {
 		out = append(out, c)
 	}
 	slices.SortFunc(out, func(a, b core.FindingCount) int {
-		return cmp.Or(cmp.Compare(a.Status, b.Status), core.Urgency(b.Verdict, b.Priority, b.KEV)-core.Urgency(a.Verdict, a.Priority, a.KEV), btoi(a.Reviewed)-btoi(b.Reviewed))
+		return cmp.Or(cmp.Compare(a.Status, b.Status), core.Urgency(b.Verdict, b.Priority, b.KEV, b.Reviewed)-core.Urgency(a.Verdict, a.Priority, a.KEV, a.Reviewed), btoi(a.Reviewed)-btoi(b.Reviewed))
 	})
 	return out, err
 }
@@ -475,7 +474,7 @@ func (s findings) Get(ctx context.Context, p core.Principal, id string) (core.Fi
 	if err != nil {
 		return core.FindingDetail{}, err
 	}
-	out := core.FindingDetail{Finding: w.is(f), Result: f.result, Detection: load().detections[f.DetectionID]}
+	out := core.FindingDetail{Finding: w.is(f), Result: f.result, Detection: w.det(f.DetectionID), Automatic: w.automatic(f.DetectionID)}
 	out.Conditions = core.Taken(w.conditionsOf(f.machine), f.Applies)
 	out.Tried = core.Grounds{At: f.machine.LastGoodScanAt, Tried: w.triedOn(f.machine)}.TriedFor(f.DetectionID)
 	for _, x := range w.exceptions {

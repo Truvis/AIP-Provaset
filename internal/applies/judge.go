@@ -179,7 +179,25 @@ func (j *Judge) Mark(findings []model.Finding) []model.ConditionRead {
 // Of is the answer for one finding: the most urgent one of everything that has the flaw here.
 // Each of its packages has an answer of its own, and so has a program that no package brought.
 // What nobody has read for one of them, nobody has read, whatever a line says about another one.
+//
+// A detection that no person has read counts where nobody else has said what the flaw takes. Then
+// it says more than "nobody has read this flaw yet", and it says who wrote it.
 func (j *Judge) Of(f *model.Finding) *model.Applies {
+	out := j.of(f)
+	if f.Automatic != nil && f.Automatic.Denied != nil && strings.HasSuffix(out.Why, model.UnreadWhy) {
+		// The word of the maker stands beside that of a program, and is never cut.
+		more := model.UnreadWhy + ", and " + model.Lower(short(f.Automatic.Denied.Says(), 90))
+		out.Why = short(strings.TrimSuffix(out.Why, model.UnreadWhy), model.MaxWhy-len([]rune(more))) + more
+	}
+	if out.Unread = f.Unread(); f.Automatic != nil && f.Automatic.Before != nil {
+		before := *f.Automatic.Before
+		before.InUse = f.InUse
+		out.Unread = j.of(&before).Answer != out.Answer
+	}
+	return out
+}
+
+func (j *Judge) of(f *model.Finding) *model.Applies {
 	trial := j.trial(f)
 	if items := j.ofFinding(f); items != nil {
 		if !j.unreadCheck(f, items) {
@@ -189,7 +207,8 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 		trial = append(trial, items[0])
 	}
 	var best *model.Applies
-	needs, unread := "", len(f.Affected) == 0
+	own := j.byUnread(f)
+	needs, unread, checked := "", len(f.Affected) == 0 && own == nil, len(f.Affected) == 0 && own != nil
 	take := func(answer *model.Applies) {
 		if best == nil || answer.Answer.Rank() > best.Answer.Rank() {
 			best = answer
@@ -198,18 +217,24 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 	for _, a := range f.Affected {
 		l, ok := j.line(f, a)
 		if !ok {
-			unread = true
+			if own != nil && about(f.Automatic.Found, a) {
+				checked = true
+			} else {
+				unread = true
+			}
 			continue
 		}
 		answer := j.answer(append(slices.Clone(trial), j.ofLine(f, l, a, len(trial) > 0)...))
 		answer.Needs, needs = l.Needs, cmp.Or(needs, l.Needs)
 		take(answer)
 	}
+	if checked {
+		take(j.answer(append(slices.Clone(trial), own...)))
+	}
 	switch {
 	case !unread:
 	case f.Kind == model.FindingDetection && f.Basis == model.BasisUnconditional:
-		// Somebody has studied this flaw, and it takes nothing but the version.
-		take(j.answer(slices.Concat(trial, []item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse))))
+		take(j.answer(slices.Concat(trial, j.onlyVersion(f))))
 	default:
 		take(j.answer(slices.Concat(trial, j.ofUse(f.InUse, true))))
 	}
@@ -235,11 +260,42 @@ func (j *Judge) unreadCheck(f *model.Finding, items []item) bool {
 		slices.ContainsFunc(f.Affected, func(a model.AffectedPackage) bool { _, ok := j.line(f, a); return ok })
 }
 
-// own is the condition that a finding has of its own.
+// byUnread has the conditions of a detection that no person has read, for a flaw that something
+// else has found too, such as the version data. It is nil when there is none, or when it says no
+// more than that.
+func (j *Judge) byUnread(f *model.Finding) []item {
+	if f.Automatic == nil || f.Automatic.Found == nil {
+		return nil
+	}
+	own := *f.Automatic.Found
+	own.InUse, own.Automatic, own.Review = f.InUse, f.Automatic, model.AutomaticReview
+	if items := j.ofFinding(&own); items != nil || own.Basis != model.BasisUnconditional {
+		return items
+	}
+	return j.onlyVersion(&own)
+}
+
+// about reports whether a finding is about an affected package.
+func about(f *model.Finding, a model.AffectedPackage) bool {
+	return slices.ContainsFunc(f.Affected, func(x model.AffectedPackage) bool {
+		return x.Package == a.Package && x.Place == a.Place || x.Place == "" && a.Place == "" && x.Source != "" && source(x) == source(a)
+	})
+}
+
+// onlyVersion is a flaw that takes nothing but the version, as somebody has found who studied it.
+func (j *Judge) onlyVersion(f *model.Finding) []item {
+	return append([]item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse)...)
+}
+
+// own is the condition that a finding has of its own. That of a detection which no person has read
+// begins with the words of model.UnreadTitle, as its title does, and proves nothing.
 func (j *Judge) own(f *model.Finding, state model.ConditionState, asks, read, means, word string, proven bool) item {
-	id := "check-" + strings.ToLower(f.ID)
+	id, mark := "check-"+strings.ToLower(f.ID), f.UnreadDecides()
+	if mark {
+		asks, means, proven = model.UnreadTitle+asks, "", false
+	}
 	j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeCheck, Asks: short(asks, 200), Read: read, State: state, Means: short(means, 200), Proven: proven}
-	return item{names: []string{id}, word: word}
+	return item{names: []string{id}, word: word, alone: mark}
 }
 
 // ofFinding has the conditions of a finding that says itself what decided: one of a single
@@ -259,6 +315,9 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 		return j.own(f, state, asks, read, means, word, proven)
 	}
 	setting := cmp.Or(f.Reason.Takes, "The setting that the check looks at lets the flaw in")
+	if f.UnreadDecides() {
+		setting = cmp.Or(model.PlainWords(f.Reason.Takes), "The setting that an automatic check looks at lets the flaw in")
+	}
 	notRead := func() item {
 		return own(model.ConditionNotRead, setting, short(f.NotReadWords(), 100), "", false)
 	}
@@ -287,6 +346,8 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 		return append([]item{own(model.ConditionThere, setting, evidence(), "", false)}, proven...)
 	case f.Verdict == model.VerdictAffectedNotExposed:
 		return append([]item{own(model.ConditionNotThere, setting, evidence(), cmp.Or(f.Reason.Means, "The settings of this machine shut the flaw out."), f.Tier == model.TierT1 && f.Reviewed)}, used...)
+	case f.Verdict == model.VerdictAffectedExposureUnknown && f.Reason.Shut: // it was read, and nobody has shown that it protects
+		return append([]item{own(model.ConditionNotThere, setting, evidence(), "", false)}, used...)
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
 		return append([]item{notRead()}, used...)
 	}
@@ -711,16 +772,30 @@ const maxWhy = 100
 // stands behind the word, and never what is so: who reads "Only if LoginGraceTime 0" changes the
 // setting that protects. What was read comes after it, in words that say that it was read.
 func onlyIf(c *model.ConditionRead) string {
-	out := short(model.Lower(strings.TrimSuffix(model.PlainRead(c.Asks), ".")), maxWhy)
+	asks, unread := strings.CutPrefix(c.Asks, model.UnreadTitle)
+	out := short(model.Lower(strings.TrimSuffix(model.PlainRead(asks), ".")), maxWhy)
 	read := strings.TrimSuffix(model.PlainRead(c.Read), ".")
-	if read == "" || !slices.Contains([]string{ShapeKernelSetting, ShapeServerSetting, model.ShapeCheck}, c.Shape) {
-		return out
+	if read != "" && slices.Contains([]string{ShapeKernelSetting, ShapeServerSetting, model.ShapeCheck}, c.Shape) {
+		out += " (read: " + short(read, 60) + ")"
 	}
-	return out + " (read: " + short(read, 60) + ")"
+	if unread {
+		out += model.UnreadWhy
+	}
+	return out
 }
 
-// why is the one short reason behind an answer.
+// why is the one short reason behind an answer. That of a detection which no person has read says
+// so behind it.
 func (j *Judge) why(c *model.ConditionRead) string {
+	if asks, unread := strings.CutPrefix(c.Asks, model.UnreadTitle); unread {
+		own := *c
+		own.Asks = asks
+		return j.reason(&own) + model.UnreadWhy
+	}
+	return j.reason(c)
+}
+
+func (j *Judge) reason(c *model.ConditionRead) string {
 	w := j.words[c.ID]
 	setting := c.Shape == ShapeKernelSetting || c.Shape == ShapeServerSetting
 	text := c.Asks

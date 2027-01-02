@@ -18,6 +18,8 @@ the parts shows every one of them in every state, for who builds a page (parts_p
 {{define "attacked-since"}}<span class="att full">{{template "i-aim"}}Used in attacks{{with .}} since {{.}}{{end}}</span>{{end}}
 
 {{/* A state: a text. "pill-on" is for good news. No colour of the severities. */}}
+{{/* Nobody has read where the severity or the answer of a line comes from. */}}
+{{define "not-reviewed"}}<span class="pill">Not reviewed</span>{{end}}
 {{define "pill"}}<span class="pill">{{.}}</span>{{end}}
 {{define "pill-on"}}<span class="pill on">{{.}}</span>{{end}}
 

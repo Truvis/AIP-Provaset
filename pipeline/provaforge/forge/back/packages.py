@@ -37,6 +37,19 @@ REMOVE = {
 DATABASE = {"dpkg": ("/var/lib/dpkg/status", "Package: ", "Version: ", "Source: "), "apk": ("/lib/apk/db/installed", "P:", "V:", "o:")}
 
 
+def of_branch(rows: list[dict[str, Any]], release: str, version: str) -> list[dict[str, Any]]:
+    """The rows as a machine with this build sees them. A maker with several branches has one range for each, 7.0 to 7.0.28
+    and 8.0 to 8.0.17, and only the range of the own branch says which build is the next one with the fix."""
+    distro, number = release.split(" ")
+    out = []
+    for row in rows:
+        if row["distro"] != distro or row["release"] != number or row["status"] != "fixed" or row["introduced"] is None or row["id"] == f"{distro}-{number}":
+            out.append(row)
+        elif compare(row["ecosystem"], version, row["introduced"]) >= 0 and compare(row["ecosystem"], version, row["fixed"]) < 0:
+            out.append(row | {"introduced": None})
+    return out
+
+
 def names_of(kit: Kit, rows: list[dict[str, Any]], carriers: list[str]) -> tuple[str, ...]:
     """The packages that hold the flawed code on this release, by the form and by the rows."""
     named = [n for row in rows_of(kit, rows) for n in (row.get("binaries") or ([row["package"]] if row["package_kind"] == "binary" else []))]

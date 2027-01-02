@@ -1,0 +1,71 @@
+# Attacked flaws whose door can be tried without harm, from the table in docs/research/real-tests.md.
+#
+# test   today: a step of the engine fits, and the page is one that it knows. page: the step fits, and the engine
+#        knows the page only after a person has read the test. phrase: a step or a phrase is missing, and "needs" names it.
+# get    where the program can be had for nothing: an image, packages of Debian, or the releases of its maker.
+#        Without "get" nobody here has one: a box, or a program that is sold. Then a test can be written and not proven.
+#
+# A test compares this file with the table, so a flaw that is added there is added here.
+
+doors:
+  - {id: CVE-2026-94182, program: "PaperCut NG/MF", test: phrase, door: "the XML-RPC interface answers from here", step: "a POST with a fixed call that reads the version", needs: a-phrase-for-xml-rpc}
+  - {id: CVE-2026-161211, program: "Nu.Validator", test: today, door: "the checker runs as a web service", step: "http GET of its page", get: "ghcr.io/validator/validator"}
+  - {id: CVE-2026-152654, program: "SonicWall SMA1000 Appliances", test: today, door: "the management console answers from here", step: "http GET"}
+  - {id: CVE-2026-125615, program: "Movable Type", test: page, door: "mt-wizard.cgi is still there", step: "http GET"}
+  - {id: CVE-2026-154269, program: "Core", test: today, door: "the JSON:API module is on", step: "http GET /jsonapi", get: "docker.io/library/drupal"}
+  - {id: CVE-2026-133146, program: "PingAM", test: phrase, door: "the registration for everybody is on", step: "a POST that starts a journey, class touches", needs: a-phrase-for-registration}
+  - {id: CVE-2026-86934, program: "FileMaker Server", test: today, door: "the Web Publishing Engine answers", step: "http GET /fmi/xml/fmresultset.dtd"}
+  - {id: CVE-2026-142383, program: "Fortinet FortiWeb", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2026-131524, program: "Cisco Secure Firewall Adaptive Securi...", test: today, door: "the VPN web server is on", step: "http GET"}
+  - {id: CVE-2025-54249, program: "Adobe Experience Manager", test: today, door: "the token service is not blocked by the dispatcher", step: "http GET"}
+  - {id: CVE-2025-4576, program: "Portal and DXP", test: page, door: "the JSP answers directly", step: "http GET without a value", get: "docker.io/liferay/portal"}
+  - {id: CVE-2025-4388, program: "Portal and DXP", test: page, door: "the JSP answers directly", step: "http GET without a value", get: "docker.io/liferay/portal"}
+  - {id: CVE-2025-4123, program: "Grafana", test: today, door: "anonymous access is on", step: "http GET /api/org", get: "docker.io/grafana/grafana"}
+  - {id: CVE-2024-37152, program: "Argo CD", test: today, door: "the settings are given out without a login", step: "http GET /api/v1/settings", get: "docker.io/argoproj/argocd"}
+  - {id: CVE-2022-0342, program: "Zyxel Multiple Firewalls", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2026-142119, program: "Workspace", test: page, door: "Auth.aspx answers", step: "http GET"}
+  - {id: CVE-2026-123903, program: "Broadcom VMware vCenter Server", test: phrase, door: "the directory service answers from here", step: "a phrase for LDAP that reads the root entry", needs: a-phrase-for-ldap}
+  - {id: CVE-2026-140097, program: "Vite", test: page, door: "the development server is open to the network", step: "http GET /@vite/client", get: "https://registry.npmjs.org/vite"}
+  - {id: CVE-2026-147577, program: "Fortinet FortiAnalyzer and FortiManager", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2026-0342, program: "PAN-OS", test: today, door: "the portal offers SAML", step: "http GET of the page before the login"}
+  - {id: CVE-2026-136716, program: "Core", test: page, door: "the installer answers", step: "http GET /core/install.php", get: "docker.io/library/drupal"}
+  - {id: CVE-2026-129243, program: "GeoServer", test: page, door: "WFS answers without a login", step: "http GET GetCapabilities", get: "docker.osgeo.org/geoserver"}
+  - {id: CVE-2026-120705, program: "GeoServer", test: page, door: "WFS answers without a login", step: "http GET GetCapabilities", get: "docker.osgeo.org/geoserver"}
+  - {id: CVE-2026-103406, program: "Juniper Session Smart Conductor...", test: phrase, door: "the port of salt answers from here", step: "a phrase for the greeting of ZeroMQ", needs: a-phrase-for-zeromq}
+  - {id: CVE-2026-132165, program: "Core", test: page, door: "the installer answers", step: "http GET /core/install.php", get: "docker.io/library/drupal"}
+  - {id: CVE-2026-133968, program: "MONAI Label", test: today, door: "the server answers without a login", step: "http GET /info/", get: "docker.io/projectmonai/monailabel"}
+  - {id: CVE-2026-129448, program: "Apache Roller", test: today, door: "the XML-RPC endpoint is on", step: "http GET", get: "https://archive.apache.org/dist/roller/"}
+  - {id: CVE-2026-123890, program: "Broadcom VMware vCenter", test: phrase, door: "the directory service answers from here", step: "a phrase for LDAP that reads the root entry", needs: a-phrase-for-ldap}
+  - {id: CVE-2026-90817, program: "Research Electronic Data Captur...", test: today, door: "public surveys are in use", step: "http GET /surveys/"}
+  - {id: CVE-2026-90436, program: "Apache Axis", test: today, door: "Axis lists its services", step: "http GET /axis/services", get: "https://archive.apache.org/dist/axis/axis/java/1.4/"}
+  - {id: CVE-2026-40217, program: "LiteLLM", test: page, door: "the path for testing own code is there", step: "http GET, which has to say 405", get: "docker.io/litellm/litellm"}
+  - {id: CVE-2026-123039, program: "Check Point Multiple Products", test: phrase, door: "every account may write to the socket of the service", step: "a question for the rights of a file", needs: a-phrase-for-file-rights}
+  - {id: CVE-2026-114713, program: "UnrealIRCd", test: phrase, door: "labeled-response is offered", step: "a phrase for IRC, CAP LS", get: "https://www.unrealircd.org/downloads/", needs: a-phrase-for-irc}
+  - {id: CVE-2026-116606, program: "Barracuda Email Security Gatewa...", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2026-123158, program: "OpenSSH", test: phrase, door: "a login with a password is offered", step: "the list of logins in the SSH hello", get: "debian", needs: a-phrase-for-ssh-logins}
+  - {id: CVE-2026-116779, program: "FreeSwitch", test: phrase, door: "SIP answers from here", step: "a phrase for SIP over UDP, OPTIONS", get: "https://files.freeswitch.org/", needs: a-phrase-for-sip}
+  - {id: CVE-2026-76418, program: "Cisco Secure Firewall ASA Software an...", test: today, door: "the SSL VPN is on", step: "http GET"}
+  - {id: CVE-2026-46300, program: "Linux Kernel", test: today, door: "an account gets a network of its own, which it needs to set up ESP", step: "kernel-ask user-network", get: "debian"}
+  - {id: CVE-2026-48356, program: "Adobe Commerce and Magento", test: today, door: "the REST interface for guests is on", step: "http GET", get: "https://repo.mage-os.org/"}
+  - {id: CVE-2026-110447, program: "Collabora Online CODE Server", test: page, door: "the app with the built-in server is on", step: "http GET of its status", get: "docker.io/library/nextcloud"}
+  - {id: CVE-2026-105134, program: "AhsayCBS", test: today, door: "the receiver for replication is on", step: "http GET /rps/"}
+  - {id: CVE-2015-3306, program: "ProFTPD", test: phrase, door: "SITE CPFR is offered without a login", step: "a phrase for FTP, SITE HELP", get: "debian", needs: a-phrase-for-ftp}
+  - {id: CVE-2026-104286, program: "Fortinet FortiMail", test: today, door: "the web page answers from here", step: "http GET"}
+  - {id: CVE-2026-76504, program: "Cisco Catalyst SD-WAN Manager", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2026-67279, program: "RouterOS", test: page, door: "SSH answers from here", step: "ssh-hello"}
+  - {id: CVE-2026-94127, program: "F5 BIG-IP APM", test: today, door: "the OAuth server is on", step: "http GET"}
+  - {id: CVE-2026-93616, program: "Check Point Multiple Products", test: today, door: "the management service answers from here", step: "http GET /cpmws/"}
+  - {id: CVE-2026-85102, program: "Check Point Multiple Products", test: phrase, door: "IKE answers from here", step: "a phrase for IKE over UDP", needs: a-phrase-for-ike}
+  - {id: CVE-2026-7273, program: "Zyxel GS1900 Series Switches", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2026-53266, program: "Linux Kernel", test: today, door: "an account gets a network of its own, which it needs for ebtables", step: "kernel-ask user-network", get: "debian"}
+  - {id: CVE-2025-39964, program: "Linux Kernel", test: today, door: "an account gets a socket of AF_ALG", step: "kernel-ask socket alg", get: "debian"}
+  - {id: CVE-2025-39682, program: "Linux Kernel", test: phrase, door: "an account gets TLS of the kernel", step: "a question of the kernel for the upper protocol tls", get: "debian", needs: a-phrase-for-kernel-tls}
+  - {id: CVE-2026-76460, program: "Cisco Identity Services Engine", test: today, door: "the interface for monitoring answers from here", step: "http GET"}
+  - {id: CVE-2026-86060, program: "RouterOS", test: page, door: "SSH answers from here", step: "ssh-hello"}
+  - {id: CVE-2026-67277, program: "RouterOS", test: phrase, door: "the server for speed tests answers", step: "a phrase that reads its greeting", needs: a-phrase-for-routeros-speed}
+  - {id: CVE-2026-20079, program: "Cisco Secure Firewall Management Cent...", test: today, door: "the management page answers from here", step: "http GET"}
+  - {id: CVE-2025-25249, program: "Fortinet Multiple Products", test: phrase, door: "the service for access points answers from here", step: "a phrase for CAPWAP over UDP", needs: a-phrase-for-capwap}
+  - {id: CVE-2026-9586, program: "Switchvox", test: today, door: "/pa answers without a login", step: "http GET /pa"}
+  - {id: CVE-2026-83548, program: "SonicWall SMA1000 Appliances", test: today, door: "WorkPlace answers from here", step: "http GET"}
+  - {id: CVE-2026-59822, program: "LiteLLM", test: today, door: "the MCP endpoint is on", step: "http GET /mcp/", get: "docker.io/litellm/litellm"}
+  - {id: CVE-2026-81578, program: "NG/MF", test: today, door: "the management page answers from here", step: "http GET /app"}

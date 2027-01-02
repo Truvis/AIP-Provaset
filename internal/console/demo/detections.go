@@ -195,7 +195,7 @@ func (w *World) findDetections(f core.DetectionFilter) ([]core.DetectionRow, map
 	}
 	out := []core.DetectionRow{}
 	for _, id := range load().ids {
-		if r := rowOf(load().detections[id]); fits(&r) {
+		if r := w.checkRow(id); fits(&r) {
 			out = append(out, w.hostileRow(r))
 		}
 	}
@@ -400,11 +400,11 @@ func (s content) Detection(ctx context.Context, p core.Principal, id string) (co
 		}
 		return n
 	}
-	if d := load().detections[id]; d != nil {
+	if d := w.det(id); d != nil {
 		if w.opts.Hostile {
 			d = hostileDetection(d)
 		}
-		out := core.DetectionDetail{Row: rowOf(d), Detection: d, Severity: d.Severity, Summary: d.Summary, References: d.References, SHA256: digestOf(load().detections[id]), Platforms: []core.DetectionPlatform{},
+		out := core.DetectionDetail{Row: w.checkRow(id), Detection: d, Severity: d.Severity, Summary: d.Summary, References: d.References, SHA256: digestOf(load().detections[id]), Platforms: []core.DetectionPlatform{},
 			First: &core.ContentMark{Version: 29, At: at(2026, 11, 2, 13, 30)}, Changed: &core.ContentMark{Version: 41, At: at(2026, 12, 13, 13, 30)}}
 		out.Row.OpenFindings, out.Row.Attacks = len(open), w.attackData().AttacksAt(w.now()).Mark(id, true).Answer
 		for _, t := range d.Tests {

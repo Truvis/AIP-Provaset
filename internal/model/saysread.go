@@ -34,6 +34,10 @@ const (
 	rankRuns
 )
 
+// ValueNotShown stands for a value that may be a secret, in what a detection has read that no person
+// has looked at.
+const ValueNotShown = "(set, not shown)"
+
 // maxSaid is how many facts a reason names.
 const maxSaid = 2
 
@@ -83,7 +87,7 @@ func SayRead(reads []FactValue, det *Detection, decided Decided) (text string, c
 // setting is a setting with its values: "LoginGraceTime 120", "rewrite in /etc/nginx/nginx.conf line 9".
 func (x said) setting(det *Detection) string {
 	name := asWritten(x.name, det)
-	values := slices.DeleteFunc(slices.Clone(x.values), func(v string) bool { return v == "" })
+	values := slices.DeleteFunc(slices.Clone(x.values), func(v string) bool { return v == "" || v == ValueNotShown })
 	switch {
 	case !x.set:
 		return name + " is not set"
@@ -161,8 +165,8 @@ func sayFact(path string, value any) (x said, ok bool) {
 			return x, false
 		}
 		if !hasKey {
-			if len(list) == 0 {
-				return said{text: program + " does not run", rank: rankRuns}, true
+			if !slices.ContainsFunc(list, func(item string) bool { return !strings.Contains(item, "; not running; does not start on its own") }) {
+				return said{text: program + " does not run", rank: rankRuns}, true // none is there, or none is in use
 			}
 			return said{text: program + " runs", set: true, rank: rankRuns}, true
 		}
@@ -293,6 +297,9 @@ type Reason struct {
 	Means string
 	// Unread is why the question is open, when something that it asks could not be known.
 	Unread string
+	// Shut is true when everything was read and it is not as the flaw takes it, while nobody says
+	// that this protects. The verdict is "not known" then, and nothing is left to read.
+	Shut bool
 }
 
 // ReasonOf makes the reason from a finding and its detection.
@@ -327,11 +334,40 @@ func ReasonOf(f *Finding, det *Detection) (r Reason) {
 			decided = DecidedAll // the setting that would stand in the way is not set
 		}
 	}
+	if r.Shut = f.readAndFalse(det); r.Shut {
+		decided = DecidedAbsent
+	}
 	r.Read, _ = SayRead(f.Evidence, det, decided)
-	if len(f.NotRead()) > 0 {
+	if len(f.NotRead()) > 0 && !r.Shut {
 		r.Unread = f.notReadWords(det)
 	}
 	return r
+}
+
+// readAndFalse reports whether the condition of a detection was judged to the end and is not so.
+// A condition of the form {true: true}[...] says "not known" in the place of "no", because nobody
+// has shown that "no" protects. The engine says then that there is no key "false". Where one of the
+// settings is not set, its default counts, and that is not known.
+func (f *Finding) readAndFalse(det *Detection) bool {
+	return det != nil && det.Exposure != nil && f.Verdict == VerdictAffectedExposureUnknown && strings.HasPrefix(det.Exposure.Expr, "{true: true}[") &&
+		slices.ContainsFunc(f.Notes, func(note string) bool {
+			return strings.HasPrefix(note, "exposure could not be evaluated: no such key: false")
+		}) &&
+		!slices.ContainsFunc(f.Evidence, settingOpen)
+}
+
+// settingOpen reports whether a value that was read is a setting that is not set, or that nobody knows.
+func settingOpen(e FactValue) bool {
+	kind, rest, _ := strings.Cut(e.Path, ".")
+	list, isList := TextList(e.Value)
+	if _, _, ofProgram := strings.Cut(rest, "."); kind == FactInstances {
+		return ofProgram && slices.ContainsFunc(list, func(item string) bool {
+			_, v, _ := strings.Cut(item, ": ")
+			return slices.Contains([]string{"", "unknown", "not set"}, strings.TrimSpace(v))
+		})
+	}
+	x, ok := sayFact(e.Path, e.Value)
+	return ok && x.rank == rankSetting && (!x.set || isList && len(list) == 0)
 }
 
 // FirstSentence is the first sentence of a text of a detection without its full stop, as a
@@ -399,6 +435,13 @@ func NotSetWords(path string, det *Detection) string {
 func (f *Finding) notReadWords(det *Detection) string {
 	missing := f.NotRead()
 	for _, path := range missing {
+		if strings.HasPrefix(path, FactInstances+".") { // the settings of a program that were read, one of them as "not set"
+			for _, e := range f.Evidence {
+				if list, _ := TextList(e.Value); strings.HasPrefix(e.Path, path+".") && settingOpen(e) && !slices.ContainsFunc(list, func(item string) bool { return strings.HasSuffix(item, ": unknown") || strings.HasSuffix(item, ": ") }) {
+					return asWritten(settingName(e.Path), det) + " is not set. What counts then is not known"
+				}
+			}
+		}
 		file := FactFilePath(path)
 		if i := slices.IndexFunc(f.Evidence, func(e FactValue) bool { return e.Value == false && file != "" && strings.HasPrefix(e.Path, path+".") }); i >= 0 {
 			return NotSetWords(f.Evidence[i].Path, det)

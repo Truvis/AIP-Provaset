@@ -12,7 +12,7 @@
 - **An open console comes back after a restart of the machine.** Before, a console that was opened with `--open` often stayed off: Docker opened the port before the network had given the machine its address, and did not try again. `start-console.sh` now writes `/etc/sysctl.d/60-provaset-console.conf` (`net.ipv4.ip_nonlocal_bind = 1`), and `--close` takes the file away. Was your console opened before this? Run `scripts/start-console.sh` once.
 - **Debian 13** is a tested system for the machine that Provaset runs on.
 
-## Engine 0.5.0, not released yet
+## Engine 0.6.0, not released yet
 
 This is version 2 of the console. Everything that stands under 0.4.0 below holds here too.
 
@@ -49,6 +49,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **Everything of 0.4.0 is in it**, with the same words. A machine that was upgraded from Debian 9, 10 or 11 gets answers about the packages and the kernel that it kept, from the data of Extended LTS. Version 0.4.0 called them "not checked".
 - **openSUSE Leap and SLES after an upgrade:** the kernel that still runs is judged by the data of its own release. The number of findings can fall by thousands until the restart.
 - **RHEL on an older minor release:** a few more flaws are "version unknown", where Red Hat says "never affected" for the whole release and has a repair for a later minor one.
+- **Ubuntu 16.04 and older with a newer kernel** (`linux-hwe`, `linux-aws-hwe`, `linux-gcp`, `linux-azure`, `linux-oracle`) get answers about that kernel. Until now they were called a kernel of another release.
 - **The title of a finding about a device without support** is the same for every model, "This device gets no security fixes any more". The model stands in the finding.
 - **A report begins with the things to fix**, not with the numbers of CVEs. One line is one update, one setting, or one package without an update yet. What is in something that is in use stands first. On a Debian 13 with 8,146 open flaws these are 23 lines. Something that lies in two directories is one line that names both.
 - **"In use" says what a machine does with the thing that a flaw is in:** whether the part of the kernel is loaded or built in, whether a program of the package runs, on which port it listens, whether a job, a connection or a login starts it. What every account of the machine can start with more rights, or have the kernel load, has a state of its own and counts the same. "Not running when we looked" is said only with a proof, and it is never "not affected". No finding closes because of it, and every number stays as it was. What is not proven is "not known" and counts like something in use. An account that may not look into the processes of others gets that answer for most packages.
@@ -57,15 +58,17 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **A door that was open stays open until a scan has asked again.** When a limit, the time or the network keeps the answer of a real test away, the last one counts, with its time. Before, a second "Scan now" soon after the first made "Not checked" out of a proven "Yes". One port of an address gets at most 5 questions without a login in ten minutes, and the whole address 10.
 - **Every affected package of a flaw has an answer of its own**, and the most urgent one counts. Behind "Only if" stands what would have to be so, and what was read: "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)".
 - **A machine whose time ends keeps its list of packages.** Everything that the versions say counts, and what was not read is "not known". Before, a slow machine failed as a whole.
-- **Checks that no person has read** get at most 100 commands and three minutes of a machine, and may ask for a closed list of files only. Trouble with them costs them and nothing else.
+- **Checks that are built every day.** A run without a person can build checks for flaws that are attacked, prove them in a lab and publish them. They can bring a finding, and they can never say "not affected", "Protected" or "Not in use", nor change what another check says. Each title begins with "Not reviewed", its links and commands stand on its own page alone, and its claim that a flaw is used in attacks does not count. A line of a list whose severity or answer comes from such checks alone says "Not reviewed" too. Where one has read a setting that looks shut, the answer is "Only if", with what would have to be so and what was read. **It is off until you switch it on:** `docs/RUNBOOK.md` section 7.3 has the four steps, and `scripts/take-daily-checks.sh` lets a console take them. A scanner of version 0.4.0 does not see them.
+- **Checks that no person has read** get at most 400 commands and three minutes of a machine, and may ask for a closed list of files only. Trouble with them costs them and nothing else.
 - **Steps that help before an update is there** stand below an entry: "kernel.unprivileged_userns_clone=0 shuts out 8".
+- **The page of a scan names the version that ends all flaws of an entry**, the same one as the list. Before, it named the one that ends the worst flaw.
 - **The history of a machine says when a setting changed** that flaws take, from what to what.
 - **The pages show it.** The page of a vulnerability has every condition with what was read, the setting that has to stay until the update is in, and the steps that help until then. The page of a machine lists what is open there, with the number of flaws that need it. A scan of before this version has not asked, so most flaws are "Not checked" until the next one.
 - **The first page of an approval** names how many flaws a batch can call "Protected" or "Not in use" that it could not before, with the conditions behind them.
 - **The console keeps what runs on a machine and what is installed there**, with versions, and what changed since the scan before. Pages and the API can show it (`/api/v1/to-fix`, `/api/v1/machines/{id}/contents`). Before the first scan with this version everything is "not known".
 - **A report has the version 1.6**, and the content has two new kinds of files: one about the parts of the kernel, 0.3 MB, and one for each release about what its flaws take, 0.1 MB (index version 1.6). Content without them works: the flaws are then "Not checked" or "Only if". Debian 13 is the first release that has the second one.
 - **A scan sends more short commands** to a machine, for what runs, for what starts programs, for the parts of the kernel and for the conditions of flaws. A small Debian 12 with six servers gets 156 in the place of 90, which take 1.0 second of its processor in the place of 0.5, and a scan takes 4 to 5 seconds in the place of 2. `docs/LIMITS.md` section 7.4d has more numbers.
-- **The database** gets the migrations 11 and 12. It grows by about 8 in 100.
+- **The database** gets the migrations 8 and 11 to 14. It grows by about 8 in 100.
 
 ### What changes for you after this update
 
@@ -74,16 +77,18 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **A wrong clock of the server** is said on the first page of every report and on the screen for the wall too. The activity says how many events have a time that is still to come. A message, a log that writes everything down, and a visit do not wait for a day that a wrong clock has chosen.
 - **A support bundle** from the page of a log has no values of settings, only which settings there are. Words such as on and off stay.
 - **An export of the audit log** without an end has the entries of a clock that ran ahead too.
+- **No check can ask for a file that is there to hold secrets**, such as `/etc/ipsec.secrets`, `/etc/ppp/chap-secrets`, or the folder of WireGuard. A check of your own that does is not loaded any more.
 
 ### Before you update
 
-- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. All of them need engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
-- **The database of version 1** is brought to the new version at the first start (migrations 2 to 7 and 10 to 12, 8 and 9 are free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. The last one needs engine 0.6.0, and the others 0.5.0. An engine 0.4.0 says "the index needs engine 0.6.0, this is 0.4.0" and keeps the content that it has, which gets old. **A console that was installed from the branch `main` calls itself 0.5.0** and says the same: update it with `scripts/update-console.sh` first. The ones of before 2 January 2027 would take such an index for a broken one. Content for 0.4.0 goes on working here.
+- **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 14, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
 - **A database from a development build** is refused when it is from before version 1, as by 0.4.0. One of a build of 0.5.0 from before this release can be refused too, because its migrations got other numbers since. Then start with a new one, or with the backup of version 1.
 
 ### For programs that read the reports and the API
 
 - `threat_reports` and `attacks` of a finding, and bundles of the kinds `intel` and `attacks` in a report of the version 1.2. `unless`, `not_compared`, `device` and `parts` came with 1.3. Version 1.4 has `to_fix`, `in_use` and `inventory`. Version 1.5 has `applies` of a finding, `conditions` of a target, and `shut_by` of a thing to fix. Version 1.6 has `tried` of a finding and of a target, `content.tests`, `automatic` and `content.added`, the basis `tried_open`, `kept` of a test whose last answer still counts, and `value` of a condition that a test went through. Reports of every version before stay valid.
+- `unread_rating` of a thing to fix, of a line of `/api/v1/scans/{id}/news` and of a package of a machine says that its severity or its answer comes from checks alone that no person has read, and `unread` of such a line that only those name its version. `applies.unread` and `automatic.denied` of a finding are new, and so is `unread` of an answer of `provaset why`.
 - `left_counts` of a thing to fix has the answers of the flaws that its update does not end, and `first_left` and `first_not_checked` of `/api/v1/home` the same for the first line of the page. `users` of a thing to fix has `kind`.
 - `uncovered`, `old_code`, `read_less` and `content_files` of the answer on a start page say what was checked in part. 0 everywhere is what "clean" needs.
 - `clock` of the state and of a report says that the clock of the server does not fit what is stored. `later` of the activity counts the events that are still to come.
@@ -162,4 +167,5 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 - The sentences in `incomplete` say "version data" where they said "row data".
 - A wrong kind of a false alarm in the API is refused with the list of the kinds that there are.
 - `containers` of a machine is `{"count": 0, "engines": []}` when a scan has looked and found none, and `null` when nobody looked.
-- The kinds `newer_version` and `live_patch` of a fix in the API, and five more columns in the table of the coverage report and two in the export of the machines.
+- The kinds `newer_version` and `live_patch` of a fix in the API, five more columns in the table of the coverage report and two in the export of the machines, and a last column `reviewed` in the lists of updates: `false` means that only a check names the version which nobody has read.
+- `unread` of a finding, of a vulnerability and of an update in the API, and of an entry of `to_fix` in the report of a scan: only such a check says it. `beyond` beside it in the API is how many flaws such a check calls repaired in a later version only.

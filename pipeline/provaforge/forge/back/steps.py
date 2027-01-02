@@ -71,8 +71,10 @@ def form_changes(form: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
             for n, band in enumerate(node["default"]):
                 if may or band["value"] is None or templates.value_means(node, band["value"]) != "false":
                     put(f"{name}: default {band['value']} not known", (*path, "default", n, "value"), None)
-                for edge in ("from", "before"):
-                    if band[edge]:
+                opens = lambda i: 0 <= i < len(node["default"]) and node["default"][i]["value"] is not None and templates.value_means(node, node["default"][i]["value"]) == "true"  # noqa: B023, E731 - used in this turn only
+                for edge, beside in (("from", n - 1), ("before", n + 1)):
+                    # Between two bands that do not open the flaw nothing changes for a check that never says "not exposed".
+                    if band[edge] and (may or opens(n) or opens(beside)):
                         put(f"{name}: default {edge} {band[edge]} moved", (*path, "default", n, edge), band[edge] + ".1")
         elif isinstance(node, dict) and "match" in node:
             put(f"{name}: another directive", (*path, "key"), node["key"] + "x")
@@ -104,10 +106,31 @@ def form_changes(form: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 DROP = object()
 
 
-def changed_checks(form: dict[str, Any], document: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    """The check with each change of its form. A form that does not render or gives the same expression is no change."""
+TOO_LONG = "characters, the limit is"  # a copy that the scanner cannot read for its length was not tried
+
+
+def _packages(facts: list[dict[str, Any]]) -> set[str]:
+    return {name for document in facts for name in document.get("pkg") or {}}
+
+
+def changed_checks(form: dict[str, Any], document: dict[str, Any], machines: list[dict[str, Any]] = ()) -> list[tuple[str, dict[str, Any]]]:  # type: ignore[assignment]
+    """The check with each change of its form. A form that does not render or gives the same expression is no change.
+    machines: the facts that the copies are asked about. What a default means is written once for each package, so the
+    packages that none of these machines has are left out. That changes no answer, and a long check can be tried at all."""
     out, seen = [], {document["exposure"]["expr"]}
+    there = _packages(list(machines))
+
+    def fewer(slots: dict[str, Any]) -> dict[str, Any]:
+        some = [c for c in slots.get("carriers") or [] if c["package"] in there]
+        return slots | {"carriers": some} if some else slots
+
+    for flat in (False, True):  # the same check over the same packages, so that a change that changes nothing is found
+        try:
+            seen.add(templates.render(form["shape"]["id"], fewer(slots_of(form)), complete_statement=form["complete_statement"]["value"], flat=flat).expr)  # type: ignore[arg-type]
+        except templates.TemplateError:
+            continue
     for text, slots in form_changes(form):
+        slots = fewer(slots)
         for flat in (False, True):
             try:
                 rendered = templates.render(form["shape"]["id"], slots, complete_statement=form["complete_statement"]["value"], flat=flat)
@@ -127,12 +150,12 @@ def mutations(detection: Path, scanner: Scanner, form: dict[str, Any] | None = N
 
     With a form the form is changed, else the text of the condition (the way of
     lab/tools/mutate.py, for a condition that a person wrote). A copy that the
-    scanner refuses counts as noticed.
+    scanner refuses counts as noticed, unless it is only too long for it.
     """
     document = json.loads(detection.read_text(encoding="utf-8"))
     wanted = [t["expect"]["verdict"] for t in document["tests"]]
     facts = [t["facts"] for t in document["tests"]]
-    copies = changed_checks(form, document) if form else [(f"{where}: {text}", new) for where, text, new in _mutate().changed_copies(document)]
+    copies = changed_checks(form, document, facts) if form else [(f"{where}: {text}", new) for where, text, new in _mutate().changed_copies(document)]
     survived, refused = [], 0
     with tempfile.TemporaryDirectory(prefix="provaset-forge-mutate-") as tmp:
         path = Path(tmp) / detection.name
@@ -140,8 +163,8 @@ def mutations(detection: Path, scanner: Scanner, form: dict[str, Any] | None = N
             path.write_text(json.dumps(changed), encoding="utf-8")
             try:
                 noticed = scanner.ask(path, facts) != wanted
-            except ScannerError:
-                noticed, refused = True, refused + 1
+            except ScannerError as exc:
+                noticed, refused = TOO_LONG not in str(exc), refused + 1
             if not noticed:
                 survived.append(text[:300])
     return {"changes": len(copies), "refused": refused, "survived": survived}
@@ -164,7 +187,7 @@ def strengthen(detection: Path, scanner: Scanner, form: dict[str, Any], pool: li
     added: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="provaset-forge-mutate-") as tmp:
         path = Path(tmp) / detection.name
-        for _, changed in changed_checks(form, document):
+        for _, changed in changed_checks(form, document, [*facts, *(p["facts"] for p in pool)]):
             path.write_text(json.dumps(changed), encoding="utf-8")
             try:
                 if scanner.ask(path, facts + [t["facts"] for t in added]) != wanted + [t["expect"]["verdict"] for t in added]:

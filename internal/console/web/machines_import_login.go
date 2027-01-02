@@ -18,8 +18,8 @@ import (
 type manyLoginPage struct {
 	// Groups are machines with the same user and the same login: each has a file.
 	Groups []manyLogin
-	// Without is how many machines have no login yet.
-	Without int
+	// Without is how many machines have no login yet, and Windows how many need another script.
+	Without, Windows int
 }
 
 func (manyLoginPage) Place() string { return "/machines" }
@@ -58,6 +58,9 @@ func (s *Server) importLogin(w http.ResponseWriter, r *Request) error {
 		switch {
 		case m.LetIn():
 			continue
+		case m.Windows(): // it has a script of its own, with the address of the console in it
+			page.Windows++
+			continue
 		case m.CredentialID == "":
 			page.Without++
 			continue
@@ -80,7 +83,7 @@ func (s *Server) importLogin(w http.ResponseWriter, r *Request) error {
 			g.N, g.More = g.N+1, g.More+1
 		}
 	}
-	if len(page.Groups)+page.Without == 0 { // all of them let somebody in already
+	if len(page.Groups)+page.Without+page.Windows == 0 { // all of them let somebody in already
 		SeeOther(w, r, "/settings/logins/host-keys")
 		return nil
 	}

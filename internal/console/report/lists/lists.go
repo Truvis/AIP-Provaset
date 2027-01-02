@@ -302,7 +302,7 @@ func updateRow(d *frozen.Document, i, k int) map[string]any {
 	return map[string]any{
 		"task": i + 1, "kind": string(u.Fix.Kind), "platform": PlatformOf(u.Fix), "source_package": u.Fix.Package, "fixed_version": version, "machine_id": m.ID, "machine": m.Name, "address": m.Address,
 		"installed_version": x.Installed, "findings_closed": x.All, "exposed": x.Exposed, "exposed_by_version": x.ByVersion, "kev": x.KEV, "priority": string(x.Priority), "owner": x.Owner, "due_at": x.DueAt,
-		"overdue_days": late, "machine_checked": m.State == frozen.Checked, "last_good_scan_at": m.LastGood, "detection_ids": strings.Join(x.Detections, ", "),
+		"overdue_days": late, "machine_checked": m.State == frozen.Checked, "last_good_scan_at": m.LastGood, "detection_ids": strings.Join(x.Detections, ", "), "reviewed": !u.Unread,
 	}
 }
 

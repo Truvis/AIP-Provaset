@@ -321,6 +321,18 @@ func TestScriptWithoutTheAddress(t *testing.T) {
 	v.checkPage(a)
 }
 
+// A machine with Windows needs the script with the address of the console, and never the file for Linux.
+func TestImportWindows(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	form := url.Values{"lines": {"name,address,credential,system\npc-20,10.20.1.40,fleet,windows\n"}, "dkey": {"none"}}
+	kept := fieldsOn(v.post("/machines/import", form).has(t, 200, "Add 1 machine", "pc-20"), "/machines/import")
+	kept.Set("lines", form.Get("lines"))
+	kept.Set("do", "store")
+	a := v.post("/machines/import", kept).has(t, 200, "1 machine has Windows. The page of each one has its script.")
+	a.hasNot(t, "pc-20")
+	v.checkPage(a)
+}
+
 // The list of many: every line says what happens to it, those with a problem stand first, and
 // nothing is stored before somebody says so.
 func TestImportMachines(t *testing.T) {

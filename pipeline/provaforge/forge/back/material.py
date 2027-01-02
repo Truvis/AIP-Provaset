@@ -108,12 +108,15 @@ def open_value(check: dict[str, Any], words: tuple[str, str] = ON_OFF) -> str | 
     op = check["op"]
     if op in ("is_on", "is_off"):
         return words[op == "is_off"]
+    if op == "contains" and templates.SUBSTITUTE.match(check["values"][0]):
+        return f"/bin/true '{check['values'][0]}'"
     if op in ("equals", "contains"):
         return check["values"][0]
-    if op == "matches":
-        for band in check["default"]:  # a default that matches is a value the program knows
+    if op in ("matches", "not_equals"):
+        for band in check["default"]:  # a default that opens the flaw is a value the program knows
             if band["value"] and templates.value_means(check, band["value"]) == "true":
                 return band["value"]
+    if op == "matches":
         return matching(check["values"][0])
     if op in ("not_equals", "contains_not"):
         return OTHER
@@ -182,6 +185,7 @@ class Material:
     known_from: list[dict[str, Any]] | None = None  # None: every version knows its settings
     examples: list[dict[str, Any]] = field(default_factory=list)
     prefer: dict[str, str] = field(default_factory=dict)  # which of several open values the lab takes, by key
+    shut: dict[str, str] = field(default_factory=dict)  # and which of several safe ones, where a program refuses a word that it does not know
     words: tuple[str, str] = ON_OFF
 
     @property
@@ -199,6 +203,8 @@ class Material:
         for example in self.examples:
             if example["open"] and example["key"] == part["key"] and _rule_takes(part, example["args"]):
                 return part["key"], " ".join(example["args"]), example["args"]
+        if (line := self.prefer.get(part["key"])) and _rule_takes(part, line.split(" ")):  # the program takes only so many words
+            return part["key"], line, line.split(" ")
         whole = [m for m in part["match"] if m["argument"] is None]
         args = ["x"] * (1 + max([m["argument"] for m in part["match"] if m["argument"] is not None], default=0))
         for match in part["match"]:
@@ -227,7 +233,9 @@ class Material:
                     if "match" in part:
                         closed.append((part["key"], None, None))
                     else:
-                        closed.append((part["key"], safe_value(part, self.words), None))
+                        value = self.shut.get(part["key"])
+                        known = value is not None and _word(templates.value_means(part, value)) == "safe"
+                        closed.append((part["key"], value if known else safe_value(part, self.words), None))
             except MaterialError as exc:
                 last_error = exc
                 continue
@@ -332,3 +340,11 @@ def of_form(shape_id: str, slots: dict[str, Any]) -> Material | None:
     if "first" in slots:
         return Material([slots["first"], slots["second"]], together=slots["relation"] != "anywhere", **more)
     return None
+
+
+def for_the_lab(shape_id: str, slots: dict[str, Any]) -> Material | None:
+    """What the lab writes into the files of a program. A module of Apache is a setting there: the line that loads it."""
+    if "modules" in slots and slots.get("module_of") == "httpd":
+        loaded = [{"key": f"module/{name}", "op": "is_on", "values": [], "safe_values": ["off"], "default": [{"from": None, "before": None, "value": "off"}]} for name in slots["modules"]]
+        return Material([loaded, *([slots["used_with"]] if slots.get("used_with") else [])], examples=slots.get("examples") or [])
+    return of_form(shape_id, slots)

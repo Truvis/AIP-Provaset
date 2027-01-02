@@ -25,9 +25,11 @@ type vulnPage struct {
 	Attack  *vulnAttack
 	Summary string
 
-	Result  *Result
-	Gone    bool // a scan has read the repaired version on every machine
-	Slim    bool // there is nothing to do: the maker has no fix yet
+	Result *Result
+	Gone   bool // a scan has read the repaired version on every machine
+	Slim   bool // there is nothing to do: the maker has no fix yet
+	// Said leads to the check when only one that nobody has read names all of it.
+	Said    string
 	Old     []string
 	New     string
 	Long    bool // the versions need a smaller type
@@ -103,6 +105,7 @@ type vulnHost struct {
 	Flaw                  string
 	Needs                 string // what somebody needs to use this flaw
 	Tried                 []TriedRow
+	Check                 string // the page of the check behind it, when nobody has read that one
 	Against               string // why it is open although a test got in
 	Others                []vulnOther
 }
@@ -253,6 +256,11 @@ func (p *vulnPage) head(now time.Time) {
 	}
 	if p.Kind == core.VulnWaits {
 		p.Title = p.Name + " has " + count(p.CVEs.Total(), "known flaw", "known flaws")
+	}
+	if p.Unread && p.VulnDetail.Status != core.VulnFixed {
+		if p.Said = "/settings/content/checks?origin=detection&reviewed=false"; len(p.Automatic) == 1 {
+			p.Said = checkHref(p.Automatic[0])
+		}
 	}
 	p.Summary = core.Visible(p.VulnDetail.Summary, 400)
 }
@@ -451,11 +459,12 @@ func (p *vulnPage) closes() {
 		return
 	}
 	c := &vulnCloses{}
-	ends := total - p.Waiting
+	left := min(p.Vulnerability.Left.Total(), total) // waits for its maker, or only an unread check names a later version that ends it
+	ends := total - left
 	switch {
-	case p.Waiting == 0 && total == 1:
+	case left == 0 && total == 1:
 		c.Lead = "Closes the CVE"
-	case p.Waiting == 0:
+	case left == 0:
 		c.Lead = "Closes all " + num(total) + " CVEs"
 	default:
 		c.Lead = "Closes " + count(ends, "CVE", "CVEs")
@@ -475,8 +484,8 @@ func (p *vulnPage) closes() {
 	}
 	c.Words = num(ends) + " of " + count(total, "CVE", "CVEs") + " closed"
 	n, classes := []int{ends}, []string{"r-on"}
-	if p.Waiting > 0 {
-		n, classes = append(n, p.Waiting), append(classes, "r-off")
+	if left > 0 {
+		n, classes = append(n, left), append(classes, "r-off")
 	}
 	for i, x := range barParts(n, .5, 1.4) {
 		c.Bar = append(c.Bar, SplitPart{Class: classes[i], X: percent(x[0]), W: percent(x[1])})
@@ -597,6 +606,12 @@ func (p *vulnPage) steps() {
 	}
 	if p.Waiting > 0 {
 		p.Left = count(p.Waiting, "CVE waits", "CVEs wait") + " for the next update from " + core.MakerOf(fix)
+	}
+	if p.Beyond > 0 {
+		if p.Left != "" {
+			p.Left += ". "
+		}
+		p.Left += count(p.Beyond, "CVE is", "CVEs are") + " repaired only in a later version that an automatic check names, not reviewed"
 	}
 }
 
@@ -754,6 +769,9 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
 		x.Needs, x.Against = h.Applies.Needs, triedAgainst(h.Applies)
+		if slices.Contains(p.Automatic, h.Flaw) {
+			x.Check = checkHref(h.Flaw)
+		}
 		one := ""
 		if total == 1 {
 			one = h.Flaw

@@ -15,6 +15,7 @@ const whyUsage = `usage: provaset why --facts <file> (--content <dir> | --state 
 Says why a machine has a CVE or does not have it, in one of ten answers. Five of
 them say that nobody knows, which is never good news. The machine is not contacted:
 the facts are the output of "provaset facts", or facts.json of a support bundle.
+A check that no person has read answers too, and the sentence says so.
 Exits 1 when the machine has one of them, and nothing is known to prevent the attack.
 
   --facts <file>            a facts document
@@ -59,7 +60,7 @@ func (a *app) why(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	explainer := scan.NewExplainer(set, *strict)
+	explainer := scan.NewExplainer(set, *strict).WithUnread()
 	code := model.ExitOK
 	list := []model.Explanation{}
 	if facts.LeftOut() {

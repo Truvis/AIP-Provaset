@@ -19,6 +19,8 @@ type PackageThing struct {
 	// are two things. Things is how many there are, and the rest is about the first of them.
 	Severity model.Level `json:"severity"`
 	Things   int         `json:"things"`
+	// UnreadRating is true when only detections that no person has read give it that severity.
+	UnreadRating bool `json:"unread_rating,omitempty"`
 	// Fix is what is left to do. FixRestart says that the repaired version is installed and
 	// that the old one still runs.
 	Fix FixKind `json:"fix"`
@@ -72,8 +74,12 @@ func (s *VulnService) OnMachine(ctx context.Context, p Principal, machineID stri
 				next = PackageThing{Key: t.Key, Kind: t.Kind, Fix: t.Fix.Kind}
 				of[fix.Package], rankOf[fix.Package] = fix, t.Severity.Rank()
 			}
-			if next.Severity, next.Things = t.Severity, old.Things+1; known && old.Severity.Rank() > t.Severity.Rank() {
-				next.Severity = old.Severity
+			next.Severity, next.Things, next.UnreadRating = t.Severity, old.Things+1, t.UnreadRating
+			switch {
+			case known && old.Severity.Rank() > t.Severity.Rank():
+				next.Severity, next.UnreadRating = old.Severity, old.UnreadRating
+			case known && old.Severity.Rank() == t.Severity.Rank():
+				next.UnreadRating = old.UnreadRating && t.UnreadRating
 			}
 			out.Packages[fix.Package] = next
 			if t.Fix.Kernel() {

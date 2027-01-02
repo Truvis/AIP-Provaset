@@ -8,6 +8,7 @@
 //
 //	go run ./internal/tools/consoledemo
 //	go run ./internal/tools/consoledemo --port 8099
+//	go run ./internal/tools/consoledemo --unread    its checks as if nobody had read them, and as if they lie
 //
 // Then open http://localhost:8041/demo and choose an estate.
 package main
@@ -51,6 +52,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	port := fs.Int("port", 8041, "port on 127.0.0.1. 0 picks a free one")
 	pictures := fs.Bool("pictures", false, "the sample as the pictures of the README show it: nobody has read or approved anything")
 	verbose := fs.Bool("v", false, "log every request")
+	unread := fs.Bool("unread", false, "show the checks as if nobody had read them, and as if they lie")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -72,7 +74,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		level = slog.LevelInfo
 	}
 	console, err := web.New(web.Options{
-		Services:  demo.Services(demo.New(demo.Options{})),
+		Services:  demo.Services(demo.New(demo.Options{Unread: *unread})),
 		PublicURL: &url.URL{Scheme: "http", Host: host},
 		Log:       slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: level})),
 		Now:       func() time.Time { return demo.Now },
@@ -83,7 +85,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		ln.Close()
 		return err
 	}
-	srv := &http.Server{Handler: demo.NewServer(console.Handler()), ReadHeaderTimeout: 10 * time.Second}
+	estates := demo.NewServer(console.Handler())
+	estates.Unread = *unread
+	srv := &http.Server{Handler: estates, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(out, "sample data is ready at http://%s/demo\n", host)
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()

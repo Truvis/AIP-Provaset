@@ -19,10 +19,13 @@ import (
 // host scans a target that facts can be collected from.
 //
 // The stages, in this order: what the detections need is read and judged, and the rows with
-// it. Then come the detections that were made automatically, which can only add. Then the scan
-// looks at what runs and asks what the conditions of all these flaws ask. The real tests come
-// last, when it is known which flaws there are. What applies is answered by the caller, behind
-// all of it (answers), from what the look leaves in x.
+// it. Then the scan looks at what runs and asks what the conditions of these flaws ask. Then
+// come the real tests that persons have read, as it is known now which flaws there are. The
+// detections that were made automatically come behind all of that, and their tests last: they
+// can only add, and one that is slow or costs the connection takes nothing from what persons
+// have released. A flaw that only they find has the answers of the look that was made without
+// it, and "not known" for the rest. What applies is answered by the caller, behind all of it
+// (answers), from what the look leaves in x.
 func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) (x *seen) {
 	t, err := s.open(ctx, tr.Target, log)
 	if err != nil {
@@ -99,7 +102,6 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
-	s.add(ctx, t, tr, facts, results, j, found, earlier, log)
 	if x, err = s.inUse(ctx, t, facts, tr); err != nil {
 		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
 		return nil
@@ -107,10 +109,17 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
+	tests := trying{scanner: s, left: tryTime}
 	if t.Live() {
 		// The end of the time of the target releases a call that waits for the other side.
 		defer context.AfterFunc(ctx, func() { t.Close() })()
-		s.tries(ctx, tr, *found, s.hostPlace(t, tr, facts))
+		tests.place = s.hostPlace(t, tr, facts)
+		tests.run(ctx, tr, false)
+	}
+	s.add(ctx, t, tr, facts, results, j, found, earlier, log)
+	if t.Live() {
+		tests.run(ctx, tr, true)
+		tests.done(tr, *found)
 	}
 	return x
 }

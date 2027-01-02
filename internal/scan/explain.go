@@ -40,6 +40,8 @@ type Explainer struct {
 	byID    map[string]*model.Detection
 	byCVE   map[string][]*model.Detection
 	skipped map[string]string
+	// unread has the detections of the part that may only add, when they answer too.
+	unread map[string]*model.Detection
 
 	mu    sync.Mutex
 	named map[string]rows.Naming // by id and release
@@ -64,6 +66,18 @@ func NewExplainer(set *content.Set, strict bool) *Explainer {
 	}
 	if set.Rows.HasRows() {
 		e.eval.Feeds = set.Rows
+	}
+	return e
+}
+
+// WithUnread lets the detections answer too that no person has read, as in a scan: behind everything
+// else, and never with a word that makes somebody calm. The answer says who it comes from. In a scan
+// they read facts of their own, so a question about settings can be open here that a scan can answer.
+func (e *Explainer) WithUnread() *Explainer {
+	if e.unread = map[string]*model.Detection{}; e.set != nil && e.set.Added != nil {
+		for _, det := range e.set.Added.Detections {
+			e.unread[det.ID] = det
+		}
 	}
 	return e
 }
@@ -165,7 +179,45 @@ func (e *Explainer) Explain(ctx context.Context, facts *model.Facts, id string) 
 		}
 	}
 	e.outside(ctx, &x, facts, id, linux && !ended)
+	if det := e.unread[id]; det != nil {
+		if err = e.byUnread(ctx, &x, facts, det); err != nil {
+			return x, err
+		}
+	}
 	return x, ctx.Err()
+}
+
+// byUnread adds the answer of a detection that no person has read (scanner.add).
+func (e *Explainer) byUnread(ctx context.Context, x *model.Explanation, facts *model.Facts, det *model.Detection) error {
+	nobody := x.Answer == model.AnswerNoData || x.Answer == model.AnswerNoStatement
+	f, err := evaluate(ctx, det, facts, e.eval)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err == nil {
+		f, _ = held(det, f)
+	}
+	switch {
+	case x.Answer == model.AnswerHasIt: // somebody else says so already
+		return nil
+	case err != nil || f == nil || f.Verdict == model.VerdictVersionUnknown:
+		if nobody {
+			x.Answer, x.Detection, x.Unread = model.AnswerNotCompared, det.ID, true
+			x.Reason = "Only a check that nobody has reviewed names this CVE, and it has found nothing here. That says nothing about this machine"
+		}
+		return nil
+	}
+	said := "Only a check that nobody has reviewed says so"
+	if settled := x.Answer.Mark() == model.MarkHasNot && x.Finding != nil && x.Fixed != ""; settled {
+		said += ". The maker calls it repaired in " + x.Fixed
+	} else if x.Answer.Mark() == model.MarkHasNot {
+		said += ". The version data calls the installed version not affected"
+	}
+	e.fromFinding(x, facts, f)
+	if x.Detection, x.Unread, x.Reason = det.ID, true, said; f.Verdict == model.VerdictAffectedExposureUnknown && f.Reason.Unread != "" {
+		x.Reason += ". " + f.Reason.Unread
+	}
+	return nil
 }
 
 // platform answers whether the release still gets security fixes.

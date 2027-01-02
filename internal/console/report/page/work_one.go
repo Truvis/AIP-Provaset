@@ -46,6 +46,9 @@ func (b *builder) partFix() Section {
 	if r.Waiting > 0 {
 		out = append(out, say(count(r.Waiting, "CVE")+" "+is(r.Waiting, "waits", "wait")+" for the next update from "+core.MakerOf(r.Fix)+"."))
 	}
+	if r.Beyond > 0 {
+		out = append(out, say(count(r.Beyond, "CVE")+" "+is(r.Beyond, "is", "are")+" repaired only in a later version that an automatic check names, not reviewed."))
+	}
 	return Section{Blocks: out}
 }
 

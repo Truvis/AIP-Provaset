@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +26,9 @@ import (
 //   - A finding that is there already keeps its words, versions and severity. Its verdict
 //     can become more urgent and never less.
 //   - Each one answers for the CVE of its id, and for no alias and no package.
+//   - It ends a finding only when nothing else has ever made that finding.
+//   - Its links stay with it, and of what it has read from a file only such values are
+//     shown as hold no secret.
 //
 // They read facts of their own. What they ask for never changes what another detection
 // sees: two that read one file in different forms would make it unknown to both.
@@ -33,13 +38,16 @@ import (
 const addedShare = 3
 
 // addedCommands is how many commands they may send to one machine. No person has looked at what
-// they ask for, and what one batch brings is asked of every machine at the same time. The
-// files that they name are asked for together, so that this is enough for a few hundred.
+// they ask for, and what one batch brings is asked of every machine at the same time. Most of it
+// goes to the programs that run and their settings, which the engine reads once for all of them:
+// the 19 detections of January 2027 took 105 commands on a machine with one ssh server and 202 on
+// one with nine servers, and a detection more that asks for the same takes none. The files that
+// they name are asked for together.
 //
 // Variables, so that tests can lower them.
 var (
 	addedMost     = 3 * time.Minute
-	addedCommands = 100
+	addedCommands = 400
 )
 
 // addedSays is what one added detection came to on one target.
@@ -106,9 +114,10 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 			}
 			continue
 		}
-		if x.over != nil && known && (*found)[k].Gone && !slices.ContainsFunc(earlier, func(e Earlier) bool { return e.ID == id && e.Feed }) {
-			// Nothing else says anything about the flaw here, so the finding was its own
-			// and ends in any case. This says why.
+		e := slices.IndexFunc(earlier, func(e Earlier) bool { return e.ID == id })
+		if x.over != nil && known && (*found)[k].Gone && e >= 0 && earlier[e].Added {
+			// The finding was its own and ends in any case. This says why. One that
+			// something else has made has left the content, which is no fix.
 			(*found)[k] = Result{DetectionID: id, Finding: x.over}
 		}
 		if x.finding == nil || x.finding.Verdict == model.VerdictVersionUnknown && (both || clean[id]) {
@@ -121,9 +130,19 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 			findings[i] = f
 		} else {
 			f = *x.finding
+			said := x.said
+			said.TookOver = e >= 0 && !earlier[e].Added
+			f.Automatic = &said
 			s.data.Mark(&f, id)
+			s.exploited(&f)
 			if clean[id] {
 				tr.Counts.Take(model.VerdictNotAffected)
+				said.Denied = &model.Denied{}
+				if row := r.rows.Settled(id); row != nil && row.MatchedRow != nil {
+					if said.Denied.Source = row.MatchedRow.Source.Name; row.MatchedRow.Status == model.StatusFixed {
+						said.Denied.Fixed = row.MatchedRow.Fixed
+					}
+				}
 				f.Notes = append(f.Notes, "the version data says that the installed version is not affected, and this detection says otherwise")
 			}
 			f.Normalize()
@@ -142,6 +161,17 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 	if len(failed) > 0 {
 		tr.Incomplete = append(slices.Clone(tr.Incomplete), fmt.Sprintf("%d automatic detection(s) could not be judged, the first one %s", len(failed), failed[0]))
 	}
+}
+
+// exploited takes "used in attacks" from a finding when nobody but the added detection says it.
+// That decides what stands first and what is due when, so it is a fact of the list of CISA and of
+// other sources of the first part. The claim stays beside the finding, with the one who makes it.
+func (s *scanner) exploited(f *model.Finding) {
+	if !f.KEV || f.Exploited != nil {
+		return
+	}
+	f.KEV, f.Automatic.SaysExploited = false, true
+	f.Notes = append(f.Notes, "only this detection says that the flaw is used in attacks. The list of CISA in the content does not have it, so that does not count")
 }
 
 // holdOpen keeps an earlier finding open when the detection that made it may be one that
@@ -204,6 +234,7 @@ func (s *scanner) judgeAdded(ctx context.Context, t collect.Transport, facts *mo
 			continue
 		}
 		if f.Verdict == model.VerdictNotAffected || f.Verdict == model.VerdictNotApplicable {
+			f.Title = model.TitleOfUnread(f.ID, f.Title)
 			out[i].over = f
 			continue
 		}
@@ -254,6 +285,17 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 		}
 	}
 	condition := only + strings.TrimRight(strings.Join(words, ". Or: "), ". ") + "."
+	for i, e := range f.Evidence {
+		f.Evidence[i].Value = harmless(det, e)
+	}
+	f.Reason = model.ReasonOf(f, det) // with the values that may be shown
+	if !slices.ContainsFunc(det.Mitigations, func(m model.Mitigation) bool {
+		return slices.Contains(f.MitigationsApplied, m.ID) && m.NotMet != ""
+	}) && len(f.MitigationsApplied) > 0 {
+		f.Reason.Takes = "" // the setting itself is a step, and that stands on the page of the detection alone
+	}
+	f.Reason.Means = ""
+	const shut = " What was read looks shut, and that does not count, because no person has read this detection"
 	said := model.Automatic{Verdict: f.Verdict, Basis: f.Basis}
 	switch f.Verdict {
 	case model.VerdictExposed:
@@ -261,15 +303,13 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 			said.Text = cmp.Or(det.Exposure.Met, det.Exposure.Description)
 		}
 	case model.VerdictAffectedExposureUnknown:
-		said.Text = condition + " That could not be read"
+		if said.Text = condition + " " + f.NotReadWords(); f.Reason.Shut { // everything was read
+			said.Text, f.MissingFacts = condition+shut, nil
+		}
 	case model.VerdictAffectedNotExposed:
 		f.Verdict, f.Basis = model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown
-		f.MitigationsApplied, f.MissingFacts, f.Lowering = nil, nil, ""
-		for _, r := range det.Requires {
-			f.MissingFacts = append(f.MissingFacts, r.UnknownPaths()...)
-		}
-		said = model.Automatic{Verdict: f.Verdict, Basis: f.Basis, HeldBack: model.VerdictAffectedNotExposed,
-			Text: condition + " The setting was read and looks shut, and that does not count, because no person has read this detection"}
+		f.MitigationsApplied, f.MissingFacts, f.Lowering, f.Reason.Shut = nil, nil, "", true
+		said = model.Automatic{Verdict: f.Verdict, Basis: f.Basis, HeldBack: model.VerdictAffectedNotExposed, Text: condition + shut}
 	case model.VerdictVersionUnknown:
 		if f.NoStatement {
 			return nil, said
@@ -279,7 +319,11 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 		return nil, said
 	}
 	said.Text = clipText(strings.TrimSuffix(said.Text, "."), 900)
+	said.References, f.References = f.References, nil
 	f.Notes = append(f.Notes, automaticNote(said))
+	f.Title = model.TitleOfUnread(f.ID, f.Title)
+	own := *f
+	said.Found = &own
 	f.Priority, f.Aliases, f.Reviewed, f.Review, f.Automatic = f.Severity.Label, nil, false, model.AutomaticReview, &said
 	if !f.Priority.Valid() {
 		f.Priority = model.LevelUnknown
@@ -287,10 +331,87 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 	return f, said
 }
 
+// notShown stands for a word that an added detection has read in a file.
+const notShown = model.ValueNotShown
+
+var (
+	// fromFile are the facts whose values are words out of a file. What sshd says about itself and
+	// the settings of a running program are such words too, and sysctl has a key among its values.
+	// ofInstance are those of a running program: "label: value [part of the file]".
+	fromFile   = regexp.MustCompile(`^(kv|ini|directives|httpd|xmlconf|php|jsonconf|yamlconf|sshd|sysctl|kernel\.args|instances\.[^.]+)\.`)
+	ofInstance = regexp.MustCompile(`^(.*?: )(.*)$`)
+	// What the engine itself says in the place of a value (internal/eval/instances.go).
+	noValue = regexp.MustCompile(`^(unknown|not set|set|present, its words are not shown)( \[.*\])?$`)
+	// Numbers with a unit, and paths below a directory that every system has.
+	plainNumber = regexp.MustCompile(`^-?[0-9]{1,10}(\.[0-9]{1,10})*([kKmMgGsShHdD%]|[kKmMgG][bB])?$`)
+	restOfList  = regexp.MustCompile(`^\.\.\. and [0-9]+ more$`)
+	plainPath   = regexp.MustCompile(`^/(bin|dev|etc|home|lib|lib64|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var)(/[A-Za-z0-9._@-]+)*/?$`)
+)
+
+// harmless is a value that an added detection has read, as far as it can stand in a report.
+// The reader of files leaves a secret out by the name of its setting. In some files the
+// name says nothing, and nobody has looked which file this detection asks for. So only what
+// cannot be a secret is shown: a switch, a number, an address, a path, and a word that the
+// detection itself has in its condition.
+func harmless(det *model.Detection, e model.FactValue) any {
+	if !fromFile.MatchString(e.Path) {
+		return e.Value
+	}
+	expr := ""
+	if det.Exposure != nil {
+		expr = det.Exposure.Expr
+	}
+	for _, m := range det.Mitigations {
+		expr += "\n" + m.Expr
+	}
+	known := func(word string) bool {
+		_, address := netip.ParseAddr(word)
+		_, port := netip.ParseAddrPort(word)
+		_, network := netip.ParsePrefix(word)
+		return word == "*" || word == collect.Redacted || model.PlainSetting(word) || address == nil || port == nil || network == nil ||
+			plainNumber.MatchString(word) || plainPath.MatchString(word) || strings.Contains(expr, `"`+word+`"`) || strings.Contains(expr, `'`+word+`'`)
+	}
+	// A value can have several words, and behind them in brackets the part of the file.
+	shown := func(text string) string {
+		if text == model.KVAmbiguous || restOfList.MatchString(text) {
+			return text
+		}
+		label, value := "", text
+		if m := ofInstance.FindStringSubmatch(text); m != nil && strings.HasPrefix(e.Path, model.FactInstances+".") {
+			if label, value = m[1], m[2]; noValue.MatchString(value) {
+				return text
+			}
+		}
+		words := strings.Fields(value)
+		for i, word := range words {
+			if !known(word) && !known(strings.Trim(word, "[]")) {
+				return label + strings.Join(append(words[:i], notShown), " ")
+			}
+		}
+		return text
+	}
+	switch v := e.Value.(type) {
+	case string:
+		return shown(v)
+	case []string:
+		out := make([]string, 0, len(v))
+		for _, text := range v {
+			if text = shown(text); text != notShown || !slices.Contains(out, notShown) {
+				out = append(out, text)
+			}
+		}
+		return out
+	case bool, int, int64, float64, nil:
+		return v
+	}
+	return notShown
+}
+
 // raised is a finding that was there, with what an added detection says about it.
 func raised(had model.Finding, x addedSays) model.Finding {
 	f, order := *x.finding, model.Verdicts()
-	said := x.said
+	said, before := x.said, had
+	said.Before = &before
 	had.Automatic = &said
 	more := slices.Index(order, f.Verdict) - slices.Index(order, had.Verdict)
 	if more < 0 {
@@ -300,19 +421,14 @@ func raised(had model.Finding, x addedSays) model.Finding {
 		had.Basis, had.Evidence, had.Reason = f.Basis, append(slices.Clone(had.Evidence), f.Evidence...), f.Reason
 	}
 	had.Notes = append(slices.Clone(had.Notes), automaticNote(said))
-	had.References = slices.Clone(had.References)
-	for _, ref := range f.References {
-		if !slices.ContainsFunc(had.References, func(r model.Reference) bool { return r.URL == ref.URL }) {
-			had.References = append(had.References, ref)
-		}
-	}
 	had.Normalize()
 	return had
 }
 
-// automaticNote is the line for those who read notes and do not know the field.
+// automaticNote is the line for those who read notes and do not know the field. Notes go further than
+// the field: into the evidence for a finding, and into reports.
 func automaticNote(said model.Automatic) string {
-	return "a detection that was made automatically and that no person has read: " + said.Text
+	return "a detection that was made automatically and that no person has read: " + cmp.Or(model.PlainWords(said.Text), "its words have a command, an address or a claim in them")
 }
 
 // clipText cuts a text at a whole character.

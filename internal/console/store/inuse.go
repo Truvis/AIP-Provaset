@@ -295,11 +295,12 @@ func (t *tx) SaveUse(ctx context.Context, machineID string, uses map[string]core
 		how, part  string
 		answer     int
 		why, takes string
+		unread     int
 	}
 	list, err := all(ctx, t, func(row scanner) (s stored, err error) {
-		return s, row.Scan(&s.seq, &s.detection, &s.use, &s.how, &s.part, &s.answer, &s.why, &s.takes)
+		return s, row.Scan(&s.seq, &s.detection, &s.use, &s.how, &s.part, &s.answer, &s.why, &s.takes, &s.unread)
 	},
-		"SELECT f.seq, d.id, f.use, f.use_how, f.use_part, f.answer, f.answer_why, f.answer_takes FROM findings f JOIN detections d ON d.seq = f.detection WHERE f.machine = ? AND f.state = 'open'", machine)
+		"SELECT f.seq, d.id, f.use, f.use_how, f.use_part, f.answer, f.answer_why, f.answer_takes, f.answer_unread FROM findings f JOIN detections d ON d.seq = f.detection WHERE f.machine = ? AND f.state = 'open'", machine)
 	if err != nil {
 		return err
 	}
@@ -311,10 +312,10 @@ func (t *tx) SaveUse(ctx context.Context, machineID string, uses map[string]core
 			want.use, want.how, want.part = useNumber(u.StateOf()), string(u.How), u.Part
 		}
 		if a := uses[s.detection].Applies; a != nil {
-			want.answer, want.why, want.takes = a.AnswerOf().Place(), a.Why, core.PackTakes(a.Takes)
+			want.answer, want.why, want.takes, want.unread = a.AnswerOf().Place(), a.Why, core.PackTakes(a.Takes), boolean(a.Unread)
 		}
 		if s != want {
-			rows.add(want.seq, want.use, want.how, want.part, want.answer, want.why, want.takes)
+			rows.add(want.seq, want.use, want.how, want.part, want.answer, want.why, want.takes, want.unread)
 			seqs = append(seqs, s.seq)
 		}
 	}
@@ -342,7 +343,7 @@ func (t *tx) SaveUse(ctx context.Context, machineID string, uses map[string]core
 			return err
 		}
 	}
-	if err := t.updateJSON(ctx, "findings", "use, use_how, use_part, answer, answer_why, answer_takes", 6, &rows, ""); err != nil {
+	if err := t.updateJSON(ctx, "findings", "use, use_how, use_part, answer, answer_why, answer_takes, answer_unread", 7, &rows, ""); err != nil {
 		return err
 	}
 	if bulk {

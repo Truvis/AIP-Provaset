@@ -1,11 +1,16 @@
 package content
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -247,15 +252,19 @@ func TestFilesThatClaimTooMuchAreRefused(t *testing.T) {
 		edit func(map[string]any)
 		want string
 	}{
-		"reviewed by a person":      {"CVE-2099-0002", func(d map[string]any) { prov(d)["reviewed_by"] = []any{"Jane Example"} }, "names a person who has read it"},
-		"reviewed by a space":       {"CVE-2099-0002", func(d map[string]any) { prov(d)["reviewed_by"] = []any{" "} }, "names a person who has read it"},
-		"approved":                  {"CVE-2099-0002", func(d map[string]any) { val(d)["approved_by"] = []any{"Jane Example"} }, "names a person who approved it"},
-		"written by a person":       {"CVE-2099-0002", func(d map[string]any) { prov(d)["authored_by"] = "human" }, "says that a person wrote it"},
-		"the highest tier":          {"CVE-2099-0002", func(d map[string]any) { val(d)["tier"], val(d)["fixtures"] = "T1", []any{"debian-12"} }, "tier T1"},
-		"about the release":         {model.PlatformEOLID, nil, "is no CVE"},
-		"about something of ours":   {"PROVASET-TEST-0001", nil, "is no CVE"},
-		"sends a request by itself": {"CVE-2099-0002", withProbes, "sends requests"},
-		"reads a file of passwords": {"CVE-2099-0002", asksFor("/etc/ipsec.secrets"), "not one of the files that the engine knows"},
+		"reviewed by a person":    {"CVE-2099-0002", func(d map[string]any) { prov(d)["reviewed_by"] = []any{"Jane Example"} }, "names a person who has read it"},
+		"reviewed by a space":     {"CVE-2099-0002", func(d map[string]any) { prov(d)["reviewed_by"] = []any{" "} }, "names a person who has read it"},
+		"approved":                {"CVE-2099-0002", func(d map[string]any) { val(d)["approved_by"] = []any{"Jane Example"} }, "names a person who approved it"},
+		"written by a person":     {"CVE-2099-0002", func(d map[string]any) { prov(d)["authored_by"] = "human" }, "says that a person wrote it"},
+		"the highest tier":        {"CVE-2099-0002", func(d map[string]any) { val(d)["tier"], val(d)["fixtures"] = "T1", []any{"debian-12"} }, "tier T1"},
+		"about the release":       {model.PlatformEOLID, nil, "is no CVE"},
+		"about something of ours": {"PROVASET-TEST-0001", nil, "is no CVE"},
+		"a link without https": {"CVE-2099-0002", func(d map[string]any) {
+			d["references"] = []any{map[string]any{"url": "http://example.org/fix.sh", "kind": "patch"}}
+		}, "is no address with https"},
+		"sends a request by itself":              {"CVE-2099-0002", withProbes, "sends requests"},
+		"reads a file of passwords":              {"CVE-2099-0002", asksFor("/etc/ipsec.secrets"), "/requires/"},
+		"reads a file that nobody has looked at": {"CVE-2099-0002", asksFor("/etc/myapp.conf"), "not one of the files that the engine knows"},
 		"asks for too much": {"CVE-2099-0002", func(d map[string]any) {
 			list := d["requires"].([]any)
 			for i := range model.MaxAddedRequests + 1 {
@@ -439,5 +448,152 @@ func TestAddedFromAnotherPlace(t *testing.T) {
 	}
 	if set, err := loadActive(a.state, a.now); err != nil || state(set) != "current CVE-2099-0003" {
 		t.Errorf("%v, %s", err, state(set))
+	}
+}
+
+// Past its date the added part is not taken: whoever shows a scanner an old copy would bring
+// back each false check that was taken out since. What is in use stays in use, with a word.
+func TestAnExpiredAddedPartIsNotTaken(t *testing.T) {
+	a := withAdder(t)
+	a.publish(5, own(t, "CVE-2099-0001"))
+	a.add(1, own(t, "CVE-2099-0002"))
+	a.mustPull()
+	a.now = a.now.Add(20 * 24 * time.Hour)
+	set := a.mustPull()
+	if x := set.Info(a.now).Added; state(set) != "last_good CVE-2099-0002" || !x.Stale || !strings.Contains(x.Reason, "it was good until") {
+		t.Errorf("%s, %+v", state(set), x)
+	}
+	if loaded, err := loadActive(a.state, a.now); err != nil || state(loaded) != "last_good CVE-2099-0002" {
+		t.Errorf("%v, %s", err, state(loaded))
+	}
+	a.state = filepath.Join(t.TempDir(), "state")
+	if set := a.mustPull(); state(set) != "missing" || !strings.Contains(set.AddedInfo.Reason, "expired") {
+		t.Errorf("a new scanner: %s, %+v", state(set), set.AddedInfo)
+	}
+}
+
+// More new checks than a program makes in the time since the last copy are not taken unseen.
+func TestAJumpOfAddedDetectionsNeedsAPerson(t *testing.T) {
+	many := func(from, n int) map[string][]byte {
+		out := map[string][]byte{}
+		for i := range n {
+			id := fmt.Sprintf("CVE-2098-%04d", from+i)
+			out[id] = detectionBytes(t, id, automatic(nil))
+		}
+		return out
+	}
+	a := withAdder(t)
+	a.publish(5, own(t, "CVE-2099-0001"))
+	a.add(50, many(1, 80)) // the first copy can have any number
+	if set := a.mustPull(); len(set.Added.Detections) != 80 {
+		t.Fatalf("%s", state(set))
+	}
+	a.add(2, merged(many(1, 80), many(101, addedOnce+3*addedDaily))) // two days later
+	if set := a.mustPull(); set.AddedInfo.Status != model.BundleCurrent || len(set.Added.Detections) != 80+addedOnce+3*addedDaily {
+		t.Fatalf("what a program can make is refused: %+v", set.AddedInfo)
+	}
+	a.add(1, merged(many(1, 80), many(101, addedOnce+3*addedDaily), many(201, addedOnce+addedDaily+1)))
+	set := a.mustPull()
+	if set.AddedInfo.Status != model.BundleLastGood || !strings.Contains(set.AddedInfo.Reason, "a program makes at most 36 in that time") || len(set.Added.Detections) != 80+addedOnce+3*addedDaily {
+		t.Fatalf("%+v", set.AddedInfo)
+	}
+	// A person takes the key out, pulls, and puts it back.
+	key := filepath.Join(a.trust, OnlyAddDir, "add-1.json")
+	if err := os.Rename(key, key+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if set := a.mustPull(); state(set) != "off" {
+		t.Fatal(state(set))
+	}
+	if err := os.Rename(key+".away", key); err != nil {
+		t.Fatal(err)
+	}
+	if set := a.mustPull(); set.AddedInfo.Status != model.BundleCurrent {
+		t.Errorf("%+v", set.AddedInfo)
+	}
+}
+
+// A file that holds up the checks costs itself, and a part of them costs the added part. What
+// persons have released is handed over before either of them.
+func TestASlowAddedPartHoldsUpNothing(t *testing.T) {
+	fileLimit, allLimit := addedFile, addedChecks
+	defer func() { addedFile, addedChecks = fileLimit, allLimit }()
+	addedFile = 200 * time.Millisecond
+	a := withAdder(t)
+	opts := func(slow ...string) PullOptions {
+		o := a.options()
+		o.Checks = "these checks"
+		o.ValidateWithin = func(ctx context.Context, raw []byte) (*model.Detection, []model.Issue) {
+			det, issues := o.Validate(raw)
+			if det != nil && slices.Contains(slow, det.ID) {
+				<-ctx.Done()
+				return det, []model.Issue{{Severity: model.SeverityError, Code: model.IssueTestFailed, Message: "not done"}}
+			}
+			return det, issues
+		}
+		return o
+	}
+	a.publish(5, own(t, "CVE-2099-0001"))
+	a.add(30, own(t, "CVE-2099-0002"))
+	if _, err := Pull(t.Context(), opts()); err != nil {
+		t.Fatal(err)
+	}
+
+	a.publish(6, own(t, "CVE-2099-0001"))
+	a.add(2, merged(own(t, "CVE-2099-0002"), own(t, "CVE-2099-0003"), own(t, "CVE-2099-0004")))
+	o, began, first := opts("CVE-2099-0003"), time.Now(), time.Duration(0)
+	o.First = func(set *Set) {
+		first = time.Since(began)
+		if set.Index.ContentVersion != 6 || set.Added != nil || set.AddedInfo == nil || set.AddedInfo.Status != model.BundleMissing {
+			t.Errorf("handed over: %s, %+v", state(set), set.AddedInfo)
+		}
+	}
+	set, err := Pull(t.Context(), o)
+	if err != nil || state(set) != "current CVE-2099-0002,CVE-2099-0004" || len(set.Added.Skipped) != 1 || !strings.Contains(set.Added.Skipped[0].Reason, "its checks take longer than") {
+		t.Fatalf("%v, %s, %+v", err, state(set), set.Added.Skipped)
+	}
+	if all := time.Since(began); first == 0 || all-first < addedFile {
+		t.Errorf("the first part came after %s of %s", first, all)
+	}
+
+	// Many such files: the copy before stays, what passed is remembered, and the next pull
+	// goes on there.
+	addedChecks = 300 * time.Millisecond
+	a.add(1, merged(own(t, "CVE-2099-0002"), own(t, "CVE-2099-0005"), own(t, "CVE-2099-0006"), own(t, "CVE-2099-0007"), own(t, "CVE-2099-0008")))
+	set, err = Pull(t.Context(), opts("CVE-2099-0006", "CVE-2099-0007"))
+	if err != nil || state(set) != "last_good CVE-2099-0002,CVE-2099-0004" || !strings.Contains(set.AddedInfo.Reason, "the next pull goes on") {
+		t.Fatalf("%v, %s, %+v", err, state(set), set.AddedInfo)
+	}
+	raw, err := os.ReadFile(filepath.Join(a.state, AddedDir, checksFileName))
+	if sum := sha256.Sum256(own(t, "CVE-2099-0005")["CVE-2099-0005"]); err != nil || !strings.Contains(string(raw), hex.EncodeToString(sum[:])) {
+		t.Errorf("%v: what passed is forgotten: %s", err, raw)
+	}
+	if set, err = Pull(t.Context(), opts()); err != nil || set.AddedInfo.Status != model.BundleCurrent || len(set.Added.Detections) != 5 {
+		t.Errorf("%v, %+v", err, set.AddedInfo)
+	}
+}
+
+// What is over the size is left out, the oldest flaws first.
+func TestTheSizeOfTheAddedPart(t *testing.T) {
+	idx := &model.Index{}
+	for _, id := range []string{"CVE-2026-0002", "CVE-2025-99999", "CVE-2026-10001", "CVE-2026-0001"} {
+		idx.Entries = append(idx.Entries, model.IndexEntry{ID: id, Size: addedBytes / 2})
+	}
+	if got := slices.Sorted(maps.Keys(overAdded(idx))); !slices.Equal(got, []string{"CVE-2025-99999", "CVE-2026-0001"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+// The part that is in use goes along with a new first part, and neither set changes.
+func TestTheAddedPartOfAnotherSet(t *testing.T) {
+	a := withAdder(t)
+	a.publish(5, own(t, "CVE-2099-0001"))
+	a.add(1, merged(own(t, "CVE-2099-0002"), own(t, "CVE-2099-0003")))
+	before := a.mustPull()
+	a.publish(6, merged(own(t, "CVE-2099-0001"), own(t, "CVE-2099-0002"))) // a person has read one of them
+	next := a.mustPull()
+	early := next.WithAdded(before)
+	if state(early) != "current CVE-2099-0003" || !early.Settles("CVE-2099-0002") || state(before) != "current CVE-2099-0002,CVE-2099-0003" || len(before.Added.Raw) != 2 {
+		t.Errorf("%s, before %s", state(early), state(before))
 	}
 }

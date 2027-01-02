@@ -141,6 +141,8 @@ type Explanation struct {
 	// the CVE whose entry stands for this one.
 	Detection string `json:"detection,omitempty"`
 	Through   string `json:"through,omitempty"`
+	// Unread is true when no person has read Detection.
+	Unread bool `json:"unread,omitempty"`
 	// Source is where the statement comes from, FeedTime how old it is.
 	Source   RowSource `json:"source,omitzero"`
 	FeedTime time.Time `json:"feed_time,omitzero"`

@@ -3,6 +3,7 @@ package demo
 import (
 	"cmp"
 	"context"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -17,8 +18,6 @@ import (
 
 // vulnContent are the detections of the sample, and its lists about attacks.
 type vulnContent struct{ content }
-
-func (c vulnContent) ActiveDetection(id string) *model.Detection { return load().detections[id] }
 
 // vulnerabilities is the real service. It remembers the past of one estate, and the sample
 // has several, so the dashboard gets a new one each time.
@@ -56,6 +55,35 @@ func (t *deskTx) VulnCells(ctx context.Context, q core.FindingFilter) ([]core.Vu
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+func (t *deskTx) VulnUnread(ctx context.Context, q core.FindingFilter) ([]core.VulnUnread, error) {
+	w, done := t.open(ctx)
+	defer done()
+	q.States = []core.FindingState{core.FindingOpen}
+	list, err := w.matching(q)
+	n := map[core.VulnUnread]int{}
+	for _, f := range list {
+		if f.Unread || f.Applies != nil && f.Applies.Unread {
+			n[core.VulnUnread{Fix: f.Fix, Answer: f.Answer(), Severity: f.Severity, Own: f.Unread}]++
+		}
+	}
+	out := make([]core.VulnUnread, 0, len(n))
+	for c, n := range n {
+		c.N = n
+		out = append(out, c)
+	}
+	return out, err
+}
+
+func (t *deskTx) VulnLater(ctx context.Context, q core.FindingFilter, thing core.Fix, versions []string) ([]core.VulnFlaw, error) {
+	w, done := t.open(ctx)
+	defer done()
+	lists, err := w.ofThings(q, []core.Fix{thing})
+	if err != nil {
+		return nil, err
+	}
+	return w.eachFlaw(slices.DeleteFunc(lists[0], func(f *finding) bool { return !f.Unread || !slices.Contains(versions, f.FixedVersion) })), nil
 }
 
 func (t *deskTx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
@@ -202,6 +230,18 @@ func (w *World) ofThings(q core.FindingFilter, things []core.Fix) ([][]*finding,
 	return out, err
 }
 
+// reachOf is what the update of some findings has to reach.
+func reachOf(list iter.Seq[*core.Finding], eco model.Ecosystem) core.FixReach {
+	var v core.FixVersions
+	seen := map[[2]string]bool{}
+	for f := range list {
+		k := [2]string{f.FixedVersion, f.DetectionID}
+		v.Add(f.FixedVersion, f.Unread, btoi(!seen[k]))
+		seen[k] = true
+	}
+	return v.Reach(eco, vercmp.Compare)
+}
+
 func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []core.Fix) ([]core.VulnPlace, error) {
 	w, done := t.open(ctx)
 	defer done()
@@ -214,14 +254,10 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		p := &out[i]
 		p.Fix = things[i]
 		seen := map[*machine]bool{}
-		var versions []string
 		for _, f := range list {
 			p.DueAt, p.FirstSeen = soonest(p.DueAt, f.DueAt), soonest(p.FirstSeen, f.OpenedAt)
 			if f.DueRule != core.DueByPerson {
 				p.RuleDueAt = soonest(p.RuleDueAt, f.DueAt)
-			}
-			if f.FixedVersion != "" && !slices.Contains(versions, f.FixedVersion) {
-				versions = append(versions, f.FixedVersion)
 			}
 			if m := f.machine; !seen[m] {
 				seen[m] = true
@@ -237,11 +273,14 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		}
 		slices.SortFunc(p.Names, func(a, b core.MachineRef) int { return cmp.Or(fold(a.Name, b.Name), strings.Compare(a.ID, b.ID)) })
 		p.Names = p.Names[:min(len(p.Names), core.MaxFixNames)]
-		slices.Sort(versions)
-		highest, ok := core.Highest(things[i].Ecosystem, versions, vercmp.Compare)
-		if p.FixedVersion = highest; !ok {
-			p.Versions = versions
-		}
+		r := reachOf(func(yield func(*core.Finding) bool) {
+			for _, f := range list {
+				if !yield(&f.Finding) {
+					return
+				}
+			}
+		}, things[i].Ecosystem)
+		p.FixedVersion, p.Versions, p.Unread, p.Beyond, p.Later = r.Version, r.Versions, r.Unread, r.Beyond, r.Later
 	}
 	return out, nil
 }
