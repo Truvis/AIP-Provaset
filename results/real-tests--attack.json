@@ -307,5 +307,15 @@
   "a tag switches on": "noticed",
   "a packed answer without its size": "noticed",
   "an error of MongoDB counts": "noticed"
+ },
+ "newest_commit": "f8859d4f, all jobs of ci.yml green on GitHub (run 53226174707)",
+ "proofs": {
+  "made again, all states and 200 of 200": [
+   "dns-recursion 2",
+   "redis-no-login 2",
+   "mongodb-zlib 2",
+   "tomcat-writes 2"
+  ],
+  "open": "kernel-bpf 2: open state right, 176 of 200 in a row, then the guest ran out of time at a load of 45 to 70. lab/realtests/waiting/. Not repeated: a second test about the kernel"
  }
 }
