@@ -204,9 +204,10 @@ def truth_maria(m: Machine, case: c.Case, dump: str) -> dict[str, str]:
     out = {"listens": where([a for p, a, _ in m.sockets("mariadbd") if p == "tcp"])}
     # Without the files: a group for clients can hold options that a client does not take.
     ask = f"mariadb --no-defaults -S {m.sock} -N -e"
-    plugins = sh(ask + " \"select plugin_library from information_schema.plugins where plugin_status='ACTIVE' and plugin_library is not null\"")
-    for key, library in {"plugin.connect": "ha_connect", "plugin.spider": "ha_spider", "plugin.query-cache-info": "query_cache_info", "plugin.mysql-json": "type_mysql_json", "plugin.server-audit": "server_audit", "plugin.caching-sha2": "sha2"}.items():
-        out[key] = used(library in plugins)
+    # By name and by library: a build can have a plugin in it.
+    plugins = sh(ask + " \"select concat(plugin_name, ' ', ifnull(plugin_library, '')) from information_schema.plugins where plugin_status='ACTIVE'\"").lower()
+    for key, word in {"plugin.connect": "connect", "plugin.spider": "spider", "plugin.query-cache-info": "query_cache_info", "plugin.mysql-json": "mysql_json", "plugin.server-audit": "server_audit", "plugin.caching-sha2": "sha2"}.items():
+        out[key] = used(word in plugins)
     settings = dict(line.split("\t", 1) for line in sh(ask + " 'show global variables'").splitlines() if "\t" in line)
     if "performance_schema" not in settings:
         raise SystemExit(f"{case.name}: the server {pid} gives no list of its settings")

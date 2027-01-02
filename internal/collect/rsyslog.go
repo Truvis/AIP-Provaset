@@ -178,6 +178,7 @@ var (
 	rsParamName  = regexp.MustCompile(`(?i)^[a-z][a-z0-9_.]*`)
 	rsCallName   = regexp.MustCompile(`(?i)^[a-z][a-z0-9\-_.]*`)
 	rsExprWord   = regexp.MustCompile(`(?i)^[a-z][a-z0-9_]*`)
+	rsBSDBlock   = regexp.MustCompile(`(?i)^(![^ \t]+|\+\*|\+[a-z0-9.:-]+)[ \t]*$`)
 	rsExprVar    = regexp.MustCompile(`(?i)^\$[$!./]?[@a-z_]*[!@a-z0-9\-_.\[\]]*`)
 )
 
@@ -217,6 +218,9 @@ func (p *rsParser) text(name, s string) error {
 				n, ok := rsQuoteEnd(rest[len(m):])
 				if !ok {
 					return rsError(name, "a text in quotes has no end")
+				}
+				if strings.HasSuffix(rest[:len(m)+n], `\\"`) { // rsyslog takes this quotation mark for a part of the text
+					return rsError(name, "where a text in quotes ends cannot be told")
 				}
 				i += len(m) + n
 				continue
@@ -324,8 +328,8 @@ func (p *rsParser) text(name, s string) error {
 		case strings.IndexByte("/|.-@^?~>", ch) >= 0 && len(toLineEnd()) > 1:
 			p.conf.actions = append(p.conf.actions, toLineEnd())
 			i += len(toLineEnd())
-		case ch == '!' || ch == '+':
-			i += len(toLineEnd()) // blocks of BSD, which rsyslog leaves out
+		case rsBSDBlock.MatchString(toLineEnd()):
+			i += len(toLineEnd()) // rsyslog says that it does not have them, and goes on
 		default:
 			return rsError(name, "a line has a character that rsyslog does not take there")
 		}
