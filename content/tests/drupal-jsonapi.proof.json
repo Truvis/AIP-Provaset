@@ -4,7 +4,7 @@
   "test_version": 1,
   "test_sha256": "2ddfe7239b1c574dc5480b542944e8ba50fb58e790a356b6aec586a36d77d905",
   "made_on": "2027-01-02",
-  "engine": "provaset 0.7.0, commit b9d06bd17023 with changes",
+  "engine": "provaset 0.7.0, commit 3462824baa65",
   "states": [
     {
       "kind": "open",
@@ -18,6 +18,96 @@
         "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl nginx-light curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && a2enmod -q rewrite",
         "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-10.6.23.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
         "sed -i 's/^zend.assertions = -1/zend.assertions = 0/' /etc/php/8.2/apache2/php.ini && cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && cp -a sites/default /root/without && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites /root/without",
+        "printf '<VirtualHost *:80>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "entry": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "script": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        },
+        "below": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "none"
+            ],
+            "allow_first": [
+              "none"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "application/vnd.api+json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "open",
+      "name": "Drupal 11.4.14 with JSON:API, on Debian 13",
+      "software": [
+        "Drupal 11.4.14",
+        "PHP 8.4.29 (cli) (built: Dec 17 2026 07:02:15) (NTS)"
+      ],
+      "made_with": [
+        "docker: debian:13 (sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c)",
+        "printf '#!/bin/sh\\nexit 101\\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openssh-server iproute2 procps ca-certificates apache2 libapache2-mod-php php-cli php-sqlite3 php-gd php-xml php-mbstring php-curl curl >/dev/null 2>&1 && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd && useradd -m -s /bin/bash scan && a2enmod -q rewrite",
+        "mkdir -p /var/www/drupal && curl -sSfL https://ftp.drupal.org/files/projects/drupal-11.4.14.tar.gz | tar xz --strip-components=1 -C /var/www/drupal",
+        "cd /var/www/drupal && php core/scripts/drupal install standard --no-interaction >/dev/null 2>&1 && mkdir -p /root/on && printf 'name: on\\ntype: Lab\\ninstall:\\n - jsonapi\\n' > /root/on/recipe.yml && php core/scripts/drupal recipe /root/on --no-interaction >/dev/null 2>&1 && chown -R www-data sites",
         "printf '<VirtualHost *:80>\\nDocumentRoot /var/www/drupal\\n<Directory /var/www/drupal>\\nAllowOverride All\\nRequire all granted\\n</Directory>\\n</VirtualHost>\\n' > /etc/apache2/sites-enabled/000-default.conf && apache2ctl start 2>/dev/null",
         "/usr/sbin/sshd -E /var/log/sshd.log"
       ],
@@ -976,12 +1066,12 @@
     "commands": 0,
     "sent_bytes": 420,
     "received_bytes": 8582,
-    "median_ms": 81.46,
-    "target_cpu_ms": 58.14,
+    "median_ms": 403.52,
+    "target_cpu_ms": 74.93,
     "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
   },
   "not_proven": [
-    "Drupal 11 and 12. Their module has the same address and the same kind of answer by its source, and nobody has started them here.",
+    "Drupal 12, and every version before 10.6.23.",
     "A site whose JSON:API has an address of its own (the module JSON:API Extras), a site in a directory, under a name that the scan does not use, or on a port that is not asked. The test says \"not checked\" there, also when the door is open.",
     "A proxy that lets only some addresses through.",
     "Each question for a page that is not there is a line \"page not found\" in the log of Drupal itself."
