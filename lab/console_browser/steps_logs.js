@@ -66,7 +66,7 @@ const steps = {
     const have = Object.keys(said).filter((n) => said[n][0] === "has"), unknown = Object.keys(said).filter((n) => said[n][0] === "unknown");
     ok(head.includes(`${have.length} machines have it`) && head.includes(`${unknown.length} not known`), "the head counts the rows", [head, have, unknown]);
     ok(said["web-01"][0] === "clear" && why["web-01"].includes(state.installed), "the one with the update does not have it, and its version says why", [said["web-01"], why["web-01"]]);
-    ok(said["bastion-02"].join() === "has,Yes" && said["web-03"].join() === "has,Protected" && /LoginGraceTime/.test(why["web-03"]), "one has it, and one has a setting that stands in the way", [said, why["web-03"]]);
+    ok(said["bastion-02"].join() === "has,Yes" && said["web-03"].join() === "has,Only if" && /^somebody changes LoginGraceTime 0/.test(why["web-03"]), "one has it, and one has a setting that stands in the way", [said, why["web-03"]]);
     ok(["kiosk-lobby-01", "app-legacy-01"].every((n) => said[n][0] === "unknown" && said[n][1] === "Not checked"), "one that was never read and one without version data are not known, and never clean", [said, why]);
     // The findings behind it.
     const open = (await api(p, `/api/v1/findings?state=open&detection=${CVE}&limit=200`)).items.map((f) => f.machine.name);

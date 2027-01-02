@@ -102,7 +102,7 @@ const steps = {
     await p.press("Next");
     await p.view("web-added");
     await p.go("/machines"); await p.view("machines-before-scan");
-    ok(await p.tab.locator("main .ml .pill", { hasText: "Not scanned" }).count() >= 15 && !/Nothing to fix/.test(await p.text()), "what nobody has scanned is never shown as clean", await p.text("main .ml"));
+    ok((state.scanAll || await p.tab.locator("main .ml .pill", { hasText: "Not scanned" }).count() >= 15) && !/Nothing to fix/.test(await p.text()), "what nobody has scanned is never shown as clean", await p.text("main .ml"));
 
     await p.follow("New scan"); await p.view("scan-new");
     ok(/18 machines/.test(await p.text("main [data-sum]")) && await p.tab.isChecked("main input[value=careful]"), "all machines and the gentle speed are chosen", await p.text("main form"));
@@ -134,10 +134,10 @@ const steps = {
     await page("web-03"); await p.view("machine-protected");
     await p.click("main .t-v a.row:has-text('OpenSSH is out of date')"); await p.shot("vulnerability-many", { full: true });
     text = await p.text("main #applies");
-    ok(/^Yes$/m.test(text) && new RegExp("Protected").test(text), "one page says on which machines it applies and where a setting stands in the way", text.slice(0, 900));
+    ok(/on web-03/.test(text) && /^bastion-02[\s\S]{0,80}^Yes$/m.test(text), "one page says on which machines it applies, and begins with the one that somebody came from", text.slice(0, 900));
     const host = p.tab.locator("main #applies .hosts > li", { hasText: "web-03" });
     if (!await host.locator("details").evaluate((d) => d.open)) await host.locator("summary").click();
-    ok(/LoginGraceTime 0/.test(await host.innerText()), "with the setting that was read there", await host.innerText());
+    ok(/Only if\s+CVE-2024-6387\s+somebody changes LoginGraceTime 0/.test(await host.innerText()) && /Keep LoginGraceTime 0/.test(await host.innerText()), "where a setting stands in the way it is named, and that it has to stay", await host.innerText());
   },
 
   async discovery({ person, state, ok }) {

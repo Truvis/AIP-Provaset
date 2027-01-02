@@ -29,9 +29,10 @@ func TestJudge(t *testing.T) {
 		{"a person has looked, and it takes nothing else", []AppliesCondition{version}, true, AnswerYes, ""},
 		{"a proven setting stands in the way", []AppliesCondition{version, there, setting}, false, AnswerProtected, "LoginGraceTime 0"},
 		{"proven that nothing uses it", []AppliesCondition{version, unused}, false, AnswerNotInUse, "Not running"},
-		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, false, AnswerOnlyIf, "LoginGraceTime 0"},
+		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, false, AnswerOnlyIf, "somebody changes LoginGraceTime 0"},
+		{"the part with the flaw is not in use now", []AppliesCondition{version, {State: ConditionNotThere, Needs: "A browser for printers is set to start", Read: "cups-browsed does not run"}}, false, AnswerOnlyIf, "a browser for printers is set to start"},
 		{"a condition was not read", []AppliesCondition{version, there, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
-		{"somebody has to do something", []AppliesCondition{version, there, person}, false, AnswerOnlyIf, "Somebody unpacks a strange archive"},
+		{"somebody has to do something", []AppliesCondition{version, there, person}, false, AnswerOnlyIf, "somebody unpacks a strange archive"},
 		{"what is proven decides before what was not read", []AppliesCondition{version, unread, setting}, false, AnswerProtected, "LoginGraceTime 0"},
 		{"not read comes before a person", []AppliesCondition{version, person, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
 		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Read: "x"}}, false, AnswerOnlyIf, "x"},
@@ -137,9 +138,9 @@ func TestUseIsACondition(t *testing.T) {
 			t.Errorf("exposed, %s, %s: %s, want %s", x.basis, x.use, got, x.want)
 		}
 	}
-	// The reason is the sentence of the scan.
+	// The reason is what would have to change, and what the scan has seen stands beside it.
 	list, all := ConditionsOf(Finding{Verdict: model.VerdictExposed, Origin: OriginFeed, InUse: use(model.UseOnDisk, model.HowNotRunning)}, nil, nil, "")
-	if a := Judge(list, all); a.Why != "Not running when we looked: x" || len(a.Conditions) != 2 {
+	if a := Judge(list, all); a.Why != "somebody starts it" || len(a.Conditions) != 2 || a.Conditions[1].Read != "Not running when we looked: x" {
 		t.Errorf("%+v", a)
 	}
 }

@@ -1127,7 +1127,8 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 	}
 	var few []string
 	on := map[string]Answer{}
-	if h.CVEs <= 60 { // more than that would be read for three names
+	some := slices.ContainsFunc(Answers(), func(a Answer) bool { return a != h.Applies.Answer && n.Get(a) > 0 && n.Get(a) <= MaxOthers })
+	if some && h.CVEs <= maxNamedOf { // a kernel has thousands, and they would be read for three names
 		list, err := r.VulnFlaws(ctx, f, t.fix)
 		if err != nil {
 			return err
@@ -1175,6 +1176,10 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 	}
 	return nil
 }
+
+// maxNamedOf is the most flaws of a package on one machine among which those with another answer
+// are looked for by name. OpenSSH of a Debian that is two years old has more than 80.
+const maxNamedOf = 500
 
 // productsOf is the package of a fix, as links of the organisation name it.
 func productsOf(fix Fix) []string {

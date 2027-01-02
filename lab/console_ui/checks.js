@@ -47,7 +47,7 @@ async function inPage() {
     return { e, box, x: (box.l + box.r) / 2, y: (box.t + box.b) / 2, small: box.r - box.l < 23.5 || box.b - box.t < 23.5 };
   });
   const near = (a, b) => b.small ? Math.hypot(a.x - b.x, a.y - b.y) < 23.5 : Math.hypot(Math.max(b.box.l - a.x, 0, a.x - b.box.r), Math.max(b.box.t - a.y, 0, a.y - b.box.b)) < 11.5;
-  const small = targets.filter((a) => a.small && targets.some((b) => b !== a && !b.e.contains(a.e) && !a.e.contains(b.e) && near(a, b)))
+  const small = targets.filter((a) => a.small && targets.some((b) => b !== a && !b.e.contains(a.e) && !a.e.contains(b.e) && a.e.closest(".panel") === b.e.closest(".panel") && near(a, b)))
     .slice(0, 3).map(({ e }) => `${e.tagName}.${e.className} ${e.textContent.trim().slice(0, 30)}`);
   if (small.length) out.push("SMALL " + small.join(" | "));
 

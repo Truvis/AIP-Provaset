@@ -237,3 +237,27 @@ func TestWhatWaitsDoesNotHideARepair(t *testing.T) {
 		t.Errorf("the history of the machine: %+v", history)
 	}
 }
+
+// A setting that stands in the way of one flaw is named, also where the package has many more: it
+// is what somebody has to keep until the update is in.
+func TestOneFlawAmongManyIsNamed(t *testing.T) {
+	b := newBench(t)
+	s := core.NewVulnService(b.store, b.engine, noAttackLists{b.content}, nil, nil, b.notices, b.now)
+	m := b.machine("web-03")
+	b.feed = map[string]bool{}
+	list := []*model.Finding{benchFinding("CVE-2024-6387", model.VerdictAffectedNotExposed, model.LevelHigh)}
+	for i := range 80 {
+		f := benchFinding(fmt.Sprintf("CVE-2026-%04d", 1000+i), model.VerdictExposed, model.LevelMedium)
+		b.feed[f.ID] = true // the version alone says so, and that is not checked
+		list = append(list, f)
+	}
+	var key string
+	for _, f := range b.scanned(m, "digest-1", list...) {
+		key = core.VulnKey(f.Fix)
+	}
+	d, err := s.Get(bg, operator, key, core.FlawFilter{}, "")
+	no(t, err)
+	if len(d.Hosts) != 1 || d.Hosts[0].Applies.Answer != core.AnswerNotChecked || len(d.Hosts[0].Others) != 1 || d.Hosts[0].Others[0].ID != "CVE-2024-6387" || d.Hosts[0].Others[0].Answer != core.AnswerOnlyIf {
+		t.Errorf("the flaw with a setting in the way is not named: %+v", d.Hosts)
+	}
+}
