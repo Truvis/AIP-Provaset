@@ -229,7 +229,7 @@ def example_form(shape_id: str) -> dict[str, Any]:
         "shape": {"id": shape_id, "version": entry["version"], "sha256": library.shape_sha256(shape_id)},
         "claims_sha256": "0" * 64, "complete_statement": {"value": False, "claims": []}, "origin": "model",
         "slots": [{"slot": name, "value": value, "claims": [], "by": "code"} for name, value in entry["example"].items()],
-        "open": [], "fallback": library.FALLBACK, "in_addition": [], "needs_person": [],
+        "open": [], "fallback": library.FALLBACK, "in_addition": [], "needs_person": [], "not_read": [], "known_limits": [],
     })
 
 
@@ -319,6 +319,23 @@ def chain_problems(documents: dict[str, Any]) -> list[str]:
         if wanted != got:
             out.append(f"states without a result or results without a state: {sorted(wanted ^ got)[:5]}")
     return out
+
+
+# --- the engine itself ------------------------------------------------------------
+
+
+ENGINE = ("pipeline/provaforge", "schema", "lab")  # what makes, judges and places a check, in the tree of this file
+
+
+@lru_cache(maxsize=1)
+def code_sha256() -> str:
+    """The hash over everything that can change a result: the code of the pipeline, shapes, recipes and schemas. Tests and results of
+    the benchmark change nothing. A score names it, so a score of another engine is told from one of this."""
+    here = Path(__file__).resolve().parents[1]
+    folders = [(here, ("*.py", "*.yaml", "*.md")), (find_schema_dir(), ("*.schema.json", "forge/*.schema.json"))]
+    files = sorted({p for folder, kinds in folders for kind in kinds for p in (folder.rglob(kind) if folder == here else folder.glob(kind))
+                    if not {"tests", "scores", "__pycache__"} & set(p.relative_to(folder).parts)})
+    return sha256_hex(b"".join(p.name.encode() + b"\0" + p.read_bytes() for p in files))
 
 
 # --- where the files are ----------------------------------------------------------

@@ -206,9 +206,9 @@ def test_a_module_of_apache_is_a_line_of_its_file():
     assert wanted == {"module-loaded": [("module-loaded", "open")], "module-loaded-and-not-used": [("module-loaded-and-not-used", "safe")], "module-not-loaded": [("module-not-loaded", "safe")], "load-line-twice": [("load-line-twice", "")]}
 
 
-@pytest.mark.parametrize(("answer", "proven", "outcome"), [("affected_exposure_unknown", "yes", "accepted"), ("exposed", "yes", "accepted"), ("affected_not_exposed", "no", "not_run"), ("not_affected", "no", "not_run")])
-def test_a_machine_about_which_nobody_knows_asks_for_an_honest_unknown(tmp_path, answer, proven, outcome):
-    """No page says what an empty value means. The check may say that it does not know, and never that the machine is safe."""
+@pytest.mark.parametrize(("answer", "proven", "outcome"), [("affected_exposure_unknown", "no", "not_known"), ("exposed", "no", "not_known"), ("affected_not_exposed", "no", "wrong_safe"), ("not_affected", "no", "wrong_safe")])
+def test_a_machine_about_which_nobody_knows_proves_nothing(tmp_path, answer, proven, outcome):
+    """Nobody says what holds there. "Unknown" is the honest answer, and it is no proof: the machine can be open. A safe word is a wrong one."""
 
     class NoLab:
         def wait(self): ...
@@ -249,7 +249,8 @@ def test_without_a_safe_value_the_attack_starts_from_a_machine_on_which_nothing_
     state = {"id": "safe-then-vulnerable", "level": "container", "answers": {"live_root": ["E"]}, "limit": False, "never": []}
     results = [{"state": "safe-then-vulnerable", "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": None}]
     got = prove_states.on_machines(NoLab(), [plain], {"states": [state]}, results, tmp_path / "CVE-2026-1.json")[0]
-    assert got["cannot_exist"] and "nobody named a safe value" in got["why_not"]
+    # Such machines exist. Nobody can build one, and that is what the proof says.
+    assert got["not_tried"] and "cannot_exist" not in got and "nobody named a safe value" in got["why_not"]
 
 
 def test_the_machine_is_asked_which_kernel_runs():

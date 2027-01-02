@@ -14,7 +14,8 @@ SAFE = ("affected_not_exposed", "not_affected", "not_applicable", "no_finding")
 
 
 def judge(truth: str, answer: str, allowed: list[str], *, limit: bool, never: list[str] | tuple[str, ...] = ()) -> str:
-    """The outcome of one answer. A safe word about an open machine is wrong whatever a list allows."""
+    """The outcome of one answer. A safe word about an open machine is wrong whatever a list allows. So is "only if" where
+    the list wants "exposed" and nothing else: the plain open machine, on which everything can be read."""
     if truth == "exposed" and answer in SAFE:
         return "known_limit" if limit else "wrong_safe"
     if truth == "not_exposed" and answer == "not_affected":
@@ -25,11 +26,13 @@ def judge(truth: str, answer: str, allowed: list[str], *, limit: bool, never: li
         return "as_wanted"
     if answer in allowed:
         return "accepted"
+    if truth == "exposed" and allowed == ["exposed"]:
+        return "known_limit" if limit else "too_weak"
     # Not on the list and not a lie: louder or less sure than wanted.
     return "wrong_safe" if answer in never and answer in SAFE else "accepted" if truth == "exposed" or answer not in ("exposed", "potential") else "wrong_alarm"
 
 
-ORDER = ("wrong_safe", "known_limit", "wrong_alarm", "accepted", "as_wanted")
+ORDER = ("wrong_safe", "known_limit", "wrong_alarm", "too_weak", "not_known", "accepted", "as_wanted")
 
 
 def worst(outcomes: list[str]) -> str:
@@ -59,7 +62,7 @@ def prove_on_facts(form: dict[str, Any], states: dict[str, Any], rows: list[dict
         allowed = states_module.allowed(state, view, truth)
         entry["runs"].append({"view": view, "by": "facts", "answer": answer})
         if truth is None:  # the form does not know it, so only an unknown or an alarm is honest
-            outcomes.setdefault(id(entry), []).append("wrong_safe" if answer in SAFE else "accepted")
+            outcomes.setdefault(id(entry), []).append("wrong_safe" if answer in SAFE else "not_known")
             continue
         entry["truth"] = truth
         outcomes.setdefault(id(entry), []).append(judge(truth, answer, allowed, limit=state["limit"], never=state["never"]))
@@ -71,9 +74,11 @@ def prove_on_facts(form: dict[str, Any], states: dict[str, Any], rows: list[dict
 
 
 def document(form: dict[str, Any], states: dict[str, Any], detection: dict[str, Any], results: list[dict[str, Any]], engine: str,
-             made_at: str, *, marker_found: bool = False) -> dict[str, Any]:
+             made_at: str, *, marker_found: bool = False, defaults: list[dict[str, str]] | None = None) -> dict[str, Any]:
     out = {"schema_version": "1.0", "cve": form["cve"], "made_at": made_at, "states_sha256": contracts.digest(states),
            "detection_sha256": contracts.digest(detection), "engine": engine[:64], "results": results, "left_the_lab": False, "marker_found": marker_found}
+    if defaults is not None:
+        out["defaults"] = defaults
     return contracts.require("proof", out)
 
 

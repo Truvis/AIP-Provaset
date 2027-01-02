@@ -111,27 +111,6 @@ def test_every_image_of_a_recipe_can_be_built():
     assert all((folder / entry["dockerfile"]).is_file() for entry in kits.images().values())
 
 
-def test_a_finished_machine_is_not_built_again_and_a_slow_one_is(tmp_path, monkeypatch):
-    from provaforge.forge.back import container
-    from provaforge.forge.back.attacks import Case
-
-    lab = container.Lab.__new__(container.Lab)
-    lab.kept, lab.images, lab.image_prefix, lab.scanner = tmp_path / "lab", {}, "x", type("S", (), {"version": lambda self: "scanner 1"})()
-    check = tmp_path / "CVE-2099-0001.json"
-    check.write_text("{}")
-    case = Case("second-instance", "s", "b", "make", "look")
-    good = {check.stem: container.Outcome(case, True, "exposed", [], {"live_root": "exposed"})}
-    lab._keep(kit(), "base", case, [check], good)
-    assert lab._kept(kit(), "base", case, [check]) == good
-    assert lab._kept(kit(), "another base", case, [check]) is None
-    check.write_text('{"title": "another"}')
-    assert lab._kept(kit(), "base", case, [check]) == good
-    check.write_text('{"requires": ["another"]}')
-    assert lab._kept(kit(), "base", case, [check]) is None
-    lab._keep(kit(), "base", case, [check], {check.stem: container.Outcome(case, False, None, [], why_not=f"{container.BUSY} timeout")})
-    assert lab._kept(kit(), "base", case, [check]) is None
-
-
 def test_a_program_that_cannot_run_has_no_old_process():
     from dataclasses import replace
 

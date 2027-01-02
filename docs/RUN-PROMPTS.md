@@ -82,15 +82,17 @@ Repeat until the exit status is 0. After three rounds of questions, put the flaw
 
 Start one `lab-builder` with three things: the number, the path `$W`, the root of the repository. For a flaw of the group `test` add the words "a test alone". One after the other, because they share the lab. Read `$W/CVE/forge/score.json` yourself. The word of an agent is not the gate.
 
-- `accept_for_review`: go on. First read section 2 of `$W/CVE/forge/review.md`. A line with "so it can call a machine exposed that is not" means that the pages name a condition that the check does not read. `place` refuses such a check, so put the flaw off now, and name that condition.
+- `accept_for_review`: go on. First look at `not_read` in `$W/CVE/forge/form.json`. An entry there is a condition of the pages that the check does not read. `place` refuses such a check, so put the flaw off now, and name that condition.
 - `fall_back`: the version alone is all that holds, and the scanner has that already. Put it off and name the line of the gate and what is missing.
 - `refuse`: put it off. When a row is wrong, say which.
+
+Then one more reader looks at the plain machines of the lab, without knowing what anybody thinks of them: `python -m provaforge.daily machines CVE-A` ends with 3 and names a folder. Start one fresh `reader` for it, as in step 4, and give the command again. Exit status 1: this reader and the lab do not say the same about a machine. Put the flaw off with that line. Nobody asks a second one.
 
 The builder also makes the real test, when a harmless one is possible. Most flaws have none, for one of the nine reasons in `docs/research/real-tests.md`. The reason goes into the ledger when the flaw gets no check either, so that nobody starts again.
 
 **Step 6. The attack**
 
-Start one fresh `attacker` for each check or test that passed, never the agent that built it, with the same three things, and the name of the test when it stands alone. Every answer that it gets is kept by `ask`, and the next step compares them with what it writes. When an attempt broke the check, it is put off with that attempt as the reason. Nobody repairs it in the same run: a check that was bent around one attack is a new check and begins at step 4 another day.
+Start one fresh `attacker` for each check or test that passed, never the agent that built it, with the same three things, and the name of the test when it stands alone. What it tries is written down by code (`python -m provaforge.daily attacked CVE-A` lists it). When an attempt broke the check, it is put off with that attempt as the reason. Nobody repairs it in the same run: a check that was bent around one attack is a new check and begins at step 4 another day.
 
 **Step 7. Into the content, or into the ledger**
 
@@ -100,7 +102,7 @@ python -m provaforge.daily place-test CVE-A --test NAME --run daily --from test
 python -m provaforge.ledger --content ../content add --id CVE-B --run daily --from kev --state put_off --needs a-recipe-for-exim --why "The lab has no recipe for Exim, so none of its states was built."
 ```
 
-`place` takes nothing but what the gate let through and the attack did not break. It writes the check, its proof and its line. With a real test: `--test NAME`. `place-test` is for a test without a check, and has the same gate: a proof by `lab/realtests/prove.py` and an attack by somebody else.
+`place` believes no file. It makes claims, form, rows, tests and the gate again, reads the records of all machines again, and builds two of them once more, so it needs the lab and its images: do it before you clean up. It takes some minutes. When it says that something "is not what comes out again", a file was changed or is from another run: start step 5 again, once. It writes the check, its proof and its line. With a real test: `--test NAME`. `place-test` is for a test without a check, and has the same gate: a proof by `lab/realtests/prove.py` and an attack by somebody else.
 
 Every flaw of the list ends with a line: `built`, `tested`, `put_off`, or `out` when no check can say more than the version. What is put off comes back by itself: after 90 days, on the day that you name with `--again`, or when `a-recipe-for-PROGRAM` or `a-phrase-for-PROTOCOL` in `--needs` is there. So use these forms of names.
 

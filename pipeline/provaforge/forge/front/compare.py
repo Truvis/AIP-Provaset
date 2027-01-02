@@ -392,9 +392,8 @@ def joined(claims: list[dict[str, Any]], one: dict[str, Any], other: dict[str, A
 def _joined_difference(document: dict[str, Any]) -> None:
     """A question about conditions that both readers have and do not join in the same way.
 
-    It does not matter for safety: a check that does not know it calls a machine
-    exposed when all of them hold, and says unknown about every other one
-    (fill._clauses). An answer makes it say more.
+    It matters. A form that does not know it asks for all of them, says "only if" about a machine on which one
+    of them would have been enough, and names a condition that is not true (fill._clauses).
     """
     slots = {slot["slot"] for slot in library.shape(document["shape"]["chosen"])["form"]}
     if not slots & {"clauses", "section"}:
@@ -405,7 +404,7 @@ def _joined_difference(document: dict[str, Any]) -> None:
         return
     known = [int(d["question"][1:]) for d in document["differences"] if d["question"]]
     document["differences"].append({
-        "id": f"d{len(document['differences']) + 1:02d}", "field": "joined", "claims": [m["id"] for m in members][:8], "slots": sorted(slots & {"clauses"}), "matters": False,
+        "id": f"d{len(document['differences']) + 1:02d}", "field": "joined", "claims": [m["id"] for m in members][:8], "slots": sorted(slots & {"clauses"}), "matters": True,
         "question": f"q{max(known, default=0) + 1:02d}", "settled_by": "nobody", "result": None})
 
 
@@ -524,6 +523,10 @@ def _differences(document: dict[str, Any], both: list[_Said], choices: dict[str,
         elif kind == "precondition":
             if single and "precondition" in slots:
                 add(kind, "precondition", members, not _says_no_more(members, both))
+            for member in agreed if "precondition" in slots and not single else []:
+                # Two readers can turn the same sentence round. The words near the setting then speak against the claim of both.
+                if member.claim["setting"] and all(pages.turned_round(source["quote"], [names.bare(names.setting(member.claim["setting"]) or "")], names.test(member.claim)[0] or "") for source in member.sources):
+                    add(kind, "direction", [member], True)
         elif kind == "safe_when" and "complete_statement" in slots.get("safe_when", []):
             covered = any(s.state == "agreed" and s.claim["completeness"] == "complete" and _bare(s.claim) == _bare(m.claim)
                           for m in single for s in both if s.claim["kind"] in ("safe_when", "precondition"))
@@ -657,6 +660,7 @@ def settle(claims: dict[str, Any], given: list[dict[str, Any]], answers: list[Go
                 for member, heard_one in matched:
                     member["readers"] = [*member["readers"], *(["third"] if "third" not in member["readers"] else [])]
                     member["lists"] = [*member.get("lists", []), *heard_one.lists][:16]
+                # "The pages do not say it" is an answer too. The form then has an entry under not_read, which keeps the check back.
                 if output["found"] == "not_stated" or _all_sure(out["claims"], members):
                     difference["settled_by"] = "third_reading"
                 continue
@@ -705,6 +709,9 @@ def _decide(out: dict[str, Any], by_id: dict[str, dict[str, Any]], decision: dic
     result = decision["result"]
     if result is not None and result not in difference["claims"]:
         raise CompareError(f"{result} is not one of the claims of {difference['id']}: {', '.join(difference['claims'])}")
+    if difference["field"] == "joined":  # the conditions stand, and only how they belong together was open
+        difference |= {"settled_by": "person", "result": None}
+        return
     for name in difference["claims"]:
         by_id[name]["state"] = "one_reader"
     if result is not None:
@@ -726,7 +733,7 @@ def _settle_shape(out: dict[str, Any]) -> None:
 
 
 def optional(claims: dict[str, Any]) -> set[str]:
-    """Questions whose answer makes a check say more and nothing safer. A form can be filled before they are answered."""
+    """Questions that no slot depends on. A form can be filled before they are answered."""
     asked = [d for d in claims["differences"] if d["question"]]
     return {d["question"] for d in asked} - {d["question"] for d in asked if d["matters"]}
 
@@ -829,18 +836,17 @@ def _against(version: str, about: dict[str, Any], rows: list[dict[str, Any]]) ->
             return _said(branch, "no", f"The page names {version}, and the row for this branch of the project ends before it: {', '.join(sorted({r['fixed'] for r in branch})[:4])}.")
         return _said(products, "cannot_tell", f"The rows for the project name {', '.join(sorted({r['fixed'] for r in products})[:4])}. The page may speak of another branch.")
     wanted = _numbers(version)
-    below, unclear = [], []
+    branch, others = [], []
     for row in fixed:
         have = _numbers(upstream.of_package(row["fixed"]))
-        if wanted is not None and have is not None and (have < wanted or have[: len(wanted)] == wanted):
-            below.append(row)
-        else:
-            unclear.append(row)
-    if below and not unclear:
-        return _said(below, "yes", "Every row ends at this version or below it with a repaired build of the release.")
-    if unclear and wanted is not None:
-        return _said(unclear, "cannot_tell", f"These rows end above {version}. A project can repair several branches.")
-    return _said(fixed, "cannot_tell", "The versions cannot be compared.")
+        # A project repairs each of its branches, and a build of 3.6 says nothing about the fix of 7.0.
+        (branch if wanted is not None and have is not None and have[:2] == wanted[:2] else others).append(row)
+    if wanted is None or not branch:
+        return _said(others, "cannot_tell", f"No row is of the branch of {version}. A project can repair several branches." if wanted is not None else "The versions cannot be compared.")
+    above = [r for r in branch if (_numbers(upstream.of_package(r["fixed"])) or []) > wanted and (_numbers(upstream.of_package(r["fixed"])) or [])[: len(wanted)] != wanted]
+    if above:
+        return _said(above, "cannot_tell", f"These rows end above {version}. A later update can be the reason.")
+    return _said(branch, "yes", "The rows of this branch end at this version or below it with a repaired build of the release.")
 
 
 def _ends_before(row: dict[str, Any], version: str) -> bool:

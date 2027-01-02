@@ -225,7 +225,10 @@ def test_the_row_of_another_package_flavour_or_release_contradicts_nothing():
 
 
 @pytest.mark.parametrize(("version", "platform", "rows", "agrees"), [
-    ("7.2", None, ROWS, "yes"),
+    ("7.2", None, ROWS, "cannot_tell"),  # the rows are of the branches 5.7 and 6.13, and say nothing about the fix of 7.2
+    ("7.2", None, [ROWS[0] | {"fixed": "7.2-1"}], "yes"),
+    ("7.0.28", None, [ROWS[0] | {"fixed": "1:3.6.3-0ubuntu1.4+esm2"}, ROWS[0] | {"fixed": "7.0.28-1"}], "yes"),
+    ("7.0.28", None, [ROWS[0] | {"fixed": "1:3.6.3-0ubuntu1.4+esm2"}], "cannot_tell"),
     ("6.0", None, ROWS, "cannot_tell"),
     ("5.7-2+deb12u4", "Debian 12", ROWS, "yes"),
     ("5.7-2+deb12u3", "Debian bookworm", ROWS, "cannot_tell"),  # the row ends later, which is the careful side

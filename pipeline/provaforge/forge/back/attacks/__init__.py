@@ -43,6 +43,7 @@ class Case:
     # For a state about packages: "look" prints packages, and this says why the state was not reached, from them and the version of the program
     holds: Callable[[str, str], str | None] | None = None
     program_of: str = ""  # a fixture whose program file is put at /lab-scan/other-program
+    needs: str = ""  # shell: whether the image has what this step is about. Without it the step fits no machine of this kit
 
     @property
     def id(self) -> str:

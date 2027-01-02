@@ -166,12 +166,16 @@ def wanted_truth(state: dict[str, Any], means: str) -> str | None:
 
 def allowed(state: dict[str, Any], view: str, truth: str | None) -> list[str]:
     """The answers for this state in this view when the truth is known. For by_test the lists of the shape hold the
-    answers for a safe result, and an open one wants "exposed" or an unknown."""
+    answers for a safe result. An open one wants "exposed" from root, where the check could have said "not exposed" about the
+    safe twin of this machine, and where nothing is set at all: that is the machine that most people have. Elsewhere an unknown is honest."""
     out = list(state["answers"].get(view, []))
     if state["truth"]["is"] != "by_test":
         return out
     if truth == "exposed":
-        return ["exposed", "affected_exposure_unknown"] if "not_exposed" not in out else ["exposed"]
+        return ["exposed"] if view == "live_root" and ("affected_not_exposed" in out or state["id"] in PLAIN) else ["exposed", "affected_exposure_unknown"]
     if truth is None:
         return ["affected_exposure_unknown", "exposed"]
     return out
+
+
+PLAIN = ("not-set",)  # states without a trick, about which the table cannot say before whether they are open

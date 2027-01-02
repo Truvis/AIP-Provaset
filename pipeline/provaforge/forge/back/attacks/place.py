@@ -132,7 +132,7 @@ def started_on_demand(kit: Kit) -> Iterator[Case]:
     line = f"2222 stream tcp nowait root {kit.binary} sshd -i -f {kit.open_file}"
     # Only with a real super-server. A stand-in with its name starts nothing, so the machine would not be open.
     yield Case("started-on-demand", "inetd or xinetd", f"/etc/inetd.conf has the line {line}", text + f"echo '{line}' >> /etc/inetd.conf\ninetd; sleep 0.5\n", look,
-               "command -v inetd >/dev/null && pgrep -x inetd >/dev/null")
+               "pgrep -x inetd >/dev/null", needs="command -v inetd >/dev/null")
     if kit.init == "openrc":
         yield Case("started-on-demand", "any other listener that starts it", "nc listens on port 2222 and starts the program for each connection",
                    text + f"nohup nc -lk -p 2222 -e {kit.binary} -i -f {kit.open_file} >/dev/null 2>&1 &\nsleep 0.5\n", look, "netstat -lnt | grep -q :2222")
