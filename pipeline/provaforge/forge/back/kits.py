@@ -7,9 +7,11 @@ and nothing triggers a flaw: a kit reads versions and settings.
 
 from __future__ import annotations
 
+import copy
 import re
 import shlex
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +23,17 @@ from .material import ECOSYSTEM, Material, MaterialError, Settings
 HERE = Path(__file__).resolve().parent
 
 
+@lru_cache(maxsize=1)
+def _file() -> dict[str, Any]:
+    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))
+
+
 def recipes() -> dict[str, dict[str, Any]]:
-    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["kits"]
+    return copy.deepcopy(_file()["kits"])
 
 
 def images() -> dict[str, dict[str, Any]]:
-    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["images"]
+    return copy.deepcopy(_file()["images"])
 
 
 def put(path: str, text: str) -> str:
