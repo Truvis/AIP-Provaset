@@ -57,9 +57,11 @@ def forge_dir(work: Path, cve: str) -> contracts.ForgeDir:
 
 def options_of(form: dict[str, Any], claims: dict[str, Any] | None, lists: Published, lab: Any = None, pictures: dict[str, Any] | None = None) -> Options:
     """What a run can use for a form that nobody has seen before: the kits of its program, and what its claims say about versions."""
+    from ..front import doubtful
     from ..front.said import Said
 
-    out = Options(know=knowledge_of(claims, form), lists=lists, lab=lab, said=Said(claims) if claims else None, published=lists.cache)
+    counted = doubtful.counted(claims) if claims else None
+    out = Options(know=knowledge_of(counted, form), lists=lists, lab=lab, said=Said(counted) if counted else None, published=lists.cache)
     if lab is not None:
         out.kits = kits.for_form(form, pictures, out.said)
         out.builds = [(p["release"], p["version"]) for name, p in (pictures or {}).items() if not name.endswith("-fixed") and name != "machine"]
@@ -119,9 +121,13 @@ def prepare(work: Path, cve: str, scanner: Scanner, lab: Any, options: Options |
             _, against = front.claims(Path(work), cve)
             options.front_checked = "; ".join([*against, *front.form(Path(work), cve, claims)])
         if options.rows_checked is None:
+            from ..front import doubtful
+
+            counted = doubtful.counted(claims)
             against = front.rows(Path(work), cve, scanner, options.published) if where.rows.is_file() else ["The rows of this flaw were never made."]
-            said = [r["note"] for r in claims.get("rows_check", []) if r["agrees"] == "no"]
-            asked = _versions(front, form, claims, document["rows"], scanner)
+            void = doubtful.void(claims)
+            said = [r["note"] for r in claims.get("rows_check", []) if r["agrees"] == "no" and r["claim"] not in void]
+            asked = _versions(front, form, counted, document["rows"], scanner)
             options.rows_checked = "; ".join([*against, *said, *asked.against])
             options.rows_said = f"The {len(document['rows'])} rows were made again from the feeds and are the same. {asked.line()}"
             options.questions += [f"No row is of the branch of {text}. Does the maker build it?" for text in asked.not_compared[:8]]

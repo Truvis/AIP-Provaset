@@ -20,6 +20,7 @@ from typing import Any
 from ...util import PipelineError, read_json, write_json, write_text
 from .. import contracts
 from ..back.kits import recipes
+from . import doubtful
 
 STATES = ("set-to-vulnerable", "set-to-safe", "not-set", "value-open", "value-safe-now-and-saved", "value-of-the-system", "module-there-and-not-blocked", "module-blocked-and-not-loaded")
 WORDS = ("open", "shut", "cannot_tell")
@@ -52,7 +53,7 @@ def _quotes(claims: dict[str, Any]) -> list[tuple[str, str]]:
 
 def task(claims: dict[str, Any], proof: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
     """(pages.md, machines.md, number of a machine to its truth by the proof)."""
-    quotes = _quotes(claims)
+    quotes = _quotes(doubtful.counted(claims))
     pages = "\n\n".join([f"The flaw: {claims['cve']}", *(f"{url}\n\n> " + quote.replace("\n", "\n> ") for url, quote in quotes)]) + "\n"
     some = [r for r in proof["results"] if r["state"] in STATES and r["proven"] == "yes" and r.get("truth") in WANTED]
     # An order that says nothing: that of the hash of what the machines said.

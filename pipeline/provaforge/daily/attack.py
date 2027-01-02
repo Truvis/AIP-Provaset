@@ -39,6 +39,7 @@ from ..forge.back.kits import Kit
 from ..forge.back.machine import rows_of_form
 from ..forge.back.proof import SAFE
 from ..forge.back.scanner import Scanner
+from ..forge.front import doubtful
 from ..forge.front.said import Said
 from ..util import PipelineError, read_json, write_json
 
@@ -61,7 +62,7 @@ class Flaw:
         folder = contracts.ForgeDir(work / cve / "forge")
         self.cve, self.folder = cve, folder
         self.form, self.claims = read_json(folder.form), read_json(folder.claims)
-        self.said = Said(self.claims)
+        self.said = Said(doubtful.counted(self.claims))
         known = folder.root / "images.json"
         self.pictures = read_json(known) if known.is_file() else {}
         self.kits = kits.for_form(self.form, self.pictures, self.said)

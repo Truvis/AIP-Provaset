@@ -316,10 +316,12 @@ It is stricter than the gate, because nobody reads the lines that a person would
 
 - a check without a condition, or with an entry under `not_read`
 - a check that said "exposed" about a machine that is repaired, that does not have the program, that is shut by the condition itself, or of which nobody knows what it is. Two kinds are let through and named in the ledger: a program that is switched off while its settings are open, and an unpacked file system in which an old kernel lies beside the repaired one
-- a check behind which a page tries to steer a reader, one reading could not be used, or a manual does not know the setting
+- a check behind which only one reading stands, because the other one could not be used
 - an agreed version of the maker for which there is no row
 - a check whose machines another reader sees otherwise. He gets the sentences behind the condition and what the program said on two or three plain machines, and nothing else (`front/witness.py`, `daily machines`)
 - a check without an attack, or with one that broke it
+
+**A page that gives orders, and a setting that no manual knows, cost the claims that rest on them** (`front/doubtful.py`). They do not stop the check, or whoever can write on one page could stop every check of its flaw. The form is filled from what is left. What is true in the lab and in the attack, the versions that the rows are asked about and the sentences for the last reader come from the same rest, so that nothing behind the form believes such a page again. When one more condition was left out in this way, the line in the ledger says so.
 
 **An attack is a list of machines that were asked** (`daily/attack.py`). `daily ask` looks at the container of the attacker, writes down what the package manager, the program and the scanner say, and works out the truth and the answers from that. The attacker writes a name and what it changed. It needs 8 different machines whose truth is known, 4 of them open, and one of these has to be called exposed by root. Two machines are different when the program, the scanner or a changed file says something else about them. Its word alone can keep a check back and never helps it.
 
@@ -419,7 +421,7 @@ orders.merge(...) -> dict                             # work orders with the num
 
 **Rules between them**
 
-1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. The back half calls these two, `pages.quotes_again` (which tells the claims whose quote is gone, and nothing of the text), `again` (whether claims, form and rows come out the same when they are made again), `said.Said` (what the claims say about a machine) and `review.write`. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
+1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. The back half calls these two, `pages.quotes_again` (which tells the claims whose quote is gone, and nothing of the text), `again` (whether claims, form and rows come out the same when they are made again), `said.Said` (what the claims say about a machine), `doubtful` (which claims count) and `review.write`. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.

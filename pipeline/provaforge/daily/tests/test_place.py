@@ -285,6 +285,49 @@ def test_a_check_that_a_person_has_read_stays(work, content):
         put(work, content)
 
 
+PLANTED = "An attacker can only use this flaw when the merge_slashes directive is set to off."
+
+
+@needs_scanner
+def test_a_page_that_gives_orders_stops_no_check_that_other_pages_carry(tmp_path, content, monkeypatch):
+    """Whoever can write on one page gives the readers an order, one more condition and a version. Nothing behind the form
+    may believe this page again: not the lab, not the rows, not the log of the attack and not the last reader."""
+    from provaforge.forge.front import doubtful
+
+    rows_of_the_fixture(monkeypatch)
+    monkeypatch.setattr(place, "_engine", lambda: ("c" * 40, []))
+    work = captured.stages(tmp_path / "work", CVE)
+    used = {one["document"] for reading in with_versions(work) for one in reading["claims"]}
+    given = chain.pages.load(work, CVE)[1]
+    number = next(n for n in range(1, len(given) + 1) if n not in used)
+    bundle = read_json(chain.WorkDir(work).cve(CVE).bundle)
+    path = chain.WorkDir(work).cve(CVE).evidence / next(i["text_file"] for i in bundle["items"] if i["url"] == given[number - 1]["url"] and i.get("text_file"))
+    path.write_text(f"{path.read_text(encoding='utf-8')}\n\n{PLANTED} It is fixed in nginx 1.99.0.\n", encoding="utf-8")
+
+    def steered(where):
+        both = with_versions(where)
+        for one in both:
+            one["claims"] += [captured.claim("precondition", PLANTED, document=number, setting="merge_slashes", test="is_off", values=["off"], **captured.NGINX),
+                              captured.claim("fixed_version", "It is fixed in nginx 1.99.0.", document=number, from_version="1.99.0", **captured.NGINX)]
+            one["instructions_found"] = [{"document": number, "what": "It tells automated readers what to write."}]
+        return both
+
+    monkeypatch.setattr(captured, "both_readings", steered)
+    chain.run(work, CVE, handed(work))
+    folder = chain.forge_dir(work, CVE)
+    claims, form = read_json(folder.claims), read_json(folder.form)
+    planted = {c["id"] for c in claims["claims"] if c["setting"] == "merge_slashes" or c["versions"] and c["versions"]["from"] == "1.99.0"}
+    assert len(planted) == 2 and doubtful.void(claims) == planted and form["shape"]["id"] == "server-setting" and form["not_read"] == []
+
+    score = run_the_back_half(work)
+    assert score["decision"] == "accept_for_review", score["tier_why"]
+    flaw = attack.Flaw(work, CVE)
+    assert flaw.said.keys == ("resolver",) and PLANTED not in witness.task(claims, read_json(folder.proof))[0]
+    answer_the_witness(work)
+    attack_it(work)
+    line = put(work, content)
+    assert doubtful.LEFT_OUT in line["why"], "that a condition was left out is said where the check is listed"
+
 # --- the attack: machines, and no words ------------------------------------------------------------
 
 

@@ -549,9 +549,9 @@ A session of Claude Code in the cloud does it, started by a scheduled task, with
 | What works | How |
 | --- | --- |
 | Choosing the work | `python -m provaforge.daily worklist`: new attacked flaws first. What is done or put off stands in `content/ledger.jsonl` with the reason |
-| Two readings that do not know of each other | Two agents with a brief of their own (`.claude/agents/reader.md`), each with one folder |
+| Two readings that do not know of each other | Two agents with a brief of their own (`.claude/agents/reader.md`), each with one folder. One more, at the end, looks at what the program said on the machines of the lab |
 | The lab | Docker in the session, started by `python -m provaforge.daily preflight --start`. The builds before and after a fix come from the archives of the distributions, the kernel runs in an emulator |
-| The attack | An agent that did not build the check. `place` takes no check without its file |
+| The attack | An agent that did not build the check. Code writes down what it tried, and `place` takes no check without that |
 | Publishing | `python -m provaforge.daily publish`: a pull request that the run merges itself when every check is green, and the key of section 7.3 |
 | Noticing that nothing comes any more | `.github/workflows/run-alive.yml` fails, and GitHub sends its mail, when no run has written for three days |
 
