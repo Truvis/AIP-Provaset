@@ -7,7 +7,9 @@ import io
 import json
 import lzma
 import os
+import re
 import struct
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -210,6 +212,29 @@ def test_records(tmp_path):
     kept.unlink()
     with pytest.raises(FeedError, match="cut off"):
         records.fetch(downloads, kept, least=100)
+
+
+def test_records_by_git(tmp_path, monkeypatch):
+    """The site refuses its archives to some networks, and names git as the way."""
+    there = tmp_path / "theirs"
+    for name, text in {"cve/published/2099/CVE-2099-0001.json": record("net/core/sock.c"), "cve/published/2099/CVE-2099-0001.sha1": b"x", "cve/rejected/2099/CVE-2099-0003.json": record("fs/no.c")}.items():
+        (there / name).parent.mkdir(parents=True, exist_ok=True)
+        (there / name).write_bytes(text)
+    as_somebody = ["-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "."], [*as_somebody, "commit", "-q", "-m", "x", "--date", "2099-01-01T00:00:00Z"]):
+        subprocess.run(["git", "-C", str(there), *args], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "2099-01-01T00:00:00Z"})
+    monkeypatch.setattr(records, "GIT", there.as_uri())
+    downloads = Downloads(tmp_path / "feeds", transport=site({f"{records.BASE}/info/refs": f"{COMMIT}\trefs/heads/master\n".encode()}, []), sleep=lambda s: None)
+    kept = tmp_path / "kept" / "records.json.gz"
+    got = records.fetch(downloads, kept, least=1)
+    assert got["files"] == {"2099-0001": ["net/core/sock.c"]} and got["time"] == "2099-01-01T00:00:00Z" and re.fullmatch(r"[0-9a-f]{40}", got["commit"])
+    assert [p.name for p in kept.parent.iterdir()] == ["records.json.gz"], "the clone is thrown away"
+    kept.unlink()
+    with pytest.raises(FeedError, match="cut off"):
+        records.fetch(downloads, kept, least=2)
+    monkeypatch.setattr(records, "GIT", (tmp_path / "nowhere").as_uri())
+    with pytest.raises(FeedError, match="git clone"):
+        records.fetch(downloads, kept, least=1)
 
 
 # --- packages and builds ----------------------------------------------------------------
