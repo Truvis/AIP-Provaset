@@ -407,6 +407,34 @@
     ],
     "net/packet/af_packet.c": [
      "packet_create"
+    ],
+    "net/xfrm/xfrm_user.c": [
+     "xfrm_user_rcv_msg"
+    ],
+    "net/core/dev_ioctl.c": [
+     "dev_ioctl"
+    ],
+    "net/ipv4/netfilter/ip_tables.c": [
+     "do_ipt_set_ctl"
+    ],
+    "net/ipv6/netfilter/ip6_tables.c": [
+     "do_ip6t_set_ctl"
+    ],
+    "net/ipv4/netfilter/arp_tables.c": [
+     "do_arpt_set_ctl"
+    ],
+    "net/netfilter/ipvs/ip_vs_ctl.c": [
+     "do_ip_vs_set_ctl"
+    ],
+    "net/bridge/netfilter/ebtables.c": [
+     "do_ebt_set_ctl"
+    ],
+    "drivers/net/tun.c": [
+     "tun_permitted",
+     "tun_set_iff"
+    ],
+    "net/ipv4/devinet.c": [
+     "devinet_ioctl"
     ]
    }
   },

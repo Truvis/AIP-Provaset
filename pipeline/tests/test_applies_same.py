@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import textwrap
 
 import pytest
 
-from provaforge.applies import ccode, repair, same
+from provaforge.applies import carry, ccode, repair, same
 from provaforge.applies.debian import Source, read_settings
+from provaforge.util import parse_json
 
 # --- a file taken apart -------------------------------------------------------------------
 
@@ -307,6 +309,8 @@ def test_the_same_source_carries_everything():
     ("the gate is in another file", {"kernel/gate.c": None, "kernel/door.c": TREE["kernel/gate.c"]}),
     ("the file of the flaw is gone", {"net/thing.c": None}),
     ("the file cannot be read any more", {"net/thing.c": CODE + "}\n"}),
+    ("somebody else writes the value of the gate now", swap("net/user.c", "return a;", "return sysctl_gate = a;")),
+    ("a new system call", {"arch/x86/entry/syscalls/syscall_64.tbl": "470 common thing_start thing_start\n"}),
     ("another file that nobody can read names it", {"net/odd.c": "}} thing_start ((\n"}),
 ])
 def test_what_is_in_the_way_of_a_setting(what, change):
@@ -417,3 +421,28 @@ def test_code_that_is_not_in_the_source():
 def test_what_nobody_has_read_says_nothing_that_could_be_wrong():
     assert shown(["unread"], {"net/thing.c": None}, place=None) == []
     assert shown(["somebody"], swap("net/thing.c", "return t->a;", "return t->a + 1;"))
+
+
+# --- the files that come with the pipeline ---------------------------------------------------------
+
+
+def test_places_and_gates_fit_the_flaws():
+    """Without a place or a gate nothing is carried, and nobody would notice that one is missing."""
+    lines = [parse_json(line) for line in (carry.same.DATA / "debian-13.jsonl").read_bytes().splitlines()]
+    conditions = {c["condition"]: c for c in lines[1 : 1 + lines[0]["conditions"]]}
+    flaws = carry.flaws_of(lines, "linux")
+    loaded = carry.load()
+    assert not loaded["places"].keys() - flaws.keys()
+    for cve, place in loaded["places"].items():
+        assert re.fullmatch(r"[0-9a-f]{40}", place.repair), cve
+        for path, pieces in place.files.items():
+            assert not path.startswith("/") and ".." not in path and (pieces is None or pieces == sorted(set(pieces))), cve
+    for line in flaws.values():
+        for name in {n for names in line["all"] for n in ([names] if isinstance(names, str) else names)}:
+            fact = (conditions[name].get("fact") or {}).get("fact")
+            if fact not in (None, "kernel_part", "kernel_config", "build"):
+                assert name in loaded["gates"]["gates"], f"write down where the kernel asks for {name}: docs/AUTHORING.md section 9"
+    for name, gate in loaded["gates"]["gates"].items():
+        assert conditions[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "without", "read_again"}, name
+    # What was carried is carried for a build that somebody has compared, so the newest one is the same for all of them.
+    assert max(carry.known_of(lines, "linux"), key=carry.debian.order) != "6.12.122-1"

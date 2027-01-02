@@ -34,6 +34,7 @@ from .ccode import Code, Piece, Unreadable
 from .debian import OUTSIDE, Source, outside, series
 
 CODE = (".c", ".h")
+OTHER_CODE = (".S", ".rs", ".tbl", ".inc")
 KEPT = 60  # files that stay taken apart. One of them can take 20 MB of memory
 DATA = Path(__file__).parent.parent / "data" / "applies"
 # The parts of the kernel behind the words of the fact kernel_service (internal/applies/facts.go).
@@ -105,6 +106,10 @@ class Compared:
         for path in self.changed:
             if path.endswith(CODE):
                 self._look(path)
+            elif path.endswith(OTHER_CODE):  # the lines that differ can name a function too, such as a new system call
+                lines = [set((s.text(path) or "").splitlines()) for s in (old, new)]
+                for word in set(re.findall(r"[A-Za-z_]\w*", "\n".join(lines[0] ^ lines[1]))):
+                    self.mentioned[word].add((path, "a line"))
 
     def code(self, source: Source, path: str) -> Code | None:
         """None for a file that is not there or cannot be taken apart."""
@@ -233,6 +238,12 @@ class Compared:
                     out.no(f"the gate of {condition} changed: {path}", path)
             elif path in self._changed and (found := {name for name, last in names.items() if _asking(codes[0], name, last) != _asking(codes[1], name, last)}):  # type: ignore[arg-type]
                 out.no(f"the gate of {condition} changed: {path}, {_some(found)}", path)
+            if codes[1] is not None:  # a setting that somebody else writes or reads now
+                for name in names:
+                    if any(codes[1].pieces[i].kind == "data" for i in codes[1].named([name])):
+                        for where, piece in sorted(self.mentioned.get(name, ())):
+                            if where != path and where not in gate["files"]:
+                                out.no(f"{where}: {piece} changed, and it has to do with {name}, the gate of {condition}", where)
             if self.options and None not in codes:
                 used = {o for name, last in names.items() for text in _asking(codes[1], name, last) for o in _OPTION.findall(text)}  # type: ignore[arg-type]
                 if found := used & self.options:
