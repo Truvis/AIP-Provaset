@@ -400,7 +400,7 @@ func (m *mariaFiles) file(name string, depth int) (there bool, err error) {
 			return true, err
 		}
 		if len(m.options) != before {
-			m.doubt = name + " can be written by everybody, and whether the server reads it is not known"
+			m.doubt = "everybody may write " + name + ", and then MariaDB can leave it out"
 		}
 		return true, nil
 	}
@@ -436,14 +436,14 @@ func (m *mariaFiles) text(name, text string, depth int) error {
 		if line[0] == '[' {
 			end := strings.IndexByte(line, ']')
 			if end < 0 {
-				return fail("a group has no end, and the server does not start with it")
+				return fail("a group has no end")
 			}
 			group = strings.TrimRight(line[1:end], blank)
 			read = m.groups[group]
 			continue
 		}
 		if group == "" {
-			return fail("an option stands in front of every group, and the server does not start with it")
+			return fail("an option stands in front of every group")
 		}
 		maybe := !read && mariaGroupRE.MatchString(group) && !m.versioned()
 		if !read && !maybe {

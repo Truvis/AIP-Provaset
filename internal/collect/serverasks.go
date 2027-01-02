@@ -108,13 +108,14 @@ func (c *collector) askServer(ctx context.Context, name string, keys []string) m
 	}
 	type answer struct {
 		values []string
-		why    string
+		why    string // what could not be read, "" when everything was
+		more   string // the same behind the values
 	}
 	got := map[string]*answer{}
 	for _, key := range keys {
 		got[key] = &answer{}
 		if len(gaps) > 0 {
-			got[key].why = "Another " + name + " may be there: " + gaps[0]
+			got[key].why, got[key].more = "Another "+name+" may be there: "+gaps[0], ", and whether there is another "+name+" is not known"
 		}
 	}
 	there := false
@@ -129,9 +130,7 @@ func (c *collector) askServer(ctx context.Context, name string, keys []string) m
 			a, g := answers[key], got[key]
 			switch {
 			case a.value == "":
-				if g.why == "" || len(gaps) > 0 {
-					g.why = name + ": " + a.why
-				}
+				g.why, g.more = name+": "+a.why, ", and another "+name+" could not be read"
 			case !slices.Contains(g.values, a.value):
 				g.values = append(g.values, a.value)
 			}
@@ -149,7 +148,7 @@ func (c *collector) askServer(ctx context.Context, name string, keys []string) m
 		}
 		shown := strings.Join(g.values, ", and ")
 		if g.why != "" {
-			g.values, shown = append(g.values, applies.AnotherServer), shown+", and another "+name+" could not be read"
+			g.values, shown = append(g.values, applies.AnotherServer), shown+g.more
 		}
 		out[key] = model.Reading{Values: g.values, Shown: shown}
 	}
@@ -209,7 +208,7 @@ func (d *discovery) askInstance(s *server, sp *startPoint, keys []string) map[st
 			}
 		}
 		if reader.inside != nil && reader.inside(key) && a.value == applies.NotUsed && (view == nil || view.libraries == nil) {
-			a = unread("the server keeps what it loads in its own data, and the running program could not be looked at")
+			a = unread("the files do not say all, and its process could not be read")
 		}
 		out[key] = a
 	}
@@ -272,7 +271,7 @@ func (d *discovery) changedSince(sp *startPoint, traced []string) string {
 		}
 	}
 	late := func(file string) string {
-		return printable(file, 120) + " was changed after the program was started, and it reads its settings only then"
+		return printable(file, 120) + " was changed after the start, and it is read only then"
 	}
 	var files []string
 	for _, f := range traced {

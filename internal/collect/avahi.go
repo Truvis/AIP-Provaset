@@ -50,14 +50,14 @@ func parseAvahi(text string) (map[string]string, error) {
 			name, _, closed := strings.Cut(line[1:], "]")
 			group = strings.ToLower(name)
 			if !closed || avahiKeys[group] == nil {
-				return fail("Avahi does not start with a group that it has")
+				return fail("it has a group that Avahi does not start with")
 			}
 			continue
 		}
 		name, value, ok := strings.Cut(line, "=")
 		name = strings.ToLower(name)
 		if !ok || group == "" || !avahiKeys[group][name] {
-			return fail("Avahi does not start with a line that it has")
+			return fail("it has a line that Avahi does not start with")
 		}
 		if _, twice := out[group+"."+name]; !twice {
 			out[group+"."+name] = value

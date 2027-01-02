@@ -898,7 +898,7 @@ A condition with the shape `server-setting` can ask the settings of sshd by thei
 - **Several servers have several values**, and one that lets the flaw in is enough. `another server` stands beside them when one more is there that nobody could read. No condition may list it, so it never shuts anything.
 - **"Not used" needs the files and the process.** The files count when the running program has read them as they are now. What its sockets and its loaded libraries show can only add to them. The plugins of MariaDB stand in a table of its data too, so without a look at the running program, which takes root, they are not read.
 - **An account that can log in to the server can do more.** These are the settings of an administrator of the machine. Somebody who may use `INSTALL PLUGIN` or `SET GLOBAL` in MariaDB changes some of them without a file. Write that down as a condition of its own when the flaw is about such an account.
-- **Prove it with the program**, as for every condition. `lab/servers/` has the machines and 81 ways to write these settings, and holds every answer against what the program says about itself.
+- **Prove it with the program**, as for every condition. `lab/servers/` has the machines and more than 80 ways to write these settings, and holds every answer against what the program says about itself. The workflow `lab-servers` does it for five systems side by side: push a branch `lab-servers/<anything>`.
 
 ## 10. Rules that say what a device is
 
