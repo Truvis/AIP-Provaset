@@ -17,7 +17,7 @@ It needs Docker, Python with PyYAML, and the Internet for the packages. A test a
 | `states/<name>.yaml` | The machines of one test, with what the test has to say on each |
 | `detections/` | Checks for the flaws of the tests, by version alone, so that the scanner has a finding. For this lab only |
 | `debian12.Dockerfile` | The base: Debian 12 as it came out, with an SSH server and the account `scan` |
-| `vm/` | Virtual machines, for what a kernel or its settings decide. A container has the kernel of its host. `build.sh` makes the disks (300 MB, in `vm/images/` or in `RT_VM_DIR`), `start.sh` starts one in a container. No access to `/dev/kvm` is needed, so they are slow |
+| `vm/` | Virtual machines, for what a kernel or its settings decide. A container has the kernel of its host. `build.sh` makes the disks (300 MB, in `vm/images/` or in `RT_VM_DIR`), `start.sh` starts one in a container. With access to `/dev/kvm` they run at full speed, without it some ten times slower. The workflow `lab-proof` runs `prove.py` on a machine of GitHub, which has it |
 
 ## The file of the states
 
