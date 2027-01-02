@@ -467,7 +467,7 @@ def deliver(repo: Repo, content: Path, *, provaset_bin: str | None = None, now: 
     if there and there["content_version"] > index["content_version"]:
         raise PipelineError(
             f"{LIVE} has content version {there['content_version']}, and this is {index['content_version']}. Scanners refuse to go back. "
-            "To undo a release, make a new one: docs/RUNBOOK.md section 3.7"
+            "To undo a release, make a new one: docs/RUNBOOK.md section 3.10"
         )
     if there and there["content_version"] == index["content_version"] and there_raw != raw:
         raise PipelineError(f"{LIVE} has another index with the same content version {index['content_version']}. Scanners refuse the second one. Start content-release again")

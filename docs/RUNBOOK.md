@@ -18,11 +18,11 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
 | Set the variable `PROVAFORGE_RELEASE_ENABLED` to `true` after every setting above is in place, and not before | Settings, Variables | `content-release` and `content-deliver` do nothing without it. A new repository has no protected branch, no reviewed detection and no key, so a release could only fail |
 | Set the variable `PROVAFORGE_INTEL_ENABLED` to `true` when you want the links to threat reports refreshed every day | Settings, Variables | `content-intel` does nothing without it. It needs no secret and calls no model |
-| Set the variable `PROVAFORGE_VERSION_DATA_ENABLED` to `true` when you want new version data offered each day | Settings, Variables | `version-data` does nothing without it. It reads about 700 MB from the publishers in each run, and it approves nothing (section 3.6) |
+| Set the variable `PROVAFORGE_VERSION_DATA_ENABLED` to `true` when you want new version data offered each day | Settings, Variables | `version-data` does nothing without it. It reads about 700 MB from the publishers in each run, and it approves nothing (section 3.9) |
 | Leave the branches `content-live`, `version-data/next`, `version-data/offer` and `content-release/next` without protection against force pushes. Let only the workflows and the people who release push to them | Branch rules | The workflows replace them. Nothing on them is believed without a signature or an approval, but whoever changes `content-live` can keep updates away |
 | Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
 
-**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The required review stays: you give it on the page of the pull request, after your last push (section 3.6, step 7). Pull requests with your own changes need a second person or an exception for administrators. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
+**When one person does everything.** The pull requests of releases and of version data are opened by the Actions bot, so the one person is not their author and can review them. Two settings stop this person, so leave them off: "Require approval of the most recent reviewable push" in the rule of the branch, because the approval of version data is a push by the same person, and "Prevent self-review" in the environment `content-release`, because the person whose merge started the run also lets it through. The required review stays: you give it on the page of the pull request, after your last push (section 3.9, step 7). Pull requests with your own changes need a second person or an exception for administrators. Who approved version data stands in the file, and who committed and merged it stands in the history. Nothing compares the two.
 
 None of this was tried on GitHub yet, because Actions could not run when it was written. The words of the settings are those of GitHub's documentation.
 
@@ -129,7 +129,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
 6. Review that pull request: its branch is `content-release/next` of this repository and not of a fork, the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
 7. Merge. Do not edit either file by hand and do not let a merge tool rewrite them: the signature covers the exact bytes of `index.json`.
-8. The merge starts `content-deliver`. It puts the release with all its files on the branch `content-live`, from which scanners pull (section 3.8). Wait until it is done.
+8. The merge starts `content-deliver`. It puts the release with all its files on the branch `content-live`, from which scanners pull (section 3.11). Wait until it is done.
 9. On one scanner, pull and check:
 
    ```sh
@@ -154,7 +154,7 @@ On a trusted machine without GitHub Actions, `make content-release` does all of 
 
 Every index has an `expires_at`, 14 days after it was built unless the release was given another value. When it passes and no newer index was published, scanners keep working, mark the content stale in every report and switch to strict mode. Release again before the expiry even when no detection changed: start `content-release` by hand. A calendar reminder a few days before `expires_at` is enough for a prototype.
 
-Version data ages with the content. A release at least every 14 days with data of the same day keeps both fresh (section 3.6).
+Version data ages with the content. A release at least every 14 days with data of the same day keeps both fresh (section 3.9).
 
 ### 3.4 Row bundles, for your own lab
 
@@ -274,7 +274,7 @@ The sources are asked at the same time, each one politely. Every step is a proce
 
 `work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
 
-**In the repository** the workflow `version-data` does this each day, before it makes the batch (section 3.6). So a batch that is offered there has the same four kinds as the one that `scripts/get-version-data.sh` makes, by the same two programs. It holds a token that can only read while it does that. What the makers said stays in the cache of the default branch, and the next run goes on there. After 160 minutes the run makes the batch with what it has, and the change report names every maker that it did not get to. GitHub deletes a cache that nobody used for seven days. Then the next run asks for everything again.
+**In the repository** the workflow `version-data` does this each day, before it makes the batch (section 3.9). So a batch that is offered there has the same four kinds as the one that `scripts/get-version-data.sh` makes, by the same two programs. It holds a token that can only read while it does that. What the makers said stays in the cache of the default branch, and the next run goes on there. After 160 minutes the run makes the batch with what it has, and the change report names every maker that it did not get to. GitHub deletes a cache that nobody used for seven days. Then the next run asks for everything again.
 
 ### 3.5 End of support of a release
 
@@ -321,7 +321,7 @@ cd pipeline && python -m provaforge.attacked --content DIR --before last.json --
 
 After a change of the register run `make sources-doc`. `make content-lists` makes the lists in `dist/lists`, and `report.md` there says what is new (`pipeline/README.md`, section "Lists").
 
-### 3.6 Links to threat reports
+### 3.7 Links to threat reports
 
 `content/intel/tti.json` links CVEs to the reports of TRUV.IS that prove their exploitation (`docs/INTEL.md`). It is made by a program and reviewed by a person. Never edit it: the release refuses a file that `provaforge intel` did not write.
 
@@ -352,7 +352,7 @@ An index with links has schema version 1.3 and asks for engine 0.5.0, which is v
 
 When a run says that the site was built earlier than the links in use, or that many reports are missing, the site was being rebuilt or restored. Run it again later. `--accept-missing` is for the day on which reports were really taken down.
 
-### 3.7 Lists about attacks
+### 3.8 Lists about attacks
 
 `make content-bundle` brings them along: the catalogue of CISA, its assessments (Vulnrichment), ATT&CK and the mapping of techniques. The two lists of CISA change every day and count for 14 days. When they are older, every console says "not known" for flaws that are not on the list, and says why. So they need a release at least every week, better every day:
 
@@ -377,7 +377,7 @@ PYTHONPATH=pipeline python3 -m provaforge.cli attacks notes --content content   
 make lint-intel
 ```
 
-### 3.6 Version data in a release: one person, at every batch
+### 3.9 Version data in a release: one person, at every batch
 
 One person's look at the summary of the changes is enough to release new version data. That is the decision of the product owner of 26 December 2026 (`docs/COVERAGE.md` section 1). The look itself cannot be left out, and no program can do it.
 
@@ -435,7 +435,7 @@ An approval is a folder `content/approvals/<id>/` with two files: `report.md`, a
 | "an approval was merged since this run began", "another release was merged since this run began" | A run of `version-data` worked for some minutes while you merged. It offers nothing then | Nothing. The next run offers what fits |
 | "is merged and not on content-live yet" | `content-deliver` has not run or has failed | Start it by hand |
 
-### 3.7 When released version data is wrong
+### 3.10 When released version data is wrong
 
 Scanners never go back to an older release, and a file of version data never to an older day. So every correction is a new release:
 
@@ -444,7 +444,7 @@ Scanners never go back to an older release, and a file of version data never to 
 - **The list is right again:** start `version-data`, approve, release. When everything was taken out, this is a first batch again: its page has no comparison, so look at the size of each list (section 3.4).
 - **The end date has passed:** scanners go on, mark every report as stale and are strict. `content-deliver` refuses an expired release. Start `content-release`, merge, and it delivers the new one.
 
-### 3.8 Where scanners pull from
+### 3.11 Where scanners pull from
 
 `https://raw.githubusercontent.com/OWNER/REPO/content-live/content`, or any folder or https address with the same files. For a private repository the scanner needs a token that can read it, in `PROVASET_CONTENT_TOKEN`. That token can read the whole repository, the source code too. So customers need another place: a repository or a web server of its own that shows the folder `content` of the branch (`git clone --depth 1 --branch content-live`).
 
@@ -622,6 +622,24 @@ Not set up. The parts exist, and nobody has let them run without a person. What 
 **What it costs, estimated and not measured.** The packets of the 21 flaws of both trials have about 50,000 characters each, that is about 12,000 tokens, and the answers about 4,000. With the prices of December 2026 (4 dollars for a million tokens in, 20 out) and as much thinking as answer, two readings and the usual one or two questions come to about 0.50 dollars for a flaw, or 0.25 in a batch. Ten flaws a day are then about 75 dollars a month in batches. The largest packet of the trial had twice the size of the average one. Read the real numbers in `readings/*.json` before you raise a limit.
 
 **What must stay as it is:** the model gets text and a form, and no tool, network, shell or key. The job that calls the model has no right to write to the repository, the job that opens the pull request has no key of the provider, and neither can sign. Nothing is released without the name of a person.
+
+### 7.3 The part that may only add
+
+Checks that a program has made, and the real tests, can go to the scanners without a person who reads them. What they say can add a finding and never hide one (`docs/SPEC.md` section 7.7, `docs/REAL_TESTS.md` section 9). It is off. To switch it on:
+
+| Step | Where |
+| --- | --- |
+| Make a key of its own, whose id begins with `add-`: `provaforge keygen --out <dir> --key-id add-2027`. Keep it apart from the key for releases | A machine of your own |
+| Commit its public half as `content/keys/only-add/<key id>.json` | A pull request that a person reads |
+| Make the environment `content-added`. It allows the default branch only, and asks nobody. Put the private key there as `PROVAFORGE_ADDING_KEY` | Settings, Environments |
+| Protect the default branch: the check `only-adds` has to be green, and a pull request needs the approval of a person. Let nothing merge by itself before both are there | Settings, Branches |
+| Set the variable `PROVAFORGE_ADDED_ENABLED` to `true` | Settings, Variables |
+| Put the public key into `only-add/` of the trust directory of each scanner and console. Without it they ask for nothing | Each scanner |
+| A scanner whose version data is made on its own machine (`scripts/get-version-data.sh`) has content of its own. Let `content.added_source` name the content on GitHub | The configuration |
+
+`content-added` then signs the part after each merge that touches it, and once a day, because the part ends after 14 days. **What `only-adds` cannot see** is a pull request of the run that calls itself something else. Against that stands the person who has to approve everything that is not of the run.
+
+**To end a bad check,** put its id into `content/withdrawn.yaml`. A bad test ends when its file is gone from `content/tests/`. Both hold for a scanner with its first pull after the part is signed again. The quickest way is to take the public key out of the trust directory: then nothing of the part counts any more.
 
 ## 8. Operating a scanner
 

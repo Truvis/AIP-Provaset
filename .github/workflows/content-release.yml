@@ -80,7 +80,7 @@ on:
         type: string
         default: ""
       drop_bundles:
-        description: "Files of version data to take out, separated by spaces, for example rows/debian-12.jsonl.gz (docs/RUNBOOK.md section 3.7). An approved batch that waits stays out, and needs a new approval afterwards"
+        description: "Files of version data to take out, separated by spaces, for example rows/debian-12.jsonl.gz (docs/RUNBOOK.md section 3.10). An approved batch that waits stays out, and needs a new approval afterwards"
         type: string
         default: ""
       skip_version_data:

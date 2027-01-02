@@ -81,7 +81,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 
 ## Content and pipeline, 26 December 2026
 
-**New version data can be released.** One person's look at the summary of its changes is enough. Until now only a development key signed version data. `docs/RUNBOOK.md` section 3.6 has the steps.
+**New version data can be released.** One person's look at the summary of its changes is enough. Until now only a development key signed version data. `docs/RUNBOOK.md` section 3.9 has the steps.
 
 - **For scanners that pull from GitHub:** the address ends in `/content-live/content` and no longer in `/main/content`. The default branch does not hold the files of version data. A scanner with the old address still gets the detections, and says for every system that there is no version data.
 - **What stops a batch:** each kind of change that could hide a flaw has a limit of its own, mostly 20 rows for a system, and the page shows what is usual beside each number. A new fix in a version that the package already had counts as such a change. A first batch shows the size of each list beside the expected one. `docs/RUNBOOK.md` section 3.4 has the limits.

@@ -352,7 +352,7 @@ approve-batch:
 ## approve-version-data: read the summary of the batch that is offered as a pull request and approve it (asks in a terminal)
 # Run it on the branch of the pull request, version-data/offer. It writes
 # content/approvals/<id>/approval.json and shows the commands that commit it.
-# docs/RUNBOOK.md section 3.6 has all steps.
+# docs/RUNBOOK.md section 3.9 has all steps.
 approve-version-data:
 	$(PROVAFORGE) approve --content content
 
