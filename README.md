@@ -102,9 +102,9 @@ Never open the console to the internet: it holds the keys to your machines. Ever
 
 ## Deploy it with Docker Compose, Dockhand or Portainer
 
-One file and a few variables. No script, no file and no shell on the machine, only its Docker. The machine is the same as above.
+One file and a few variables. No script, no file and no shell on the machine, only Docker with Compose 2. The machine is the same as above.
 
-**1. Paste the compose file** into your program. In Dockhand: Stacks, **Create stack**, the name `provaset`.
+**1. Paste the compose file** into your program. In Dockhand: Stacks, **Create**, the name `provaset`.
 
 <details>
 <summary><b>compose.yaml</b>, to copy</summary>
@@ -356,7 +356,7 @@ PROVASET_IMAGE=ghcr.io/truvis/provaset
 
 </details>
 
-**3. Deploy.** In Dockhand: **Create & start**. It takes about a minute after the images are there.
+**3. Deploy.** In Dockhand: **Create & Start**. It takes about a minute after the images are there.
 
 **4. Read the log** of the container `console`. It ends with the fingerprint of the certificate and the **setup token**.
 
@@ -372,7 +372,7 @@ PROVASET_IMAGE=ghcr.io/truvis/provaset
 | --- | --- |
 | Keep the master key | The console has made it at the first start. Copy `master.key` from the volume that ends in `master-key` into your password manager. [Or bring your own](docs/COMPOSE.md#5-the-master-key) |
 | New version data | By itself, every day at 03:10 |
-| Update Provaset | Deploy again with "Pull images". A backup is made before. To stay on a version: `PROVASET_TAG=0.7.0` |
+| Update Provaset | Fetch the images again and deploy. In Dockhand: Redeploy, with "Pull images". A backup is made before. To stay on a version: `PROVASET_TAG=0.7.0` |
 | Backup | By itself, every day, into the volume `backups`. Take it away from the machine |
 | Bring a backup back | Stop `console`, type `restore NAME` in a terminal of `backup`, start `console` ([how](docs/COMPOSE.md#6-backup-and-restore)) |
 | A proxy such as Traefik, Caddy or Nginx Proxy Manager | `PROVASET_REVERSE_PROXY=docker` and [the lines for each](docs/COMPOSE.md#7-a-reverse-proxy-before-it) |

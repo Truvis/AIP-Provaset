@@ -101,6 +101,7 @@ build=(-q -t "$NAME/target" -f lab/fixtures/ssh-vuln/Dockerfile)
 if [ -n "${HTTPS_PROXY:-}" ]; then build+=(--network host --build-arg "HTTPS_PROXY=$HTTPS_PROXY"); fi
 if [ -n "${PROVASET_BUILD_CA:-}" ]; then build+=(--secret "id=lab_ca,src=$PROVASET_BUILD_CA"); fi
 docker rm -f -v "$NAME-target" >/dev/null 2>&1 || true
+docker compose -p "$NAME" down --volumes --timeout 20 >/dev/null 2>&1 || true # what --keep has left
 docker build "${build[@]}" lab/fixtures >/dev/null
 docker run -d --name "$NAME-target" --hostname old-server --memory 256m -p "$address:$ssh_port:22" "$NAME/target" >/dev/null
 until_is 30 "the host key of the machine" yes sh -c "docker exec $NAME-target test -s /etc/ssh/ssh_host_ed25519_key.pub && echo yes"
@@ -230,21 +231,21 @@ grep -q '^provaset-before-update-' "$WORK/list" || bad "there is no backup from 
 grep -q PROVASET_NETWORKS <<<"$(api POST /api/v1/machines '{"kind":"ssh","address":"10.250.0.9"}')" || bad "the changed networks do not count"
 ok "everything is there, a backup was made before, and the changed variable counts"
 
-# A backup that cannot be made keeps the new console away, and the old one goes on.
+# A backup that cannot be made keeps the new console away from the data.
 inside sh -c 'echo another-version >/backups/.work/program; mv /sign/signing /sign/away'
 cat >"$WORK/hurry.yaml" <<'YAML'
 services:
   backup: {healthcheck: {interval: 2s, retries: 2, start_period: 10s}}
 YAML
-before=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$NAME-console-1")
 if docker compose -p "$NAME" --env-file "$ENV" -f compose.yaml -f "$WORK/hurry.yaml" up -d --force-recreate backup console >"$WORK/up.log" 2>&1; then bad "the new console starts without a backup"; fi
 grep -q "$NAME-backup-1 is unhealthy" "$WORK/up.log" || { tail -n 5 "$WORK/up.log" >&2; bad "nobody says that the backup is the reason"; }
-is "the console that runs" "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$NAME-console-1")" "$before"
-is "the machine" "$(machines)" old-server
+is "the new console" "$(docker inspect -f '{{.State.Status}}' "$NAME-console-1")" created
+stack logs --no-log-prefix backup 2>&1 | grep -q 'Without it the new console does not start' || bad "the log of the backup does not say what to do"
 inside sh -c 'mv /sign/away /sign/signing'
 deploy
 until_is 180 "the console" healthy health console
-ok "without a backup the old console goes on"
+is "the machine after that" "$(machines)" old-server
+ok "without a backup the new console does not start, and the next deploy repairs it"
 
 # ---- a backup, and back --------------------------------------------------------------------
 

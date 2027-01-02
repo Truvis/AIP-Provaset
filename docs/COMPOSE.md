@@ -78,7 +78,7 @@ The container is "unhealthy" when nothing could be fetched for three days.
 
 ## 4. Updates and versions
 
-**An update is: fetch the images again, and deploy.** Before the new console starts, `backup` makes a copy of the data as it was. When it cannot, for example because the disk is full, the deploy ends with a message and the old console goes on.
+**An update is: fetch the images again, and deploy.** Before the new console starts, `backup` makes a copy of the data as it was. When it cannot, for example because the disk is full, the deploy ends with a message and the new console does not start. The old one is gone by then, and the data is as it was. Look at the log of `backup`, repair it, and deploy again. `PROVASET_BACKUPS=0` goes on without a backup.
 
 **Both images belong together.** They are `ghcr.io/truvis/provaset:TAG` and `ghcr.io/truvis/provaset:tools-TAG`, and the one variable `PROVASET_TAG` names both, so a deploy of the whole stack takes a pair. A program that updates single containers can take one alone for a while:
 
@@ -98,7 +98,7 @@ It opens the logins to your machines that the console stores. No backup has it, 
 
 **The console makes one** at its first start, and its log says so once. Take a copy for your password manager. It is the file `master.key` in the volume that ends in `master-key`:
 
-- Dockhand: Volumes, the volume, Browse.
+- Dockhand: Volumes, the volume, Browse files.
 - With a shell: `docker compose cp console:/key/master.key .`, and delete the file when it is in your password manager.
 
 **Or bring your own,** when your program cannot show what is in a volume. `openssl rand -base64 32` makes one, and so does `new-master-key` in a terminal of `sign`, `fetch` or `backup`. Put it into `PROVASET_MASTER_KEY` before the first deploy, as a secret where the program has such a thing. After the first start take it out again and deploy: the key is in its volume then. A variable can be read by everybody who may use Docker on the machine (`docker inspect`), and programs keep variables in a file. That is why a file is better where you can have one.
@@ -122,7 +122,7 @@ A key in the variable that is not the one of this console stops it with a messag
 
 **Every day** at `PROVASET_UPDATE_AT` a backup goes into the volume `backups`. The newest 7 stay (`PROVASET_BACKUPS`), and the last two from before an update. One that you have made yourself stays until you delete it. Each has the database, the certificate, the signed content and the key that signs it, and not the master key.
 
-**Take them away from this machine.** In Dockhand, browse the volume, or give it to its own backups: this volume alone is enough, because a copy of a running database can be damaged. With a shell: `docker compose cp backup:/backups ./provaset-backups`. Whoever has a backup has the names and the gaps of your machines. Keep it like a key.
+**Take them away from this machine.** In Dockhand: Containers, `backup`, Browse files, `/backups`. Or give the volume to its own backups: this volume alone is enough, because a copy of a running database can be damaged. With a shell: `docker compose cp backup:/backups ./provaset-backups`. Whoever has a backup has the names and the gaps of your machines. Keep it like a key.
 
 **By hand,** in a terminal of the container `backup`:
 
@@ -140,7 +140,7 @@ To bring one back:
 
 What was there before stays in the volume of the console until the next restore. What happened after the backup is not known to this console, so scan again.
 
-**On a new machine:** deploy, and put the file into the volume `backups` (in Dockhand with the files of the container `backup`, or `docker compose cp FILE backup:/backups/`). Do the three steps above, with one more before the last: put your copy of the master key into `PROVASET_MASTER_KEY` and deploy. The key that you type wins then, because it opens the database. Take it out again afterwards.
+**On a new machine:** deploy, and put the file into the volume `backups` (in Dockhand: Containers, `backup`, Browse files, `/backups`, or `docker compose cp FILE backup:/backups/`). Do the three steps above, with one more before the last: put your copy of the master key into `PROVASET_MASTER_KEY` and deploy. The key that you type wins then, because it opens the database. Take it out again afterwards.
 
 **A forgotten password,** when there is no other administrator: `reset-password NAME` in a terminal of `backup`. It shows a password that works once, within 48 hours. `reset-password NAME --reset-one-time-codes` also switches the one-time codes off.
 
@@ -212,19 +212,19 @@ Do not put the console on the internet, with a proxy or without. It holds the ke
 
 | | Dockhand | Portainer | Dockge | Komodo |
 | --- | --- | --- | --- | --- |
-| Paste the file | Stacks, Create stack | Stacks, Add stack, Web editor | `+ Compose` | Stack, written in the page |
+| Paste the file | Stacks, Create | Stacks, Add stack, Web editor | `+ Compose` | Stack, written in the page |
 | Variables | The panel beside it. Secrets are kept encrypted | Below the editor, or a file with "Load variables from .env file" | The `.env` beside it | "Environment", written to a file |
 | From Git | Repository and the path `compose.yaml`, which is its default | Repository, with the compose path `compose.yaml` | No. It works on files | `repo`, and `file_paths` with `compose.yaml` |
 | What a change in Git does | On a schedule or by a webhook, when a file beside `compose.yaml` changed. That is the whole repository here, and a deploy that changes nothing leaves the containers alone | On a schedule or by a webhook | | By a webhook |
 | Newer images | Redeploy with "Pull images". For a stack from Git the option "Re-pull images" | "Re-pull image" at the update of the stack | Update | `auto_pull` is on. `auto_update` looks for them |
 | A terminal in `backup` or `fetch` | Shell. It opens one as root, and that works | Console, as root or any other user | Yes | Yes |
-| What is in a volume | Shows it and gives files out. It takes files while no container uses the volume | Not everywhere | No | No |
+| What is in a volume | Volumes, Browse files. To put a backup in: Containers, `backup`, Browse files, `/backups` | Not everywhere | No | No |
 | Read in its documentation | [Stacks, Git, labels, volumes](https://dockhand.pro/manual/) and the [README](https://github.com/Finsys/dockhand) | [Add a stack](https://docs.portainer.io/user/docker/stacks/add), [webhooks](https://docs.portainer.io/user/docker/stacks/webhooks), which only its Business Edition has for a stack that is not from Git | [README](https://github.com/louislam/dockge) | [Docker Compose](https://komo.do/docs/deploy/compose), [variables](https://komo.do/docs/configuration/variables) |
 
 This was read on 2 January 2027. What was tried:
 
 - **Docker Compose** with every step of a person: `lab/stack/run.sh`.
-- **Dockhand 1.0.62** on 2 January 2027, with both files pasted, in a browser that a program drove: its check finds no problem, the stack starts, the log has the token, the volume shows the master key, and the commands work in its terminal. Not tried: a stack from Git, an update with "Pull images", and its own backups.
+- **Dockhand 1.0.62** on 2 January 2027, mostly in a browser that a program drove. Both files pasted: its check finds no problem, and the stack starts. Another tag in the variables and "Save & redeploy": the backup is made and the new version runs. The volume shows the master key, the commands work in its shell, and the files of `backup` go out and in. From a Git repository with the path `compose.yaml`: the stack starts. Not tried: "Pull images", because these images were built for the test and published nowhere, its schedules, webhooks and own backups.
 - **Portainer, Dockge and Komodo** were not tried.
 
 A terminal of root can do nothing by itself in these containers, because root has no rights there. So the commands hand their work to the container, and show what it says.
@@ -240,7 +240,7 @@ Docker Swarm does not work: it knows no `depends_on` with a condition.
 | `required variable PROVASET_NETWORKS is missing a value` | Fill it in, and `PROVASET_ADDRESS` |
 | `port is already allocated` | Another program has the port. Set `PROVASET_PORT`, and the same number in `PROVASET_ADDRESS` |
 | `no matching manifest`, `exec format error` | The images are for x86-64 only |
-| `dependency failed to start: container ...-backup-1 is unhealthy` | The backup from before the update could not be made. The log of `backup` says why |
+| `dependency failed to start: container ...-backup-1 is unhealthy` | The backup from before the update could not be made, so the new console was not started. The log of `backup` says why. Then deploy again |
 | The browser says "not set up for the name in the request" | `PROVASET_ADDRESS` is not what you have typed. Put the right one in and deploy |
 | "This console answers its proxy only" | `PROVASET_REVERSE_PROXY` is set and you have not come through the proxy, or the proxy is not in a network of the console |
 | The token does not stand in the log any more | Restart `console`. As long as there is no user it shows a new one at every start |

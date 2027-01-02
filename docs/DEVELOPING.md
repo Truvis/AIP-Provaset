@@ -154,6 +154,19 @@ compose.yaml          the console with its helpers, for Docker Compose, Dockhand
 Makefile              build, test, lint, release and lab targets
 ```
 
+
+## Try compose.yaml
+
+`lab/stack/run.sh` does with `compose.yaml` what a person does in Dockhand or Portainer: the two variables, a deploy, the first sign-in, a scan of an old machine, a second deploy, a backup that comes back, a new machine, a reverse proxy. It takes the published images, or two of your own:
+
+```sh
+SCRIPTS_DIR=$PWD/scripts; . scripts/lib/common.sh
+build_images provaset-own:try provaset-own:tools-try
+lab/stack/run.sh --image provaset-own --tag try
+```
+
+`ci` does this for every pull request, and `image` with the published images after every change of `main`. `.github/scripts/check_packaging.py` holds the file to its rules: which container may see which volume, and that the README has the same text.
+
 ## Documentation
 
 | File | Read it for |

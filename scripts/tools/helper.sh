@@ -394,14 +394,17 @@ backup_service() {
     check_hour
     keep=$(number "${PROVASET_BACKUPS:-7}")
     # Compose starts the new console only when this container is ready, so the copy
-    # is made before a new version changes the database. When it cannot be made, the
-    # old console goes on.
+    # is made before a new version changes the database. When it cannot be made, no
+    # console starts and the data stays as it is.
     if [ -s "$CONSOLE/data/console.db" ] && [ "$(cat "$DATA_DIR/program" 2>/dev/null)" != "$(program)" ]; then
         if [ "$keep" -eq 0 ]; then
             tell "This is another version, and PROVASET_BACKUPS is 0, so there is no backup of before."
         else
             tell "This is another version than before. First a backup."
-            until one_backup "provaset-before-update-$(stamp)"; do nap 60; done
+            until one_backup "provaset-before-update-$(stamp)"; do
+                tell "Without it the new console does not start. Deploy again when the reason above is gone. PROVASET_BACKUPS=0 goes on without a backup."
+                nap 60
+            done
         fi
     fi
     program >"$DATA_DIR/program"
