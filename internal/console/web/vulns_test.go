@@ -341,6 +341,7 @@ func TestAfterTheUpdate(t *testing.T) {
 		want []string
 	}{
 		{"some of several", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01", "app-02"), Gone: []core.VulnDone{gone("app-01")}, Still: []core.VulnMachine{still("app-02")}}, []string{"app-01 is fixed. Still 1:9.2p1-2 on app-02"}},
+		{"one of two is without a package", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01", "app-02"), Gone: []core.VulnDone{gone("app-01")}, Still: []core.VulnMachine{still("app-02"), {Machine: ref("log-01")[0], Part: core.FixStop}}}, []string{"Still the old version on app-02 and log-01"}},
 		{"not reached", core.FixUpdate, core.VulnScan{State: core.ScanCompletedWithErrors, At: day, On: ref("log-01"), NotRead: []core.VulnNotRead{{Machine: ref("log-01")[0], Kind: core.ErrorLogin}}}, []string{"log-01 was not scanned: the login was refused", "/settings/logins/refused/"}},
 		{"installed, and the old one runs", core.FixRestart, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("log-01"), Still: []core.VulnMachine{still("log-01")}}, []string{"The update is installed, the old version still runs"}},
 		{"all of them", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01"), Gone: []core.VulnDone{gone("app-01")}}, []string{"app-01 is fixed"}},

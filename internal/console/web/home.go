@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -237,8 +238,15 @@ func (p *homePage) scan(s *Server, r *Request) {
 		} else if x.Read == x.Machines {
 			y.Read = "all " + count(x.Machines, "machine", "machines")
 		}
-		if x.Read > 0 && x.Compared == 0 {
-			y.Read += ". Nothing could be compared"
+		if x.Read > 0 && x.Compared == 0 { // but for what a detection of its own has seen
+			var seen []string
+			if n := aboveZero(x.New); n != "" {
+				seen = append(seen, n+" new")
+			}
+			if n := aboveZero(x.Fixed); n != "" {
+				seen = append(seen, n+" fixed")
+			}
+			y.Read += ". " + cmp.Or(strings.Join(seen, ", "), "Nothing could be compared")
 		}
 		p.Scan = y
 	}

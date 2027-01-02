@@ -135,7 +135,9 @@ func TestPagesHaveOneClock(t *testing.T) {
 func (s blindScans) List(ctx context.Context, p core.Principal, f core.ScanFilter, page core.Page) (core.List[core.Scan], error) {
 	list, err := s.Scans.List(ctx, p, f, page)
 	for i := range list.Items {
-		list.Items[i].MachinesCompared = 0
+		if list.Items[i].MachinesCompared = 0; s.nothing && list.Items[i].Things != nil {
+			list.Items[i].Things = &core.ScanCount{}
+		}
 	}
 	return list, err
 }
@@ -165,9 +167,16 @@ func (s homeWith) OfScan(ctx context.Context, p core.Principal, id string) (core
 // dashboard as little as on the page of the scan.
 func TestScanThatComparedNothing(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.s.opts.Services.Scans = blindScans{v.s.opts.Services.Scans}
+	scans := v.s.opts.Services.Scans
+	// What a detection of its own has found or closed is known, and stands there.
+	v.s.opts.Services.Scans = blindScans{Scans: scans}
+	_, rows := v.get("/scans").rows()
+	if got := rows[v.scanOf("of 2026-12-22")]; !strings.Contains(got, "35 not compared1 new1 fixed") {
+		t.Errorf("the row: %s", got)
+	}
+	v.s.opts.Services.Scans = blindScans{Scans: scans, nothing: true}
 	a := v.get("/scans").has(t, 200, "35 not compared")
-	_, rows := a.rows()
+	_, rows = a.rows()
 	if got := rows[v.scanOf("of 2026-12-22")]; !strings.Contains(got, "Done35 of 35 machines35 not comparedNot countedNot counted") {
 		t.Errorf("the row: %s", got)
 	}
@@ -179,6 +188,8 @@ func TestScanThatComparedNothing(t *testing.T) {
 	vulns := v.s.opts.Services.Vulnerabilities
 	v.s.opts.Services.Vulnerabilities = homeWith{Vulnerabilities: vulns, home: func(h *core.Home) { h.LastScan.Compared = 0 }}
 	v.get("/").has(t, 200, "35 of 41 machines", "Nothing could be compared").hasNot(t, "0 new", "0 fixed")
+	v.s.opts.Services.Vulnerabilities = homeWith{Vulnerabilities: vulns, home: func(h *core.Home) { h.LastScan.Compared, h.LastScan.Fixed = 0, 1 }}
+	v.get("/").has(t, 200, "35 of 41 machines. 1 fixed").hasNot(t, "0 new", "Nothing could be compared")
 	v.s.opts.Services.Vulnerabilities = homeWith{Vulnerabilities: vulns, home: func(h *core.Home) { h.LastScan.Read, h.LastScan.Compared, h.LastScan.On = 0, 0, "mail-01" }}
 	v.get("/").has(t, 200, "mail-01 was not read").hasNot(t, "0 new", "0 fixed", "could be compared")
 	v.s.opts.Services.Vulnerabilities = vulns

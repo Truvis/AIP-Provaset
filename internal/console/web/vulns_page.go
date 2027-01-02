@@ -605,7 +605,7 @@ func (p *vulnPage) scanned(now time.Time) {
 	var still, gone, versions []string
 	for _, h := range x.Still {
 		still = append(still, core.Visible(h.Machine.Name, 60))
-		if v := core.Visible(h.Installed, 60); v != "" && !slices.Contains(versions, v) {
+		if v := core.Visible(h.Installed, 60); !slices.Contains(versions, v) { // "" where its package is gone
 			versions = append(versions, v)
 		}
 	}
@@ -614,7 +614,7 @@ func (p *vulnPage) scanned(now time.Time) {
 	}
 	res := &Result{Icon: "alert", Text: "Scanned " + atTime(now, x.At)}
 	old := "the old version"
-	if len(versions) == 1 {
+	if len(versions) == 1 && versions[0] != "" {
 		old = versions[0]
 	}
 	switch {
