@@ -372,7 +372,9 @@ func (r ReportPlan) Check(now time.Time) error {
 		p.Add(r.Definition.Check(now))
 	}
 	if r.Cadence != nil {
-		p.Add(r.Cadence.Check())
+		if p.Add(r.Cadence.Check()); r.Cadence.Kind == CadenceOnce {
+			p.Addf("cadence", "A report that is sent once has no plan.")
+		}
 		if r.AfterScheduleID != "" {
 			p.Addf("after_schedule_id", "A plan runs at a time or after a scan schedule, not both.")
 		}

@@ -234,7 +234,11 @@ func (s *Server) apiRoutes() []Route {
 			Doc: Doc{Summary: "The progress of a scan, for polling. marks has one letter for each machine in the order of the scan", Answer: core.ScanProgress{}}},
 		{Method: get, Pattern: "/api/v1/scans/{id}/changes", Access: viewer, Handler: s.answer(s.apiScanChanges),
 			Doc: Doc{Summary: "What a scan changed on findings", Query: parameters([]string{"kind: opened, changed, resolved, reopened, retired, not_fixed and other events. Repeat it for several"}, pageParameters), Answer: core.ScanChanges{}}},
-		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: viewer, Handler: s.scanReport, Doc: Doc{Summary: "The JSON report of the scanner (docs/API.md)", File: "application/json"}},
+		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: operator, Handler: s.scanReport, Doc: Doc{Summary: "The JSON report of the scanner (docs/API.md)", File: "application/json"}},
+		{Method: get, Pattern: "/api/v1/scans/{id}/news", Access: viewer, Handler: s.answer(s.apiScanNews),
+			Doc: Doc{Summary: "What a scan has changed, in the things to fix of the list of vulnerabilities, the worst first", Answer: core.ScanNews{}}},
+		{Method: post, Pattern: "/api/v1/scans/{id}/targets/{n}/cancel", Access: operator, Handler: s.answer(s.apiCancelTarget),
+			Doc: Doc{Summary: "End the scan of one machine. The others go on, and no finding changes because of it", Answer: core.Scan{}}},
 		{Method: post, Pattern: "/api/v1/scans/{id}/cancel", Access: operator, Handler: s.answer(s.apiCancelScan), Doc: Doc{Summary: "Cancel a scan. No finding changes because of it", Answer: core.Scan{}}},
 
 		{Method: get, Pattern: "/api/v1/fixes", Access: viewer, Handler: s.answer(s.apiFixes),

@@ -144,7 +144,7 @@ func (s *Server) loginRender(w http.ResponseWriter, r *Request, status int, c co
 	page.Facts = []Pair{{Name: "Kind", Text: page.Kind + ", " + keyKind(kind)}, {Name: "Fingerprint", Text: core.Visible(c.Fingerprint, 200), Mono: true}, {Name: "Since", Text: longDay(c.CreatedAt), Sub: made + " by " + core.Visible(cmp.Or(c.CreatedBy.Public(), "somebody"), 60)}}
 	used := Pair{Name: "Last used", Text: "Never", None: true}
 	if !c.LastUsedAt.IsZero() {
-		used = Pair{Name: "Last used", Text: sentence(momentUTC(r.Now, c.LastUsedAt))}
+		used = Pair{Name: "Last used", Text: sentence(momentIn(r.Now, c.LastUsedAt))}
 	}
 	page.Facts = append(page.Facts, used)
 	if setup, err := newKeySetup(core.DefaultSSHUser, c); err == nil {
@@ -534,7 +534,7 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 				return err
 			}
 			if k != nil {
-				page.Answer += " by " + core.Visible(cmp.Or(k.DecidedBy.Public(), "somebody"), 60) + " " + momentUTC(r.Now, k.DecidedAt)
+				page.Answer += " by " + core.Visible(cmp.Or(k.DecidedBy.Public(), "somebody"), 60) + " " + momentIn(r.Now, k.DecidedAt)
 			}
 		}
 	case core.TroubleNotSetUp:
@@ -579,7 +579,7 @@ var stillSays = map[core.Trouble]string{core.TroubleLogin: "Still refused", core
 
 // triedAt says when a login was tried.
 func triedAt(now time.Time, x core.Scan) string {
-	return "Tried " + momentUTC(now, cmp.Or(x.FinishedAt, x.StartedAt, x.CreatedAt))
+	return "Tried " + momentIn(now, cmp.Or(x.FinishedAt, x.StartedAt, x.CreatedAt))
 }
 
 // loginWorked says since when nobody knows better that a login works.
@@ -593,7 +593,7 @@ func loginWorked(now time.Time, m core.Machine) string {
 	case last.IsZero():
 		text = "Nobody has tried it yet"
 	case m.Outdated && now.Sub(last) > core.FreshDays*24*time.Hour, !m.Enabled:
-		text = "It worked on " + day(now, last)
+		text = "It worked on " + dayAndMonth(now, last)
 	}
 	if !m.Enabled {
 		text += ". Its scans are paused"
@@ -640,7 +640,7 @@ func (s *Server) accessFacts(r *Request, m core.Machine, key *core.Credential) [
 		out = append(out, Pair{Name: "Login", Text: "None", None: true})
 	}
 	if !m.LastGoodScanAt.IsZero() {
-		out = append(out, Pair{Name: "Last read", Text: sentence(momentUTC(r.Now, m.LastGoodScanAt))})
+		out = append(out, Pair{Name: "Last read", Text: sentence(momentIn(r.Now, m.LastGoodScanAt))})
 	}
 	return out
 }

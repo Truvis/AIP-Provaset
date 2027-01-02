@@ -137,15 +137,19 @@ func (s *Server) machineHistory(w http.ResponseWriter, r *Request) error {
 		}
 		return b.order - a.order
 	})
+	last := ""
 	for _, x := range lines {
-		day := "Today"
-		if days(r.Now, x.at) != 0 {
-			if day = x.at.UTC().Format("Monday, 2 January"); x.at.UTC().Year() != r.Now.UTC().Year() {
-				day = x.at.UTC().Format("2 January 2006")
+		day, local := "Today", x.at.In(r.Now.Location())
+		if daysFrom(r.Now, x.at) != 0 {
+			if day = local.Format("Monday, 2 January"); local.Year() != r.Now.Year() {
+				day = local.Format("2 January 2006")
 			}
 		}
-		x.Time = x.at.UTC().Format("15:04")
-		if n := len(page.Days); n == 0 || page.Days[n-1].Day != day {
+		x.Time = local.Format("15:04")
+		if day != last {
+			if last = day; len(page.Days) == 0 && zoneWord(r.Now) != "" { // the first day says it for all
+				day += ", times in UTC"
+			}
 			page.Days = append(page.Days, historyDay{Day: day})
 		}
 		d := &page.Days[len(page.Days)-1]
@@ -179,7 +183,7 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 		head.Icon, head.Text, head.Sub = "alert", "Not scanned", core.Visible(targetWhy(x.Target), 160)
 		return []historyLine{head}
 	}
-	var fresh, gone int
+	var fresh, gone, ruled int
 	var lines []historyLine
 	things = slices.Clone(things) // of two that are as severe, the one with more CVEs comes first
 	slices.SortStableFunc(things, func(a, b core.ThingChange) int { return b.CVEs - a.CVEs })
@@ -194,8 +198,12 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 				l.Sub, l.order = cves+", no update yet", 600
 			}
 		case core.ThingFixed:
+			if l.Icon, l.Text, l.order = "check", "Fixed: "+c.Name, 900; c.RuledOut != "" {
+				ruled++
+				l.Icon, l.Text, l.Sub = "info", "Ruled out: "+c.Name, ruledWords[c.RuledOut]
+				break
+			}
 			gone++
-			l.Icon, l.Text, l.order = "check", "Fixed: "+c.Name, 900
 			if c.Gone {
 				l.Text, l.Sub = "Gone: "+c.Name, "Not on this machine any more"
 			}
@@ -216,6 +224,9 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 	}
 	if gone > 0 {
 		said = append(said, num(gone)+" fixed")
+	}
+	if ruled > 0 {
+		said = append(said, num(ruled)+" ruled out")
 	}
 	switch {
 	case first && len(said) == 0:

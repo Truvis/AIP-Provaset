@@ -651,7 +651,7 @@ func (x lastRun) mark(now time.Time, planned time.Time) *Mark {
 		if planned.IsZero() {
 			return nil
 		}
-		return &Mark{Text: "Ran " + moment(now, planned), Icon: "check"}
+		return &Mark{Text: "Ran " + moment(now.UTC(), planned), Icon: "check"}
 	}
 	failed, making, missed := 0, 0, map[string]bool{}
 	for _, r := range x.Reports {
@@ -671,9 +671,9 @@ func (x lastRun) mark(now time.Time, planned time.Time) *Mark {
 	case len(missed) > 0:
 		return &Mark{Text: num(len(missed)) + " of " + num(len(x.Reports)) + " not delivered", Icon: "alert", Kind: "attend"}
 	case len(x.Sent) > 0:
-		return &Mark{Text: "Sent " + moment(now, x.At), Icon: "check"}
+		return &Mark{Text: "Sent " + moment(now.UTC(), x.At), Icon: "check"}
 	}
-	return &Mark{Text: "Made " + moment(now, x.At), Icon: "check"}
+	return &Mark{Text: "Made " + moment(now.UTC(), x.At), Icon: "check"}
 }
 
 // destinationNames are the names of the destinations by their id.

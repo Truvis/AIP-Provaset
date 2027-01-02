@@ -132,6 +132,10 @@ type ThingChange struct {
 	// Gone is true when nothing was repaired: the package was removed, or the content says now
 	// that the machine does not have the flaw.
 	Gone bool `json:"gone,omitempty"`
+	// RuledOut is set when the machine is as it was, as in ScanNews.RuledOut: CauseContent
+	// when the content says now that it does not have the flaw, CauseAccess when it could be
+	// read for the first time.
+	RuledOut Cause `json:"ruled_out,omitempty"`
 }
 
 // MachineEventRow counts what one scan opened or closed of one fix on a machine.
@@ -140,8 +144,10 @@ type MachineEventRow struct {
 	At             time.Time
 	Fix            Fix
 	Opened, Closed int
-	// Updated is how many of Closed ended because a repaired version was read.
-	Updated int
+	// Updated is how many of Closed ended because a repaired version was read. Ruled is how
+	// many ended although the machine is as it was, and RuledBy why.
+	Updated, Ruled int
+	RuledBy        Cause
 	// Flaw is the title of a flaw of it, for a setting.
 	Flaw string
 	// Severity is that of its worst flaw in this row.
@@ -179,6 +185,7 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 					y.Fix = x.Fix
 				}
 				y.Opened, y.Closed, y.Updated, y.Severity = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated, worseLevel(y.Severity, x.Severity)
+				y.Ruled, y.RuledBy = y.Ruled+x.Ruled, max(y.RuledBy, x.RuledBy)
 			}
 			for _, thing := range order {
 				x := sum[thing]
@@ -196,7 +203,9 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 					continue // it came and went within one scan
 				case was == 0:
 				case now == 0:
-					c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0
+					if c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0; x.Ruled == x.Closed {
+						c.Gone, c.RuledOut = true, x.RuledBy
+					}
 				case x.Opened > x.Closed:
 					c.Step, c.CVEs = ThingMore, x.Opened-x.Closed
 				case x.Closed > x.Opened:

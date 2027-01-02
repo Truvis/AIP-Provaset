@@ -24,6 +24,7 @@ function inPage(old) {
   if (!old) {
     document.querySelectorAll("td,th,.t2,.btn,.sev,.pill,.tl,h1,h2,.att,.ans,.result,.chip,.per").forEach((e) => { if (e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && !e.querySelector(".info,.sr")) r.push("cut " + name(e)); });
     document.querySelectorAll(".card>*,.fix>*,.agrid>*").forEach((e) => { const a = e.getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(); if (e.offsetParent && a.width && a.right > q.right + 1 && !e.closest(".pop")) r.push("over " + name(e)); });
+    if (W > 720) document.querySelectorAll("td.wide").forEach((e) => { const b = e.getBoundingClientRect(); if (b.width && b.width < 120 && e.innerText.trim().length > 8) r.push("narrow " + name(e) + " " + Math.round(b.width)); });
     if (W < 700) document.querySelectorAll("main a.btn,main button:not(.sr),main select,main input:not([type=checkbox]):not([type=radio]):not([type=hidden])").forEach((e) => { const b = e.getBoundingClientRect(); if (b.height && b.height < 24 && !e.matches(".take,.info")) r.push("small " + name(e) + " " + b.height); });
   }
   const html = document.documentElement.outerHTML;

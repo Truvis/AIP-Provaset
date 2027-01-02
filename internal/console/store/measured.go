@@ -235,7 +235,7 @@ var kindsOfData = map[core.DataKind][]string{
 		"open_by_detection", "open_by_fix", "open_by_machine", "open_by_machine_fix", "open_by_package", "open_fix_detections", "open_fix_versions", "open_use", "open_use_by_fix", "open_use_flaws", "late_days", "late_machines", "exceptions", "exception_extensions", "exception_findings",
 		"tasks", "task_events", "task_machines", "comments", "requests", "watches", "inbox"},
 	core.DataMachines: {"machines", "machine_contents", "machine_contents_changes", "machine_inventory", "machine_programs", "machine_tags", "installed", "installed_names", "fix_installed", "host_keys", "left_addresses", "credentials", "discoveries", "discovered_hosts", "discovery_left_out", "discovery_records"},
-	core.DataScans:    {"scans", "scan_targets", "scan_reports", "schedules", "schedule_machines", "detection_times"},
+	core.DataScans:    {"scans", "scan_targets", "scan_reports", "schedules", "schedule_machines", "detection_times", "scan_things"},
 	core.DataLogs:     {"run_logs", "run_problems", "run_detections", "log_everything"},
 	core.DataFacts:    {"facts_documents"},
 	core.DataReports:  {"reports", "report_files", "report_documents", "report_flaws", "report_logos", "report_plans", "report_templates", "report_basket", "brands"},

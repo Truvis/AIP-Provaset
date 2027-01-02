@@ -950,7 +950,7 @@ paths:
       summary: The JSON report of the scanner (docs/API.md)
       tags:
         - scans
-      x-role: viewer
+      x-role: operator
       parameters:
         - name: id
           in: path
@@ -973,6 +973,73 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/news:
+    get:
+      operationId: getScansIdNews
+      summary: What a scan has changed, in the things to fix of the list of vulnerabilities, the worst first
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanNews'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets/{n}/cancel:
+    post:
+      operationId: postScansIdTargetsNCancel
+      summary: End the scan of one machine. The others go on, and no finding changes because of it
+      tags:
+        - scans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: "n"
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
   /api/v1/scans/{id}/cancel:
@@ -11476,6 +11543,7 @@ components:
             - monthly
             - monthly_weekday
             - quarterly
+            - once
         hours:
           type: integer
         weekdays:
@@ -11490,6 +11558,8 @@ components:
           type: integer
         minute:
           type: integer
+        "on":
+          type: string
         zone:
           type: string
     Chain:
@@ -19196,6 +19266,7 @@ components:
         - closed
         - machines
         - machines_failed
+        - machines_compared
         - machines_skipped
         - created_at
         - has_report
@@ -19231,6 +19302,8 @@ components:
             - interrupted
         strict:
           type: boolean
+        care:
+          type: string
         content_version:
           type: integer
         content_key_id:
@@ -19249,9 +19322,15 @@ components:
           type: integer
         closed:
           type: integer
+        things:
+          anyOf:
+            - $ref: '#/components/schemas/ScanCount'
+            - type: "null"
         machines:
           type: integer
         machines_failed:
+          type: integer
+        machines_compared:
           type: integer
         start_before:
           type: string
@@ -19301,6 +19380,8 @@ components:
           type: string
         strict:
           type: boolean
+        care:
+          type: string
         log_level:
           type: string
           enum:
@@ -19319,6 +19400,19 @@ components:
             type: integer
         list:
           $ref: '#/components/schemas/FindingChangeRowList'
+    ScanCount:
+      type: object
+      required:
+        - new
+        - fixed
+        - ruled_out
+      properties:
+        new:
+          type: integer
+        fixed:
+          type: integer
+        ruled_out:
+          type: integer
     ScanList:
       type: object
       required:
@@ -19330,6 +19424,81 @@ components:
             $ref: '#/components/schemas/Scan'
         next:
           type: string
+    ScanNews:
+      type: object
+      required:
+        - counted
+        - new
+        - fixed
+        - ruled_out
+        - waits_new
+      properties:
+        counted:
+          type: boolean
+        new:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScanNewsRow'
+        fixed:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScanNewsRow'
+        ruled_out:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScanNewsRow'
+        waits_new:
+          type: integer
+    ScanNewsRow:
+      type: object
+      required:
+        - key
+        - title
+        - do
+        - kind
+        - severity
+        - used_in_attacks
+        - machines
+        - machine_names
+        - known
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        do:
+          type: string
+        kind:
+          type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        used_in_attacks:
+          type: boolean
+        machines:
+          type: integer
+        machine_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        version:
+          type: string
+        cause:
+          type: string
+          enum:
+            - machine
+            - content
+            - access
+            - person
+            - mode
+        known:
+          type: boolean
     ScanOrigin:
       type: object
       required:
@@ -19495,6 +19664,10 @@ components:
         exposed_before:
           anyOf:
             - $ref: '#/components/schemas/ExposedCounts'
+            - type: "null"
+        things:
+          anyOf:
+            - $ref: '#/components/schemas/TargetThings'
             - type: "null"
         owner:
           type: string
@@ -19688,6 +19861,8 @@ components:
             - type: "null"
         strict:
           type: boolean
+        care:
+          type: string
         enabled:
           type: boolean
         next_run_at:
@@ -19736,6 +19911,8 @@ components:
             - type: "null"
         strict:
           type: boolean
+        care:
+          type: string
         enabled:
           type: boolean
     ScheduleList:
@@ -20267,6 +20444,28 @@ components:
               - "yes"
               - "no"
               - unknown
+    TargetThings:
+      type: object
+      required:
+        - severities
+        - waiting
+        - used_in_attacks
+        - new
+        - fixed
+        - ruled_out
+      properties:
+        severities:
+          $ref: '#/components/schemas/SeverityCounts'
+        waiting:
+          type: integer
+        used_in_attacks:
+          type: integer
+        new:
+          type: integer
+        fixed:
+          type: integer
+        ruled_out:
+          type: integer
     TargetsBody:
       type: object
       required:

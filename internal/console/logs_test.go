@@ -93,7 +93,7 @@ func logsAndWhy(t *testing.T, c *client, scanID, sshID string, mounts map[string
 		t.Errorf("the facts: %.600s", fmt.Sprint(facts))
 	}
 	page := strings.Replace(strings.TrimPrefix(target, "/api/v1"), "/targets/", "/machines/", 1)
-	for _, path := range []string{target + "/log/file", page + "/log/file", target + "/facts/file", page + "/facts/file"} {
+	for _, path := range []string{target + "/log/file", page + "/log/file", target + "/facts/file"} {
 		a := c.send("GET", path, "", nil)
 		first, _, _ := bytes.Cut(a.body, []byte("\n"))
 		if strings.HasSuffix(path, "facts/file") {

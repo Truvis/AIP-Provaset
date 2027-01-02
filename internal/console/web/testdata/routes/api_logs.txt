@@ -17,5 +17,4 @@ GET    /api/v1/why                                   viewer
 GET    /api/v1/detections/{id}/runs                  viewer
 GET    /api/v1/console-log                           admin live
 GET    /scans/{id}/machines/{n}/log/file             operator
-GET    /scans/{id}/machines/{n}/facts/file           admin
 POST   /scans/{id}/machines/{n}/bundle/file          operator

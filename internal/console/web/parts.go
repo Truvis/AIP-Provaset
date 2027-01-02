@@ -234,17 +234,6 @@ func newWeek(from time.Time, runs []time.Time) Week {
 	return w
 }
 
-// NextRun is a run of a schedule in its own time zone and in UTC.
-type NextRun struct{ Local, UTC string }
-
-func nextRuns(zone *time.Location, runs []time.Time) []NextRun {
-	out := make([]NextRun, len(runs))
-	for i, r := range runs {
-		out[i] = NextRun{r.In(zone).Format("Monday, 2 January, 15:04"), r.UTC().Format("15:04")}
-	}
-	return out
-}
-
 // Pills are a short choice in one line. An item with a Text shows that and says
 // its Head to a reader: "Mon" for Monday.
 type Pills struct {

@@ -62,6 +62,38 @@ func TestRestOfAScan(t *testing.T) {
 	})
 }
 
+// TestGentleRest: a gentle scan works during a tenth of the time. When its pauses have used up
+// what they may, the usual ones follow.
+func TestGentleRest(t *testing.T) {
+	const ms = time.Millisecond
+	for name, c := range map[string]struct {
+		takes, most time.Duration
+		want        time.Duration // of the pauses behind 20 commands but the last one, and behind the login
+	}{
+		"a tenth of the time":    {20 * ms, 0, (50 + 19*180) * ms},
+		"a short command":        {ms, 0, 20 * 50 * ms},
+		"a command of 3 seconds": {3 * time.Second, 0, 50*ms + 190*time.Second},
+		"no more than its part":  {20 * ms, 950 * ms, (50+5*180)*ms + 14*140*ms/3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := debianDevice(3, 2)
+				d.takes = func([]string) time.Duration { return c.takes }
+				tr := d.open(t, func(o *OpenOptions) { o.Gentle, o.GentleFor = true, c.most })
+				begin := time.Now()
+				for range 20 {
+					if _, err := tr.Run(t.Context(), question, 0); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if pauses := time.Since(begin) - 20*c.takes; max(pauses-c.want, c.want-pauses) > ms {
+					t.Errorf("%s of pauses, want %s", pauses, c.want)
+				}
+			})
+		})
+	}
+}
+
 // TestRestEnds: whoever stops a scan does not wait for the rest, and nothing is
 // sent after it.
 func TestRestEnds(t *testing.T) {

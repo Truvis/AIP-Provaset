@@ -51,10 +51,14 @@ func (s *Server) functions() template.FuncMap {
 			return core.Visible(short, 60)
 		},
 
-		"day":         day,                                                             // 8 Nov, or 2 Jan 2027
-		"longday":     longDay,                                                         // 2 December 2026
-		"clock":       func(t time.Time) string { return t.UTC().Format("15:04") },     // 05:12
-		"moment":      moment,                                                          // today, 05:12 or 24 Dec, 16:20
+		"day":     day,                                                         // 8 Nov, or 2 Jan 2027
+		"longday": longDay,                                                     // 2 December 2026
+		"clock":   func(t time.Time) string { return t.UTC().Format("15:04") }, // 05:12
+		"moment":  momentIn,                                                    // today, 05:12 or 24 Dec, 16:20
+		// zone stands at the head of a column of times: ", UTC" while nobody knows the zone of
+		// the reader, and then nothing. zoneword is the same behind one time.
+		"zone":        func(now time.Time) string { return strings.Replace(zoneWord(now), " ", ", ", 1) },
+		"zoneword":    zoneWord,
 		"ago":         ago,                                                             // 9 days ago
 		"age":         age,                                                             // 18 hours
 		"isodate":     isoDate,                                                         // 2026-12-25, for a date field
@@ -188,23 +192,37 @@ func days(now, t time.Time) int {
 	return int(core.DayOf(t).Time().Sub(core.DayOf(now).Time()) / (24 * time.Hour))
 }
 
-// moment is a time in a sentence or a table.
+// moment is a time in a table, in the zone of now: see readerNow. A list says once at the head
+// of its column when that is UTC, with {{zone $.Now}}. Everywhere else stands momentIn.
 func moment(now, t time.Time) string {
 	if t.IsZero() {
 		return "never"
 	}
-	if days(now, t) == 0 {
-		return "today, " + t.UTC().Format("15:04")
-	}
-	return day(now, t) + ", " + t.UTC().Format("15:04")
+	return dayOn(now, t) + ", " + t.In(now.Location()).Format("15:04")
 }
 
-// momentUTC is a time that stands alone. A list says it once, at the head of its column.
-func momentUTC(now, t time.Time) string {
+// momentIn is a time that stands alone, so it says that it is UTC while nobody knows the zone.
+func momentIn(now, t time.Time) string {
 	if t.IsZero() {
-		return moment(now, t)
+		return "never"
 	}
-	return moment(now, t) + " UTC"
+	return moment(now, t) + zoneWord(now)
+}
+
+// dayOn is the day of a time in a few letters: "today", "24 Dec", "2 Jan 2027".
+func dayOn(now, t time.Time) string {
+	if daysFrom(now, t) == 0 {
+		return "today"
+	}
+	return dayAndMonth(now, t)
+}
+
+// dayAndMonth is the same without the word for today.
+func dayAndMonth(now, t time.Time) string {
+	if t = t.In(now.Location()); t.Year() != now.Year() {
+		return t.Format("2 Jan 2006")
+	}
+	return t.Format("2 Jan")
 }
 
 // ago says how many days have passed.

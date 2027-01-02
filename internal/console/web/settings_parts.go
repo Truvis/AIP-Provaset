@@ -88,10 +88,10 @@ func taken(err error, field string) error {
 	return err
 }
 
-// clock is a time in a sentence: "today at 07:55 UTC".
+// clock is a time in a sentence: "today at 07:55".
 func clock(now, t time.Time) string {
-	if days(now, t) == 0 {
-		return "today at " + t.UTC().Format("15:04") + " UTC"
+	if daysFrom(now, t) == 0 {
+		return "today at " + clockOf(now, t, "15:04")
 	}
-	return longDay(t) + " at " + t.UTC().Format("15:04") + " UTC"
+	return clockOf(now, t, "2 January 2006 at 15:04")
 }

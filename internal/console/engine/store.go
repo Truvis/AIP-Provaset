@@ -68,7 +68,7 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 	case err != nil && !gone:
 		return false, err
 	case gone || s.State.Ended() || out.cancelled:
-		t.State = core.TargetCancelled
+		t.State, t.Error = core.TargetCancelled, out.why
 		if gone {
 			t.Error = "The machine was deleted during the scan."
 			return true, tx.UpdateScanTarget(ctx, t) // and its log goes with it
@@ -121,6 +121,9 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 			t.VersionState = mark.Versions.State
 			mark.Containers = core.ContainersOf(&out.report)
 			t.Containers = mark.Containers
+			if !t.VersionState.Blind() {
+				s.MachinesCompared++
+			}
 		}
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
@@ -299,6 +302,17 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 			return nil, err
 		}
 	}
+	// What the scan has changed is counted in things to fix too, and what the machine has to
+	// fix now is kept: the page of an old scan shows the numbers of that day.
+	things := core.ThingsOfScan(current, changes)
+	if err := tx.SaveScanThings(ctx, s.ID, m.ID, things); err != nil {
+		return nil, err
+	}
+	on, err := core.ThingsOn(ctx, tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	t.Things = &core.TargetThings{MachineVulns: on, ScanCount: core.CountThings(things)}
 	if t.EvaluatedSet, err = tx.SaveDetectionSet(ctx, result.Evaluated(r.content.entry)); err != nil {
 		return nil, err
 	}
@@ -501,6 +515,11 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 		}
 		if !s.State.Ended() {
 			s.State, s.Error = finalState(targets)
+			for _, t := range targets {
+				if t.State == core.TargetCancelled {
+					s.MachinesSkipped++
+				}
+			}
 			s.FinishedAt = now
 			if s.StartedAt.IsZero() {
 				s.StartedAt = now
@@ -529,6 +548,9 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 	}
 	e.mu.Lock()
 	delete(e.runs, s.ID)
+	for _, t := range targets {
+		delete(e.early, targetKey(s.ID, t.Position))
+	}
 	e.mu.Unlock()
 	e.log.Info("a scan has ended", "scan", s.ID, "machines", len(targets))
 	return nil
@@ -537,13 +559,15 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 // finalState follows from the machines. A scan that left machines out is never
 // just "completed": what was not checked is not known.
 func finalState(targets []core.ScanTarget) (core.ScanState, string) {
-	n := map[core.TargetState]int{}
+	n, stopped := map[core.TargetState]int{}, 0
 	for _, t := range targets {
-		n[t.State]++
+		if n[t.State]++; t.LeftOut() {
+			stopped++
+		}
 	}
 	good, bad, left := n[core.TargetCompleted], n[core.TargetFailed], n[core.TargetSkipped]
 	switch {
-	case good > 0 && bad+left > 0:
+	case good > 0 && bad+left+stopped > 0:
 		return core.ScanCompletedWithErrors, ""
 	case good > 0:
 		return core.ScanCompleted, ""
@@ -552,7 +576,7 @@ func finalState(targets []core.ScanTarget) (core.ScanState, string) {
 	case left > 0:
 		return core.ScanFailed, "The window of the schedule was over before the first machine was started."
 	}
-	return core.ScanCancelled, "Every machine of this scan was deleted or switched off before its turn."
+	return core.ScanCancelled, "Every machine of this scan was stopped, deleted or paused."
 }
 
 // noticeLines bounds the lines of one notice.

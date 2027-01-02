@@ -104,7 +104,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	page := contentPage{Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Active: status.Active, Version: "No content yet", State: "Missing", Reports: attacks.Settings.ThreatReports,
 		Seen: NewForm(nil).Stored(attackValues(attacks.Settings), attackShared).Seen()}
 	if status.Active {
-		page.Version, page.Made = "Version "+strconv.FormatInt(i.ContentVersion, 10), "Published "+momentUTC(now, i.GeneratedAt)
+		page.Version, page.Made = "Version "+strconv.FormatInt(i.ContentVersion, 10), "Published "+momentIn(now, i.GeneratedAt)
 		switch {
 		case status.Refused:
 			page.State = "Too old, no scan starts"
@@ -137,7 +137,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	}
 	page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: from})
 	if status.LastError != "" {
-		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + momentUTC(now, status.LastAttemptAt)}
+		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + momentIn(now, status.LastAttemptAt)}
 		if strings.HasPrefix(status.LastError, core.ContentRefused) {
 			page.Problem.Lead = "The new content was refused"
 			if strings.HasPrefix(status.LastError, core.ContentUnsigned) {
@@ -186,13 +186,13 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 func (s *Server) contentRows(ctx context.Context, r *Request, status core.ContentStatus, page *contentPage) error {
 	next := sentence(interval(status.PullInterval))
 	if !status.NextPullAt.IsZero() {
-		next += ", next " + momentUTC(r.Now, status.NextPullAt)
+		next += ", next " + momentIn(r.Now, status.NextPullAt)
 	}
 	counts, err := s.opts.Services.Content.Counts(ctx, r.Principal, core.DetectionFilter{})
 	if err != nil {
 		return err
 	}
-	page.Rows = []contentRow{{Name: "Automatic update", Sub: "In use since " + momentUTC(r.Now, status.PulledAt), Value: next},
+	page.Rows = []contentRow{{Name: "Automatic update", Sub: "In use since " + momentIn(r.Now, status.PulledAt), Value: next},
 		{Name: "Checks", Sub: "Versions and settings", Value: num(counts.Studied), Href: "/settings/content/checks"}, {Name: "CVEs", Sub: "From the lists of the makers", Value: num(counts.All - counts.Studied), Href: "/settings/content/checks?origin=feed"}}
 	if last := &page.Rows[2]; counts.All == counts.Studied {
 		last.Value, last.Href = "None", ""

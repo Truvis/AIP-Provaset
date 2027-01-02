@@ -139,7 +139,7 @@ func TestBands(t *testing.T) {
 // What a page of before the design has keeps its own style, and the new ones do not load it.
 func TestTwoStyles(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
-	for path, old := range map[string]bool{"/": false, "/vulnerabilities": false, "/search?q=x": false, "/machines": false, "/scans": true, "/settings": false, "/settings/users": false, "/account": false, "/login": false} {
+	for path, old := range map[string]bool{"/": false, "/vulnerabilities": false, "/search?q=x": false, "/machines": false, "/scans": false, "/settings": false, "/settings/users": false, "/account": false, "/login": false} {
 		a := v.get(path)
 		if has := strings.Contains(a.Body, "/static/old.css"); has != old || strings.Contains(a.Body, `<div class="old"`) != old {
 			t.Errorf("%s loads the old style: %v", path, has)

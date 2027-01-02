@@ -91,7 +91,6 @@ func (s *Server) logRoutes() []Route {
 
 		// Files for the pages.
 		{Method: get, Pattern: "/scans/{id}/machines/{n}/log/file", Access: operator, Handler: s.logFile},
-		{Method: get, Pattern: "/scans/{id}/machines/{n}/facts/file", Access: admin, Handler: s.factsFile},
 		{Method: post, Pattern: "/scans/{id}/machines/{n}/bundle/file", Access: operator, Handler: s.bundleFile},
 	}
 }

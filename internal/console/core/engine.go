@@ -19,6 +19,9 @@ type Engine interface {
 	// CancelScan stops the running machines of a scan. The caller has
 	// cancelled the queued ones in the store.
 	CancelScan(scanID string)
+	// CancelTarget ends the work on one machine of a scan. why is what its place in the scan
+	// says then. A machine that is just about to start ends before its first connection.
+	CancelTarget(scanID string, position int, why string)
 	// Phases says what is being done on the machines of a scan that run now,
 	// by position.
 	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)

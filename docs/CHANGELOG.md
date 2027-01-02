@@ -19,6 +19,9 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **Reports** that you put together yourself, as Word, slides and Markdown too, with a basket, and a short report about one flaw.
 - **Which service has to restart** after an update, when a scan saw it run, and what listens and runs on a machine with the findings of its packages.
 - **What a scan changed:** the machines that could not be read and had something exposed before, filters and an export of the machines of a scan, and for each detection the machines with another answer and how long it took.
+- **Scans on one page:** what runs on top, then plans and what is done. One form scans now, once at a later time, or again and again. It starts with the gentle speed, which rests longer after each command over SSH. One machine can be taken out of a scan that runs. Times are those of the browser, on every page that shows a scan.
+- **Fixed is what somebody has repaired.** When only the content says that a machine does not have a flaw any more, the scan calls it "Ruled out". An update that is installed counts as fixed although another flaw of the same program still waits for its maker.
+- **For scripts that use the API:** a scan and a schedule have `care`, a schedule can have the cadence `once`, a scan has `things` with what is new and fixed, `GET /scans/{id}/news` lists them, and `POST /scans/{id}/targets/{n}/cancel` takes one machine out. `machines_compared` of a scan says on how many machines somebody has looked: without one, the zeros in `things` mean nothing. `ruled_out` stands beside `new` and `fixed`. `GET /scans?not_all=true` lists the scans that did not read every machine.
 - **Evidence as a file** for a finding: what was read, the rule, the sources with their digests, the day and the content.
 - **For the audit** a choice of the quarter, with machines and findings month by month. All four figures of the management say what they were 30 days ago. The one about late findings begins with the first day after this update.
 - **Discovery** leaves addresses out from now on. **An import** reads the importance and the internet. **The account and the port** of a machine can be changed.
@@ -63,6 +66,9 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - `attacks` and `restart` of an update, `attacks` of a task. `GET /api/v1/machines/{id}/services`, `/api/v1/detections/{id}/last-scan` and `/api/v1/findings/{id}/evidence` are new. The machines of a scan have filters, and `used_in_attacks` and `exposed_before` are missing where nobody has measured them.
 - `closed_before` ends a period of closed findings, `in_task` asks for findings in an open task, `scan` for the logs of one scan.
 - A change through the API carries no digests, so the last one wins there.
+- `GET /api/v1/scans/{id}/report` needs the role `operator`. Before, every role got it, with the names of files and settings that the log of the same scan keeps from a viewer. Give a token that fetches it this role.
+- The `id` of a machine in the targets of a scan is missing when the machine was deleted. Its name stays.
+- `skip_reason` of a schedule says what was: "All scans were stopped." and no longer the whole sentence of a stop that can be over.
 - `care` of an update says on how many of the machines of the list an open task takes care of it. `paused` of the state counts the machines that nobody scans: they are not in `machines` and not in `not_checked`. `proven` of a version of the content counts findings that were known before and that it has proven.
 - `attacks_missing` stands beside every number about attacks, in reports too. When it is set, a zero means "not known".
 - The days that are left and the days that a date is over are days of the calendar in the lists of reports, as on the pages. A number can be one higher than before.

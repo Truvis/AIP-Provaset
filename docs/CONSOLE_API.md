@@ -488,6 +488,7 @@ type DiscoveryWriter interface {
 type Engine interface {
 	Wake()
 	CancelScan(scanID string)
+	CancelTarget(scanID string, position int, why string)
 	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)
 	Log(ctx context.Context, scanID string, position, after int) (*LiveLog, error)
 	FetchHostKey(ctx context.Context, m Machine) (HostKey, error)
@@ -1088,6 +1089,8 @@ type Scans interface {
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	CancelMachine(ctx context.Context, p Principal, id string, position int) error
+	Left(ctx context.Context, p Principal, id string) (int, error)
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	GoOn(ctx context.Context, p Principal) (Stop, error)
@@ -1111,6 +1114,7 @@ type ScanReader interface {
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
+	ScanThings(ctx context.Context, scanID string) ([]ScanThingGroup, error)
 }
 
 type ScanWriter interface {
@@ -1123,6 +1127,7 @@ type ScanWriter interface {
 	SkipLateTargets(ctx context.Context, now time.Time) (map[string]int, error)
 	SaveDetectionSet(ctx context.Context, set DetectionSet) (string, error)
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
+	SaveScanThings(ctx context.Context, scanID, machineID string, list []ScanThing) error
 	SaveScanReport(ctx context.Context, scanID string, packed []byte) error
 	DeleteScanReports(ctx context.Context, before time.Time) (int, error)
 }
@@ -1420,6 +1425,7 @@ type Vulnerabilities interface {
 	OnMachine(ctx context.Context, p Principal, machineID string) (MachineThings, error)
 	HistoryOf(ctx context.Context, p Principal, machineID string) ([]ThingChange, error)
 	Home(ctx context.Context, p Principal) (Home, error)
+	OfScan(ctx context.Context, p Principal, scanID string) (ScanNews, error)
 	Save(ctx context.Context, p Principal, key string, in VulnChange) error
 	CheckAgain(ctx context.Context, p Principal, key string) (Scan, error)
 	Comment(ctx context.Context, p Principal, key, text string) (CommentResult, error)

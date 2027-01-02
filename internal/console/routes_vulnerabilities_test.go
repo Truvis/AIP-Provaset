@@ -28,7 +28,7 @@ func (w *tour) lists() {
 	mounts, all := w.mounts, w.all
 	// A mistyped filter never shows everything.
 	for _, path := range []string{"/scans?stat=failed", "/vulnerabilities?sev=hihg", "/vulnerabilities?ans=perhaps", "/vulnerabilities?st=opne", "/vulnerabilities?sv=high", "/api/v1/vulnerabilities?sev=hihg", "/reports/data/exceptions?kin=x", "/settings/content/checks?platfrom=x", "/settings/audit?outcome=denied", "/reports/data/findings?verdit=exposed",
-		"/machines?tga=web", "/scans?state=broken", "/machines?ordre=up", "/api/v1/scans?stat=failed", "/api/v1/trend?tga=web", "/api/v1/detections/counts?found=perhaps", "/api/v1/reports?state=broken"} {
+		"/machines?tga=web", "/scans?st=broken", "/machines?ordre=up", "/api/v1/scans?stat=failed", "/api/v1/trend?tga=web", "/api/v1/detections/counts?found=perhaps", "/api/v1/reports?state=broken"} {
 		if a := c.send("GET", path, "", nil); a.status != 400 {
 			t.Errorf("GET %s: %d", path, a.status)
 		}

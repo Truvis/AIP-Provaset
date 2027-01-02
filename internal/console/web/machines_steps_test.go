@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -206,6 +207,13 @@ func TestFirstSentenceIsTrue(t *testing.T) {
 // One scan has one time, in the head of a machine, in its history and in the list.
 func TestOneScanHasOneTime(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/machines?q=web-01").has(t, 200, "Today, 05:12")
-	v.get(machineHref(machineOf("web-01"))+"/history").has(t, 200, "Scanned today, 05:12", "Today05:12Scanned")
+	for _, name := range []string{"web-01", "db-replica-01", "media-01"} {
+		page := v.get(machineHref(machineOf(name))+"/history").has(t, 200).text()
+		head, last := regexp.MustCompile(`Scanned today, (\d\d:\d\d)`).FindStringSubmatch(page), regexp.MustCompile(`(\d\d:\d\d)Scanned`).FindStringSubmatch(page)
+		if head == nil || last == nil || head[1] != last[1] {
+			t.Errorf("%s: the head says %q and the history %q", name, head, last)
+			continue
+		}
+		v.get("/machines?q="+name).has(t, 200, "Today, "+head[1])
+	}
 }

@@ -536,6 +536,13 @@ func (s *VulnService) OnMachines(ctx context.Context, p Principal, ids []string)
 	})
 }
 
+// ThingsOn is what one machine has to fix now, counted as everywhere. The engine keeps it
+// with the scan that has just read the machine.
+func ThingsOn(ctx context.Context, r Reader, machineID string) (MachineVulns, error) {
+	on, err := vulnsOnMachines(ctx, r, []string{machineID})
+	return on[machineID], err
+}
+
 func vulnsOnMachines(ctx context.Context, r Reader, ids []string) (map[string]MachineVulns, error) {
 	rows, err := r.VulnOnMachines(ctx, FindingFilter{States: []FindingState{FindingOpen}, Machines: ids})
 	if err != nil {
@@ -660,7 +667,11 @@ func (s *VulnService) homeScan(ctx context.Context, r Reader, things map[Fix]*th
 	}
 	x := list.Items[0]
 	began := cmp.Or(x.StartedAt, x.CreatedAt)
-	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: x.Machines - x.MachinesFailed - x.MachinesSkipped}
+	states, err := r.CountScanTargets(ctx, x.ID)
+	if err != nil {
+		return err
+	}
+	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: states[TargetCompleted], Compared: x.MachinesCompared}
 	if x.Machines == 1 {
 		targets, err := r.ScanTargets(ctx, x.ID, nil, Page{Limit: 1})
 		if err != nil {
@@ -669,6 +680,10 @@ func (s *VulnService) homeScan(ctx context.Context, r Reader, things map[Fix]*th
 		if len(targets.Items) == 1 {
 			h.On = targets.Items[0].Machine.Name
 		}
+	}
+	if x.Things != nil {
+		h.New, h.Fixed, out.LastScan = x.Things.New, x.Things.Fixed, h
+		return nil
 	}
 	for _, t := range things {
 		if !t.decided() && t.Kind != VulnWaits && !t.FirstSeenAt.Before(began) {

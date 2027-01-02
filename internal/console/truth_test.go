@@ -99,7 +99,11 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 	c.page("/machines/"+id, "Not compared", why, "Nothing could be compared").hasNot("Nothing to fix").hasNot("Nothing open")
 	c.page("/machines", "One machine, not compared", "Not compared", "The server shows no version")
 	c.page("/machines?versions=undecided", "shop")
-	c.page("/scans/"+scan, "the server shows no version that a detection could compare").hasNot("Everything that was asked for")
+	c.page("/scans/"+scan, "Not compared", "The server shows no version").hasNot("Nothing new")
+	c.page("/scans?st=done", "1 of 1 machine 1 not compared", "Not counted").hasNot("0 new").hasNot("0 fixed")
+	if x := c.want("/api/v1/scans/" + scan); at(x, "machines_compared") != 0.0 || text(x, "state") != "completed" {
+		t.Errorf("the scan: %v", x)
+	}
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "Nothing could be decided. 1 web address shows no version") || strings.Contains(r, "was checked with") || strings.Contains(r, "No open findings") {
 		t.Errorf("the executive report: %s", r)
 	}
@@ -119,6 +123,14 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 	c.page("/", "Nothing to fix on 1 machine", "1 is paused.").hasNot("All 1 machines").hasNot("The machine was scanned.")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "The machine was checked with 1 detection.") {
 		t.Errorf("the executive report: %s", r)
+	}
+
+	// A machine that was deleted is still named by its scan, without a link into nothing.
+	if a := c.send("DELETE", "/api/v1/machines/"+id+"?reason=gone", "", nil); a.status != 204 {
+		t.Fatalf("the end of the machine: %d %s", a.status, a.body)
+	}
+	if a := c.page("/scans/"+scan, "shop", "Not compared"); strings.Contains(string(a.body), "/machines/"+id) {
+		t.Error("the scan leads to a machine that is not there")
 	}
 }
 
@@ -385,7 +397,7 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		})
 	}
 	all()
-	c.page("/scans", "The last scan of all machines ran today", "It checked all 2 machines that there were.")
+	c.page("/scans", "All machines", "Done 2 of 2 machines")
 
 	detection := ""
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
@@ -414,7 +426,7 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	all()
-	c.page("/scans", "It checked 1 of 2.").hasNot("All machines were")
+	c.page("/scans", "Done 1 of 2 machines 1 not scanned")
 
 	for _, x := range at(c.want("/api/v1/fixes"), "items").([]any) {
 		if text(x, "package") == "openssl" && text(x, "kind") == "update" {

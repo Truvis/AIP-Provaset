@@ -374,13 +374,14 @@ func (t *tx) MachineEvents(ctx context.Context, machineID string) ([]core.Machin
 	return all(ctx, t, func(row scanner) (x core.MachineEventRow, err error) {
 		var fix string
 		var severity int
-		err = row.Scan(orEmpty{&x.ScanID}, at{&x.At}, &fix, &x.Opened, &x.Closed, &x.Updated, &x.Flaw, &severity)
+		err = row.Scan(orEmpty{&x.ScanID}, at{&x.At}, &fix, &x.Opened, &x.Closed, &x.Updated, &x.Ruled, &x.RuledBy, &x.Flaw, &severity)
 		x.Fix, _ = core.FixFromStored(fix)
 		x.Severity = levelOfRank(severity)
 		return x, err
-	}, `SELECT (SELECT id FROM scans WHERE seq = g.scan), g.at, (SELECT fix FROM fixes WHERE seq = g.fix), g.opened, g.closed, g.updated, (SELECT title FROM detections WHERE seq = g.detection), g.severity
+	}, `SELECT (SELECT id FROM scans WHERE seq = g.scan), g.at, (SELECT fix FROM fixes WHERE seq = g.fix), g.opened, g.closed, g.updated, g.ruled, g.ruled_by, (SELECT title FROM detections WHERE seq = g.detection), g.severity
 		FROM (SELECT e.scan AS scan, e.at AS at, f.fix AS fix, sum(e.kind IN ('opened', 'reopened')) AS opened, sum(e.kind IN ('resolved', 'retired')) AS closed,
-				sum(e.kind = 'resolved' AND f.resolution IN ('`+string(core.ResolvedFixedVersion)+`', '`+string(core.ResolvedRelease)+`')) AS updated, max(f.detection) AS detection, max(`+rankOfFacet+`) AS severity
+				sum(e.kind = 'resolved' AND f.resolution IN ('`+string(core.ResolvedFixedVersion)+`', '`+string(core.ResolvedRelease)+`')) AS updated,
+				sum(e.kind = 'resolved' AND e.cause IN ('access', 'content')) AS ruled, max(CASE WHEN e.kind = 'resolved' AND e.cause IN ('access', 'content') THEN e.cause ELSE '' END) AS ruled_by, max(f.detection) AS detection, max(`+rankOfFacet+`) AS severity
 			FROM findings f JOIN finding_events e INDEXED BY finding_events_finding ON e.finding = f.seq
 			WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND e.kind IN ('opened', 'reopened', 'resolved', 'retired') GROUP BY e.at, e.scan, f.fix) g ORDER BY g.at`, machineID)
 }

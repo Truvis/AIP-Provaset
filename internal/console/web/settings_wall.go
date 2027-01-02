@@ -103,7 +103,7 @@ func (p *wallPage) unseen(now time.Time, f *core.FiguresBlock, n *core.WallToFix
 	case p.Read == 0 && f.LastReadAt.IsZero():
 		p.Doubts = append(p.Doubts, "No machine has a current scan")
 	case p.Read == 0:
-		p.Doubts = append(p.Doubts, "No machine has a current scan. The last good one was "+momentUTC(now, f.LastReadAt))
+		p.Doubts = append(p.Doubts, "No machine has a current scan. The last good one was "+momentIn(now, f.LastReadAt))
 	}
 }
 

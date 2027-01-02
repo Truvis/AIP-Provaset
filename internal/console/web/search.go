@@ -139,7 +139,7 @@ func (s *Server) searched(r *Request, first int) (*searchPage, error) {
 	low := strings.ToLower(text)
 	for _, x := range list.Items {
 		if name := x.Definition.Title; strings.Contains(strings.ToLower(name), low) {
-			reports.Hits = append(reports.Hits, searchHit{Icon: "reports", Text: core.Visible(name, 160), Href: "/reports/" + x.ID, Sub: day(r.Now, x.CreatedAt)})
+			reports.Hits = append(reports.Hits, searchHit{Icon: "reports", Text: core.Visible(name, 160), Href: "/reports/" + x.ID, Sub: dayIn(r.Now, x.CreatedAt)})
 		}
 	}
 	add(reports)

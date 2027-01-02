@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"context"
-	"net/http"
 	"net/url"
 	"slices"
 
@@ -116,19 +115,4 @@ func (s *Server) whyMoved(r *Request) (string, error) {
 // cveMoved answers the old box "Are we affected by it?".
 func (s *Server) cveMoved(r *Request) (string, error) {
 	return address("/search", url.Values{"q": r.URL.Query()["q"]}), nil
-}
-
-// scanPart reads the last part of an address below a scan.
-func (s *Server) scanPart(w http.ResponseWriter, r *Request) error {
-	if r.PathValue("what") == "report" {
-		return s.scanReport(w, r)
-	}
-	return core.NotFoundf("There is no such page.")
-}
-
-func (s *Server) scanDo(w http.ResponseWriter, r *Request) error {
-	if r.PathValue("what") == "cancel" {
-		return s.scanCancel(w, r)
-	}
-	return core.NotFoundf("There is no such page.")
 }

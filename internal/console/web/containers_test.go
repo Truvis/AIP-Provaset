@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"regexp"
 	"strings"
@@ -98,41 +97,6 @@ func TestPagesSayContainers(t *testing.T) {
 		t.Error("a filter that does not exist is ignored")
 	}
 	v.s.opts.Services.Machines = services.Machines
-
-	scan, single := "", ""
-	for _, m := range regexp.MustCompile(`href="(/scans/[a-z2-7]{26})[?"]`).FindAllStringSubmatch(v.get("/scans").Body, -1) {
-		if body := v.get(m[1]).Body; strings.Contains(body, "One mark is one machine") || strings.Contains(body, "The slowest five") {
-			scan = cmp.Or(scan, m[1])
-		} else if strings.Contains(body, "<h2>Checked") {
-			single = cmp.Or(single, m[1])
-		}
-	}
-	if scan == "" || single == "" {
-		t.Fatalf("the sample has no scan of many machines (%s) or of one (%s)", scan, single)
-	}
-	v.get(scan).hasNot(t, "What was noticed")
-	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{noOne, docker}}
-	page := v.get(scan).has(t, 200, "Containers on 2 machines, not checked", saysOne, saysNo, "nobody knows whether any do")
-	v.checkPage(page)
-	if strings.Index(page.Body, "12 containers run here") > strings.Index(page.Body, "It is not known whether containers") {
-		t.Error("the machine with the most containers does not stand first")
-	}
-	v.s.opts.Services.Scans = holdingScans{services.Scans, []*model.Containers{docker}}
-	page = v.get(single).has(t, 200, "Checked", saysOne)
-	page.hasNot(t, "What was noticed")
-	v.checkPage(page)
-	many := make([]*model.Containers, 500)
-	for i := range many {
-		many[i] = docker
-	}
-	v.s.opts.Services.Scans = holdingScans{services.Scans, many}
-	page = v.get(scan)
-	if n := strings.Count(page.Body, "12 containers run here"); n == 0 || n > holdersOnPage {
-		t.Errorf("%d rows", n)
-	}
-	if !strings.Contains(page.Body, "Nothing open, checked in part") || strings.Contains(page.Body, `class="t o"`) {
-		t.Error("a machine with containers has the mark of one where nothing is open")
-	}
 }
 
 // TestGaps opens every page about machines, scans and content in the sample that has
