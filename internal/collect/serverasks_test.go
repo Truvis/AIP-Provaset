@@ -194,6 +194,8 @@ func TestAskRsyslog(t *testing.T) {
 		{name: "repeated messages off", files: rs("$RepeatedMsgReduction off\n"), want: "repeated-messages=not_used"},
 		{name: "changed since the start", late: []string{"/etc/rsyslog.conf"}, want: "all=?"},
 		{name: "a file that came later", files: rs("$ModLoad imudp\n"), late: []string{"/etc/rsyslog.d/lab.conf"}, want: "all=?"},
+		{name: "a named file that went", files: rs("include(file=\"/etc/d/one\" mode=\"optional\")\n"), late: []string{"/etc/d"}, want: "module.imuxsock=used"},
+		{name: "a named file that went, and its directory is there", files: map[string]string{"/etc/rsyslog.d/lab.conf": "include(file=\"/etc/d/one\" mode=\"optional\")\n", "/etc/d/two": ""}, late: []string{"/etc/d"}, want: "all=?"},
 		{name: "a file that went", late: []string{"/etc/rsyslog.d"}, want: "all=?"},
 		// What runs can only add to the files.
 		{name: "a library that no file names", libraries: []string{"imudp.so", "imuxsock.so"}, want: "module.imudp=used module.imtcp=not_used"},
@@ -361,6 +363,21 @@ func TestTwoServers(t *testing.T) {
 		second.argv = []string{"/usr/sbin/mariadbd", "--defaults-file=" + file}
 		if got := askAll(t, fakeHost(t, withProcs(files, first, second), booted("")), applies.ServerMariaDB)["listens"]; got != want {
 			t.Errorf("%s: %q, want %q", file, got, want)
+		}
+	}
+}
+
+// systemd notes when it has reloaded a unit. These servers read nothing of their settings then.
+func TestReloadIsNoNewStart(t *testing.T) {
+	files := withProcs(askHost(dm("enable-tftp\n")), askProcs()[applies.ServerDnsmasq])
+	unit := "Id=dnsmasq.service\nActiveState=active\nUnitFileState=enabled\nExecReload={ path=/bin/kill ; argv[]=/bin/kill -HUP $MAINPID ; ignore_errors=no ; start_time=[Mon 2026-09-21 20:00:00 UTC] ; stop_time=[Mon 2026-09-21 20:00:01 UTC] ; pid=9 ; code=exited ; status=0 }\n"
+	for late, want := range map[bool]string{false: applies.Used, true: "?"} {
+		tr := fakeHost(t, files, booted("", unit))
+		if late {
+			tr.ctimes = map[string]int64{"/etc/dnsmasq.d/lab.conf": fakeBoot + 60}
+		}
+		if got := askAll(t, tr, applies.ServerDnsmasq)["tftp"]; got != want {
+			t.Errorf("changed %v: %q, want %q", late, got, want)
 		}
 	}
 }

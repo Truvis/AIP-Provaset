@@ -472,6 +472,17 @@ func (d *discovery) sameView(procs []*procEntry, paths []string) string {
 			return "the mounted file systems cannot be read"
 		}
 	}
+	// One command for all of them, where the target takes that.
+	targets := map[string]string{}
+	bulk, many := d.c.t.(interface {
+		resolveMany(ctx context.Context, paths []string) map[string]string
+	})
+	if many {
+		targets = bulk.resolveMany(d.ctx, slices.DeleteFunc(slices.Clone(paths), func(p string) bool { // one that leads nowhere costs more commands
+			known, ok := d.c.memo.stats[p]
+			return ok && isNotExist(known.err)
+		}))
+	}
 	for _, p := range procs {
 		mounts := parseMounts(string(d.procFile(strconv.Itoa(p.pid), "mountinfo")))
 		if mounts == nil && p.comm == applies.ServerAvahi {
@@ -482,7 +493,11 @@ func (d *discovery) sameView(procs []*procEntry, paths []string) string {
 		}
 		for _, file := range paths {
 			names := []string{file}
-			if real, err := resolveVia(d.ctx, d.c.t, file); err == nil && real != file {
+			real := targets[file]
+			if real == "" && !many {
+				real, _ = resolveVia(d.ctx, d.c.t, file)
+			}
+			if real != "" && real != file {
 				names = append(names, real)
 			}
 			for _, name := range names {

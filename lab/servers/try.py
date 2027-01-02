@@ -55,11 +55,12 @@ class Machine:
         self.ipv6 = "ok" in sh("test -e /proc/net/if_inet6 && echo ok")
         sh(f"tar cf /root/lab-kept.tar {KEPT} 2>/dev/null; mkdir -p /lab /var/log/lab; command -v openssl >/dev/null && cd /lab && openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj /CN=a.example 2>/dev/null && cp cert.pem ca.pem; true")
         self.late = "/etc/mysql/mariadb.conf.d" if "ok" in sh("test -d /etc/mysql/mariadb.conf.d && echo ok") else "/etc/my.cnf.d"
+        self.main = "/etc/mysql/my.cnf" if self.late.startswith("/etc/mysql") else "/etc/my.cnf"
         self.exe = "/usr/sbin/mariadbd" if "ok" in sh("test -x /usr/sbin/mariadbd && echo ok") else "/usr/libexec/mariadbd"
         self.sock = "/run/mysqld/mysqld.sock" if self.late.startswith("/etc/mysql") else "/var/lib/mysql/mysql.sock"
 
     def fill(self, s: str) -> str:
-        return s.replace("@exe", self.exe).replace("@socket", self.sock).replace("@/", self.late + "/")
+        return s.replace("@main", self.main).replace("@exe", self.exe).replace("@socket", self.sock).replace("@/", self.late + "/")
 
     def put(self, case: c.Case) -> None:
         sh(f"rm -rf {LOST}; rm -rf {KEPT}; tar xf /root/lab-kept.tar -C /; rm -rf /var/log/lab/* /var/log/syslog /var/log/messages")
@@ -69,7 +70,7 @@ class Machine:
         for path, mode in case.modes.items():
             sh(f"chmod {mode} {self.fill(path)}")
         if case.before:
-            sh(case.before)
+            sh(self.fill(case.before))
 
     def start(self, unit: str) -> bool:
         sh(f"systemctl daemon-reload; systemctl reset-failed; systemctl restart {unit}", timeout=90)
@@ -92,7 +93,7 @@ class Machine:
         raise SystemExit(out)
 
     def pid(self, program: str) -> str:
-        return (sh(f"pidof -s {program} || pgrep -o {program}").split() or [""])[0]
+        return sh(f"systemctl show -p MainPID --value {c.UNITS[program]}").strip()
 
     def sockets(self, program: str) -> list[tuple[str, str, int]]:
         """Protocol, address and port of every socket of a program for TCP and UDP."""

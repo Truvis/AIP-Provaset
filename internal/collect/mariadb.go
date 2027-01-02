@@ -267,8 +267,12 @@ func (m *mariaFiles) usual(sp *startPoint, maria bool, extra string, must func(f
 		if !strings.HasPrefix(file, "/") {
 			return fmt.Errorf("a variable names a directory that is not known: %w", errConfSyntax)
 		}
-		if _, err := m.file(cleanAbs(file), 0); err != nil {
+		there, err := m.file(cleanAbs(file), 0)
+		if err != nil {
 			return err
+		}
+		if !there && (file != "/etc/my.cnf" || !debian) { // the packages of Debian do not bring that one
+			m.d.c.notThere(m.d.ctx, file)
 		}
 	}
 	if extra != "" {
@@ -478,7 +482,10 @@ func (m *mariaFiles) include(from, directive string, depth int) error {
 	}
 	arg = cleanAbs(arg)
 	if word == "include" {
-		_, err := m.file(arg, depth+1)
+		there, err := m.file(arg, depth+1)
+		if !there {
+			m.d.c.notThere(m.d.ctx, arg)
+		}
 		return err
 	}
 	entries, err := m.d.c.readDir(m.d.ctx, arg)

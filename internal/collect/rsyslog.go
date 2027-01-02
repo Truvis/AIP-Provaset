@@ -142,6 +142,9 @@ func (p *rsParser) include(from, pattern string) error {
 	if err != nil {
 		return fmt.Errorf("%s: an included file: %w", from, err)
 	}
+	if len(files) == 0 {
+		p.c.notThere(p.ctx, pattern)
+	}
 	p.c.look(p.ctx, files)
 	p.c.prefetchSome(p.ctx, files)
 	for _, f := range files {

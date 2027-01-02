@@ -157,6 +157,7 @@ func (p *dnsmasqParser) file(name string, mayBeAbsent bool) error {
 	case err != nil:
 		return err
 	case !there && mayBeAbsent:
+		p.d.c.notThere(p.d.ctx, name)
 		return nil
 	case !there || isDir:
 		return fmt.Errorf("%s is no file, and dnsmasq does not start without it: %w", name, errConfSyntax)

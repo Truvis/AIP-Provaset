@@ -112,6 +112,7 @@ if ($programname == 'lab' and not ($msg contains "x")) then {
     Case("a file of somebody else", {"/etc/rsyslog.d/10-lab.conf": 'module(load="imudp")\ninput(type="imudp" port="5514")\n'}, {"/etc/rsyslog.d/10-lab.conf": "0666"}),
     Case("changed since the start", after="printf 'module(load=\"imtcp\")\\ninput(type=\"imtcp\" port=\"5514\")\\n' > /etc/rsyslog.d/10-lab.conf"),
     Case("opened until a moment ago", {"/etc/rsyslog.d/10-lab.conf": 'module(load="imtcp")\ninput(type="imtcp" port="5514")\n'}, after="rm /etc/rsyslog.d/10-lab.conf"),
+    Case("a file that is named and was there at the start", {"/etc/rsyslog.d/10-lab.conf": 'include(file="/etc/lab.d/one.conf" mode="optional")\n', "/etc/lab.d/one.conf": 'module(load="imtcp")\ninput(type="imtcp" port="5514")\n'}, after="rm /etc/lab.d/one.conf"),
     Case("another file on the command line", {"/etc/lab.conf": 'module(load="imudp")\ninput(type="imudp" port="5514")\n*.* /var/log/syslog\n', **unit("rsyslog", "[Service]\nExecStart=\nExecStart=/usr/sbin/rsyslogd -n -iNONE -f /etc/lab.conf\n")}),
 ]
 
@@ -164,6 +165,7 @@ DNSMASQ = [
     Case("a file of somebody else", {"/etc/dnsmasq.d/lab.conf": "enable-tftp\n"}, {"/etc/dnsmasq.d/lab.conf": "0666"}),
     Case("changed since the start", after="echo enable-tftp > /etc/dnsmasq.d/lab.conf"),
     Case("switched off since the start", {"/etc/dnsmasq.d/lab.conf": "enable-tftp\n"}, after="rm /etc/dnsmasq.d/lab.conf"),
+    Case("changed, and then told to read its files again", after="echo enable-tftp > /etc/dnsmasq.d/lab.conf; systemctl reload dnsmasq || systemctl kill -s HUP dnsmasq"),
     Case("everything on the command line", unit("dnsmasq", "[Service]\nType=simple\nExecStartPre=\nExecStartPost=\nExecStart=\nExecStart=/usr/sbin/dnsmasq -k -C /dev/null --listen-address=127.0.0.1 -z --enable-tftp --dnssec --trust-anchor=.,20326,8,2,E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D -q\n")),
 ]
 
@@ -214,6 +216,12 @@ MARIADB = [
     Case("a name that it does not know", {"@/90-lab.cnf": "[mysqld]\nbind-adress=127.0.0.1\n"}, starts=False),
     Case("changed since the start", after="printf '[mysqld]\\nbind-address=0.0.0.0\\n' > @/90-lab.cnf"),
     Case("closed in the file, and still open", {"@/90-lab.cnf": "[mysqld]\nbind-address=0.0.0.0\n"}, after="printf '[mysqld]\\nbind-address=127.0.0.1\\n' > @/90-lab.cnf"),
+    Case(
+        "a link leads to another file since the start",
+        {"/etc/lab-a.cnf": "[mysqld]\nbind-address=127.0.0.1\n", "/etc/lab-b.cnf": "[mysqld]\nskip-networking\n"},
+        before="ln -sfn /etc/lab-a.cnf @main",
+        after="ln -sfn /etc/lab-b.cnf @main",
+    ),
     Case("options on the command line", unit("mariadb", "[Service]\nEnvironment=MYSQLD_OPTS=--skip-networking\n") | {"@/90-lab.cnf": "[mysqld]\nbind-address=0.0.0.0\n"}, not_on=("debian-12", "debian-13")),
     Case(
         "another file, and a group for one server",

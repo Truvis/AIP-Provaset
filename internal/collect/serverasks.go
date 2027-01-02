@@ -213,10 +213,72 @@ func (d *discovery) askFiles(reader askReader, sp *startPoint) (func(string) tol
 	if why := d.sameView(sp.procs, traced); why != "" {
 		return nil, why
 	}
-	if why := d.changed(sp, traced); why != "" {
+	if why := d.changedSince(sp, traced); why != "" {
 		return nil, why
 	}
 	return files, ""
+}
+
+// changedSince returns why the files may not be those that a running server has read, "" when they
+// are. Only a new start counts: none of these servers reads its settings again when systemd reloads
+// it. dnsmasq and Avahi read lists of names and services then, and rsyslog opens its logs anew.
+func (d *discovery) changedSince(sp *startPoint, traced []string) string {
+	since := int64(0)
+	for _, p := range sp.procs {
+		if p.start == 0 {
+			return "when the program was started is not known"
+		}
+		if since == 0 || p.start < since {
+			since = p.start
+		}
+	}
+	late := func(file string) string {
+		return printable(file, 120) + " was changed after the program was started, and it reads its settings only then"
+	}
+	var files []string
+	for _, f := range traced {
+		if !strings.HasPrefix(f, "/proc/") && !strings.ContainsRune(f, '\n') {
+			files = append(files, f)
+		}
+	}
+	ids := d.c.identify(d.ctx, files)
+	for _, file := range files {
+		if id, there := ids[file]; there && id.changed() > since+changedSlack {
+			return late(file)
+		}
+	}
+	// A link that leads to another file now has a time of its own.
+	for len(files) > 0 {
+		batch := files[:min(len(files), bulkSize)]
+		files = files[len(batch):]
+		res, err := d.c.run(d.ctx, append([]string{"stat", "-c", "%Z %n", "--"}, batch...)...)
+		if err != nil {
+			break // a system without this program is not one that has such a server
+		}
+		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+			at, file, _ := strings.Cut(line, " ")
+			if n, err := strconv.ParseInt(at, 10, 64); err == nil && n > since+changedSlack {
+				return late(file)
+			}
+		}
+	}
+	return ""
+}
+
+// notThere notes that a file which the settings name is not there. It may have been there when the
+// server started, and then the directory that it was in has changed since.
+func (c *collector) notThere(ctx context.Context, p string) {
+	if i := strings.IndexAny(p, "*?["); i >= 0 {
+		p = p[:i] + "x"
+	}
+	for range 50 {
+		if p = path.Dir(p); p == "/" {
+			return
+		}
+		if there, _, err := c.exists(ctx, p); err != nil || there {
+			return
+		}
+	}
 }
 
 // processView is what the running processes of an instance show.
