@@ -810,7 +810,7 @@ It was tried on the real source: 243 random changes of one line, each on the way
 **What many flaws wait for is looked at once.** `follow` names it at its end: the gate of a condition that changed, and a function that everybody calls, such as `memset`. A gate that was read goes into its `read_again`. For a function, read what changed in it and whether it asks for anything. When it does not, write it into `looked_at` of `gates.json`, with the build and the reason:
 
 ```json
-"looked_at": {"6.8.0-163.163": {"include/linux/fortify-string.h: memset": "Only the check of the length for the compiler is another one."}}
+{"looked_at": {"6.8.0-163.163": {"include/linux/fortify-string.h: memset": "Only the check of the length for the compiler is another one."}}}
 ```
 
 It counts for this build alone, and only where a way calls the function. From 6.8.0-155.155 to 6.8.0-163.163, where 2,729 files had changed, ten such looks let 64 of 597 answers more go on.
