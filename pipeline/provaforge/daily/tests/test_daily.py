@@ -155,6 +155,14 @@ def test_what_was_put_off_comes_back_on_its_day(content, source):
     assert "Its day has come" in why["CVE-2026-0003"] and "What it needed is there" in why["CVE-2026-0005"]
 
 
+def test_a_recipe_is_found_by_the_name_of_the_program_and_of_its_package():
+    entry = line("CVE-2026-0001")
+    for need in ("a-recipe-for-sshd", "a-recipe-for-openssh", "a-recipe-for-mongod", "a-recipe-for-apache2", "a-phrase-for-redis"):
+        assert worklist.needs_met(entry | {"needs": ["a-fact", need]}), need
+    for need in ("a-recipe-for-exim", "a-recipe", "a-phrase-for-ldap", "sshd"):
+        assert not worklist.needs_met(entry | {"needs": [need]}), need
+
+
 def test_what_no_package_had_is_looked_up_again_without_a_place(content):
     """Two dozen of these come due on one day, and would fill the list with what nobody can build."""
     names = [f"CVE-2026-{n}" for n in range(1000, 1024)]

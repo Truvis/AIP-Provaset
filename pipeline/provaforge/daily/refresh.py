@@ -122,7 +122,7 @@ def changed(work: Path, content: Path, day: date, *, scanner: str | None = None)
 
 def _gone(cve: str, gone: list[dict[str, Any]], last: dict[str, Any] | None, day: date, content: Path) -> tuple[str, str]:
     """A page that says "not there". The first time the ledger gets a line, the second time the check is made again."""
-    what = "; ".join(entry["why"] for entry in gone[:3])
+    what = " ".join(entry["why"] for entry in gone[:3])
     if last is None or last["state"] != "built":
         return "look", what
     again = last.get("again")

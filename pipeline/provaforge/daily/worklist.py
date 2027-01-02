@@ -84,7 +84,8 @@ PRODUCT, RECIPE, PHRASE = "a-product-for-the-lab", "a-recipe-for-", "a-phrase-fo
 def needs_met(entry: dict[str, Any]) -> bool:
     """Whether something that a flaw waited for is there by now: a recipe of the lab, or a phrase of the engine."""
     for need in entry.get("needs") or []:
-        if need.startswith(RECIPE) and recipes_for({"": [need.removeprefix(RECIPE)]}) or need.startswith(PHRASE) and doors.phrase_there(need.removeprefix(PHRASE)):
+        wanted = need.removeprefix(RECIPE)  # the name of the program or of its package, whichever somebody wrote
+        if need.startswith(RECIPE) and (wanted in SOURCES or recipes_for({"": [wanted]})) or need.startswith(PHRASE) and doors.phrase_there(need.removeprefix(PHRASE)):
             return True
     return False
 
