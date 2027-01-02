@@ -248,9 +248,19 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 			}
 		case core.PartServices:
 			if x := w.Software; x != nil && x.Known && (x.PortsRead || len(x.Ports) > 0) {
-				add(true, "Services and ports", []string{"Port", "Protocol", "Program", "Package", "Version", "Addresses", "Who can reach it"}, len(x.Ports), func(i int) []any {
+				add(true, "Services and ports", []string{"Port", "Protocol", "Program", "Package", "Version", "Addresses", "Who can reach it", "Condition"}, len(x.Ports), func(i int) []any {
 					p := x.Ports[i]
-					return []any{p.Port, p.Proto, p.Program, p.Package, p.Version, strings.Join(p.Addresses, ", "), p.Reach}
+					program, version := p.Program, p.Version
+					switch {
+					case p.Likely:
+						program = "Likely " + program
+					case p.NoProgram:
+						program = "No program of this machine"
+					}
+					if p.OldFile && version != "" {
+						version = "Older than " + version
+					}
+					return []any{p.Port, p.Proto, program, p.Package, version, strings.Join(p.Addresses, ", "), p.Reach, p.Unless}
 				})
 			}
 		case core.PartFixed:

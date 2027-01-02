@@ -88,6 +88,10 @@ type MachinePage struct {
 	// standings of all machines, and Today is how many of all had a good scan today.
 	Severities SeverityCounts          `json:"severities"`
 	Standings  map[MachineStanding]int `json:"standings"`
+	// IDs are all machines that the query leaves, in the order of the list.
+	IDs []string `json:"-"`
+	// UnreadLast is true when those that were not read stand behind the others.
+	UnreadLast bool                    `json:"unread_last,omitempty"`
 	Whole      map[MachineStanding]int `json:"all_standings"`
 	Today      int                     `json:"scanned_today"`
 	// Systems and Owners are those of all machines, for the filter.
@@ -98,11 +102,19 @@ type MachinePage struct {
 // MachinePageSize is the number of rows of a page.
 const MachinePageSize = 25
 
-// worseFirst puts the machine with more to fix first. The dashboard has the same order.
+// worseFirst puts the machine with more to fix first, and one with something that waits for its
+// maker before one without anything. The dashboard has the same order.
 func worseFirst(a, b MachineVulns) int {
 	x, y := a.Severities, b.Severities
-	return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info)
+	return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info, b.Waiting-a.Waiting)
 }
+
+// maxUnreadFirst is how many machines that were not read stand in front of the list. More of
+// them would push the worst machine from the first page: then they stand behind, and the page
+// says so above its rows.
+const maxUnreadFirst = 5
+
+func unread(st MachineStanding) bool { return st == StandingNotScanned || st == StandingNotCompared }
 
 func (s *VulnService) Machines(ctx context.Context, p Principal, q MachineQuery, page int) (MachinePage, error) {
 	if err := p.Require(RoleViewer); err != nil {
@@ -150,7 +162,7 @@ func (s *VulnService) Machines(ctx context.Context, p Principal, q MachineQuery,
 				out.Standings[m.Standing()]++
 			}
 			if standing {
-				for _, l := range append(model.Levels(), model.LevelUnknown) {
+				for _, l := range model.Levels() {
 					if has(m, l) {
 						out.Severities.Add(l)
 					}
@@ -160,10 +172,21 @@ func (s *VulnService) Machines(ctx context.Context, p Principal, q MachineQuery,
 				rows = append(rows, m)
 			}
 		}
-		order := MachineStandings()
+		order, n := MachineStandings(), 0
+		for _, m := range rows {
+			if unread(m.Standing()) {
+				n++
+			}
+		}
+		if out.UnreadLast = n > maxUnreadFirst && n < len(rows); out.UnreadLast {
+			order = []MachineStanding{StandingRead, StandingNotScanned, StandingNotCompared, StandingPaused}
+		}
 		slices.SortStableFunc(rows, func(a, b MachineLine) int { // the lines are in the order of their names
 			return cmp.Or(slices.Index(order, a.Standing())-slices.Index(order, b.Standing()), worseFirst(on[a.Machine.ID], on[b.Machine.ID]))
 		})
+		for _, m := range rows {
+			out.IDs = append(out.IDs, m.Machine.ID)
+		}
 		out.Total = len(rows)
 		out.Page = min(max(page, 1), max(1, (len(rows)+MachinePageSize-1)/MachinePageSize))
 		from := (out.Page - 1) * MachinePageSize

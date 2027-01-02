@@ -374,7 +374,18 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 		}
 	}
 	log.SetAsked(who)
-	return s.guard(ctx, t, func() (*model.Facts, error) { return collect.Collect(ctx, t, union(reqs)) })
+	return s.guard(ctx, t, func() (*model.Facts, error) {
+		asked := union(reqs)
+		facts, err := collect.Collect(ctx, t, asked)
+		if err != nil || len(s.opts.Also) == 0 {
+			return facts, err
+		}
+		served := map[model.FactRequest]bool{}
+		for _, r := range asked {
+			served[r] = true
+		}
+		return facts, s.also(ctx, t, facts, served)
+	})
 }
 
 // evaluate runs eval.Evaluate and turns a panic into an error, so that one

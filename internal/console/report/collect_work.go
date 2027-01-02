@@ -467,13 +467,13 @@ func (c *collector) workSoftware(w *frozen.Work, _ *core.VulnService, _ []string
 	}
 	for _, p := range inv.Programs {
 		if p.Processes > 0 {
-			out.Programs = append(out.Programs, frozen.WorkProgram{Name: p.Name, Package: p.Package, Version: p.Version, Service: p.Unit, Old: p.Old})
+			out.Programs = append(out.Programs, frozen.WorkProgram{Name: p.Name, Package: p.Package, Version: p.Version, Service: p.Unit, Old: p.Old, OldFile: p.OldFile, Gone: p.Gone, ByName: p.ByName, NoPackage: p.NoPackage})
 		}
 	}
-	for _, p := range core.PortRows(inv, c.machines[0].Internet == core.ReachYes) {
-		x := frozen.WorkPort{Port: p.Port, Proto: p.Proto, Reach: p.Words(), Who: p.Reach, Addresses: []string{}}
+	for _, p := range core.PortRows(c.machines[0], inv) {
+		x := frozen.WorkPort{Port: p.Port, Proto: p.Proto, Reach: p.Words(), Unless: p.Unless(), Who: p.Reach, Likely: p.Likely, NoProgram: p.NoProgram, Addresses: []string{}}
 		if p.Program != nil {
-			x.Program, x.Package, x.Version = p.Program.Name, p.Program.Package, p.Program.Version
+			x.Program, x.Package, x.Version, x.OldFile = p.Program.Name, p.Program.Package, p.Program.Version, p.Program.OldFile && !p.Program.Gone
 		}
 		for _, on := range p.On {
 			x.Addresses = append(x.Addresses, on.Address)

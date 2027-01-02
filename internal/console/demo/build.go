@@ -159,7 +159,9 @@ func (w *World) addMachine(s sampleMachine) *machine {
 	m.Access = core.AccessState{Level: core.AccessFull, Facts: []string{"os", "pkg", "unit", "proc", "sshd", "kv", "listeners"}, Since: begin}
 	m.AccessCheckedAt = m.CreatedAt.Add(10 * time.Minute)
 	if s.Last != nil {
-		m.LastScanAt, m.LastGoodScanAt = lastNight, *s.Last
+		if m.LastScanAt, m.LastGoodScanAt = lastNight, *s.Last; m.Kind != core.AccessWeb {
+			m.VersionState = core.VersionFull
+		}
 	}
 	for _, u := range s.Unknown {
 		m.Access.Level = core.AccessReduced

@@ -197,21 +197,33 @@ type WorkProgram struct {
 	Package string `json:"package,omitempty"`
 	Version string `json:"version,omitempty"`
 	Service string `json:"service,omitempty"`
-	// Old is true while it runs from before an update.
-	Old bool `json:"old,omitempty"`
+	// Old is true while it runs from before an update. With OldFile Version is installed, and
+	// what runs is older. Gone says that its file was deleted, and that there was no update.
+	Old     bool `json:"old,omitempty"`
+	OldFile bool `json:"old_file,omitempty"`
+	Gone    bool `json:"gone,omitempty"`
+	// ByName says that Package has a program of this name, and that nobody could look at the one
+	// that runs. NoPackage says that none has brought it.
+	ByName    bool `json:"by_name,omitempty"`
+	NoPackage bool `json:"no_package,omitempty"`
 }
 
-// WorkPort is an open port. Program is "" when nobody could see it.
+// WorkPort is an open port. Program is "" when nobody could see it. Likely says that it follows
+// from the port alone, and NoProgram that none of this machine has it.
 type WorkPort struct {
 	Port      int      `json:"port"`
 	Proto     string   `json:"protocol"`
 	Program   string   `json:"program,omitempty"`
 	Package   string   `json:"package,omitempty"`
 	Version   string   `json:"version,omitempty"`
+	Likely    bool     `json:"likely,omitempty"`
+	OldFile   bool     `json:"old_file,omitempty"`
+	NoProgram bool     `json:"no_program,omitempty"`
 	Addresses []string `json:"addresses"`
-	// Reach says who gets there, in the words of the page.
-	Reach string         `json:"reach"`
-	Who   core.PortReach `json:"who"`
+	// Reach says who gets there, in the words of the page, and Unless on which condition.
+	Reach  string         `json:"reach"`
+	Unless string         `json:"unless,omitempty"`
+	Who    core.PortReach `json:"who"`
 }
 
 // WorkThing is the vulnerability that a report is about.

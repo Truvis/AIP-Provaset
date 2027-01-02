@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -522,13 +523,24 @@ func (e *Engine) do(ctx, jctx context.Context, r *run, j *job, s core.Scan, t co
 	j.phase.Store(int32(core.PhaseStore))
 	out.log, out.done = j.log, time.Now()
 	tries := 0
+	failed := func(why string) outcome {
+		return outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: why}, log: j.log, done: out.done}
+	}
 	e.again(ctx, "the result of a machine could not be stored", func(ctx context.Context) error {
 		// A result that cannot be stored must not keep the machine out of every
 		// later scan. After some time, only that it failed is stored.
 		if tries++; tries == maxStoreTries {
-			out = outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: "The result could not be stored in the database of the console."}, log: j.log, done: out.done}
+			out = failed("The result could not be stored in the database of the console.")
 		}
-		return e.store(ctx, r, s, t, out)
+		err := e.store(ctx, r, s, t, out)
+		if value, number := (*json.MarshalerError)(nil), (*json.UnsupportedValueError)(nil); errors.As(err, &value) || errors.As(err, &number) {
+			// The machine has written something that no time or number can be. Another try
+			// changes nothing, and the database is not at fault.
+			e.log.Error("a machine gave an answer that cannot be written down", "machine", m.ID, "error", err)
+			out = failed("The machine gave an answer that cannot be read.")
+			return e.store(ctx, r, s, t, out)
+		}
+		return err
 	})
 }
 
@@ -691,7 +703,9 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 		read.Sources = append(read.Sources, web)
 	}
 	out.results, out.inventory, out.old, out.services, out.took, out.read, out.uses = results, inventory, old, services, took, &read, uses
-	out.contents = core.ContentsOf(&out.report, s.ID, time.Time{})
+	if out.contents = core.ContentsOf(&out.report, s.ID, time.Time{}); out.contents != nil {
+		out.old = core.WithOldOf(out.old, out.contents.Inventory) // a detection looks at a few programs only
+	}
 	return out
 }
 
@@ -853,6 +867,7 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 	}
 	j.record(c, &opts)
 	opts.TargetTimeout, opts.OnStep = limit, j.follow(opts.OnStep)
+	opts.Also = []model.FactRequest{{Fact: model.FactListeners}} // as a scan does
 	if m.Kind == core.AccessWeb {
 		return e.accessWeb(ctx, set, c, opts, m, r)
 	}

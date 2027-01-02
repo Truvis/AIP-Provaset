@@ -2032,7 +2032,7 @@ Life cycle:
 
 Data:
 
-15. **Machines are unique by address, not by name.** The web and the SSH machine of one host naturally have one name. The address cannot be edited: another address is another machine with another host key. The address of a deleted machine is free.
+15. **Machines are unique by address, not by name.** The web and the SSH machine of one host naturally have one name. The address can be edited, and the history stays: the host key that was confirmed says that it is the same machine. A key that only waits was shown at the address before, and goes. The address of a deleted machine is free.
 16. **Deleting a machine** ends its findings with `machine_removed`, takes it out of its schedules, cancels what waits for it, and forgets its host keys and which key it used. There is no way back except to add it again. `retention.scan_report_days` later it is purged with its findings and their history. Scans, reports and the audit log keep its name.
 17. **Records name people by a copy** (`core.Actor`) with login name and display name, so they stay readable when a user is deleted. Reports use `Actor.Public()`, which never returns a login name. A display name must differ from the login name for the same reason. Deleting a user ends their sessions and deletes their tokens and their own filters. Filters that they shared stay.
 18. **A plan runs at a time, after a schedule, or by hand.** Not two of them (`core.ReportPlan`). It holds a definition or names a template, whose definition is then taken at each run.

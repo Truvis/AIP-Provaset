@@ -65,6 +65,11 @@ type vulnRow struct {
 // vulnHref is the page of a vulnerability.
 func vulnHref(key string) string { return "/vulnerabilities/" + url.PathEscape(key) }
 
+// vulnHrefOn is the same page for somebody who comes from a machine: it stands first there.
+func vulnHrefOn(key, machineID string) string {
+	return address(vulnHref(key), url.Values{"machine": {machineID}})
+}
+
 func newVulnRow(now time.Time, v core.Vulnerability) vulnRow {
 	x := vulnRow{Vulnerability: v, Href: vulnHref(v.Key), Icon: "update", Late: v.Late(now), Since: dayIn(now, v.FirstSeenAt)}
 	if x.Kind == core.VulnSetting {
@@ -278,7 +283,7 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 	if list.Total+list.WaitsTotal == 0 {
 		page.Nothing = "/vulnerabilities"
 	}
-	if list.WaitsTotal > 0 && page.Foot.Next == "" {
+	if list.WaitsTotal > 0 { // on every page, so that nobody takes the rows for all there is
 		waits := vulnWaits{Total: list.WaitsTotal, Applies: list.WaitsApply, Open: len(list.Items) == 0 || q.Get("waits") != ""}
 		for _, v := range list.Waits {
 			waits.Rows = append(waits.Rows, newVulnRow(r.Now, v))

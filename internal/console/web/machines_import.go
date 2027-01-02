@@ -34,8 +34,10 @@ type importPreviewPage struct {
 	More      int
 	Good, Bad int
 	Note      string
-	Button    string
-	Kept      []Hidden
+	// Networks says once why some addresses are not allowed, and who changes that.
+	Networks string
+	Button   string
+	Kept     []Hidden
 }
 
 func (importPreviewPage) Place() string { return "/machines" }
@@ -46,6 +48,9 @@ type importRow struct {
 	Sub                  string
 	Problem              string
 }
+
+// notAllowed is how the service begins when an address is in no network of the configuration.
+const notAllowed = "This console may not connect to "
 
 // importRows is how many lines the preview shows.
 const importRows = 200
@@ -63,7 +68,7 @@ func (s *Server) importForm(w http.ResponseWriter, r *Request, status int, form 
 	form.Name("lines", "lines", "the lines")
 	form.Name("dkey", "credential", "the login")
 	form.Name("dtag", "tag", "the tag")
-	page := importPage{Form: form, Lines: form.Field(Field{ID: "lines", Label: "Or paste it", Type: "area", Rows: 5, Plain: true, Placeholder: "shop-03,10.20.0.73,Web,shop"}),
+	page := importPage{Form: form, Lines: form.Field(Field{ID: "lines", Label: "Or paste it", Type: "area", Rows: 5, Plain: true, Placeholder: "shop-03, 10.20.0.73, Web, shop, internet\nshop-04, 10.20.0.74, Web, shop"}),
 		File: form.Field(Field{ID: "csv", Label: "File", Type: "file", Accept: ".csv,text/csv"}), Tag: form.Field(Field{ID: "dtag", Label: "Tag for all of them", MaxLength: core.MaxTagLength})}
 	if len(keys) > 0 {
 		f := form.Field(Field{ID: "dkey", Label: "Login", Type: "select", Options: append(keyOptions(keys), Option{Value: "none", Text: "Choose it later"})})
@@ -76,36 +81,17 @@ func (s *Server) importForm(w http.ResponseWriter, r *Request, status int, form 
 	return s.Render(w, r, status, "machine-import", title, page)
 }
 
-// importColumns stand in front of a list without a first line that names them.
-const importColumns = "name,address,owner,tags\n"
-
-// withColumns puts the names of the columns in front of lines that do not have them. bare is
-// true then, and every number of a line is one too high.
-func withColumns(data []byte) (out []byte, bare bool) {
-	first, _, _ := bytes.Cut(bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))), []byte("\n"))
-	for name := range strings.SplitSeq(string(first), ",") {
-		if strings.EqualFold(strings.Trim(strings.TrimSpace(name), `"`), "address") {
-			return data, false
-		}
-	}
-	// A first line that is no machine is one with names that nobody knows: "Host,IP,Team".
-	if _, second, _ := strings.Cut(string(first), ","); !strings.ContainsAny(strings.SplitN(second, ",", 2)[0], ".:") {
-		return data, false
-	}
-	return append([]byte(importColumns), bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))...), true
-}
-
 // importInput reads the form of an import: a file, or lines that were pasted
 // or carried along from the preview.
-func importInput(r *Request) (*Form, []byte, core.ImportOptions, error) {
-	var opts core.ImportOptions
+// field is where the list came from, for a problem with it.
+func importInput(r *Request) (form *Form, data []byte, field string, opts core.ImportOptions, err error) {
 	if err := r.ParseMultipartForm(ImportMaxBody); err != nil && err != http.ErrNotMultipart {
-		return nil, nil, opts, badForm(err)
+		return nil, nil, "", opts, badForm(err)
 	}
 	if err := r.ParseForm(); err != nil {
-		return nil, nil, opts, badForm(err)
+		return nil, nil, "", opts, badForm(err)
 	}
-	form := NewForm(url.Values{})
+	form, field = NewForm(url.Values{}), "lines"
 	for name, v := range r.PostForm {
 		form.Values[name] = v
 	}
@@ -114,30 +100,37 @@ func importInput(r *Request) (*Form, []byte, core.ImportOptions, error) {
 			form.Values[name] = v
 		}
 	}
-	data := []byte(form.Values.Get("lines"))
+	data = []byte(form.Values.Get("lines"))
 	if file, _, err := r.FormFile("csv"); err == nil {
 		defer file.Close()
 		read, err := io.ReadAll(file)
 		if err != nil {
-			return nil, nil, opts, badForm(err)
+			return nil, nil, "", opts, badForm(err)
 		}
 		if len(read) > 0 {
-			data = read
+			data, field = read, "csv"
 		}
 	}
 	if key := form.Get("dkey"); key != "none" {
 		opts.CredentialID = key
 	}
 	opts.Tag = form.Get("dtag")
-	return form, data, opts, nil
+	return form, data, field, opts, nil
 }
 
 // machineImportPost shows the preview, or stores the machines, or writes the
 // lines that have a problem into a file.
 func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
-	form, data, opts, err := importInput(r)
+	form, data, field, opts, err := importInput(r)
 	if err != nil {
 		return err
+	}
+	// A problem with the list stands at the field that it came from.
+	refused := func(err error) bool {
+		if e := core.AsError(err); e != nil && (e.Field == "csv" || e.Field == "") && (e.Code == core.CodeInvalid || e.Code == core.CodeConflict) {
+			err = core.Invalidf(field, "%s", e.Message)
+		}
+		return form.Refuse(err)
 	}
 	ctx, p, machines := r.Context(), r.Principal, s.opts.Services.Machines
 	form.Lead = "Nothing was stored."
@@ -145,21 +138,19 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 		form.Refuse(core.Invalidf("csv", "Choose a file, or paste the lines."))
 		return s.importForm(w, r, http.StatusBadRequest, form)
 	}
-	data, bare := withColumns(data)
 	if form.Get("do") == "store" {
 		opts.SkipBad, opts.Expect = form.Is("skip", "yes"), number(form.Get("expect"), 0, core.MaxImportMachines)
 		n, err := machines.Import(ctx, p, bytes.NewReader(data), opts)
-		if e := core.AsError(err); e != nil && (e.Code == core.CodeInvalid || e.Code == core.CodeConflict) {
-			form.Refuse(core.Invalidf("csv", "%s", e.Message))
+		if refused(err) {
 			return s.importForm(w, r, http.StatusBadRequest, form)
 		}
 		if err != nil {
 			return err
 		}
-		return s.Done(w, r, "/settings/logins/host-keys", Flash{Lead: plural(n, "1 machine was added", "%s machines were added"), Text: "Compare their keys next. Nothing is scanned before."})
+		return s.Done(w, r, "/machines/import/login", Flash{Lead: plural(n, "1 machine was added", "%s machines were added")})
 	}
 	preview, err := machines.PreviewImport(ctx, p, bytes.NewReader(data), opts)
-	if form.Refuse(err) {
+	if refused(err) {
 		return s.importForm(w, r, http.StatusBadRequest, form)
 	}
 	if err != nil {
@@ -178,11 +169,16 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 			if shown++; shown > importRows {
 				continue
 			}
-			x := importRow{Line: l.Line - btoi(bare), Name: core.Visible(cmp.Or(strings.TrimSpace(l.Input.Name), l.Input.Address), 100), Address: core.Visible(l.Input.Address, 100), Owner: core.Visible(l.Input.Owner, 60), Sub: importedAbout(l.Input)}
+			x := importRow{Line: l.Line, Name: core.Visible(cmp.Or(strings.TrimSpace(l.Input.Name), l.Input.Address), 100), Address: core.Visible(l.Input.Address, 100), Owner: core.Visible(l.Input.Owner, 60), Sub: importedAbout(l.Input)}
 			if !good {
 				var all []string
 				for _, y := range l.Problems {
-					all = append(all, core.Visible(y.Message, 300))
+					text := core.Visible(y.Message, 300)
+					if strings.HasPrefix(text, notAllowed) { // the whole story is the same for each of them
+						page.Networks = cmp.Or(page.Networks, core.Visible(y.Message, 600))
+						text = "It is in no network that Provaset may scan."
+					}
+					all = append(all, text)
 				}
 				x.Problem = strings.Join(all, " ")
 			}

@@ -35,6 +35,7 @@ const (
 //     them yet (core.NewMachine).
 type addKind struct {
 	Value, Name, Sub, Icon string
+	Say                    string // in a sentence
 	// input puts what was typed into a new machine.
 	input func(form *Form, in *core.NewMachine)
 	// is reports whether a stored machine is one of this kind.
@@ -43,26 +44,38 @@ type addKind struct {
 
 func addKinds(mounts []string) []addKind {
 	kinds := []addKind{
-		{Value: "linux", Name: "Linux", Sub: "Over SSH", Icon: "server", is: func(m core.Machine) bool { return m.Kind == core.AccessSSH },
+		{Value: "linux", Name: "Linux", Say: "Linux over SSH", Sub: "Over SSH", Icon: "server", is: func(m core.Machine) bool { return m.Kind == core.AccessSSH },
 			input: func(form *Form, in *core.NewMachine) {
 				in.Kind, in.Address, in.User = core.AccessSSH, form.Get("addr"), form.Get("user")
 			}},
-		{Value: "web", Name: "Web address", Sub: "Without a login", Icon: "globe", is: func(m core.Machine) bool { return m.Kind == core.AccessWeb },
+		{Value: "web", Name: "Web address", Say: "a web address", Sub: "Without a login", Icon: "globe", is: func(m core.Machine) bool { return m.Kind == core.AccessWeb },
 			input: func(form *Form, in *core.NewMachine) { in.Kind, in.URL = core.AccessWeb, form.Get("url") }},
 	}
 	if len(mounts) > 0 { // the configuration names them
-		kinds = append(kinds, addKind{Value: "disk", Name: "Mounted disk", Sub: "Nothing runs on it", Icon: "box", is: func(m core.Machine) bool { return m.Kind == core.AccessRootfs },
+		kinds = append(kinds, addKind{Value: "disk", Name: "Mounted disk", Say: "a mounted disk", Sub: "Nothing runs on it", Icon: "box", is: func(m core.Machine) bool { return m.Kind == core.AccessRootfs },
 			input: func(form *Form, in *core.NewMachine) { in.Kind, in.Mount = core.AccessRootfs, form.Get("mount") }})
 	}
 	return kinds
+}
+
+// kindsSaid names what can be added: "Linux over SSH or a web address".
+func kindsSaid(mounts []string) string {
+	var all []string
+	for _, k := range addKinds(mounts) {
+		all = append(all, k.Say)
+	}
+	n := len(all)
+	return strings.Join(all[:n-1], ", ") + " or " + all[n-1]
 }
 
 // addPage is the data of areas/machines/machine-add.html.
 type addPage struct {
 	Form  *Form
 	Steps []addStep
-	// Machine is set from the second step on.
-	ID, Name string
+	// ID is set from the second step on.
+	ID, Name       string
+	Title          string
+	Back, BackText string
 	// List leads to the other way, a file with many.
 	List bool
 
@@ -91,8 +104,11 @@ type addFirst struct {
 	Owner      Field
 	Port, User Field
 	Tags       Field
+	Internet   Field
 	More       bool
 	Like       string
+	// There is the machine that has this address already.
+	There *Button
 }
 
 // letIn is the second step: what a person does on the machine.
@@ -107,11 +123,12 @@ type letIn struct {
 	NewName    Field
 	MayMake    bool
 	Error      string
-	Root       bool
 	LoginsOpen bool
 }
 
 type linuxSetup struct {
+	On     string // the machine
+	Root   bool
 	Main   Command
 	Red    Command // one line more on Red Hat and its relatives
 	Alpine *Command
@@ -157,13 +174,20 @@ type addProblem struct {
 	Lead, Text string
 	Say        string
 	Command    *Command
-	// More is behind a line that opens.
-	MoreHead string
-	MoreSay  string
-	More     *Command
-	Raw      string
-	Href     string
-	Link     string
+	// Setup is the whole second step, for a machine that has never let anybody in.
+	Setup *linuxSetup
+	// Folds are behind lines that open.
+	Folds []addFold
+	Raw   string
+	Href  string
+	Link  string
+	// Address is true when the address itself can be wrong.
+	Address bool
+}
+
+type addFold struct {
+	Head, Say string
+	Command   *Command
 }
 
 // ---------- the first step ----------
@@ -206,13 +230,39 @@ func (s *Server) fillLike(r *Request, form *Form, id string) error {
 	return nil
 }
 
+// addedBefore is the machine that has the address of a form already, with the step that is next
+// there: a form that somebody sends twice, or a name that somebody else has added.
+func (s *Server) addedBefore(r *Request, form *Form) *Button {
+	field, kind := "addr", core.AccessSSH
+	if form.Get("kind") == "web" {
+		field, kind = "url", core.AccessWeb
+	}
+	if !strings.Contains(form.Error(field), "in the list already") {
+		return nil
+	}
+	list, err := s.opts.Services.Machines.List(r.Context(), r.Principal, core.MachineFilter{Query: strings.TrimRight(form.Get(field), "/"), Kind: kind}, core.SortMachineName, core.Ascending, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return nil
+	}
+	for _, m := range list.Items {
+		if !strings.HasSuffix(form.Error(field), " as "+m.Name+".") {
+			continue
+		}
+		if m.NextStep() == core.StepDone {
+			return &Button{Href: machineHref(m.ID), Text: "Open " + shortName(m.Name)}
+		}
+		return &Button{Href: wizardHref(m.ID, ""), Text: "Go on with " + shortName(m.Name)}
+	}
+	return nil
+}
+
 func (s *Server) addForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	ctx, p := r.Context(), r.Principal
 	mounts, err := s.opts.Services.Machines.Mounts(ctx, p)
 	if err != nil {
 		return err
 	}
-	for _, x := range [][3]string{{"addr", "address", "the address"}, {"url", "url", "the web address"}, {"mount", "mount", "the disk"}, {"mname", "name", "the name"}, {"mowner", "owner", "the owner"}, {"mtags", "tags", "the tags"}, {"user", "user", "the user"}, {"port", "port", "the port"}} {
+	for _, x := range [][3]string{{"addr", "address", "the address"}, {"url", "url", "the web address"}, {"mount", "mount", "the disk"}, {"mname", "name", "the name"}, {"mowner", "owner", "the owner"}, {"mtags", "tags", "the tags"}, {"user", "user", "the user"}, {"port", "port", "the port"}, {"internet", "internet", "whether the internet reaches it"}} {
 		form.Name(x[0], x[1], x[2])
 	}
 	x := &addFirst{Kinds: addKinds(mounts), Like: form.Get("like"),
@@ -223,6 +273,8 @@ func (s *Server) addForm(w http.ResponseWriter, r *Request, status int, form *Fo
 		User: form.Field(Field{ID: "user", Label: "User on the machine", Plain: true, MaxLength: 32, Autocomplete: "off", Placeholder: core.DefaultSSHUser}),
 		Tags: form.Field(Field{ID: "mtags", Label: "Tags", Placeholder: "shop, internet"}),
 	}
+	form.Set("internet", "unknown")
+	x.Internet = form.Field(Field{ID: "internet", Label: "Reachable from the internet", Type: "select", Options: clone(internetOptions)})
 	x.Kind = cmp.Or(form.Get("kind"), x.Kinds[0].Value)
 	if !slices.ContainsFunc(x.Kinds, func(k addKind) bool { return k.Value == x.Kind }) {
 		x.Kind = x.Kinds[0].Value
@@ -235,9 +287,10 @@ func (s *Server) addForm(w http.ResponseWriter, r *Request, status int, form *Fo
 	if x.Owner, err = s.ownerInput(ctx, r, form, "mowner", ""); err != nil {
 		return err
 	}
-	x.More = form.Has("port") && form.Get("port") != "22" || form.Has("user") || form.Has("mtags") || form.Error("port")+form.Error("user")+form.Error("mtags") != ""
-	page := &addPage{Form: form, First: x, List: s.mayOpen(p, "/machines/import"), Steps: addSteps(nil, "", stepAddress)}
-	title := "Add a machine"
+	x.There = s.addedBefore(r, form)
+	x.More = form.Has("port") && form.Get("port") != "22" || form.Has("user") || form.Has("mtags") || form.Get("internet") != "unknown" || form.Error("port")+form.Error("user")+form.Error("mtags") != ""
+	page := &addPage{Form: form, First: x, List: s.mayOpen(p, "/machines/import"), Steps: addSteps(nil, "", stepAddress), Title: "Add a machine", Back: "/machines", BackText: "Machines"}
+	title := page.Title
 	if status != http.StatusOK {
 		title = "Error: " + title
 	}
@@ -260,7 +313,7 @@ func (s *Server) machineCreate(w http.ResponseWriter, r *Request) error {
 	if i < 0 {
 		return core.Invalidf("kind", "Choose what kind of machine it is.")
 	}
-	in := core.NewMachine{Name: form.Get("mname"), Owner: form.Get("mowner"), Tags: splitTags(form.Get("mtags"))}
+	in := core.NewMachine{Name: form.Get("mname"), Owner: form.Get("mowner"), Tags: splitTags(form.Get("mtags")), Internet: core.Reach(form.Get("internet"))}
 	kinds[i].input(form, &in)
 	form.Lead = "The machine was not added."
 	if port := form.Get("port"); port != "" && in.Kind == core.AccessSSH {
@@ -318,6 +371,9 @@ func addSteps(m *core.Machine, kind, current string) []addStep {
 			x.Class = "now"
 		case i < at && m != nil:
 			x.Class = "done"
+			if step == stepKey && !m.LetIn() || step == stepIdentity && m.HostKey != core.HostKeyApproved {
+				x.Class = "" // somebody says so, and nobody has seen it
+			}
 			switch step {
 			case stepAddress:
 				x.Said = kind
@@ -330,7 +386,9 @@ func addSteps(m *core.Machine, kind, current string) []addStep {
 			case stepKey:
 				x.Said, x.Href = core.Visible(cmp.Or(m.Account(), m.CredentialName), 60), wizardHref(m.ID, stepKey)
 			case stepIdentity:
-				x.Said = "Confirmed"
+				if x.Class == "done" {
+					x.Said = "Confirmed"
+				}
 			}
 		}
 		out = append(out, x)
@@ -361,6 +419,9 @@ func (s *Server) wizard(w http.ResponseWriter, r *Request, status int, id, want 
 		}
 	}
 	step := reached
+	if want == "" && reached != stepKey && !m.LetIn() && m.AccessCheckedAt.IsZero() && m.LastError == "" && !form.Refused && problem == nil {
+		step = stepKey // nobody knows whether the commands have run there
+	}
 	if at := slices.Index(order, want); at >= 0 && at <= slices.Index(order, reached) || want == stepKey { // a login can be chosen again at any time
 		step = want
 	}
@@ -378,7 +439,11 @@ func (s *Server) wizard(w http.ResponseWriter, r *Request, status int, id, want 
 			break
 		}
 	}
-	page := &addPage{Form: form, ID: m.ID, Name: shortName(m.Name), Steps: addSteps(&m, kind, step)}
+	page := &addPage{Form: form, ID: m.ID, Name: shortName(m.Name), Steps: addSteps(&m, kind, step), Back: "/machines", BackText: "Machines"}
+	page.Title = "Add " + page.Name
+	if !m.LastGoodScanAt.IsZero() { // it is in the list since long, and only its login is looked at
+		page.Title, page.Back, page.BackText = "Check "+page.Name, machineHref(m.ID), page.Name
+	}
 	switch step {
 	case stepKey:
 		page.LetIn, err = s.letInOf(r, form, m)
@@ -390,7 +455,7 @@ func (s *Server) wizard(w http.ResponseWriter, r *Request, status int, id, want 
 	if err != nil {
 		return err
 	}
-	title := "Add " + page.Name
+	title := page.Title
 	if form.Refused {
 		title = "Error: " + title
 	}
@@ -424,12 +489,22 @@ func (s *Server) letInOf(r *Request, form *Form, m core.Machine) (*letIn, error)
 	for j, k := range keys {
 		x.Logins = append(x.Logins, Option{Value: k.ID, Text: core.Visible(k.Name, 60), Selected: j == i})
 	}
-	setup, err := core.SetupFor(m.Account(), keys[i])
+	setup, err := newLinuxSetup(m, keys[i])
 	if e := core.AsError(err); e != nil {
 		x.Error = e.Message
 		return x, nil
 	}
-	x.Root, x.Setup = setup.Root, &linuxSetup{User: setup.Account}
+	x.Setup = setup
+	return x, nil
+}
+
+// newLinuxSetup are the commands that let Provaset into a machine.
+func newLinuxSetup(m core.Machine, key core.Credential) (*linuxSetup, error) {
+	setup, err := core.SetupFor(m.Account(), key)
+	if err != nil {
+		return nil, err
+	}
+	x := &linuxSetup{On: shortName(m.Name), User: setup.Account, Root: setup.Root}
 	one := func(list []core.Command) *Command {
 		var lines []string
 		for _, c := range list {
@@ -438,18 +513,18 @@ func (s *Server) letInOf(r *Request, form *Form, m core.Machine) (*letIn, error)
 		c := newCommand(strings.Join(lines, "\n"))
 		return &c
 	}
-	x.Setup.There = one(setup.Existing)
+	x.There = one(setup.Existing)
 	if len(setup.Systems) == 0 { // root is there already
-		x.Setup.Main, x.Setup.There = *x.Setup.There, nil
+		x.Main, x.There = *x.There, nil
 		return x, nil
 	}
 	// The third command is for systems with SELinux alone.
 	main := setup.Systems[0].Commands
-	if x.Setup.Main = *one(main[:min(2, len(main))]); len(main) > 2 {
-		x.Setup.Red = newCommand(main[2].Text)
+	if x.Main = *one(main[:min(2, len(main))]); len(main) > 2 {
+		x.Red = newCommand(main[2].Text)
 	}
 	if len(setup.Systems) > 1 {
-		x.Setup.Alpine = one(setup.Systems[1].Commands)
+		x.Alpine = one(setup.Systems[1].Commands)
 	}
 	return x, nil
 }
@@ -641,7 +716,7 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 	if k == nil {
 		return x, nil
 	}
-	x.ID, x.Print = k.ID, k.Fingerprint
+	x.ID, x.Print, x.Command = k.ID, k.Fingerprint, printCommand(k.Type) // the kind that it has shown, so that one line comes out
 	blocks := func(print string) []string {
 		f := fingerprintBlocks(print)
 		if f.Prefix != "" {
@@ -661,17 +736,45 @@ func (s *Server) addKeyOf(r *Request, form *Form, m core.Machine, problem *core.
 
 // noAnswer is the problem of a machine that does not let anybody connect.
 func noAnswer(host, port, message string, sources []string) *addProblem {
+	host, port = core.Visible(host, 120), core.Visible(port, 10)
 	c := newCommand("sudo ss -lntp | grep sshd")
-	x := &addProblem{Lead: "Nobody answers at " + core.Visible(host, 120), Text: "Port " + core.Visible(port, 10), Command: &c, Say: "Is it on, and is the address right? This shows on the machine whether sshd waits for a login, and at which port:"}
-	if len(sources) > 0 {
-		x.MoreHead, x.MoreSay = "A firewall stands between them", "Let "+core.Visible(joinWords(sources), 200)+" through to port "+core.Visible(port, 10)+"."
-	}
+	x := &addProblem{Lead: "Nobody answers at " + host, Text: "Port " + port, Command: &c, Say: "Is it on, and is the address right? This shows on the machine whether sshd waits for a login, and at which port:", Address: true}
 	switch {
-	case strings.Contains(message, "refused"):
-		x.Lead, x.Say = "Port "+core.Visible(port, 10)+" is closed at "+core.Visible(host, 120), "Somebody answers there, and no SSH server does. This shows on the machine whether sshd runs, and at which port:"
-		x.Text = ""
+	case strings.Contains(message, "has no address"), strings.Contains(message, "no such host"):
+		return &addProblem{Lead: "This server does not know the name " + host, Say: "Is it written as in your network? The IP address works too.", Address: true}
 	case strings.Contains(message, "network") && strings.Contains(message, "allow"): // the console may not go there
-		x.Lead, x.Text, x.Say, x.Command, x.MoreHead = "Provaset may not connect to "+core.Visible(host, 120), core.Visible(message, 300), "", nil, ""
+		return &addProblem{Lead: "Provaset may not connect to " + host, Text: core.Visible(message, 300), Address: true}
+	case strings.Contains(message, "refused"):
+		x.Lead, x.Text, x.Say = "Port "+port+" is closed at "+host, "", "Somebody answers there, and no SSH server does. This shows on the machine whether sshd runs, and at which port:"
+	}
+	if len(sources) > 0 {
+		x.Folds = append(x.Folds, addFold{Head: "A firewall stands between them", Say: "Let " + core.Visible(joinWords(sources), 200) + " through to port " + port + "."})
+	}
+	return x
+}
+
+// webProblem says why a web address gave no answer. raw is what the scanner says: which
+// detection has asked is of no use here.
+func webProblem(raw string) *addProblem {
+	if _, rest, ok := strings.Cut(raw, "did not answer the probe: "); ok {
+		raw = rest
+	}
+	x := &addProblem{Lead: "The web server did not answer", Say: "Is it on, and is the address right?", Raw: core.Visible(raw, 300), Address: true}
+	_, why, certificate := strings.Cut(raw, "failed to verify certificate: ")
+	switch {
+	case !certificate:
+	case strings.Contains(why, "expired"):
+		x.Lead, x.Say = "Its certificate has expired, or is not valid yet", "Provaset goes on when the web server has a new one."
+	case strings.Contains(why, "certificate is valid for"), strings.Contains(why, "doesn't contain any IP SANs"), strings.Contains(why, "not valid for any names"):
+		x.Lead, x.Say = "Its certificate is for another name", "Add it with the name that stands in the certificate."
+		if _, names, ok := strings.Cut(why, "certificate is valid for "); ok {
+			names, _, _ = strings.Cut(names, ", not ")
+			x.Text = core.Visible(names, 200)
+		}
+	default:
+		c := newCommand("environment:\n  SSL_CERT_DIR: /ca\nvolumes:\n  - ./ca:/ca:ro")
+		x.Lead, x.Say, x.Command = "Nobody that Provaset knows has signed its certificate", "Is it from an authority of your own? Put the certificate of this authority into the folder ca beside docker-compose.yml, and add this to the service:", &c
+		x.Address = false
 	}
 	return x
 }
@@ -690,7 +793,12 @@ func (s *Server) addAccessOf(r *Request, m core.Machine) (*addAccess, error) {
 		return x, nil
 	}
 	result, err := services.Machines.AccessResult(ctx, p, m.ID)
-	if errors.Is(err, core.ErrNotFound) {
+	none := errors.Is(err, core.ErrNotFound)
+	if (err == nil || none) && m.LastError != "" && m.LastScanAt.After(result.CheckedAt) {
+		// A scan has failed since the last check, and what that one could read is over.
+		result, none, err = core.AccessResult{CheckedAt: m.LastScanAt, Error: m.LastError, ErrorKind: m.Access.ErrorKind}, false, nil
+	}
+	if none {
 		x.Reads = readsNow(m, core.PhaseNone)
 		return x, nil
 	}
@@ -749,6 +857,8 @@ func readsOf(m core.Machine, result core.AccessResult) []addRead {
 	type group struct {
 		said, not []string
 		any       bool
+		ports     int
+		hidden    int // ports without their program
 	}
 	groups := map[string]*group{}
 	for _, head := range readHeads(m) {
@@ -778,7 +888,10 @@ func readsOf(m core.Machine, result core.AccessResult) []addRead {
 				name = core.Visible(file, 120)
 			}
 			g.not = append(g.not, name)
-		case kind == "pkg", kind == "listeners", kind == "listening", kind == "proc", kind == "http":
+		case kind == "listeners":
+			g.ports, g.hidden = x.N, x.Hidden
+			g.said = append(g.said, row.Result.Text)
+		case kind == "pkg", kind == "http":
 			g.said = append(g.said, row.Result.Text)
 		}
 	}
@@ -789,8 +902,12 @@ func readsOf(m core.Machine, result core.AccessResult) []addRead {
 		switch {
 		case head == "Login":
 			y.Text = core.Visible(m.Account(), 60)
+		case g.hidden > 0 && m.Account() != "root": // root is told all, and what is left has no program
+			y.Class, y.Icon, y.Text = "q", "c-q", count(g.ports, "port", "ports")+". "+onlyRootSees(g.hidden, g.ports)
 		case len(g.not) > 0:
-			y.Class, y.Icon, y.Text = "q", "c-q", someNames(g.not, 2)+" could not be opened"
+			y.Class, y.Icon, y.Text = "q", "c-q", someNames(g.not, 2)+map[bool]string{true: " could not be read", false: " could not be opened"}[head == "What runs"]
+		case head == "What runs" && len(g.said) == 0: // a tick needs the list that the page of the machine will have
+			y.Class, y.Icon, y.Text = "q", "c-q", "The open ports could not be read"
 		case !g.any:
 			y.Class, y.Icon, y.Text = "", "dash", "Nothing was asked"
 		case head == "Settings":
@@ -799,6 +916,17 @@ func readsOf(m core.Machine, result core.AccessResult) []addRead {
 		out = append(out, y)
 	}
 	return out
+}
+
+// onlyRootSees says of how many open ports this account is not told the program.
+func onlyRootSees(hidden, ports int) string {
+	switch {
+	case ports == 1:
+		return "Only root sees its program"
+	case hidden == ports:
+		return "Only root sees their programs"
+	}
+	return "Only root sees the programs of " + num(hidden)
 }
 
 // accessProblem says why a check did not get in, and what repairs it.
@@ -810,27 +938,36 @@ func (s *Server) accessProblem(ctx context.Context, r *Request, m core.Machine, 
 	now.LastError, now.Access.ErrorKind, now.Access.Level = result.Error, result.ErrorKind, core.AccessNone
 	now.LastGoodScanAt = cmp.Or(now.LastGoodScanAt, result.CheckedAt)
 	trouble := core.TroubleOf(now)
-	if m.Kind != core.AccessSSH {
-		x := &addProblem{Lead: "The web server did not answer", Say: "Is it on, and is the address right?", Raw: raw}
-		if m.Kind == core.AccessRootfs {
-			x.Lead, x.Say = "The disk could not be read", "Is it mounted where the configuration says?"
-		}
-		return x, nil
+	switch m.Kind {
+	case core.AccessWeb:
+		return webProblem(result.Error), nil
+	case core.AccessRootfs:
+		return &addProblem{Lead: "The disk could not be read", Say: "Is it mounted where the configuration says?", Raw: raw}, nil
 	}
 	switch trouble {
 	case core.TroubleLogin:
-		x := &addProblem{Lead: "The login was refused", Text: shown + " does not take the key of " + core.Visible(m.Account(), 60), MoreHead: "It still does not work", MoreSay: "The machine writes down why. “Invalid user” means that the account is missing: run the command of the step before.", Raw: raw}
+		x := &addProblem{Lead: "The login was refused", Text: shown + " does not take the key of " + core.Visible(m.Account(), 60), Raw: raw}
 		more := newCommand("sudo journalctl -u ssh -u sshd -n 20 --no-pager")
-		x.More = &more
+		why := addFold{"It still does not work", "The machine writes down why. “Invalid user” means that the user is missing.", &more}
 		if m.CredentialID != "" {
 			c, err := services.Credentials.Get(ctx, p, m.CredentialID)
 			if err != nil && !errors.Is(err, core.ErrNotFound) {
 				return nil, err
 			}
-			if setup, err := newKeySetup(m.Account(), c); err == nil {
-				x.Say, x.Command = "This puts the key on the machine again:", &setup.Again
+			again, err1 := newKeySetup(m.Account(), c)
+			whole, err2 := newLinuxSetup(m, c)
+			switch {
+			case err1 != nil || err2 != nil:
+			case !m.LetIn(): // the commands have never worked, or nobody has run them
+				x.Setup = whole
+			default:
+				x.Say, x.Command = "This puts the key on the machine again:", &again.Again
+				if !whole.Root {
+					x.Folds = append(x.Folds, addFold{"The user " + core.Visible(m.Account(), 60) + " is gone", "This makes it again, with its key:", &whole.Main})
+				}
 			}
 		}
+		x.Folds = append(x.Folds, why)
 		return x, nil
 	case core.TroubleNoAnswer, core.TroubleRefused:
 		limits, err := services.Machines.Limits(ctx, p)

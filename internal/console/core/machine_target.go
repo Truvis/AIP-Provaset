@@ -192,6 +192,9 @@ func targetHost(target string) string {
 	return u.Hostname()
 }
 
+// SamePlace reports whether two targets lead to the same server. The account says nothing.
+func SamePlace(a, b string) bool { return place(a) == place(b) }
+
 // place is a target without the account. Two accounts on one machine are one
 // machine with one host key.
 func place(target string) string {

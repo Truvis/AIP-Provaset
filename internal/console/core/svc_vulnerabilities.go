@@ -828,6 +828,18 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			if d.Hosts, err = r.VulnHosts(ctx, f, t.fix, MaxVulnMachines, (d.HostsPage-1)*MaxVulnMachines); err != nil {
 				return d, err
 			}
+			if flaws.Machine != "" && d.HostsPage == 1 {
+				one := f
+				one.Machines = []string{flaws.Machine}
+				asked, err := r.VulnHosts(ctx, one, t.fix, 1, 0)
+				if err != nil {
+					return d, err
+				}
+				if d.AskedFor = len(asked) == 1; d.AskedFor {
+					rest := slices.DeleteFunc(d.Hosts, func(h VulnMachine) bool { return h.Machine.ID == flaws.Machine })
+					d.Hosts = append(asked, rest[:min(len(rest), MaxVulnMachines-1)]...)
+				}
+			}
 			for i := range d.Hosts {
 				if err := s.conditions(ctx, r, &d.Hosts[i], &d); err != nil {
 					return d, err
