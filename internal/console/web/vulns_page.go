@@ -612,8 +612,15 @@ func (p *vulnPage) scanned(now time.Time) {
 			versions = append(versions, v)
 		}
 	}
+	isFixed := [2]string{" is fixed", " are fixed"}
 	for _, g := range x.Gone {
 		gone = append(gone, core.Visible(g.Machine.Name, 60))
+		if g.Waits > 0 { // it has all that there is
+			isFixed = [2]string{" has the update", " have the update"}
+			if len(x.Gone) == 1 {
+				isFixed[0] += ": " + count(g.CVEs, "CVE is closed", "CVEs are closed")
+			}
+		}
 	}
 	res := &Result{Icon: "alert", Text: "Scanned " + atTime(now, x.At)}
 	old := "the old version"
@@ -632,9 +639,9 @@ func (p *vulnPage) scanned(now time.Time) {
 		}
 		res.Href, res.Link = "/settings/logins/refused/"+n.Machine.ID, "Repair the login"
 	case len(gone) > 0 && len(still) > 0:
-		res.Lead = names(gone) + plural(len(gone), " is fixed. ", " are fixed. ") + "Still " + old + " on " + names(still)
+		res.Lead = names(gone) + plural(len(gone), isFixed[0], isFixed[1]) + ". Still " + old + " on " + names(still)
 	case len(gone) > 0:
-		res.Icon, res.Tone, res.Lead = "check", "ok", names(gone)+plural(len(gone), " is fixed", " are fixed")
+		res.Icon, res.Tone, res.Lead = "check", "ok", names(gone)+plural(len(gone), isFixed[0], isFixed[1])
 	case len(still) > 0 && p.VulnDetail.Fix.Kind == core.FixRestart:
 		res.Icon, res.Lead = "restart", p.runsOld()
 	case len(still) > 0 && p.Kind == core.VulnSetting:

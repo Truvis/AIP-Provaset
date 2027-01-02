@@ -10,9 +10,11 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -351,6 +353,39 @@ func fetchPackages(dir string) {
 			stop("the package %s is not the pinned one (%s, %v)", p.name, resp.Status, err)
 		}
 	}
+}
+
+// today fetches the builds that the pages name, from the servers of Debian as apt does. Version
+// data is of today, and so is the build that closes what it knows. Its name is all that is
+// known of it before, so no digest is pinned.
+func today(dir, openssh, openssl string) []deb {
+	fetch := func(source, name, version string) deb {
+		_, file, epoch := strings.Cut(version, ":")
+		if !epoch {
+			file = version
+		}
+		said := ""
+		for _, host := range []string{"https://security.debian.org/debian-security/pool/updates/main/o/", "https://deb.debian.org/debian/pool/main/o/"} {
+			resp, err := http.Get(host + source + "/" + name + "_" + url.PathEscape(file) + "_amd64.deb")
+			if err != nil {
+				said += err.Error() + " "
+				continue
+			}
+			data, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if said += resp.Status + " "; err != nil || resp.StatusCode != http.StatusOK {
+				continue
+			}
+			d := deb{name: name, sha256: fmt.Sprintf("%x", sha256.Sum256(data)), version: version}
+			if err := os.WriteFile(filepath.Join(dir, d.file()), data, 0o644); err != nil {
+				stop("%v", err)
+			}
+			return d
+		}
+		stop("Debian does not have %s %s, which the page names: %s", name, version, said)
+		return deb{}
+	}
+	return []deb{fetch("openssl", "libssl3", openssl), fetch("openssh", "openssh-client", openssh), fetch("openssh", "openssh-sftp-server", openssh), fetch("openssh", "openssh-server", openssh)}
 }
 
 func writePEM(file, kind string, der []byte) {

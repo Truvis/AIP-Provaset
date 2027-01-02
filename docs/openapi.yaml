@@ -21851,6 +21851,8 @@ components:
           type: string
         cves:
           type: integer
+        waits:
+          type: integer
     VulnEvent:
       type: object
       required:

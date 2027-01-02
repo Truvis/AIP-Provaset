@@ -1231,6 +1231,17 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 	return nil
 }
 
+// doneBut says whether a scan that began then has closed all that somebody could do about a
+// thing on a machine, and only CVEs are left there that wait for their maker. Whoever has just
+// installed the update does not read that there is none.
+func doneBut(h VulnMachine, x VulnDone, began time.Time) (VulnDone, bool) {
+	if !h.Part.Waits() || x.At.Before(began) {
+		return x, false
+	}
+	x.Waits = h.CVEs
+	return x, true
+}
+
 // follow is the scan that the page shows: one that runs on a machine of the thing, or the one
 // that was asked for and has ended.
 func (s *VulnService) follow(ctx context.Context, p Principal, d VulnDetail, scanID string) (*VulnScan, error) {
@@ -1282,6 +1293,10 @@ func (s *VulnService) follow(ctx context.Context, p Principal, d VulnDetail, sca
 	for _, t := range targets {
 		h, still := on[t.Machine.ID]
 		x, closed := gone[t.Machine.ID]
+		if still && closed {
+			x, closed = doneBut(h, x, cmp.Or(scan.StartedAt, scan.CreatedAt))
+			still = !closed
+		}
 		if !still && !closed {
 			continue
 		}

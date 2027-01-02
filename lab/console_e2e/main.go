@@ -983,8 +983,8 @@ func (r *run) byHand() {
 	at0 := page.find(`href="(/vulnerabilities/[A-Za-z0-9_-]+)[^"]*"[^>]*>OpenSSH is out of date`)
 
 	// Somebody takes it on. What people say closes nothing: the next scan finds the same.
-	page = r.admin.page(at0, "Nobody", m.name)
-	page.submit(at0, url.Values{"status": {"in_progress"}, "person": {page.find(`<option value="(user:[a-z2-7]{26})"[^>]*>Anna Smith<`)}}, 303)
+	form := r.admin.page(at0, "Nobody", m.name)
+	form.submit(at0, url.Values{"status": {"in_progress"}, "person": {form.find(`<option value="(user:[a-z2-7]{26})"[^>]*>Anna Smith<`)}}, 303)
 	r.admin.page(at0, "Anna Smith took it", "Anna Smith began with it")
 	r.admin.page("/vulnerabilities?who=me", "OpenSSH is out of date", "Anna Smith")
 	look := func() answer {
@@ -994,16 +994,28 @@ func (r *run) byHand() {
 	}
 	look().has("the update is not installed yet")
 
-	r.update(m, latest)
+	list, build := latest, lastBuild
+	if r.release != "" {
+		build = r.admin.page(at0).read(` to (1:9\.2p1-2\+deb12u\d+) `)
+		openssl := page.read(`OpenSSL is out of date Update to (3\.0\.[0-9a-z.~+-]+)`)
+		list = today(r.packages, build, openssl)
+	}
+	r.update(m, list)
 	docker("restart", "-t", "2", m.container)
 	m.up()
-	look().has(m.name + " is fixed")
-	r.admin.page("/machines/"+m.id+"/history", "Fixed: OpenSSH is out of date", "openssh-server updated "+oldBuild+" to "+lastBuild)
-	r.admin.page("/cve/"+cve, m.name, lastBuild+" has the fix")
-	r.admin.page("/scans/"+text(r.api.get("/api/v1/scans?machine="+m.id), "items.0.id"), "Fixed", lastBuild+" is installed")
-	if r.release == "" { // the lists know later flaws of this build
-		r.admin.page("/machines/" + m.id).hasNot("OpenSSH is out of date")
+	switch done := look(); {
+	case r.release != "": // Debian has no repair for some of the flaws yet
+		done.has(m.name+" has the update", "closed").hasNot("the update is not installed yet")
+	case r.only == "":
+		done.has(m.name + " is fixed")
+	default:
+		done.has("Fixed today", m.name) // it is the only machine
 	}
+	r.admin.page(at0, "Anna Smith took it") // and who did it is not forgotten
+	r.admin.page("/machines/"+m.id+"/history", "Fixed: OpenSSH is out of date", "openssh-server updated "+oldBuild+" to "+build)
+	r.admin.page("/cve/"+cve, m.name, build+" has the fix")
+	r.admin.page("/scans/"+text(r.api.get("/api/v1/scans?machine="+m.id), "items.0.id"), "Fixed", build+" is installed")
+	r.admin.page("/machines/" + m.id).hasNot("OpenSSH is out of date")
 }
 
 func (r *run) leaks() {

@@ -206,6 +206,8 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 			gone++
 			if c.Gone {
 				l.Text, l.Sub = "Gone: "+c.Name, "Not on this machine any more"
+			} else if c.Left > 0 {
+				l.Sub = count(c.Left, "more CVE waits for the maker", "more CVEs wait for the maker")
 			}
 		case core.ThingMore:
 			l.Icon, l.Text, l.Sub, l.order = "plus", "More in "+c.Name, cves, 500
