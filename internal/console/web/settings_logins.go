@@ -527,7 +527,16 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 	switch t {
 	case core.TroubleKeyChanged, core.TroubleKeyWaits:
 		page.hostKey(m, p.Roles.Has(core.RoleAdmin))
-		page.Answer = page.KeyText
+		page.Answer, page.KeyText = page.KeyText, "" // once, under the name
+		if m.HostKey == core.HostKeyRefused {
+			k, err := s.refusedKey(r, m.ID)
+			if err != nil {
+				return err
+			}
+			if k != nil {
+				page.Answer += " by " + core.Visible(cmp.Or(k.DecidedBy.Public(), "somebody"), 60) + " " + momentUTC(r.Now, k.DecidedAt)
+			}
+		}
 	case core.TroubleNotSetUp:
 		if m.Kind == core.AccessSSH && m.HostKey != core.HostKeyApproved {
 			page.hostKey(m, p.Roles.Has(core.RoleAdmin))

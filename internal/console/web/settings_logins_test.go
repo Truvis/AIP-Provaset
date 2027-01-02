@@ -434,6 +434,16 @@ func TestDecidedHostKey(t *testing.T) {
 		t.Errorf("an operator gets the refused key with %d", a.Status)
 	}
 
+	// With a login it is the same sentence once, with who it was.
+	standby := demo.ID("machine", "dr-standby-01")
+	kk := pendingKey(t, v, standby)
+	v.post(keys+"/"+standby+"/decide", url.Values{"do": {"refuse"}, "shown": {kk.ID + "/" + kk.Fingerprint}}).has(t, 200, "The host key is refused")
+	a = v.get(refused+standby).has(t, 200, "This host key was refused by J. Hale today, ", "Ask it for its key again")
+	if n := strings.Count(a.text(), "This host key was refused"); n != 1 {
+		t.Errorf("it says so %d times", n)
+	}
+	v.checkPage(a)
+
 	// An admin can take the refusal back, with a reason.
 	v.as("m.okafor")
 	v.get(refused+id).has(t, 200, "Look at the refused one")
