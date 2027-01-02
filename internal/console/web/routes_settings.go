@@ -44,8 +44,7 @@ func (s *Server) settingsOfConsole() []Route {
 		{Method: get, Pattern: "/settings/due-dates", Access: admin, Handler: s.dueDates},
 		{Method: post, Pattern: "/settings/due-dates", Access: admin, Handler: s.dueDatesSet},
 
-		// The mail domains that can get a report as an attachment.
-		{Method: get, Pattern: "/settings/reports", Access: admin, Handler: s.reportSettings},
+		// What an admin decides about all reports. The form stands with the brands.
 		{Method: post, Pattern: "/settings/reports", Access: admin, Handler: s.reportSettingsSave},
 
 		{Method: get, Pattern: "/settings/notifications", Access: admin, Handler: s.notificationList},

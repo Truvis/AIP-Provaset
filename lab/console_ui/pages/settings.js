@@ -43,7 +43,6 @@ module.exports = [
   { path: "/login", as: "" }, { path: "/login?ended=1&next=/machines", as: "" }, { name: "wrong", path: "/login", as: "", refused: 401, steps: signIn("wrong") }, { name: "code", path: "/login", as: "", steps: signIn() }, { name: "code-bad", path: "/login", as: "", refused: 400, steps: signIn("bad") }, { name: "recovery", path: "/login", as: "", steps: signIn("recovery") },
   { path: "/setup", size: "setup", as: "" }, { name: "first-code", path: "/setup", size: "setup", as: "", steps: first(0) }, { name: "first-picture", path: "/setup", size: "setup", as: "", steps: first(1) }, { name: "first-codes", path: "/setup", size: "setup", as: "", steps: first(2) },
   { path: "/wall", as: "", status: 401 }, { name: "wall", path: "/settings/api/screens/new", as: "m.okafor", size: "500", steps: wall(true) }, { name: "wall-no-names", path: "/settings/api/screens/new", as: "m.okafor", steps: wall(false) },
-  { path: "/settings/reports", as: "m.okafor", old: true }, { path: "/settings/reports/brands", as: "m.okafor", old: true },
 ];
 
 function wall(names) {

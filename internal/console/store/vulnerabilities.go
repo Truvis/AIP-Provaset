@@ -602,7 +602,7 @@ func (t *tx) VulnHosts(ctx context.Context, f core.FindingFilter, thing core.Fix
 	}
 	out := make([]core.VulnMachine, len(list))
 	for i, h := range list {
-		if out[i] = h.VulnMachine; limit == 0 {
+		if out[i] = h.VulnMachine; limit == 0 || limit == core.HostsOfReport && i > 0 {
 			continue
 		}
 		var fix string

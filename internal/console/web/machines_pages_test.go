@@ -328,8 +328,9 @@ func TestRowsOfServices(t *testing.T) {
 		for _, a := range tc.ports {
 			ports = append(ports, model.OpenPort{Proto: "tcp", Port: 80, Address: a})
 		}
-		if x := reachWords(tc.m, ports); x.Reach != tc.want || (x.If == "") != (tc.want == "Only this machine") {
-			t.Errorf("%s (%s) at %v: %q %q, want %q", tc.m.Target, tc.m.Internet, tc.ports, x.Reach, x.If, tc.want)
+		x := core.PortRow{On: ports, Reach: core.PortReachOf(tc.m, ports)}
+		if x.Words() != tc.want || (x.Unless() == "") != (tc.want == "Only this machine") {
+			t.Errorf("%s (%s) at %v: %q %q, want %q", tc.m.Target, tc.m.Internet, tc.ports, x.Words(), x.Unless(), tc.want)
 		}
 	}
 	var page machineServicesPage

@@ -34,6 +34,10 @@ func (c *canvas) chart(x *page.Chart, left, top, w, room float64) float64 {
 	for _, p := range x.Plots {
 		high := (room - 24*float64(len(x.Plots))) * map[bool]float64{true: 1, false: 2.2}[p.Low] / parts
 		spans := []page.Span{{Text: p.Caption, Style: page.Strong}}
+		if p.Caption == "" { // the slide has the name already
+			high, y = high+24, y-24
+			spans[0].Text = " "
+		}
 		if p.Sub != "" {
 			spans = append(spans, page.Span{Text: ", " + p.Sub, Style: page.Quiet})
 		}
@@ -47,6 +51,9 @@ func (c *canvas) chart(x *page.Chart, left, top, w, room float64) float64 {
 		kind := "line"
 		if len(p.Lines) == 0 {
 			kind = "column"
+			if p.Data.Stacked {
+				kind = "stack"
+			}
 		}
 		c.graph(p.Data, kind, false, says, left, y+20, w, high)
 		y += high + 24
@@ -218,6 +225,8 @@ func chartXML(d *page.Data, kind string, key bool, high float64) string {
 		b.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 	case "column":
 		b.WriteString(`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>`)
+	case "stack":
+		b.WriteString(`<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>`)
 	default:
 		b.WriteString(`<c:barChart><c:barDir val="bar"/><c:grouping val="stacked"/><c:varyColors val="0"/>`)
 	}
@@ -265,6 +274,8 @@ func chartXML(d *page.Data, kind string, key bool, high float64) string {
 	switch kind {
 	case "line":
 		b.WriteString(`<c:marker val="1"/><c:axId val="1001"/><c:axId val="1002"/></c:lineChart>`)
+	case "stack":
+		b.WriteString(`<c:gapWidth val="50"/><c:overlap val="100"/><c:axId val="1001"/><c:axId val="1002"/></c:barChart>`)
 	case "column":
 		b.WriteString(`<c:gapWidth val="40"/><c:axId val="1001"/><c:axId val="1002"/></c:barChart>`)
 	default:

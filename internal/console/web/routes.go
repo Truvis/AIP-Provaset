@@ -157,7 +157,7 @@ func (r Route) API() bool { return strings.HasPrefix(r.Pattern, "/api/") }
 // limited tells whether the route is a page that has to be ready within
 // Options.PageLimit. Files take as long as they take.
 func (r Route) limited() bool {
-	return r.Method == http.MethodGet && !r.API() && !strings.HasSuffix(r.Pattern, "/export") && !strings.HasSuffix(r.Pattern, "/file") && r.Pattern != "/tasks/calendar" && !strings.Contains(r.Pattern, "/files/") && r.Pattern != "/reports/draft" && r.Pattern != "/reports/data/{what}"
+	return r.Method == http.MethodGet && !r.API() && !strings.HasSuffix(r.Pattern, "/export") && !strings.HasSuffix(r.Pattern, "/file") && r.Pattern != "/tasks/calendar" && !strings.Contains(r.Pattern, "/files/") && r.Pattern != "/reports/data/{what}"
 }
 
 func (r Route) name() string { return r.Method + " " + r.Pattern }
@@ -245,7 +245,7 @@ func (s *Server) areas() []area {
 		{"vulnerabilities", slices.Concat(s.vulnerabilityRoutes(), s.moved(s.vulnerabilitiesMoved()))},
 		{"machines", slices.Concat(s.machineRoutes(), s.moved(s.machinesMoved()))},
 		{"scans", slices.Concat(s.scanRoutes(), s.moved(s.scansMoved()))},
-		{"reports", slices.Concat(s.reportRoutes(), s.customReportRoutes(), s.moved(s.reportsMoved()))},
+		{"reports", slices.Concat(s.reportRoutes(), s.moved(s.reportsMoved()))},
 		{"settings", slices.Concat(s.settingRoutes(), s.moved(s.settingsMoved()))},
 		{"wall", s.wallRoutes()},
 		{"api", s.apiRoutes()},

@@ -72,6 +72,8 @@ type composer struct {
 type paper struct {
 	width, height            float64
 	left, right, top, bottom float64
+	// running is the room of the head of every page after the first one.
+	running float64
 }
 
 func (p paper) content() float64 { return p.width - p.left - p.right }
@@ -93,14 +95,14 @@ func (c *composer) newSheet() {
 	c.sheets = append(c.sheets, c.cur)
 	c.y = c.paper.top
 	if len(c.sheets) > 1 {
-		c.y += runningHead
+		c.y += c.paper.running
 	}
 	c.bottom = c.paper.height - c.paper.bottom
 }
 
 // first is the height of a page after the running head.
 func (c *composer) whole() float64 {
-	return c.paper.height - c.paper.bottom - c.paper.top - runningHead
+	return c.paper.height - c.paper.bottom - c.paper.top - c.paper.running
 }
 
 // chainHeight is the height of the pieces from i on that must stay together.
@@ -133,7 +135,7 @@ func (c *composer) place(s section) error {
 		h := s.head
 		if continued {
 			h = s.short
-		} else {
+		} else if s.name != "" {
 			c.cur.names = append(c.cur.names, outline{s.name, c.y})
 		}
 		c.add(c.paper.left, c.y, h)

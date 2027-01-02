@@ -281,7 +281,6 @@ type flawReports struct {
 	Folded []flawLink
 	Add    string // the page that adds one
 	None   string
-	Brief  string // the form that makes a threat brief
 	Rest   string // more reports of this console
 }
 

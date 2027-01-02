@@ -372,6 +372,7 @@ func (t *deskTx) VulnHosts(ctx context.Context, q core.FindingFilter, thing core
 		for _, x := range w.scans {
 			if i := slices.IndexFunc(x.targets, func(t core.ScanTarget) bool { return t.Machine.ID == m.ID && t.State == core.TargetCompleted }); i >= 0 && h.ScanID == "" {
 				h.ScanID, h.Position = x.ID, x.targets[i].Position
+				break
 			}
 		}
 		out = append(out, h)

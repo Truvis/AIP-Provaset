@@ -1,0 +1,16 @@
+{{/* What several pages of the area Reports share. */}}
+
+{{define "rep-last"}}<span class="last{{with .Tone}} {{.}}{{end}}">{{with .Icon}}{{template "icon" (mark "" . "")}}{{end}}{{.Lead}}</span>{{end}}
+
+{{/* A report as it comes out: *previewPart. */}}
+{{define "rep-preview"}}{{if eq .File "table"}}<div class="sheets" data-file="Excel"><div class="xl">{{range .Tables}}<input class="sr" type="radio" name="tab" id="tab-{{.N}}"{{if not .N}} checked{{end}}>{{end}}{{range .Tables}}{{$t := .}}<div class="xs" tabindex="0" role="region" aria-label="{{.Name}}"><table><tr><th></th>{{range .Letters}}<th scope="col">{{.}}</th>{{end}}</tr><tr class="xh"><th scope="row">1</th>{{range .Columns}}<td>{{.}}</td>{{end}}</tr>{{range $i, $r := .Rows}}<tr><th scope="row">{{add $i 2}}</th>{{range $k, $c := $r}}<td{{if $t.Right $k}} class="num"{{end}}>{{$c}}</td>{{end}}</tr>{{end}}</table>{{with .Rest}}<p class="rest q">{{.}}</p>{{end}}</div>{{end}}<div class="xtabs">{{range .Tables}}<label for="tab-{{.N}}">{{.Name}}</label>{{end}}</div></div></div>
+{{- else if eq .File "text"}}<div class="sheets"><pre class="sheet txt" tabindex="0" role="region" aria-label="Text">{{.Text}}{{with .Rest}}
+
+{{.}}{{end}}</pre></div>
+{{- else}}<div class="sheets" tabindex="0" role="region" aria-label="Pages">{{$p := .}}{{range $i, $s := .Sheets}}<svg class="leaf" viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-label="Page {{add $i 1}}">{{range .Areas}}<path d="{{.Path}}" fill="{{.Fill}}"{{with .Stroke}} stroke="{{.}}"{{end}}{{with .Wide}} stroke-width="{{.}}"{{end}}{{with .Dash}} stroke-dasharray="{{.}}"{{end}}/>{{end}}{{range .Images}}<image x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"{{if $p.New}} data-new-logo{{else}} href="{{$p.Logo}}"{{end}}/>{{end}}{{range .Texts}}<text class="f-{{.Font}}" x="{{.X}}" y="{{.Y}}" font-size="{{.Size}}" fill="{{.Fill}}"{{if .Middle}} text-anchor="middle"{{else if .W}} textLength="{{.W}}"{{end}}>{{.Text}}</text>{{end}}</svg>{{end}}{{with .Rest}}<p class="rest q">{{.}}</p>{{end}}</div>{{end}}{{end}}
+
+{{/* A button that asks once more in its place: the address that the form goes to. */}}
+{{define "rep-delete"}}<details class="del"><summary class="btn">{{template "i-trash"}}Delete</summary><form method="post" action="{{.}}"><p>It cannot be brought back.</p><button class="btn" type="submit" name="action" value="delete">{{template "i-trash"}}Delete now</button></form></details>{{end}}
+
+{{/* A list with groups: a *machineField. */}}
+{{define "rep-select"}}<select id="{{.Name}}" name="{{.Name}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.Name}}-err"{{end}}>{{range .First}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Text}}</option>{{end}}{{range .Groups}}<optgroup label="{{.Name}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Text}}</option>{{end}}</optgroup>{{end}}</select>{{end}}

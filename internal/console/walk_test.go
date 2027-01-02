@@ -210,7 +210,7 @@ var empty = regexp.MustCompile(`(?s)<(dd|dt|td|h1|h2|h3|li|b|summary|label|optio
 
 // choices are lists of values behind a text field, which have a value and
 // nothing else, and the patterns that the script fills.
-var choices = regexp.MustCompile(`(?s)<datalist.*?</datalist>|<template.*?</template>`)
+var choices = regexp.MustCompile(`(?s)<datalist.*?</datalist>|<template.*?</template>|<div class="xs".*?</table>`)
 
 // loose are the seams of a sentence that had a value to fill in and got none.
 // Tags are gone without a trace before it looks, so that a full stop behind a

@@ -172,5 +172,5 @@ var otherPages = []NavEntry{{Text: "Stop all scans", Href: "/stop", Icon: "stop"
 var searchWords = map[string][]string{
 	"/settings/discovery": {"network", "find machines", "address"}, "/settings/logins": {"credential", "ssh", "password", "host key", "access"}, "/settings/users": {"people", "role", "account"},
 	"/settings/content": {"cve data", "feed", "update", "review", "kev"}, "/settings/due-dates": {"policy", "sla", "deadline"}, "/settings/notifications": {"mail", "webhook", "message"},
-	"/settings/reports": {"logo", "brand"}, "/settings/api": {"token", "wall", "screen"}, "/settings/appearance": {"colour", "color", "dark", "light", "theme"}, "/settings/about": {"version", "backup", "disk", "licence"},
+	"/settings/reports/brands": {"logo", "brand"}, "/settings/api": {"token", "wall", "screen"}, "/settings/appearance": {"colour", "color", "dark", "light", "theme"}, "/settings/about": {"version", "backup", "disk", "licence"},
 }

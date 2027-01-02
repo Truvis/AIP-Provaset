@@ -163,6 +163,21 @@ func (w *World) hiddenPorts(m *machine) int {
 	return len(c.Inventory.Ports)
 }
 
+// ContentsOfMachine is the same for the services that read the store.
+func (t *deskTx) ContentsOfMachine(ctx context.Context, id string) (*core.MachineContents, error) {
+	w, done := t.open(ctx)
+	defer done()
+	m := w.machineAt[id]
+	if m == nil {
+		return nil, gone("machine")
+	}
+	c := w.contentsOf(m)
+	if !c.Measured {
+		return nil, nil
+	}
+	return &c, nil
+}
+
 type inUse struct {
 	core.UnimplementedInUse
 	services

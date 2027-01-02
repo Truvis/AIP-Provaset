@@ -103,7 +103,7 @@ func (p *Page) Front() Front {
 		f.Sections = append(f.Sections, s)
 	}
 	if answer != "" {
-		f.Kick, f.Says, f.More = p.Title+". "+f.Kick, answer, more
+		f.Kick, f.Says, f.More = strings.TrimSuffix(p.Title+". "+f.Kick, ". "), answer, more
 	}
 	return f
 }

@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"net/http"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -39,96 +38,36 @@ func (machineServicesPage) Place() string { return "/machines" }
 
 // serviceRow is a program at a port, or one without.
 type serviceRow struct {
-	Port, Proto         string
-	Name, Sub, Version  string
-	Likely              bool   // the program at the port follows from the port alone
-	Older               bool   // Version is installed, and what runs is older
-	Place               string // the file, when no package brought the program
-	NoPackage           bool
-	Reach, If           string // who gets there, and on which condition
-	Icon, Class         string
-	reach               string // the value of the filter
-	User                string
-	Restart, Gone       bool
-	Waits               string // what starts it, when it does not run now
-	width, number, turn int
+	Port, Proto        string
+	Name, Sub, Version string
+	Likely             bool   // the program at the port follows from the port alone
+	Older              bool   // Version is installed, and what runs is older
+	Place              string // the file, when no package brought the program
+	NoPackage          bool
+	Reach, If          string // who gets there, and on which condition
+	Icon, Class        string
+	reach              string // the value of the filter
+	User               string
+	Restart, Gone      bool
+	Waits              string // what starts it, when it does not run now
+	turn               int
 }
 
-// reachWords say who gets to a port, by the address that it listens on. Nobody has looked at a
-// firewall, and the page says that beside it. m is the machine: a person knows whether the
-// internet reaches it, and until somebody has said so a public address counts as reached.
-func reachWords(m core.Machine, ports []model.OpenPort) serviceRow {
-	const unless = "If no firewall stops it"
-	var on []string
-	public := m.Internet == core.ReachYes
-	for _, p := range ports {
-		if !model.Loopback(p.Address) && !slices.Contains(on, p.Address) {
-			on = append(on, core.Visible(p.Address, 50))
-			public = public || m.Internet != core.ReachNo && publicAddress(p.Address)
-		}
+// reachLooks are the sign and the colour of who gets to a port. The words are in core, where the
+// report about a machine takes them too.
+func reachLooks(x core.PortReach) (icon, class string) {
+	switch x {
+	case core.PortInternet:
+		return "globe", "r-inet"
+	case core.PortNetwork, core.PortSome:
+		return "net", "r-net"
+	case core.PortSelf:
+		return "lock", "r-self"
 	}
-	reach := model.ReachOf(ports)
-	if reach == model.ReachAll {
-		host, _ := hostAndPort(m)
-		public = public || m.Internet != core.ReachNo && publicAddress(host)
-	}
-	switch {
-	case (reach == model.ReachAll || reach == model.ReachSome) && public:
-		return serviceRow{Reach: "Everybody in the internet", If: unless, Icon: "globe", Class: "r-inet", reach: "inet", width: 4}
-	case reach == model.ReachAll:
-		return serviceRow{Reach: "The whole network", If: unless, Icon: "net", Class: "r-net", reach: "net", width: 3}
-	case reach == model.ReachSome:
-		text := "Who reaches " + on[0]
-		if n := len(on); n > 2 {
-			text = "Who reaches " + on[0] + ", " + on[1] + " or " + num(n-2) + " more"
-		} else if n == 2 {
-			text += " or " + on[1]
-		}
-		return serviceRow{Reach: text, If: unless, Icon: "net", Class: "r-net", reach: "some", width: 2}
-	case reach == model.ReachLocal:
-		return serviceRow{Reach: "Only this machine", Icon: "lock", Class: "r-self", reach: "self"}
-	}
-	return serviceRow{Reach: "Not known", Icon: "info", Class: "r-self", reach: "unknown", width: 1}
-}
-
-// shared are addresses that a provider gives to many, which the internet does not reach.
-var shared = netip.MustParsePrefix("100.64.0.0/10")
-
-func publicAddress(address string) bool {
-	a, err := netip.ParseAddr(strings.Trim(address, "[]"))
-	if err != nil {
-		return false
-	}
-	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !shared.Contains(a)
+	return "info", "r-self"
 }
 
 var reachFilter = [][2]string{{"inet", "Everybody in the internet"}, {"net", "The whole network"}, {"some", "Some addresses of this machine"}, {"self", "Only this machine"}, {"unknown", "Not known"}}
-
-// usualAt are the programs that every system starts at a port. A port without a program that this
-// account may see most likely has the one of them that runs.
-var usualAt = map[string][]string{
-	"tcp 22": {"sshd"}, "tcp 25": {"master", "exim4", "exim"}, "tcp 53": {"named", "unbound", "dnsmasq", "pdns_server"}, "udp 53": {"named", "unbound", "dnsmasq", "pdns_server"}, "tcp 80": {"nginx", "apache2", "httpd", "lighttpd", "haproxy"},
-	"tcp 443": {"nginx", "apache2", "httpd", "lighttpd", "haproxy"}, "tcp 111": {"rpcbind"}, "udp 111": {"rpcbind"}, "udp 123": {"chronyd", "ntpd"}, "udp 161": {"snmpd"}, "tcp 389": {"slapd"}, "tcp 445": {"smbd"}, "tcp 139": {"smbd"}, "tcp 631": {"cupsd"},
-	"tcp 2049": {"nfsd"}, "tcp 3306": {"mariadbd", "mysqld"}, "udp 5353": {"avahi-daemon"}, "tcp 5432": {"postgres"}, "tcp 6379": {"redis-server", "valkey-server"}, "tcp 11211": {"memcached"}, "tcp 27017": {"mongod"},
-}
-
-// likelyAt is the place of the one program that a port most likely has, -1 without one.
-func likelyAt(inv *model.Inventory, proto string, port int) int {
-	usual, at := usualAt[proto+" "+itoa(port)], -1
-	for i, p := range inv.Programs {
-		if !p.PortsHidden || p.Processes == 0 || !slices.Contains(usual, p.Name) {
-			continue
-		}
-		if at >= 0 && inv.Programs[at].Name != p.Name {
-			return -1 // two of them run
-		}
-		if at < 0 || p.Account == "root" { // the one that has opened it
-			at = i
-		}
-	}
-	return at
-}
 
 // rowOfProgram is what a program says about itself.
 func rowOfProgram(p model.RunningProgram) serviceRow {
@@ -166,52 +105,25 @@ type services struct {
 	Hidden bool
 }
 
-// servicesOf makes both lists. A program that listens on two addresses of one port has one row.
+// servicesOf makes both lists.
 func servicesOf(m core.Machine, inv *model.Inventory) services {
-	out := services{Hidden: slices.ContainsFunc(inv.Programs, func(p model.RunningProgram) bool { return p.PortsHidden })}
-	shown := map[int]bool{} // programs that stand at a port
-	why := "only root sees it"
-	if m.Account() == "root" {
-		why = ""
-	}
-	add := func(p model.RunningProgram, at int) {
-		type port struct {
-			proto  string
-			number int
+	out := services{Hidden: core.PortsHidden(inv)}
+	shown := map[*model.RunningProgram]bool{} // programs that stand at a port
+	for _, p := range core.PortRows(m, inv) {
+		x := serviceRow{Name: "Not known"}
+		switch {
+		case p.Program != nil:
+			x, shown[p.Program] = rowOfProgram(*p.Program), true
+			x.Likely = p.Likely
+		case p.NoProgram:
+			x = serviceRow{Name: "No program of this machine", User: "None"}
+		case m.Account() != "root":
+			x.Sub = "only root sees it"
 		}
-		var order []port
-		on := map[port][]model.OpenPort{}
-		for _, o := range p.Ports {
-			k := port{o.Proto, o.Port}
-			if on[k] == nil {
-				order = append(order, k)
-			}
-			on[k] = append(on[k], o)
-		}
-		for _, k := range order {
-			x, reach := rowOfProgram(p), reachWords(m, on[k])
-			if at < 0 {
-				x = serviceRow{Name: "Not known", Sub: why}
-				if i := likelyAt(inv, k.proto, k.number); i >= 0 {
-					x, shown[i] = rowOfProgram(inv.Programs[i]), true
-					x.Likely = true
-				} else if inv.Complete && !out.Hidden {
-					x = serviceRow{Name: "No program of this machine", User: "None"}
-				}
-			}
-			x.Port, x.Proto, x.number = itoa(k.number), core.Visible(k.proto, 8), k.number
-			x.Reach, x.If, x.Icon, x.Class, x.reach, x.width = reach.Reach, reach.If, reach.Icon, reach.Class, reach.reach, reach.width
-			out.Ports = append(out.Ports, x)
-		}
+		x.Port, x.Proto, x.Reach, x.If, x.reach = itoa(p.Port), core.Visible(p.Proto, 8), p.Words(), p.Unless(), string(p.Reach)
+		x.Icon, x.Class = reachLooks(p.Reach)
+		out.Ports = append(out.Ports, x)
 	}
-	for i, p := range inv.Programs {
-		add(p, i)
-		shown[i] = len(p.Ports) > 0
-	}
-	add(model.RunningProgram{Ports: inv.Ports}, -1)
-	slices.SortStableFunc(out.Ports, func(a, b serviceRow) int {
-		return cmp.Or(b.width-a.width, a.number-b.number, strings.Compare(a.Proto, b.Proto), strings.Compare(a.Name, b.Name))
-	})
 
 	if k := inv.Kernel; k != nil && k.Release != "" {
 		x := serviceRow{Name: "Linux kernel", Version: core.Visible(k.Release, 80), User: "root"}
@@ -224,7 +136,7 @@ func servicesOf(m core.Machine, inv *model.Inventory) services {
 		out.Others = append(out.Others, x)
 	}
 	for i, p := range inv.Programs {
-		if shown[i] {
+		if shown[&inv.Programs[i]] {
 			continue
 		}
 		x := rowOfProgram(p)

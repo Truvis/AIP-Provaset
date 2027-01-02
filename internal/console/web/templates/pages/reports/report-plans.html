@@ -1,9 +1,0 @@
-{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
-<header class="ph"><div><h1>Planned reports</h1>{{with .Lead}}<p class="sub">{{.}}</p>{{end}}</div>{{if .Plans}}<div class="acts"><a class="btn main" href="/reports/new?type=remediation&amp;when=plan">{{template "i-plus"}}Plan a report</a></div>{{end}}</header>
-{{- if .Empty}}{{template "empty" .Empty}}{{else}}
-{{- with .Note}}<p class="note">{{template "i-alert"}}<span><b>{{.Who}} did not get the report {{.Title}} on {{.At.UTC.Format "2 January"}}.</b> {{with .Error}}{{.}}. {{end}}<a href="{{.Href}}">Look at the delivery</a></span></p>{{end}}
-<section class="p"><table class="stack"><thead><tr><th scope="col">Report</th><th scope="col">When</th><th scope="col" class="nw">Next run (UTC)</th><th scope="col">Last run</th><th scope="col">Goes to</th><th scope="col"><span class="sr">State</span></th></tr></thead><tbody>
-{{range .Plans}}<tr><th scope="row" class="n"><a class="host" href="/reports/plans/{{.ID}}">{{.Name}}</a><small>{{.Type}}</small></th><td data-l="When">{{.When}}{{with .After}} <a href="{{.Href}}">{{.Text}}</a>{{end}}{{with .Zone}}<small>{{.}}</small>{{end}}</td><td data-l="Next run (UTC)" class="nw">{{if not .Enabled}}<span class="q">Off</span>{{else if .Next.IsZero}}{{template "none"}}{{else}}{{day $.Now .Next}}, {{clock .Next}}{{end}}</td><td data-l="Last run">{{with .Last}}{{if eq .Kind "attend"}}<span class="late">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{else}}{{template "none"}}{{end}}</td><td data-l="Goes to">{{.To}}</td><td data-l="State">{{if .Enabled}}{{template "mark" (mark "On" "check" "good")}}{{else}}<span class="q">Off</span>{{end}}</td></tr>
-{{end}}</tbody></table></section>
-<p class="q sm gap3">A run that was missed while the console was down is made once when it is back. A report without a period shows the state of the moment.</p>{{end}}
-{{end}}{{end}}

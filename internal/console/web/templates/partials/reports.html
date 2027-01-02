@@ -1,8 +1,0 @@
-{{/* The state of a message about a report: core.ReportDelivery. */}}
-{{define "sent-mark"}}{{if eq .State "failed"}}{{template "mark" (mark (print "Given up after " .Attempts " tries") "alert" "attend")}}{{else if .LastError}}{{template "mark" (mark "Not to everybody" "alert" "attend")}}{{else if eq .State "pending"}}{{template "mark" (mark "On its way" "clock" "off")}}{{else}}{{template "mark" (mark "Delivered" "check" "good")}}{{end}}{{end}}
-
-{{/* A problem of a part of a form that is no single field: its text. */}}
-{{define "part-error"}}{{with .}}<div class="f"><span class="err">{{template "i-alert"}}<span>{{.}}</span></span></div>{{end}}{{end}}
-
-{{/* What a report will contain: *reportPreview. */}}
-{{define "preview"}}<section class="p" id="preview" data-preview-part><header class="p-h">{{template "i-reports"}}<h2>What it will hold</h2></header>{{if .Broken}}<p>The numbers come back when the entries fit.</p>{{else}}<p class="t"><b>{{.Say}}</b></p>{{with .More}}<p>{{.}}</p>{{end}}{{with .Owners}}<p>{{.}}</p>{{end}}{{template "leaf" .Leaf}}{{if .Facts}}{{template "kv" .Facts}}{{end}}{{if .NotChecked}}<p class="note gap3">{{template "i-no-read"}}<span>{{count .NotChecked "machine was" "machines were"}} not checked. The report names them and says why.</span></p>{{end}}{{with .Draft}}<p class="gap3"><a href="{{.}}" download>Download the pages as they look now</a></p>{{end}}{{end}}</section>{{end}}
