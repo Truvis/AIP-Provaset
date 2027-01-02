@@ -464,6 +464,12 @@ func (d *discovery) beforeChroot(p *procEntry) []mountEntry {
 // sameView returns why processes may see other files at the given paths than
 // this engine does, "" when they see the same.
 func (d *discovery) sameView(procs []*procEntry, paths []string) string {
+	return d.sameViewOf(procs, paths, nil)
+}
+
+// sameViewOf is sameView for somebody who knows already where the paths lead to. A path that is
+// not in targets leads to itself, and without targets each one is looked up.
+func (d *discovery) sameViewOf(procs []*procEntry, paths []string, targets map[string]string) string {
 	if len(paths) == 0 || len(procs) == 0 {
 		return "" // nothing runs that could see something else
 	}
@@ -471,17 +477,6 @@ func (d *discovery) sameView(procs []*procEntry, paths []string) string {
 		if d.mounts = parseMounts(string(d.procFile("self", "mountinfo"))); d.mounts == nil {
 			return "the mounted file systems cannot be read"
 		}
-	}
-	// One command for all of them, where the target takes that.
-	targets := map[string]string{}
-	bulk, many := d.c.t.(interface {
-		resolveMany(ctx context.Context, paths []string) map[string]string
-	})
-	if many {
-		targets = bulk.resolveMany(d.ctx, slices.DeleteFunc(slices.Clone(paths), func(p string) bool { // one that leads nowhere costs more commands
-			known, ok := d.c.memo.stats[p]
-			return ok && isNotExist(known.err)
-		}))
 	}
 	for _, p := range procs {
 		mounts := parseMounts(string(d.procFile(strconv.Itoa(p.pid), "mountinfo")))
@@ -494,7 +489,7 @@ func (d *discovery) sameView(procs []*procEntry, paths []string) string {
 		for _, file := range paths {
 			names := []string{file}
 			real := targets[file]
-			if real == "" && !many {
+			if targets == nil {
 				real, _ = resolveVia(d.ctx, d.c.t, file)
 			}
 			if real != "" && real != file {

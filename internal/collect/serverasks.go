@@ -211,13 +211,27 @@ func (d *discovery) askFiles(reader askReader, sp *startPoint) (func(string) tol
 	if len(sp.procs) == 0 {
 		return files, ""
 	}
-	if why := d.sameView(sp.procs, traced); why != "" {
+	if why := d.sameViewOf(sp.procs, traced, d.targetsOf(traced)); why != "" {
 		return nil, why
 	}
 	if why := d.changedSince(sp, traced); why != "" {
 		return nil, why
 	}
 	return files, ""
+}
+
+// targetsOf asks with one command where some paths lead to, nil when the target does not take that.
+func (d *discovery) targetsOf(paths []string) map[string]string {
+	bulk, ok := d.c.t.(interface {
+		resolveMany(ctx context.Context, paths []string) map[string]string
+	})
+	if !ok {
+		return nil
+	}
+	return bulk.resolveMany(d.ctx, slices.DeleteFunc(slices.Clone(paths), func(p string) bool { // one that is not there costs more commands
+		known, asked := d.c.memo.stats[p]
+		return asked && isNotExist(known.err)
+	}))
 }
 
 // changedSince returns why the files may not be those that a running server has read, "" when they
