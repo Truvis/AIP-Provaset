@@ -199,6 +199,42 @@ func TestAddedDetectionsShowNoSecret(t *testing.T) {
 	}
 }
 
+// The settings of a running program come out of its files as well. ForceCommand of sshd can have
+// a password behind it, and no name gives it away: seen on a real server.
+func TestAddedDetectionsShowNoSecretOfARunningProgram(t *testing.T) {
+	det, err := model.ParseDetection(detection(t, flaw, automatically))
+	if err != nil {
+		t.Fatal(err)
+	}
+	det.Exposure = &model.Condition{Expr: `any_instance("sshd", i, i.settings["forcecommand"].exists(s, s.value == "internal-sftp"))`}
+	for text, want := range map[string]string{
+		"sshd: /usr/local/bin/report office hunter2-of-the-office":      "sshd: /usr/local/bin/report " + notShown,
+		"ssh.service: hunter2-of-the-office [match user office]":        "ssh.service: " + notShown,
+		"ssh.service: internal-sftp":                                    "ssh.service: internal-sftp",
+		"/opt/gate/sbin/sshd: yes":                                      "/opt/gate/sbin/sshd: yes",
+		"ssh.service: not set":                                          "ssh.service: not set",
+		"ssh.service: unknown":                                          "ssh.service: unknown",
+		"nginx.service: present, its words are not shown [http server]": "nginx.service: present, its words are not shown [http server]",
+		"ssh.service: not set by hunter2":                               "ssh.service: " + notShown,
+		"... and 3 more":                                                "... and 3 more",
+	} {
+		got := harmless(det, model.FactValue{Path: "instances.sshd.forcecommand", Value: []string{text}})
+		if !reflect.DeepEqual(got, []string{want}) {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	for path, want := range map[string]any{"sshd.forcecommand": "/usr/local/bin/report " + notShown, "sshd.permitrootlogin": "no", "sysctl.net.ipv4.tcp_fastopen_key": notShown, "sysctl.kernel.unprivileged_bpf_disabled": "2"} {
+		value := map[string]string{"sshd.forcecommand": "/usr/local/bin/report hunter2", "sshd.permitrootlogin": "no", "sysctl.net.ipv4.tcp_fastopen_key": "a1b2c3d4-00000000-00000000-00000000", "sysctl.kernel.unprivileged_bpf_disabled": "2"}[path]
+		if got := harmless(det, model.FactValue{Path: path, Value: value}); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+	line := []string{"sshd: process; running; starts on its own; reads /etc/ssh/sshd_config"}
+	if got := harmless(det, model.FactValue{Path: "instances.sshd", Value: line}); !reflect.DeepEqual(got, line) {
+		t.Errorf("the line about the instance itself: %q", got)
+	}
+}
+
 // unchecked is a set whose one added detection has a condition that no embedded test covers.
 func unchecked(t *testing.T, raw []byte, edit detOpt) *content.Set {
 	t.Helper()

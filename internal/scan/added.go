@@ -294,8 +294,13 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 const notShown = "(set, not shown)"
 
 var (
-	// fromFile are the facts whose values are words out of a file.
-	fromFile = regexp.MustCompile(`^(kv|ini|directives|httpd|xmlconf|php|jsonconf|yamlconf|kernel\.args)\.`)
+	// fromFile are the facts whose values are words out of a file. What sshd says about itself and
+	// the settings of a running program are such words too, and sysctl has a key among its values.
+	// ofInstance are those of a running program: "label: value [part of the file]".
+	fromFile   = regexp.MustCompile(`^(kv|ini|directives|httpd|xmlconf|php|jsonconf|yamlconf|sshd|sysctl|kernel\.args|instances\.[^.]+)\.`)
+	ofInstance = regexp.MustCompile(`^(.*?: )(.*)$`)
+	// What the engine itself says in the place of a value (internal/eval/instances.go).
+	noValue = regexp.MustCompile(`^(unknown|not set|set|present, its words are not shown)( \[.*\])?$`)
 	// Numbers with a unit, and paths below a directory that every system has.
 	plainNumber = regexp.MustCompile(`^-?[0-9]{1,10}(\.[0-9]{1,10})*([kKmMgGsShHdD%]|[kKmMgG][bB])?$`)
 	restOfList  = regexp.MustCompile(`^\.\.\. and [0-9]+ more$`)
@@ -330,10 +335,16 @@ func harmless(det *model.Detection, e model.FactValue) any {
 		if text == model.KVAmbiguous || restOfList.MatchString(text) {
 			return text
 		}
-		words := strings.Fields(text)
+		label, value := "", text
+		if m := ofInstance.FindStringSubmatch(text); m != nil && strings.HasPrefix(e.Path, model.FactInstances+".") {
+			if label, value = m[1], m[2]; noValue.MatchString(value) {
+				return text
+			}
+		}
+		words := strings.Fields(value)
 		for i, word := range words {
 			if !known(word) && !known(strings.Trim(word, "[]")) {
-				return strings.Join(append(words[:i], notShown), " ")
+				return label + strings.Join(append(words[:i], notShown), " ")
 			}
 		}
 		return text
