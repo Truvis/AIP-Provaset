@@ -137,7 +137,7 @@ jobs:
           for group in $IN_ACCEPT; do
             # The list of a maker of programs: its rows are made again from it.
             if printf '%s' "$group" | grep -Eq '^maker-[a-z0-9-]{1,32}$'; then group="rows/$group-all"; fi
-            if ! printf '%s' "$group" | grep -Eq '^(rows/[a-z0-9._-]{1,32}-[A-Za-z0-9.]{1,32}(\.jsonl\.gz)?|meta|signals\.json\.gz)$'; then
+            if ! printf '%s' "$group" | grep -Eq '^((rows|applies)/[a-z0-9._-]{1,32}-[A-Za-z0-9.]{1,32}(\.jsonl\.gz)?|meta|signals\.json\.gz)$'; then
               echo "::error::not the name of a list: rejected"; exit 1
             fi
             set -- "$@" --accept-move "$group"
