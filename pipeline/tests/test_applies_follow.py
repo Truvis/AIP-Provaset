@@ -1,0 +1,236 @@
+"""Debian has a new build of the kernel: from its lists to the line on the first page of the change report."""
+
+from __future__ import annotations
+
+import io
+import json
+import lzma
+import re
+import tarfile
+
+import pytest
+from conftest import NOW
+from feedsite import DEBIAN as TRACKER
+from feedsite import Site, few_are_enough
+from test_applies import PROOF, condition, flaws, lines, put
+from test_applies_same import CODE, GATES, TREE
+
+from provaforge.applies import carry, debian, rules, same, work, write
+from provaforge.bundles import files, manifest
+from provaforge.bundles.build import build
+from provaforge.bundles.model import FeedError
+from provaforge.util import parse_json
+
+SECURITY, MAIN = debian.SECURITY, debian.MAIN
+OLD, NEW, NEWER = "6.12.1-1", "6.12.2-1", "6.12.3-1"
+
+
+def tar(members, packing=""):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as archive:
+        for name, body in members.items():
+            member = tarfile.TarInfo(name)
+            member.size = len(body)
+            archive.addfile(member, io.BytesIO(body))
+    return lzma.compress(out.getvalue()) if packing else out.getvalue()
+
+
+def deb(members):
+    data = tar({f"./{name}": body for name, body in members.items()}, "xz")
+    parts = [(b"debian-binary", b"2.0\n"), (b"control.tar.xz", tar({}, "xz")), (b"data.tar.xz", data)]
+    return b"!<arch>\n" + b"".join(name.ljust(16) + b"0".ljust(12) + b"0".ljust(6) * 2 + b"100644".ljust(8) + str(len(body)).encode().ljust(10) + b"`\n" + body + b"\n" * (len(body) % 2) for name, body in parts)
+
+
+def source_package(tree):
+    return deb({"usr/src/linux-source-6.12.tar.xz": tar({f"linux-source-6.12/{path}": text.encode() for path, text in tree.items()}, "xz")})
+
+
+def config_package(text="CONFIG_THING=m\n"):
+    more = "".join(f"CONFIG_N{n}=y\n" for n in range(1100))
+    return deb({"usr/src/linux-config-6.12/config.amd64_none_amd64.xz": lzma.compress((text + more).encode())})
+
+
+def listing(versions, digests):
+    import hashlib
+
+    return lzma.compress("".join(
+        f"Package: linux-source-6.12\nVersion: {v}\nFilename: pool/updates/main/l/linux/linux-source-6.12_{v}_all.deb\nSize: 1\nSHA256: {hashlib.sha256(digests[v]).hexdigest()}\n\n" for v in versions).encode())
+
+
+TREES = {
+    OLD: TREE,
+    NEW: {**TREE, "net/thing.c": CODE.replace("return a;", "return a + 1;")},  # a function that has nothing to do with it
+    NEWER: {**TREE, "net/thing.c": CODE.replace("return a;", "return a + 1;").replace("return t->a;", "return t->a + 1;")},  # the flaw
+}
+PLACES = {"2099-0001": same.Place("0" * 40, {"net/thing.c": ["flawed"]}), "2099-0002": same.Place("0" * 40, {"net/user.c": ["other_user"]}), "2099-0003": same.Place("0" * 40, {"net/thing.c": ["flawed"]})}
+
+
+def offer(site, versions):
+    packages = {v: source_package(TREES[v]) for v in TREES}
+    site.put(f"{SECURITY}/dists/trixie-security/main/binary-amd64/Packages.xz", listing(versions, packages))
+    site.put(f"{MAIN}/dists/trixie-proposed-updates/main/binary-amd64/Packages.xz", listing([], packages))
+    for v in TREES:
+        site.put(f"{SECURITY}/pool/updates/main/l/linux/linux-source-6.12_{v}_all.deb", packages[v])
+        site.put(f"{SECURITY}/pool/updates/main/l/linux/linux-config-6.12_{v}_amd64.deb", config_package())
+
+
+@pytest.fixture
+def site(monkeypatch):
+    few_are_enough(monkeypatch)
+    monkeypatch.setattr(debian, "LEAST", 3)
+    monkeypatch.setattr(carry, "load", lambda: {"places": PLACES, "gates": GATES, "rules": {}})
+    tracker = {"linux": {
+        cve: {"description": "a flaw of the kernel", "releases": {"trixie": {"status": status, "repositories": {"trixie": OLD}, "urgency": "not yet assigned", **({"fixed_version": fixed} if fixed else {})}, "sid": {"status": "open", "repositories": {"sid": "7.3.1-1"}, "urgency": "not yet assigned"}}}
+        for cve, status, fixed in (("CVE-2099-0001", "open", ""), ("CVE-2099-0002", "open", ""), ("CVE-2099-0003", "resolved", NEW), ("CVE-2099-0004", "open", ""), ("CVE-2099-0009", "open", ""))}}
+    site = Site({TRACKER: json.dumps(tracker).encode()})
+    offer(site, [OLD, NEW])
+    return site
+
+
+CONDITIONS = [condition("the-gate", proven=PROOF, fact={"fact": "sysctl", "key": "kernel.gate"}),
+              {"condition": "unread", "shape": "not-read-yet", "asks": "What else", "true": "So.", "false": "Not so.", "unread": "Nobody has read on", "word": "only_if", "sources": [{"url": "https://example.com/", "says": "a"}],
+               "read_by": ["reader"], "checked_by": [], "proven": None, "approved_by": None}]
+FILE = lines(CONDITIONS, [flaws(["2099-0001", "2099-0002", "2099-0003"], ["the-gate"], versions=[OLD]), flaws(["2099-0004"], ["unread"], versions=[OLD])], "2026-12-20T00:00:00Z")
+
+
+def sources_read(site, since):
+    return [str(request.url) for request in site.log[since:] if str(request.url).endswith(".deb")]
+
+
+def versions_of(found):
+    return {cve: line["versions"] for cve, line in carry.flaws_of(found, "linux").items()}
+
+
+def follow(site, tmp_path, now=FILE, before=None, **options):
+    downloads = site.downloads(tmp_path / "feeds")
+    try:
+        builds = debian.builds(downloads, "13", "6.12")
+        said = work.statements(downloads, "13")
+        return carry.follow(now, before, said, carry.Archive(downloads, builds), **carry.load(), **options), said
+    finally:
+        downloads.close()
+
+
+def test_a_new_build(site, tmp_path):
+    result, said = follow(site, tmp_path)
+    assert rules.errors(result.lines) == []
+    # 3 is repaired in the new build, so nobody asks for it there. 4 says only that nobody has read it, and that stays true.
+    assert versions_of(result.lines) == {"2099-0001": [OLD, NEW], "2099-0002": [OLD, NEW], "2099-0003": [OLD], "2099-0004": [OLD, NEW]}
+    assert result.waiting == {NEW: []} and carry.line_of(NEW, result.lines, said) == f"{NEW}: all 2 answers carried"
+    assert not list((tmp_path / "feeds").glob("*.deb")), "the sources do not stay on the disk"
+
+
+def test_the_next_one_changes_the_flaw(site, tmp_path):
+    offer(site, [OLD, NEW, NEWER])
+    result, said = follow(site, tmp_path, thorough=True)
+    assert versions_of(result.lines) == {"2099-0001": [OLD, NEW], "2099-0002": [OLD, NEW, NEWER], "2099-0003": [OLD], "2099-0004": [OLD, NEW, NEWER]}
+    assert result.waiting[NEWER] == ["2099-0001"] and carry.line_of(NEWER, result.lines, said) == f"{NEWER}: 1 of 2 answers carried, 1 waits for a reader"
+    base, shown = result.why[NEWER, "2099-0001"]
+    assert base == NEW and "flawed changed" in shown.why[0] and "+\treturn t->a + 1;" in result.difference[NEW, NEWER, "net/thing.c"]
+
+    # What was carried in one run is taken over in the next one, and no source is read again, also not for the flaw that waits.
+    before = len(site.log)
+    again, _ = follow(site, tmp_path, before=result.lines)
+    assert again.lines[1:] == result.lines[1:] and not again.carried
+    assert not sources_read(site, before)
+
+    # Somebody reads the flaw again and says something else about it. Then the old answer for it is gone.
+    other = [*FILE[:3], flaws(["2099-0001"], ["the-gate"], versions=[OLD, NEWER], checked=()), flaws(["2099-0002", "2099-0003"], ["the-gate"], versions=[OLD]), *FILE[4:]]
+    third, _ = follow(site, tmp_path, now=other, before=result.lines)
+    assert versions_of(third.lines)["2099-0001"] == [OLD, NEW, NEWER], "it is carried to the build between, and keeps what was read"
+    assert versions_of(third.lines)["2099-0002"] == [OLD, NEW, NEWER]
+
+
+def test_a_build_that_is_gone_from_the_lists(site, tmp_path):
+    offer(site, [NEW])  # the archive still has the files of the one that was read
+    result, _ = follow(site, tmp_path)
+    assert versions_of(result.lines)["2099-0001"] == [OLD, NEW]
+
+
+def test_a_source_that_is_another_one(site, tmp_path):
+    site.put(f"{SECURITY}/pool/updates/main/l/linux/linux-source-6.12_{NEW}_all.deb", source_package(TREES[NEWER]))
+    with pytest.raises(FeedError, match="sha256"):
+        follow(site, tmp_path)
+    site.put(f"{SECURITY}/dists/trixie-security/main/binary-amd64/Packages.xz", lzma.compress(b"Package: linux-source-6.12\nVersion: 6.12.2-1\nFilename: ../../etc/passwd\nSHA256: 1\n\n"))
+    with pytest.raises(FeedError, match="another form"):
+        follow(site, tmp_path)
+
+
+# --- in the run that makes the version data ------------------------------------------------------
+
+
+def bundle(site, tmp_path, name, *, content=None, now=FILE, offline=False):
+    prepared = tmp_path / f"prepared-{name}"
+    write.write([put(tmp_path / "debian-13.jsonl", now)], prepared)
+    downloads = site.downloads(tmp_path / "feeds", offline=offline)
+    try:
+        summary = build(tmp_path / name, downloads=downloads, content=content or tmp_path / "none", only=("debian",), releases={"debian": ("13",)}, meta_from=("debian",), prepared=[prepared], now=NOW, carry_on=True)
+    finally:
+        downloads.close()
+    report = (tmp_path / name / "report.md").read_text(encoding="utf-8")
+    entry = next(e for e in parse_json((tmp_path / name / "manifest.json").read_bytes())["bundles"] if e["kind"] == "applies")
+    return summary, report, [parse_json(line) for line in files.raw_of(tmp_path / name, entry).splitlines()]
+
+
+def in_use(tmp_path, name):
+    """A batch as if somebody had released it."""
+    made = parse_json((tmp_path / name / "manifest.json").read_bytes())
+    index = {"schema_version": "1.6", "content_version": 1, "generated_at": "2026-12-21T00:00:00Z", "expires_at": "2027-01-04T00:00:00Z", "min_engine_version": "0.5.0", "detections": [], "bundles": made["bundles"]}
+    (tmp_path / name / "index.json").write_text(json.dumps(index))
+    return tmp_path / name
+
+
+def page(report):
+    return report.partition("\n---\n")[0]
+
+
+def test_the_page_says_it_in_one_line(site, tmp_path, monkeypatch):
+    monkeypatch.setattr("provaforge.bundles.build.schemas.schema_errors", lambda *_: [])
+    offer(site, [OLD])
+    _, report, _ = bundle(site, tmp_path, "first")
+    assert "answers carried" not in report and f"{NEW} is out, and no answer was carried to it yet.**" in page(report), "a flaw is repaired in a build that no list has"
+
+    offer(site, [OLD, NEW])
+    content = in_use(tmp_path, "first")
+    summary, report, body = bundle(site, tmp_path, "second", content=content)
+    assert versions_of(body)["2099-0001"] == [OLD, NEW] and body[0]["feed_time"] == "2026-12-21T12:00:00Z" or body[0]["feed_time"] > FILE[0]["feed_time"]
+    assert f"- The kernel of Debian 13, {NEW}: all 2 answers carried." in page(report)
+    assert 'can be called "Protected"' not in page(report), "what was carried is nothing new"
+    made = parse_json((tmp_path / "second" / "manifest.json").read_bytes())
+    manifest.check_form(made)
+    assert not manifest.problems(made, tmp_path / "second", (content / "index.json").read_bytes(), today=NOW.date())
+
+    # One day later nothing is new: no source is read, and the file is the same to the byte.
+    before = len(site.log)
+    content = in_use(tmp_path, "second")
+    for name, offline in (("third", False), ("fourth", True)):
+        summary, report, again = bundle(site, tmp_path, name, content=content, offline=offline)
+        assert again == body and "answers carried" not in page(report) and f"{NEW}: all 2 answers carried" in report
+        assert summary["feeds"]["applies debian-13"] == "new"
+    assert not sources_read(site, before)
+
+
+def test_a_source_that_cannot_be_had_holds_up_nothing(site, tmp_path, monkeypatch):
+    monkeypatch.setattr("provaforge.bundles.build.schemas.schema_errors", lambda *_: [])
+    site.put(f"{SECURITY}/pool/updates/main/l/linux/linux-source-6.12_{NEW}_all.deb", b"!<arch>\nbroken")
+    summary, report, body = bundle(site, tmp_path, "out")
+    assert versions_of(body)["2099-0001"] == [OLD] and body[1:] == FILE[1:]
+    assert f"**The kernel of Debian 13, {NEW} is out, and no answer was carried to it yet.**" in page(report)
+    assert summary["gate"] == "passed"
+
+
+def test_one_job_for_a_build(site, tmp_path, monkeypatch):
+    offer(site, [OLD, NEW, NEWER])
+    monkeypatch.setattr(work, "Downloads", lambda place, **_: site.downloads(place))
+    path = put(tmp_path / "debian-13.jsonl", FILE)
+    first = work.job(path, tmp_path / "work")
+    assert first["build"] == NEWER and not first["carried"] and "no answer was carried" in first["what"]
+    told = work.follow(path, tmp_path / "work", NOW)
+    assert told == [f"{NEW}: all 2 answers carried", f"{NEWER}: 1 of 2 answers carried, 1 waits for a reader"]
+    job = work.job(path, tmp_path / "work")
+    assert job["flaws"] == ["CVE-2099-0001"] and job["what"] == told[1] and job["carried"]
+    assert parse_json(path.read_bytes().splitlines()[0])["feed_time"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    # A reader has read it for the new build.
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(rf'"versions":\["{OLD}","{NEW}"\],"ids":\["2099-0001"\]', f'"versions":["{OLD}","{NEW}","{NEWER}"],"ids":["2099-0001"]', text), encoding="utf-8")
+    assert work.job(path, tmp_path / "work") is None

@@ -542,7 +542,7 @@ def _builds(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directo
         if not known:
             continue
         before = carry.known_of(then, kernels.PACKAGE) if then else set()
-        where = f"The kernel of {system(entry['path'])}"
+        where = f"The kernel of {system(rows['path'])}"
         fixed = [version for status, version in statements.values() if status == FIXED and kernels.series(version) == kernels.series(known[-1])]
         latest = max(fixed, key=kernels.order, default=known[-1])
         if kernels.order(latest) > kernels.order(known[-1]):

@@ -147,8 +147,8 @@ class Result:
 class Archive:
     """The sources of some builds. A package stays on the disk only while it is needed."""
 
-    def __init__(self, downloads: Downloads, builds: dict[str, debian.Build], *, least: int = debian.LEAST, folder: Path | None = None) -> None:
-        self.downloads, self.builds, self.least, self.folder = downloads, builds, least, folder
+    def __init__(self, downloads: Downloads, builds: dict[str, debian.Build], *, folder: Path | None = None) -> None:
+        self.downloads, self.builds, self.folder = downloads, builds, folder
         self._digests: dict[str, debian.Source] = {}
         self._settings: dict[str, dict[str, str] | None] = {}
 
@@ -166,11 +166,11 @@ class Archive:
     def both(self, old: str, new: str, need: set[str]) -> tuple[debian.Source, debian.Source]:
         """Two sources with the text of every file that differs and of those in need."""
         if old not in self._digests:
-            self._digests[old] = debian.read(self._path(old), old, lambda *_: False, least=self.least)
+            self._digests[old] = debian.read(self._path(old), old, lambda *_: False)
         was = self._digests[old].digests
-        after = debian.read(self._path(new), new, lambda name, digest, _: name in need or was.get(name) != digest and not name.startswith(debian.OUTSIDE), least=self.least)
+        after = debian.read(self._path(new), new, lambda name, digest, _: name in need or was.get(name) != digest and not name.startswith(debian.OUTSIDE))
         now = after.digests
-        before = debian.read(self._path(old), old, lambda name, digest, _: name in need or now.get(name) != digest and not name.startswith(debian.OUTSIDE), least=self.least)
+        before = debian.read(self._path(old), old, lambda name, digest, _: name in need or now.get(name) != digest and not name.startswith(debian.OUTSIDE))
         before.settings, after.settings = self.settings(old), self.settings(new)
         self._digests[new] = debian.Source(new, now)
         return before, after

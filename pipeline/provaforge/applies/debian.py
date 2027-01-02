@@ -12,7 +12,6 @@ import lzma
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
 from pathlib import Path
 
 from .. import versions
@@ -77,12 +76,14 @@ def older(version: str) -> Build:
 
 
 def builds(downloads: Downloads, release: str, kernel: str) -> dict[str, Build]:
-    """Every build of a series of the kernel that the lists of a release name: updates for security, those that are proposed, and the release itself."""
+    """Every build of a series of the kernel that Debian has brought to a release: updates for security and those that are proposed.
+
+    A build that is in the release itself came through one of the two, and that list would be 10 MB more each day."""
     suite = next((name for name, number in CODENAMES.items() if number == release), None)
     if suite is None:
         raise FeedError(f"nobody here knows the name of Debian {release}")
     found: dict[str, Build] = {}
-    for base, part in ((SECURITY, f"{suite}-security"), (MAIN, f"{suite}-proposed-updates"), (MAIN, suite)):
+    for base, part in ((SECURITY, f"{suite}-security"), (MAIN, f"{suite}-proposed-updates")):
         stored = downloads.get(f"{base}/dists/{part}/main/binary-{ARCHITECTURE}/Packages.xz", MAX_LIST)
         text = lzma.decompress(downloads.path(stored).read_bytes()).decode("utf-8", "replace")
         for block in re.findall(rf"^Package: linux-source-{re.escape(kernel)}\n(?:.+\n)+", text, re.M):
@@ -118,7 +119,7 @@ def read_settings(text: str) -> dict[str, str] | None:
     return out if len(out) > 1000 else None
 
 
-def read(path: Path, version: str, keep: Callable[[str, str, bytes], bool], *, least: int = LEAST) -> Source:
+def read(path: Path, version: str, keep: Callable[[str, str, bytes], bool]) -> Source:
     """A source from its package. keep says for a file, its digest and its content whether the content is needed later."""
     source, taken_in = Source(version), set()
     code = 0
@@ -131,7 +132,7 @@ def read(path: Path, version: str, keep: Callable[[str, str, bytes], bool], *, l
                 taken_in.update(f.decode("utf-8", "replace").rpartition("/")[2] for f in re.findall(rb'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+\.c)"', body, re.M))
         if keep(name, digest, body):
             source.raw[name] = body
-    if code < least:
-        raise FeedError(f"{path.name} has {code} files with code, fewer than {least}: this is no source of the kernel")
+    if code < LEAST:
+        raise FeedError(f"{path.name} has {code} files with code, fewer than {LEAST}: this is no source of the kernel")
     source.taken_in = frozenset(taken_in)
     return source
