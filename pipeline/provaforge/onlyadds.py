@@ -251,7 +251,7 @@ def from_git(base: str) -> tuple[list[Change], dict[str, bytes | None]]:
 
     def files(ref: str) -> Callable[[str], bytes | None]:
         """Reads a file of a commit. None for what is not there, and for a link or another repository, as from GitHub."""
-        plain = {line.partition("\t")[2] for line in git("ls-tree", "-r", "-z", ref).decode().split("\0") if line.startswith("100")}
+        plain = {line.partition("\t")[2] for line in git("ls-tree", "-r", "-z", "--full-tree", ref).decode().split("\0") if line.startswith("100")}
         return lambda path: git("cat-file", "blob", f"{ref}:{path}") if path in plain else None
 
     before, after, now = files(start), files("HEAD"), files(base)

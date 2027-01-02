@@ -285,6 +285,9 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     command = [sys.executable, "-I", "-S", "-c", f"import sys; sys.path.insert(0, {str(REPO_ROOT / 'pipeline')!r}); from provaforge.onlyadds import main; sys.exit(main(['--base', 'main']))"]
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout) == (0, "onlyadds: 2 files, and all of them only add\n"), done.stderr
+    # The procedure starts it in pipeline/. Seen from there every file of content/ was missing, and every run was refused.
+    (tmp_path / "pipeline").mkdir()
+    assert subprocess.run(command, cwd=tmp_path / "pipeline", capture_output=True, text=True, check=False).returncode == 0
     # A person reads a test on main meanwhile, and the run has changed it. Git would merge both.
     git(tmp_path, "switch", "--quiet", "main")
     (tmp_path / "content/tests").mkdir()
