@@ -12,6 +12,7 @@
 GET_DATA='The container fetch'
 ACCEPT_DATA='accept          in a terminal of the container fetch'
 SIGN_AGAIN='It is signed again every day.'
+CUT_OFF='When the container is stopped, the next start goes on there.'
 PUBLISHED=${PROVASET_PUBLISHED:-/published}
 
 refuse_sudo() { :; }

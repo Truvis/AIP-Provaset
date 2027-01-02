@@ -946,6 +946,7 @@ def check_workflows() -> None:
             check(job_name == "publish" or not job.get("permissions"), f"image.yml: job {job_name} may not write")
         check(doc["jobs"].get("publish", {}).get("if") == "github.ref == 'refs/heads/main'", "image.yml: publish must be tied to main")
         check("build_images " in text and "ready_key" in text, "image.yml: must build with the functions of scripts/lib/common.sh")
+        check("publish latest tools-latest" in text and 'docker manifest inspect "$IMAGE:$VERSION"' in text, "image.yml: both images must get their tags as a pair, and a number that is published must stay what it is")
 
     # The rule for the run without a person. It has to come from the default branch, and nothing of a pull request may be started there.
     if "only-adds.yml" in docs:

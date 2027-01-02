@@ -27,6 +27,7 @@ CONTENT_DAYS=14
 GET_DATA=scripts/get-version-data.sh
 ACCEPT_DATA='scripts/get-version-data.sh --accept'
 SIGN_AGAIN='After that, run this script again.'
+CUT_OFF='You can stop it with Ctrl-C, and the next run goes on there. Start it again within a day, or it begins with Linux again.'
 
 # Answers for "ask". A script sets them from --yes and --dry-run.
 ASSUME_YES=no

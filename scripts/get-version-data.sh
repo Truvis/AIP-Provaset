@@ -207,8 +207,8 @@ if [ -n "$kinds" ] && [ "$accept" = no ]; then
     if [ -d "$data/work/rows" ] && [ ! -e "$data/part-two" ]; then
         say "First the makers are asked for what is new. This takes some minutes, and more when nobody asked for some days."
     else
-        say "First the makers are asked. This is the first time, and it takes one to two hours. You can stop it with"
-        say "Ctrl-C, and the next run goes on there. Start it again within a day, or it begins with Linux again."
+        say "First the makers are asked. This is the first time, and it takes one to two hours."
+        say "$CUT_OFF"
     fi
     gathered=0
     only=''
