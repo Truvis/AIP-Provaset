@@ -92,7 +92,7 @@ Never open the console to the internet: it holds the keys to your machines. Ever
 | A server whose programs you know, such as nginx or Redis | 1 | You can compare what runs there with what Provaset says |
 | A virtual machine with Windows 11, Server 2022 or Server 2025, with a snapshot | 1 | Windows was tried on throwaway machines only |
 
-Begin with machines that you can restart yourself: no firewall, no domain controller, no storage, nothing in a factory or a hospital. **No machine at hand?** `scripts/start-test-targets.sh ssh-vuln` starts an old one in a container ([how](docs/CONSOLE_GUIDE.md#4-the-first-machine)).
+Begin with machines that you can restart yourself: no firewall, no domain controller, no storage, nothing in a factory or a hospital. **No machine at hand?** `scripts/start-test-targets.sh ssh-vuln` starts an old one in a container ([how](docs/CONSOLE_GUIDE.md#4-the-first-machine)). On a Proxmox server one block of text builds three ([how](docs/PROXMOX_LAB.md)). **To test everything,** go through the [test plan](docs/VM_TESTING.md#4-test-plan-part-one-one-machine).
 
 Only scan machines that you own or may scan.
 
@@ -112,7 +112,7 @@ To tie the Linux key to one address, put `from="192.0.2.10",` in front of `restr
 | On | Do this |
 | --- | --- |
 | **Linux** | `sudo userdel provaset && sudo rm -r /home/provaset` |
-| **Windows** | The line with `-Undo` that the page shows. It removes the account, the key, the task, the rule of the firewall, and the SSH server when the script has installed it |
+| **Windows** | The same script with `-Undo` ([how](docs/WINDOWS_SSH.md#take-it-back)). It removes the account, the key, the task, the rule of the firewall, and the SSH server when the script has installed it |
 | **Devices** | Delete the user on the device |
 
 Then remove the machine in the console. Without that it stays in the list as "Not scanned", and its findings stay open.
