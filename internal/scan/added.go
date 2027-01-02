@@ -234,7 +234,7 @@ func (s *scanner) judgeAdded(ctx context.Context, t collect.Transport, facts *mo
 			continue
 		}
 		if f.Verdict == model.VerdictNotAffected || f.Verdict == model.VerdictNotApplicable {
-			f.Title = model.TitleUnread(f.Title)
+			f.Title = model.TitleOfUnread(f.ID, f.Title)
 			out[i].over = f
 			continue
 		}
@@ -321,7 +321,7 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 	said.Text = clipText(strings.TrimSuffix(said.Text, "."), 900)
 	said.References, f.References = f.References, nil
 	f.Notes = append(f.Notes, automaticNote(said))
-	f.Title = model.TitleUnread(f.Title)
+	f.Title = model.TitleOfUnread(f.ID, f.Title)
 	own := *f
 	said.Found = &own
 	f.Priority, f.Aliases, f.Reviewed, f.Review, f.Automatic = f.Severity.Label, nil, false, model.AutomaticReview, &said

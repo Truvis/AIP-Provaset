@@ -26,7 +26,7 @@ func (w *World) exceptionNow(x *exception) core.Exception {
 	}
 	if d := load().detections[out.DetectionID]; d != nil {
 		if out.Title, out.KEV = d.Title, d.KEV; w.automatic(d.ID) {
-			out.Title, out.KEV = model.TitleUnread(w.det(d.ID).Title), w.listed(d.ID)
+			out.Title, out.KEV = model.TitleOfUnread(d.ID, w.det(d.ID).Title), w.listed(d.ID)
 		}
 	}
 	return out

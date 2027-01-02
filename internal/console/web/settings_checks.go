@@ -109,7 +109,7 @@ func checkLooks(d core.DetectionRow) string {
 
 func newCheckRow(d core.DetectionRow) checkRow {
 	x := checkRow{Href: checkHref(d.ID), Title: title(d.Title, 200), ID: core.Visible(d.ID, 100), Looks: checkLooks(d), Attacked: d.Attacks == core.AttackUsed, Open: d.OpenFindings}
-	if x.Title == "" || x.Title == x.ID {
+	if x.Title == "" || strings.TrimPrefix(x.Title, model.UnreadTitle) == x.ID {
 		x.Title, x.ID = x.ID, core.Visible(strings.Join(d.Packages[:min(len(d.Packages), 3)], ", "), 100)
 	}
 	if d.Automatic {
@@ -425,6 +425,9 @@ func (s *Server) checkShow(w http.ResponseWriter, r *Request) error {
 	}
 	row := newCheckRow(d.Row)
 	page := &checkPage{ID: d.Row.ID, Title: strings.TrimPrefix(row.Title, model.UnreadTitle), Sub: row.ID, Severity: d.Row.Severity, Attacked: row.Attacked, Text: core.Visible(d.Summary, 1000)}
+	if d.Row.Automatic && d.Detection != nil && page.Title == page.ID { // its own words, which stand here alone
+		page.Title, page.Sub = title(d.Detection.Title, 200), page.ID
+	}
 	if d.Detection != nil && len(d.Detection.Aliases) > 0 {
 		page.Sub += ", " + core.Visible(strings.Join(d.Detection.Aliases, ", "), 200)
 	}

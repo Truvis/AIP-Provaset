@@ -207,7 +207,7 @@ func (w *World) flaw(cve string) (core.Flaw, bool) {
 	f := core.Flaw{ID: cve, Title: cve, Severity: model.Severity{Label: model.LevelUnknown}, Detections: []string{cve}, Reviewed: []string{}}
 	det := w.det(cve)
 	if det != nil && w.automatic(cve) {
-		f.Title, f.Severity.Label, f.Automatic, det = model.TitleUnread(det.Title), det.Severity.Label, cve, nil
+		f.Title, f.Severity.Label, f.Automatic, det = model.TitleOfUnread(det.ID, det.Title), det.Severity.Label, cve, nil
 	}
 	for _, id := range load().ids {
 		if d := w.det(id); det == nil && slices.Contains(d.Aliases, cve) {

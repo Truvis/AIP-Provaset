@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/frozen"
 	"provaset/internal/model"
 )
 
@@ -229,5 +230,18 @@ func TestVersionOfAnUnreadCheckInThePlan(t *testing.T) {
 	}
 	if html := string(b.download(t, r, core.FormatHTML)); !strings.Contains(html, "Named by a check that no person has reviewed") {
 		t.Error("the plan does not say who names the version")
+	}
+}
+
+// What the update closes and what the report names as still open make all flaws of the entry.
+func TestWhatOnlyAnUnreadCheckCallsRepairedStaysInTheReport(t *testing.T) {
+	const says = "1 CVE is repaired only in a later version that an automatic check names, not reviewed."
+	for _, beyond := range []int{0, 1} {
+		row := thing("OpenSSH is out of date", model.LevelHigh, core.Assignee{})
+		row.Kind, row.Beyond, row.Steps = core.VulnUpdate, beyond, []core.VulnDo{{Text: "Install the update"}}
+		w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow, Total: 1, Rows: []core.VulnRow{row}, Thing: &frozen.WorkThing{Row: row}}
+		if s := allText(t, drawnOf(t, core.ReportThing, w, nil)); strings.Contains(s, says) != (beyond > 0) {
+			t.Errorf("%d are beyond the update: %s", beyond, s)
+		}
 	}
 }

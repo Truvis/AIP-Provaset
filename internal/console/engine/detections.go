@@ -225,7 +225,7 @@ func newSearchList(a *activeSet) *searchList {
 	study := func(o *own, version *searchEntry) searchEntry {
 		e := searchEntry{id: o.det.ID, title: o.det.Title, det: o.det, automatic: a.automatic[o.det.ID], severity: o.det.Severity.Label, kev: a.saysUsed(o.det.ID), what: -1}
 		if e.automatic {
-			e.title = model.TitleUnread(e.title)
+			e.title = model.TitleOfUnread(e.id, e.title)
 			if version != nil { // the words about the flaw are those of its maker
 				e.severity = version.severity
 				if version.title != e.id {

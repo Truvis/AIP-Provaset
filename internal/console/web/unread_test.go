@@ -56,6 +56,9 @@ func TestWhatNobodyHasReadSaysSo(t *testing.T) {
 					if listed := strings.Contains(text, "Used in attacks"); listed == strings.Contains(text, "It says that attackers use the flaw") { // the list of CISA has two of them
 						t.Errorf("%s: it is not clear who says that attackers use the flaw: %.300s", path, text)
 					}
+					if (check == demo.UnreadClaimID) != strings.Contains(text, demo.UnreadClaim) {
+						t.Errorf("%s: its own title is not as the check has it: %.300s", path, text)
+					}
 					if strings.Index(text, core.AutomaticDetection) > strings.Index(text, demo.UnreadWords) {
 						t.Errorf("%s: the mark stands below the words", path)
 					}
