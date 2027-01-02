@@ -154,7 +154,7 @@ func TestWriteJSONFromCode(t *testing.T) {
 	if !strings.HasSuffix(out, "}\n") || strings.HasSuffix(out, "\n\n") {
 		t.Error("output must end with exactly one newline")
 	}
-	if !strings.Contains(out, "\n  \"schema_version\": \"1.6\"") {
+	if !strings.Contains(out, "\n  \"schema_version\": \"1.7\"") {
 		t.Errorf("output is not indented with two spaces or lacks schema_version:\n%.200s", out)
 	}
 	if !strings.Contains(out, "Synthetic fixture: <banner> & probe") {

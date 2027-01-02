@@ -770,8 +770,9 @@ type Summary struct {
 // targets. Version 1.5 added applies to findings and conditions to targets, and to_fix says
 // how many flaws apply: counts stands in the place of in_use_now. Version 1.6
 // added tried and automatic to findings, tried to targets, and tests and added to the content
-// block. A report of a lower version has none of what a higher one added and is still valid.
-const ReportSchemaVersion = "1.6"
+// block. Version 1.7 added tree_version, not_compared and settings to the kernel of an inventory,
+// the word new_build for how something is in use, and rates to automatic. A report of a lower version has none of what a higher one added and is still valid.
+const ReportSchemaVersion = "1.7"
 
 // reportSchema10 is the first version, without kinds.
 const reportSchema10 = "1.0"
