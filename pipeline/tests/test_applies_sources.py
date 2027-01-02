@@ -169,6 +169,12 @@ def test_where_a_flaw_is_and_what_leads_there(tmp_path):
     assert [s.block.name for s in case.spots["debian-12"]] == ["parse"] and [(n, b.name) for n, b in place.way] == [(1, "relp_take"), (2, "main")] and place.whole
 
 
+def test_the_same_file_under_another_directory():
+    paths = ["cpan/libnet/lib/Net/Cmd.pm", "cpan/CPAN/lib/CPAN/Cmd.pm", "engine/pkg/a.go", "cli/pkg/a.go"]
+    assert cases.elsewhere("lib/Net/Cmd.pm", paths) == "cpan/libnet/lib/Net/Cmd.pm"
+    assert cases.elsewhere("pkg/a.go", paths) is None and cases.elsewhere("lib/b.pm", paths) is None
+
+
 def test_a_place_that_is_in_no_function(tmp_path):
     lines = [f"failregex{n} = ^bad {n}$" for n in range(60)]
     tree = Archive("1-1", {"filter.conf": "\n".join(lines) + "\n"}).tree(tmp_path)
