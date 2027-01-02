@@ -62,7 +62,7 @@ const steps = {
     await p.go(at);
     ok(/^Yes$/m.test(await p.text("main #applies")) && /Read (?:today|\d+ \w+), \d\d:\d\d/.test(await p.text("main #applies")), "it stays open, with the time at which it was read", await p.text("main #applies"));
     await p.go(`/machines/${state.long}`); await p.shot("machine-off");
-    ok(/no connection|no answer|nobody answers/i.test(await p.text()) && await p.tab.locator("main .t-v tbody tr").count() > 10 && !/Nothing to fix/.test(await p.text()), "the page of the machine says it, and keeps what was found", (await p.text()).slice(0, 700));
+    ok(/did not answer/i.test(await p.text()) && /What stands here is from/.test(await p.text()) && await p.tab.locator("main .t-v tbody tr").count() > 10 && !/Nothing to fix/.test(await p.text()), "the page of the machine says it, and keeps what was found", (await p.text()).slice(0, 700));
     await p.go("/machines"); await p.view("machines-one-off");
     ok(/Not scanned|No answer|No connection/.test(await p.text(`main .ml tbody tr:has(a[href='/machines/${state.long}'])`)), "the list marks it", await p.text("main .ml"));
     await p.go("/settings/logins"); await p.shot("logins-machine-off", { full: true });
@@ -70,7 +70,7 @@ const steps = {
     await p.click("main #refused a >> nth=0"); await p.view("login-machine-off");
     ok(/nobody answers|no answer|no connection/i.test(await p.text()), "with what to look at", (await p.text()).slice(0, 700));
     await p.go("/scans"); await p.view("scans-with-failure");
-    ok(/0 of 1/.test(await p.text("main .t-s tbody tr")), "the scan has read nothing", await p.text("main .t-s tbody tr"));
+    ok(/1 of 2[\s\S]*1 not scanned/.test(await p.text("main .t-s tbody tr")), "the scan says what it has not read", await p.text("main .t-s tbody tr"));
     await p.click("main .t-s tbody a.row"); await p.view("scan-failed");
     ok(new RegExp(LONG).test(await p.text()) && !/Fixed\s*[1-9]/.test(await p.text()), "its page names the machine and no repair", (await p.text()).slice(0, 500));
     ok((await api(p, `/api/v1/findings/counts?state=open&machine=${state.long}`)).total === open, "the scan closed nothing", open);
@@ -149,7 +149,7 @@ async function password(p, state) {
   if (!p.tab.url().endsWith("/reauth") && !(p.answer.status() === 403 && await p.tab.locator("main input[type=password]").count())) return false;
   await p.view("password-again");
   await p.tab.locator("main input[type=password]").first().fill(state.passwords[p.name]);
-  await p.click("main .go .btn.main");
+  await p.click("main .df .btn.main");
   return true;
 }
 

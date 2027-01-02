@@ -64,6 +64,7 @@ type thing struct {
 	accepted, off int // findings under an exception, those of them that are false alarms
 	kinds         map[FixKind]bool
 	past          []TaskRef // the work that ended with a proof
+	hosts         int       // machines that have something of it, also those that only wait for the maker
 }
 
 // decided reports whether everything is under an exception.
@@ -361,9 +362,14 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		}
 		for i, t := range part {
 			p := places[i]
-			t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
-			t.FixedVersion, t.Versions, t.FirstSeenAt = p.FixedVersion, p.Versions, p.FirstSeen
+			t.on(p)
+			t.FixedVersion, t.Versions, t.FirstSeenAt, t.hosts = p.FixedVersion, p.Versions, p.FirstSeen, p.Machines
 			t.CVEs = AnswerCounts{}
+		}
+		if decided == 0 {
+			if err := s.needed(ctx, r, f, part); err != nil {
+				return err
+			}
 		}
 		for _, c := range counts {
 			part[c.Thing].CVEs.Add(c.Answer, c.N)
@@ -396,6 +402,37 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 			}
 		}
 		t.say(setting)
+	}
+	return nil
+}
+
+// on takes over on which machines it is.
+func (t *thing) on(p VulnPlace) {
+	t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
+}
+
+// needed counts the machines on which somebody can do something. Almost every package has flaws
+// that wait for the maker, so without this a machine that has the update would count for as long
+// as any of them is open, and nobody would see that the work goes on.
+func (s *VulnService) needed(ctx context.Context, r Reader, f FindingFilter, things []*thing) error {
+	var some []*thing
+	var fixes []Fix
+	f.Fixes = nil
+	for _, t := range things {
+		if t.waits == 0 || t.Kind == VulnWaits {
+			continue
+		}
+		some, fixes, f.Fixes = append(some, t), append(fixes, t.fix), append(f.Fixes, t.fix.doable()...)
+	}
+	if len(some) == 0 {
+		return nil
+	}
+	places, err := r.VulnPlaces(ctx, f, fixes)
+	if err != nil {
+		return err
+	}
+	for i, t := range some {
+		t.on(places[i])
 	}
 	return nil
 }
@@ -865,7 +902,8 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			if err := s.parts(ctx, r, f, t, &d); err != nil {
 				return d, err
 			}
-			d.HostsPage = min(max(flaws.Hosts, 1), max(1, (t.Machines+MaxVulnMachines-1)/MaxVulnMachines))
+			d.HostsTotal = t.hosts
+			d.HostsPage = min(max(flaws.Hosts, 1), max(1, (t.hosts+MaxVulnMachines-1)/MaxVulnMachines))
 			if d.Hosts, err = r.VulnHosts(ctx, f, t.fix, MaxVulnMachines, (d.HostsPage-1)*MaxVulnMachines); err != nil {
 				return d, err
 			}
@@ -889,7 +927,7 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			for _, h := range d.Hosts {
 				d.HostAnswers.Add(h.Applies.Answer, 1)
 			}
-			if t.Machines > len(d.Hosts) {
+			if t.hosts > len(d.Hosts) {
 				all, err := r.VulnHosts(ctx, f, t.fix, 0, 0)
 				if err != nil {
 					return d, err
@@ -986,7 +1024,7 @@ func (s *VulnService) mayWork(ctx context.Context, r Reader, p Principal, t *thi
 			return ok, err
 		}
 	}
-	ids, err := s.machinesOf(ctx, r, t)
+	ids, err := s.machinesOf(ctx, r, t, false)
 	if err != nil {
 		return false, err
 	}
@@ -994,9 +1032,14 @@ func (s *VulnService) mayWork(ctx context.Context, r Reader, p Principal, t *thi
 	return len(mine) > 0 && len(t.Care.Tasks) == 0, err
 }
 
-// machinesOf are the machines on which something of a thing is open.
-func (s *VulnService) machinesOf(ctx context.Context, r Reader, t *thing) ([]string, error) {
-	hosts, err := r.VulnHosts(ctx, FindingFilter{States: []FindingState{FindingOpen}}, t.fix, 0, 0)
+// machinesOf are the machines on which something of a thing is open, or only those on which
+// somebody can do something about it.
+func (s *VulnService) machinesOf(ctx context.Context, r Reader, t *thing, toDo bool) ([]string, error) {
+	f := FindingFilter{States: []FindingState{FindingOpen}}
+	if toDo {
+		f.Fixes = t.fix.doable()
+	}
+	hosts, err := r.VulnHosts(ctx, f, t.fix, 0, 0)
 	ids := make([]string, len(hosts))
 	for i, h := range hosts {
 		ids[i] = h.Machine.ID
@@ -1493,7 +1536,7 @@ func (s *VulnService) work(ctx context.Context, tx Tx, p Principal, t *thing, in
 	if err != nil {
 		return err
 	}
-	ids, err := s.machinesOf(ctx, tx, t)
+	ids, err := s.machinesOf(ctx, tx, t, t.Kind != VulnWaits)
 	if err != nil {
 		return err
 	}
@@ -1654,7 +1697,7 @@ func (s *VulnService) CheckAgain(ctx context.Context, p Principal, key string) (
 		if err != nil {
 			return err
 		}
-		ids, err := s.machinesOf(ctx, tx, t)
+		ids, err := s.machinesOf(ctx, tx, t, t.Kind != VulnWaits)
 		if err != nil {
 			return err
 		}

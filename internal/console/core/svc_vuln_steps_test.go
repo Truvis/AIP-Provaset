@@ -188,13 +188,24 @@ func TestWhatWaitsDoesNotHideARepair(t *testing.T) {
 	b.scanned(other, "digest-1", waits)
 	b.wait(time.Hour)
 	no(t, s.Save(bg, operator, key, core.VulnChange{Assignee: &core.AssigneeInput{UserID: operator.UserID}}))
+	// web-02 has the update already and waits for the next one. It is not counted, and not asked.
+	d, err := s.Get(bg, operator, key, core.FlawFilter{}, "")
+	no(t, err)
+	if d.Machines != 1 || d.Names[0].ID != m.ID || d.HostsTotal != 2 || len(d.Hosts) != 2 {
+		t.Errorf("%d machines need the update, of %d that have a flaw: %+v", d.Machines, d.HostsTotal, d.Names)
+	}
+	again, err := s.CheckAgain(bg, operator, key)
+	no(t, err)
+	if again.Machines != 1 {
+		t.Errorf("the check scans %d machines, want the one that needs the update", again.Machines)
+	}
 	b.wait(time.Hour)
 	b.scanned(m, "digest-1", waits)
 
 	scans := ask(b, func(r core.Reader) (core.List[core.Scan], error) {
 		return r.Scans(bg, core.ScanFilter{}, core.Page{Limit: 1})
 	})
-	d, err := s.Get(bg, operator, key, core.FlawFilter{}, scans.Items[0].ID)
+	d, err = s.Get(bg, operator, key, core.FlawFilter{}, scans.Items[0].ID)
 	no(t, err)
 	if d.Kind != core.VulnWaits || d.FixedAt.IsZero() || d.DoneTotal != 1 || d.Done[0].CVEs != 2 {
 		t.Errorf("the page: %s, fixed %s, %+v", d.Kind, d.FixedAt, d.Done)

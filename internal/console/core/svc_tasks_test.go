@@ -469,7 +469,7 @@ func TestCalendar(t *testing.T) {
 			}
 		}
 		whole := strings.ReplaceAll(text, "\r\n ", "")
-		if !strings.Contains(whole, "https://console.example/tasks/"+task.ID) || !strings.Contains(whole, `X\;Y\,Z\\`) {
+		if !strings.Contains(whole, "https://console.example/vulnerabilities/"+core.VulnKey(task.Fix)) || !strings.Contains(whole, `X\;Y\,Z\\`) {
 			t.Errorf("%s:\n%s", name, whole)
 		}
 		if name == "window" && !strings.Contains(text, "DTSTART:20261225T110000Z\r\nDTEND:20261225T130000Z\r\n") || name != "window" && !strings.Contains(text, "DTSTART;VALUE=DATE:20270108\r\n") {

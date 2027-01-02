@@ -665,7 +665,10 @@ func (p *vulnPage) scanned(now time.Time) {
 		if why := faultWords(n.Kind); why != "" {
 			res.Lead += ": " + why
 		}
-		res.Href, res.Link = "/settings/logins/refused/"+n.Machine.ID, "Repair the login"
+		res.Text = "Tried " + atTime(now, x.At)
+		if res.Href, res.Link = "/settings/logins/refused/"+n.Machine.ID, "See what to do"; n.Kind == core.ErrorLogin {
+			res.Link = "Repair the login"
+		}
 	case len(gone) > 0 && len(still) > 0:
 		res.Lead = names(gone) + plural(len(gone), " is fixed. ", " are fixed. ") + "Still " + old + " on " + names(still)
 	case len(gone) > 0 && (p.Kind == core.VulnWaits || p.Waiting > 0): // the rest is the work of the maker
@@ -695,8 +698,12 @@ func (p *vulnPage) runsOld() string {
 	return "The update is installed, the old version still runs"
 }
 
-// faultWords is why a scan did not get into a machine, in a few words.
+// faultWords is why a scan did not get into a machine, in a few words. A machine that is off gives
+// no answer, as everywhere else.
 func faultWords(k core.ErrorKind) string {
+	if k == core.ErrorUnreachable {
+		return "no answer"
+	}
 	return lowerFirst(core.ErrorKindLabel(k))
 }
 
@@ -722,6 +729,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		return
 	}
 	a := &vulnApplies{Answer: p.Answer}
+	hosts := max(p.HostsTotal, p.Machines) // also those that have the update and wait for the next one
 	total := p.CVEs.Total()
 	for i, h := range p.Hosts {
 		name := core.Visible(h.Machine.Name, 100)
@@ -752,7 +760,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 	if first.ScanID != "" {
 		a.Log = "/scans/" + first.ScanID + "/machines/" + itoa(first.Position) + "/log"
 	}
-	if p.Machines == 1 {
+	if hosts == 1 {
 		a.One, a.Hosts = &a.Hosts[0], nil
 		if a.Read = a.One.Not; a.Read == "" {
 			a.Read = "Read " + atTime(now, first.ReadAt)
@@ -760,7 +768,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 	} else if at := p.readAt(); !at.IsZero() {
 		a.Read, a.Log = "Read "+atTime(now, at), ""
 	}
-	if total > 1 && p.Machines == 1 {
+	if total > 1 && hosts == 1 {
 		a.Lead = num(p.CVEs.Get(p.Answer)) + " of " + num(total) + " CVEs"
 		if p.CVEs.Get(p.Answer) == total {
 			a.Lead = "All " + num(total) + " CVEs"
@@ -772,13 +780,13 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			a.Split = &split
 		}
 	}
-	if p.AskedFor && p.Machines > 1 {
+	if p.AskedFor && hosts > 1 {
 		a.Answer, a.Lead = first.Applies.Answer, "on "+core.Visible(first.Machine.Name, 100)
-		a.On = ". " + count(p.Machines-1, "more machine has it", "more machines have it")
-	} else if p.Machines > 1 { // each answer with its machines, so that none of them is the sum of all
+		a.On = ". " + count(hosts-1, "more machine has it", "more machines have it")
+	} else if hosts > 1 { // each answer with its machines, so that none of them is the sum of all
 		n := p.HostAnswers
-		if a.Lead = "on " + count(n.Get(p.Answer), "machine", "machines"); n.Get(p.Answer) == p.Machines {
-			a.Lead = "on all " + num(p.Machines) + " machines"
+		if a.Lead = "on " + count(n.Get(p.Answer), "machine", "machines"); n.Get(p.Answer) == hosts {
+			a.Lead = "on all " + num(hosts) + " machines"
 		}
 		for _, x := range core.Answers() {
 			if x != p.Answer && n.Get(x) > 0 {
@@ -786,16 +794,16 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			}
 		}
 	}
-	if p.Machines > core.MaxVulnMachines {
+	if hosts > core.MaxVulnMachines {
 		at := func(n int) string {
 			return address(here.path, url.Values{"machines": {itoa(n)}}) + "#applies"
 		}
 		n := max(p.HostsPage, 1)
-		a.Foot = PageOf{From: (n-1)*core.MaxVulnMachines + 1, To: (n-1)*core.MaxVulnMachines + len(p.Hosts), Total: p.Machines}
+		a.Foot = PageOf{From: (n-1)*core.MaxVulnMachines + 1, To: (n-1)*core.MaxVulnMachines + len(p.Hosts), Total: hosts}
 		if n > 1 {
 			a.Foot.Back = at(n - 1)
 		}
-		if a.Foot.To < p.Machines {
+		if a.Foot.To < hosts {
 			a.Foot.Next = at(n + 1)
 		}
 	}
