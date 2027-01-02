@@ -58,7 +58,11 @@ func (c *Content) AttackRecord(cve string) *model.AttackRecord {
 
 // AttackSources implements core.AttackContent.
 func (c *Content) AttackSources() ([]model.AttackSource, string) {
-	d, now := c.data(c.active.Load()), c.now()
+	a := c.active.Load()
+	d, now := c.data(a), c.now()
+	if a == nil { // the moments after a start, and a console that never had any
+		return d.AttackSources(now), model.AttackNoContent
+	}
 	return d.AttackSources(now), d.AttacksAt(now).Missing()
 }
 
@@ -73,13 +77,55 @@ func (a *activeSet) names(cve string) bool {
 	return known || l.through[cve] != ""
 }
 
-// Flaw implements core.AttackContent.
+// knownFlaw is what the content says about a CVE, kept for the next question.
+type knownFlaw struct {
+	flaw core.Flaw
+	ok   bool
+	used time.Time
+}
+
+// keptFlaws is how many are kept.
+const keptFlaws = 64
+
+// Flaw implements core.AttackContent. To find one CVE the text of all version data is searched,
+// half a second of work, and the page of a CVE asks four times. So the content keeps the last
+// answers for as long as it is in use.
 func (c *Content) Flaw(cve string) (core.Flaw, bool) {
-	f := core.Flaw{ID: cve, Title: cve, Severity: model.Severity{Label: model.LevelUnknown}, Detections: []string{cve}, Reviewed: []string{}}
 	a := c.active.Load()
 	if a == nil {
-		return f, false
+		return core.Flaw{ID: cve, Title: cve, Severity: model.Severity{Label: model.LevelUnknown}, Detections: []string{cve}, Reviewed: []string{}}, false
 	}
+	a.flaws.Lock()
+	x, have := a.flaws.byID[cve]
+	a.flaws.Unlock()
+	if !have {
+		x.flaw, x.ok = a.flaw(cve)
+	}
+	x.used = time.Now()
+	a.flaws.Lock()
+	defer a.flaws.Unlock()
+	if a.flaws.byID == nil {
+		a.flaws.byID = map[string]knownFlaw{}
+	}
+	if a.flaws.byID[cve] = x; len(a.flaws.byID) > keptFlaws {
+		oldest := cve
+		for id, y := range a.flaws.byID {
+			if y.used.Before(a.flaws.byID[oldest].used) {
+				oldest = id
+			}
+		}
+		delete(a.flaws.byID, oldest)
+	}
+	// Whoever adds to a list gets one of its own.
+	f := x.flaw
+	f.Detections, f.Reviewed, f.References, f.Statements = slices.Clip(f.Detections), slices.Clip(f.Reviewed), slices.Clip(f.References), slices.Clip(f.Statements)
+	f.Covered, f.Partly, f.Programs = slices.Clip(f.Covered), slices.Clip(f.Partly), slices.Clip(f.Programs)
+	return f, x.ok
+}
+
+// flaw asks the content for a CVE.
+func (a *activeSet) flaw(cve string) (core.Flaw, bool) {
+	f := core.Flaw{ID: cve, Title: cve, Severity: model.Severity{Label: model.LevelUnknown}, Detections: []string{cve}, Reviewed: []string{}}
 	l := a.list()
 	i, known := l.byID[cve]
 	if by := l.through[cve]; by != "" {
@@ -394,8 +440,8 @@ func (c *Content) tellAttacks(ctx context.Context, tx core.Tx, changes []core.At
 		one, many string
 		path      string
 	}{
-		{used, core.NoticeNewKEV, "Attackers use a flaw that you have", "Attackers use %d flaws that you have", "/findings?state=open&attacks=exploited"},
-		{ransom, core.NoticeRansomware, "Ransomware uses a flaw that you have", "Ransomware uses %d flaws that you have", "/findings?state=open&ransomware=true"},
+		{used, core.NoticeNewKEV, "Attackers use a flaw that you have", "Attackers use %d flaws that you have", "/vulnerabilities?more=attacked"},
+		{ransom, core.NoticeRansomware, "Ransomware uses a flaw that you have", "Ransomware uses %d flaws that you have", "/vulnerabilities?more=attacked"},
 	} {
 		if len(x.ids) == 0 {
 			continue

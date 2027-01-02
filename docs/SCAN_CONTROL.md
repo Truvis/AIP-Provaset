@@ -57,6 +57,7 @@ Marks: **[M]** measured for this file, **[E]** measured earlier in this reposito
 | Checks as rows, sketch | 500,000: 20 MB on disk, 56 MB memory, 0.2 s for a server with 512 packages | E |
 | Database, 5,000 devices | About 23 GB as stored today. 47 MB in a sketch that stores findings by installed build, without history | X, E |
 | One scan over SSH, Debian 12, 14 checks with a condition | 1 login, 55 commands, 0.27 s on the device, 0.05 MB received, 0.2 MB sent | E |
+| One scan over SSH today, Debian 12 with six servers, 368 flaws (2027-01-02) | 1 login, 156 commands, 1.0 s on the device, 0.64 MB received. With 800 processes more 378 commands, 3.4 s and 8.6 MB, which is above `careful` in 5.1 (LIMITS 7.4d) | M |
 | The same with 304 and 1,005 processes | 370 commands and 1.9 s. About 1,070 and 5.1 s. **Repaired (10.7):** 14 commands in the place of 300 | E, X, M |
 | Connection cut, or device silent, in the middle | Exit code 0, no error, "checked". A silent device holds its place for 12.5 minutes. **Repaired (10.1):** an error, and 35 s | E, M |
 | Newer OpenSSH (9.9) after 21 host key fetches in a row | Refuses us for at least 16 s, also with the right key | E |
@@ -88,7 +89,7 @@ S1 to S10 keep their numbers from the first version of this file. Corrected ones
 | S1 | A check costs only where it applies | An index by software name decides first. Keys are the names on the device, programs found on it, the kernel, the bucket `always`, **and all earlier findings** (corrected). The release is no part of it, because a build can come from another one. 50 checks that were not chosen are evaluated in full in each scan, at random |
 | S2 | Data before code | A check is a row: shape, parameters, keys (7.2). A shape is one expression that is compiled once, and **a parameter is never a part of an expression**. Logic, texts, proof and version rows are separate files. Where the tests run: question 1 of section 0 |
 | S3 | Ask once | A fact is read once in a scan. The number of commands follows the closed list of programs and settings, **not the number of checks and not the number of processes** (corrected: today it grows with the processes, and the access check asks for everything) |
-| S4 | Budget for each device | Processor time, commands, bytes, elapsed time, connections (5.1). When one is used up the scan ends. **What was read as a whole counts, first of all the package list. The rest is "not known"** (corrected: today everything is thrown away) |
+| S4 | Budget for each device | Processor time, commands, bytes, elapsed time, connections (5.1). When one is used up the scan ends. **What was read as a whole counts, first of all the package list. The rest is "not known"**. Built for the elapsed time: nothing new is read in its last fifth, and what was read counts. The other budgets are not built |
 | S5 | Spread | Devices that share a host, a cluster, storage, a site or a directory server have a limit as a group. Starts are spread over the window. No order by name (corrected: that is the order today) |
 | S6 | Fallbacks are a written ladder | Section 6. A step down only when a way **does not exist**. Never because a device is busy or silent, never after a refused login or a changed identity |
 | S7 | One list of situations | `docs/situations.yaml`. Its id stands in the log, on the page and in the test |
@@ -283,7 +284,7 @@ Every one can be read by everybody ("Rules here", 4.2) and changed by the role o
 
 The places and the order are those of 4.1 and 4.2, without the places that do not exist yet. Of two values at one place "off" counts. A tag on which `tests.touch` hangs is a protected one (4.9): an admin sets it and takes it away, with the password. A rule that checks less or risks more needs a reason, and one with an end goes back by itself. On the command line the rules are one file (`examples/rules.yaml`), in the console `GET` and `POST /api/v1/test-rules`, and every change stands in the audit log. **Settings, Detection content, Real tests** lists them all, and an admin switches `tests.touch` on and off there for a tag or a network. The other changes have no page yet. Machine controls, printers and addresses of `lists-only` get neither, whatever a rule says.
 
-Limits beside those of section 5: 24 tests, 60 seconds and 30 commands for a machine, 5 connections to one address in 10 minutes over all scans, one connection for a step, 64 KB for an answer, 10 seconds for a step, 2 seconds of rest between two connections. The connections count in the same book as `connections_without_login`.
+Limits beside those of section 5: 24 tests, 60 seconds and 30 commands for a machine, 5 connections to one port and 10 to one address in 10 minutes over all scans, one connection for a step, 64 KB for an answer, 10 seconds for a step, 2 seconds of rest between two connections. The connections count in the same book as `connections_without_login`.
 
 ### 4.9 Finding devices, and tags
 
@@ -356,7 +357,8 @@ every_level:
   connections_to_one_device: 1
   logins_in_one_scan: 1
   pause_between_connections_s: 10      # not for a person who waits in front of a page
-  connections_without_login: {number: 5, in_minutes: 10}    # one address, any port, whoever asks
+  connections_without_login: {number: 5, in_minutes: 10}    # one port of an address, whoever asks
+  connections_without_login_address: {number: 10, in_minutes: 10}    # all of its ports together: a second scan after a repair can ask the same again
   one_question_s: 15
   package_list: {without_a_byte_s: 15, in_all_minutes: 10}
   time_limits_until_the_scan_ends: 2
@@ -614,6 +616,8 @@ Package `internal/simfleet`, for tests only. Tried as a sketch (1.2).
 | 12 | Two runs with one seed are equal | tests that lie |
 
 ### 8.4 The load ledger
+
+**Built so far:** `internal/scan/cost_test.go` scans two recorded machines, an OpenSSH server with an ordinary account and an nginx server as root, and holds the number of commands, the bytes and the questions that are sent twice. The number stands in the test. The ledger with every platform is the plan:
 
 `lab/load/ledger.yaml`. One entry for each recorded device: Debian, Ubuntu, Red Hat, Alpine without `ps`, 1,000 processes, 3,510 packages, a container host, later each platform.
 

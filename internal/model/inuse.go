@@ -83,6 +83,7 @@ const (
 
 	// Nobody knows.
 	HowNotTold    UseHow = "not_told"    // the account may not look into other processes, or not at every job
+	HowNotLooked  UseHow = "not_looked"  // the scan does not look at what runs on a target of this kind
 	HowNoData     UseHow = "no_data"     // the content does not say which part it is
 	HowNoList     UseHow = "no_list"     // the machine did not tell which parts or which files it has
 	HowOtherBuild UseHow = "other_build" // the kernel that runs is another build than the one on the disk
@@ -98,7 +99,7 @@ const (
 // UseHows returns every value.
 func UseHows() []UseHow {
 	return []UseHow{HowLoaded, HowBuiltIn, HowRuns, HowOnDemand, HowStarts, HowScheduled, HowAtLogin, HowAnyAccount, HowLoadable, HowNotLoaded, HowNotRunning, HowBlocked, HowLoadingOff, HowNoPackage,
-		HowNoSetting, HowNoKernel, HowNotTold, HowNoData, HowNoList, HowOtherBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
+		HowNoSetting, HowNoKernel, HowNotTold, HowNotLooked, HowNoData, HowNoList, HowOtherBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
 }
 
 // Use is what is known about one flaw on one machine.
@@ -133,7 +134,7 @@ var useWords = map[UseHow]string{
 	HowAnyAccount: "Every account can start it with more rights", HowLoadable: "Every account can have it loaded",
 	HowNotLoaded: "Not loaded when we looked", HowNotRunning: "Not running when we looked", HowBlocked: "Modprobe is told not to load it", HowLoadingOff: "Not loaded, and this kernel loads nothing more until its next start",
 	HowNoPackage: "The package that brings it is not installed", HowNoSetting: "Not in this build of the kernel", HowNoKernel: "No part of a kernel",
-	HowNotTold: "Not known, this account may not look at everything", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk",
+	HowNotTold: "Not known, this account may not look at everything", HowNotLooked: "Not known, the scan does not read what runs there", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk",
 	HowRead: "Not known, programs read its files unseen", HowRecent: "Not known, it does not run and was used or read in the last weeks", HowNamed: "Not known, something that starts on its own names it", HowNeeded: "Not known, something in use needs it",
 	HowUnknownRun: "Not known, nobody knows what this one starts", HowAtStart: "Not known, it is used while the machine starts", HowOffline: "Not known, nothing runs on a file system",
 }

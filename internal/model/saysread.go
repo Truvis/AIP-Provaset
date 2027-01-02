@@ -291,6 +291,8 @@ type Reason struct {
 	// Means is what it means that it is not there: "LoginGraceTime is 0 for every ssh server, so
 	// the unsafe code is not reached".
 	Means string
+	// Unread is why the question is open, when something that it asks could not be known.
+	Unread string
 }
 
 // ReasonOf makes the reason from a finding and its detection.
@@ -326,6 +328,9 @@ func ReasonOf(f *Finding, det *Detection) (r Reason) {
 		}
 	}
 	r.Read, _ = SayRead(f.Evidence, det, decided)
+	if len(f.NotRead()) > 0 {
+		r.Unread = f.notReadWords(det)
+	}
 	return r
 }
 
@@ -379,9 +384,25 @@ var fileEnds = []string{"conf", "cnf", "cf", "cfg", "ini", "json", "xml", "yaml"
 // NotReadWords says why the question about a result is open. A file that was read and is not
 // enough to know, such as one that a person can overrule, is not called unread.
 func (f *Finding) NotReadWords() string {
+	if f.Reason.Unread != "" {
+		return f.Reason.Unread
+	}
+	return f.notReadWords(nil)
+}
+
+// NotSetWords says that a setting is not in its file. Nobody has to open anything then: what
+// counts depends on a default or on another place.
+func NotSetWords(path string, det *Detection) string {
+	return asWritten(settingName(path), det) + " is not set in " + FactFilePath(path) + ". What counts then is not known"
+}
+
+func (f *Finding) notReadWords(det *Detection) string {
 	missing := f.NotRead()
 	for _, path := range missing {
 		file := FactFilePath(path)
+		if i := slices.IndexFunc(f.Evidence, func(e FactValue) bool { return e.Value == false && file != "" && strings.HasPrefix(e.Path, path+".") }); i >= 0 {
+			return NotSetWords(f.Evidence[i].Path, det)
+		}
 		if file != "" && slices.ContainsFunc(f.Evidence, func(e FactValue) bool { return FactFilePath(e.Path) == file }) {
 			return file + " was read, and it does not settle this"
 		}

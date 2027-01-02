@@ -84,6 +84,9 @@ func triedAbout(now time.Time, t model.Tried) string {
 	if t.Result == model.TryNotChecked || t.At.IsZero() {
 		return who + "."
 	}
+	if t.Kept != "" { // from an earlier scan, and nobody reads it as news
+		return sentence(atTime(now, t.At)) + ". It could not be asked again: " + lowerFirst(fullStop(t.Kept, 200)) + " " + who + "."
+	}
 	return sentence(atTime(now, t.At)) + ". " + who + "."
 }
 

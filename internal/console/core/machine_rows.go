@@ -103,10 +103,12 @@ type MachinePage struct {
 const MachinePageSize = 25
 
 // worseFirst puts the machine with more to fix first, and one with something that waits for its
-// maker before one without anything. The dashboard has the same order.
+// maker before one without anything. What nobody has rated yet can be anything, so it stands
+// behind High and before Medium: flaws of a kernel wait for weeks for their rating. The dashboard
+// has the same order.
 func worseFirst(a, b MachineVulns) int {
 	x, y := a.Severities, b.Severities
-	return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info, b.Waiting-a.Waiting)
+	return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.NotRated-x.NotRated, y.Medium-x.Medium, y.Low-x.Low, y.Info-x.Info, b.Waiting-a.Waiting)
 }
 
 // maxUnreadFirst is how many machines that were not read stand in front of the list. More of

@@ -1,16 +1,17 @@
-// What a scan did on a machine, why a machine does not have a flaw, the page of
-// one flaw, the support bundle, and the time line.
+// What a scan did on a machine, one CVE on every machine, the file for support, and who did
+// what and when.
 "use strict";
 const fs = require("fs");
 const { signedIn } = require("./steps_begin.js").help;
 const { CVE, last } = require("./steps_machine.js").help;
-const { records } = require("./steps_work.js").help;
-const { NET, run, sleep } = require("./lab.js");
+const { number } = require("./steps_work.js").help;
+const { api } = require("./steps_life.js").help;
+const { NET, run } = require("./lab.js");
 
 /* The page of a machine, by its name. */
 async function machine(p, name) {
   await p.go(`/machines?q=${name}`, { look: false });
-  await p.click(`main tbody th.n a:has-text('${name}')`, { look: false });
+  await p.click(`main .ml a.row:has-text("${name}")`, { look: false });
   return last(p.tab.url());
 }
 
@@ -23,9 +24,8 @@ async function logOf(p, state, name) {
 const steps = {
   async logs({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
-    for (const group of ["kind", "detection", "cause", "machine", "none"]) { await p.go("/logs?group=" + group); await p.view("logs-by-" + group); }
-    await p.go("/logs?group=cause");
-    ok(/No connection/.test(await p.text()), "the machines that nobody answers for are a cause", (await p.text()).slice(0, 900));
+    await p.go("/settings/logs"); await p.view("logs-all");
+    ok(/kiosk-lobby-01[\s\S]{0,80}(?:No answer|No connection)/i.test(await p.text()), "the machines that nobody answers for have their reason in the list", (await p.text()).slice(0, 900));
     state.log = await logOf(p, state, "bastion-02");
     await p.go(state.log); await p.shot("log", { full: true });
     const stages = await p.tab.locator(".log h2").allInnerTexts();
@@ -51,48 +51,48 @@ const steps = {
     await v.go(state.log.replace(/\/log$/, "/bundle"), { look: false }); ok(v.answer.status() === 403, "the server says so too", v.answer.status());
   },
 
-  /* One flaw and every machine: the page of the flaw, the question on the page
-     of each machine, and the list of findings have to say the same. */
-  async "why not"({ person, state, ok }) {
+  /* One CVE and every machine: its page, the page of what to fix, and the findings behind
+     both have to say the same. */
+  async "one cve"({ person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
-    await p.go(`/cve/${CVE}`);
-    for (const d of await p.tab.locator("#answers details.ans").all()) if (!await d.evaluate((e) => e.open)) await d.locator("summary").first().click();
-    await p.shot("cve", { full: true });
-    const big = await p.tab.locator("main header").first().innerText();
-    const parts = await p.tab.locator("#answers details.ans").evaluateAll((l) => l.map((d) => d.querySelector("summary").innerText.replace(/\s+/g, " ")));
-    const list = JSON.parse((await p.file(`/cve/${CVE}/export?format=json`)).data.toString()).items, said = {}, reasons = {};
-    const mark = (text) => /^not known|statement|no data|compared|not checked|not read|did not run/i.test(text) ? "?" : /^has it|^it has it/i.test(text) ? "yes" : "no";
-    for (const x of list) { said[x.machine] = mark(x.answer); reasons[x.machine] = x.answer; }
-    ok(list.length === 18 && parts.reduce((n, t) => n + Number(/^\d+/.exec(t)), 0) === 18, "each of the 18 machines has an answer", [big, parts, reasons]);
-    await p.go("/machines?limit=200", { look: false });
-    const ids = await p.tab.locator("main tbody th.n a").evaluateAll((l) => l.map((a) => [a.textContent.trim(), a.getAttribute("href").split("?")[0]]));
-    const asked = {};
-    for (const [name, at] of new Map(ids)) {
-      await p.go(`${at}/why?cve=${CVE}`);
-      const head = await p.tab.locator("main .verdict h2").first().innerText(), good = await p.tab.locator("main .verdict.d").count() > 0;
-      asked[name] = /^Not known/i.test(head) ? "?" : /^Has it/i.test(head) ? "yes" : "no";
-      ok(good === (asked[name] === "no"), `${name}: green only for a machine that does not have it`, head);
-      if (["web-01", "web-03", "app-legacy-01", "kiosk-lobby-01", "bastion-02", "shop.example.com"].includes(name)) await p.view("why-" + name.replace(/\W+/g, "-"));
-      if (name === "web-03") await p.shot("why");
+    await p.go(`/cve/${CVE}`); await p.shot("cve", { full: true });
+    const head = await p.text("main .ch h2"), said = {}, why = {};
+    for (const show of ["has", "unknown", "clear"]) {
+      await p.go(`/cve/${CVE}?show=${show}`, { look: false });
+      for (const [name, answer, reason] of await p.tab.locator("main .t-cve tbody tr:not(.grp):not(.all-m)").evaluateAll((l) => l.map((r) => [r.querySelector("a.row").textContent.trim(), r.children[1].innerText.trim(), r.children[2].innerText.trim()]))) { said[name] = [show, answer]; why[name] = reason; }
     }
-    ok(JSON.stringify(Object.entries(said).sort()) === JSON.stringify(Object.entries(asked).sort()), "the page of the flaw and the pages of the machines say the same", [said, asked]);
-    ok(asked["web-01"] === "no" && asked["bastion-02"] === "yes" && asked["kiosk-lobby-01"] === "?" && asked["app-legacy-01"] === "?", "repaired, open, never read and not covered", asked);
-    await p.go(`/findings?detection=${CVE}&state=open&group=none`, { look: false });
-    const open = await p.tab.locator("main tbody th.n a.host, main tbody th.n .host").allInnerTexts();
-    ok(open.filter((n) => asked[n.trim()] === "no").length === 0, "no machine with a finding is said not to have it", open);
-    // A flaw that the content does not know is not known everywhere.
+    ok(Object.keys(said).length === 18, "each of the 18 machines has an answer", [head, said]);
+    ok(Object.values(why).every((t) => t.length > 3), "and each answer its reason", why);
+    const have = Object.keys(said).filter((n) => said[n][0] === "has"), unknown = Object.keys(said).filter((n) => said[n][0] === "unknown");
+    ok(head.includes(`${have.length} machines have it`) && head.includes(`${unknown.length} not known`), "the head counts the rows", [head, have, unknown]);
+    ok(said["web-01"][0] === "clear" && why["web-01"].includes(state.installed), "the one with the update does not have it, and its version says why", [said["web-01"], why["web-01"]]);
+    ok(said["bastion-02"].join() === "has,Yes" && said["web-03"].join() === "has,Only if" && /^LoginGraceTime is not 0 for every ssh server \(read: LoginGraceTime 0/.test(why["web-03"]), "one has it, and one has a setting that stands in the way", [said, why["web-03"]]);
+    ok(["kiosk-lobby-01", "app-legacy-01"].every((n) => said[n][0] === "unknown" && said[n][1] === "Not checked"), "one that was never read and one without version data are not known, and never clean", [said, why]);
+    // The findings behind it.
+    const open = (await api(p, `/api/v1/findings?state=open&detection=${CVE}&limit=200`)).items, sure = open.filter((f) => f.verdict !== "version_unknown").map((f) => f.machine.name), unsure = open.filter((f) => f.verdict === "version_unknown").map((f) => f.machine.name);
+    ok(JSON.stringify(sure.sort()) === JSON.stringify(have.sort()) && unsure.every((n) => unknown.includes(n)), "the open findings are those of the same machines", [sure, unsure, have, unknown]);
+    // What to fix names the same machines, each with the same answer.
+    await p.go(state.ssh);
+    for (const at of [null, ...await p.tab.locator("main #applies .foot a").evaluateAll((l) => l.map((a) => a.getAttribute("href")))]) {
+      if (at) await p.go(at);
+      for (const [name, text] of await p.tab.locator("main #applies .hosts > li").evaluateAll((l) => l.map((x) => { const d = x.querySelector("details"); d.open = true; const out = [x.querySelector("summary b").textContent.trim(), [...x.querySelectorAll(".of-flaw, .others li")].map((y) => y.innerText).join(" | ") + " // " + x.querySelector("summary .ans").innerText.trim()]; return out; }))) {
+        const [, answer] = said[name] || [];
+        ok(!new RegExp(`For ${CVE}`).test(text) || text.endsWith("// " + answer), `${name} has the same answer on both pages`, [text, answer]);
+      }
+    }
+    // A number that nobody knows is not known everywhere, and never "no".
     await p.go("/cve/CVE-2026-999999"); await p.view("cve-unknown");
-    ok(/not known/i.test(await p.text()) && !/0\s*not known/i.test(await p.text()), "a flaw that nobody knows is not known", (await p.text()).slice(0, 700));
-    await machine(p, "web-01");
-    await p.go(new URL(p.tab.url()).pathname + "/why?cve=CVE-2026-999999"); await p.view("why-unknown");
-    ok(/^Not known/m.test(await p.text()) && await p.tab.locator("main .verdict.d").count() === 0, "and never green", (await p.text()).slice(0, 500));
-    await p.go(new URL(p.tab.url()).pathname); await p.view("why-answers");
+    ok(/Nobody knows yet/.test(await p.text()) && !/does not have it|No machine/i.test(await p.text()), "a flaw that nobody knows is not known", (await p.text()).slice(0, 700));
+    ok(!/no lists about attacks/.test(await p.text()), "and the page does not say that the lists about attacks are missing, which are there", (await p.text()).slice(0, 400));
+    if (await p.tab.locator("main button:has-text('Do not tell me')").count()) await p.press("Do not tell me"); // from an earlier run
+    await p.press("Tell me when there is"); ok(/Do not tell me/.test(await p.text()), "and somebody can wait for it");
     // One that attackers use.
     await p.go("/cve/CVE-2023-4911"); await p.shot("cve-attacked", { full: true });
-    ok(/used in/i.test(await p.text()) && /CISA/.test(await p.text()), "what attackers do has its source", (await p.text()).slice(0, 900));
+    ok(/Used in attacks/i.test(await p.text("main .vh")) && /CISA/.test(await p.text("main .vh")), "what attackers do has its source", (await p.text()).slice(0, 900));
     ok(!/Kinsing/.test(await p.text()), "an attacker has no name before a person has read the source");
-    await p.go("/detections/" + CVE + "/runs"); await p.view("detection-runs");
-    await p.go("/detections/quality"); await p.view("quality");
+    await p.go("/vulnerabilities?more=attacked"); await p.view("vulnerabilities-attacked");
+    const n = await p.tab.locator("main .t-v tbody tr").count();
+    await p.go("/"); ok(n > 0 && number(await p.text("main .atk"), /([\d,]+)/) === n, "the dashboard has the number of this list", [n, await p.text("main .atk")]);
   },
 
   async bundle({ lab, person, state, ok }) {
@@ -110,29 +110,23 @@ const steps = {
     for (const word of ["bastion-02", `${NET}.`, "j.hale", "J. Hale", "Web team", "m.okafor", ...Object.values(state.passwords)]) ok(!all.includes(word), `the bundle does not have ${word.length > 12 ? "a password" : word}`, all.slice(Math.max(0, all.indexOf(word) - 80), all.indexOf(word) + 60));
   },
 
-  async activity({ person, state, ok, lab }) {
+  /* Who did what and when stands at each thing, and for an auditor in one list. */
+  async history({ person, state, ok }) {
     const p = await signedIn(person, state, "j.hale"), auditor = await signedIn(person, state, "e.sorensen"), viewer = await signedIn(person, state, "l.costa");
-    for (const group of ["", "machine", "person", "scan", "kind"]) { await p.go("/activity" + (group && "?group=" + group)); await p.shot("activity" + (group && "-by-" + group)); }
-    await p.go("/activity");
-    const text = await p.text();
-    ok(/15 checked, 3 not/.test(text), "the scan of all machines is one event", text.slice(0, 1500));
-    ok(/T\. Nakamura/.test(text) && /J\. Hale/.test(text), "people have their names", text.slice(0, 1500));
-    ok(!/without a display name/.test(text), "and nobody is without one");
-    await p.go("/activity?problems=true"); await p.view("activity-problems");
-    ok(!/signed in/.test(text), "an operator sees no sign-ins", /.*signed in.*/.exec(text)?.[0]);
-    await viewer.go("/activity"); await viewer.view("activity-viewer");
-    ok(!/signed in/.test(await viewer.text()), "a viewer neither");
-    await auditor.go("/activity"); await auditor.view("activity-auditor");
-    ok(/signed in/.test(await auditor.text()), "an auditor does", (await auditor.text()).slice(0, 900));
-    await auditor.go("/?view=audit"); await auditor.view("start-audit-auditor");
-    await p.go("/activity");
-    await p.tab.locator("main summary:has-text('Export')").click();
-    const file = await p.download("main .menu a:text-is('CSV')"), rows = records(fs.readFileSync(file, "utf8")) - 1;
-    ok(rows > 20, "the time line as a file", rows);
-    await machine(p, "web-01");
-    await p.click(".tabs a:has-text('Activity')"); await p.view("machine-activity");
-    ok(/\d+ findings closed/.test(await p.text()), "the machine tells of its repair", (await p.text()).slice(0, 900));
-    void lab; void sleep;
+    await p.go("/scans"); await p.view("scans-history");
+    const all = await p.text(`main .t-s tr:has(a[href='/scans/${state.scanAll}'])`);
+    ok(/15 of 18/.test(all) && /J\. Hale/.test(all), "the scan of all machines is one line, with who started it", all);
+    await p.go(`/machines/${state.web}/history`);
+    const text = await p.text("main .hist");
+    ok(/M\. Okafor/.test(text) && /T\. Nakamura/.test(text) && /Fixed: OpenSSH/.test(text), "the history of a machine has people with their names, and its repair", text.slice(0, 1500));
+    await viewer.go(`/machines/${state.web}/history`); await viewer.view("history-viewer");
+    for (const [who, name] of [[p, "an operator"], [viewer, "a viewer"]]) {
+      ok(!/signed in|login failed/i.test(await who.text("main .hist")) && !(await api(who, "/api/v1/activity?limit=200")).items.some((x) => x.kind === "sign_in"), `${name} sees no sign-ins`);
+      await who.go("/settings/audit"); ok(who.answer.status() === 403, `and ${name} does not get the audit log`, who.answer.status());
+    }
+    await auditor.go("/settings/audit?when=any"); await auditor.view("audit-auditor");
+    ok(/signed in|login/i.test(await auditor.text()) && (await api(auditor, "/api/v1/activity?kind=sign_in&limit=50")).items.length > 0, "an auditor does", (await auditor.text()).slice(0, 900));
+    await auditor.go("/"); await auditor.view("dashboard-auditor");
   },
 };
 

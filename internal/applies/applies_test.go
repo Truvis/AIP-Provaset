@@ -229,11 +229,11 @@ func TestAnOpenDoorCountsMore(t *testing.T) {
 		read   string
 		why    string
 	}{
-		{what: "a setting says shut, and a read test got in", a: "1", open: Opened{Door: "a-proven", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
+		{what: "a setting says shut, and a read test got in", a: "1", open: Opened{Door: "a-proven", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 1` was read, and a test got in: " + seen, why: "The door a-proven is open"},
 		{what: "the same with a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerNotChecked, state: model.ConditionNotRead, read: "`a-proven 1` was read, and a test that no person has read got in: " + seen},
 		{what: "the setting says the same", a: "0", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 0`"},
 		{what: "nobody could read the setting", a: "", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: seen},
-		{what: "a door that the condition names", a: "1", open: Opened{Door: "a-way-in", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
+		{what: "a door that the condition names", a: "1", open: Opened{Door: "a-way-in", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 1` was read, and a test got in: " + seen, why: "The door a-proven is open"},
 		{what: "another door", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true}, answer: model.AnswerProtected, state: model.ConditionNotThere, read: "`a-proven 1`"},
 		{what: "the flaw itself has answered", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerYes, state: model.ConditionNotThere, read: "`a-proven 1`", why: seen},
 		{what: "it has answered to a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerNotChecked, state: model.ConditionNotThere, read: "`a-proven 1`", why: "A test that no person has read got in, and what was read says no"},
@@ -250,6 +250,9 @@ func TestAnOpenDoorCountsMore(t *testing.T) {
 		i := slices.IndexFunc(read, func(x model.ConditionRead) bool { return x.ID == "a-proven" })
 		if i < 0 || read[i].State != c.state || read[i].Read != c.read {
 			t.Errorf("%s: the condition is %+v", c.what, read)
+		}
+		if value, _ := read[i].ValueRead(); c.a != "" && value != "`a-proven "+c.a+"`" { // the history compares it
+			t.Errorf("%s: the value of the setting is lost: %q", c.what, value)
 		}
 		if a := findings[1].Applies; a.Answer != model.AnswerNotInUse {
 			t.Errorf("%s: another flaw is not opened by it: %+v", c.what, a)
@@ -401,9 +404,9 @@ func TestParseRefuses(t *testing.T) {
 	}
 }
 
-// The file that comes with the pipeline is one that the scanner takes, and every reading that
-// it can ask for is one of the list.
-func TestShippedFiles(t *testing.T) {
+// shipped is the file about Debian 13 that comes with the pipeline.
+func shipped(t *testing.T) *File {
+	t.Helper()
 	raw, err := os.ReadFile("../../pipeline/provaforge/data/applies/debian-13.jsonl")
 	if err != nil {
 		t.Skip(err)
@@ -417,12 +420,57 @@ func TestShippedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return f
+}
+
+// The file that comes with the pipeline is one that the scanner takes, and every reading that
+// it can ask for is one of the list.
+func TestShippedFiles(t *testing.T) {
+	f := shipped(t)
 	if f.Len() < 1000 {
 		t.Errorf("%d flaws", f.Len())
 	}
 	for id, c := range f.Conditions {
 		if c.ApprovedBy != nil {
 			t.Errorf("%s: no person has approved a condition yet", id)
+		}
+	}
+}
+
+// Three flaws of OpenSSH need a tunnel and one more thing, which their own sentence names. With
+// the tunnel alone they were "Yes", and one command on the machine said the opposite.
+func TestBothThingsThatAFlawNeeds(t *testing.T) {
+	f := shipped(t)
+	const version = "1:10.0p1-7+deb13u4"
+	for _, c := range []struct {
+		cve, tunnel, forwarding string
+		want                    model.Answer
+		why                     string
+	}{
+		{"CVE-2026-59999", "yes", "no", model.AnswerOnlyIf, "sshd has the setting DisableForwarding yes (read: DisableForwarding no)"},
+		{"CVE-2026-59999", "yes", "yes", model.AnswerYes, ""},
+		{"CVE-2026-59999", "yes", "?", model.AnswerNotChecked, ""},
+		{"CVE-2026-59999", "no", "yes", model.AnswerProtected, ""},
+		{"CVE-2026-73283", "yes", "no", model.AnswerOnlyIf, "somebody has a key that the word restrict limits"},
+		{"CVE-2026-106586", "yes", "yes", model.AnswerOnlyIf, "somebody has a key that the word restrict limits"},
+		{"CVE-2026-106586", "?", "no", model.AnswerNotChecked, ""},
+		{"CVE-2026-106586", "no", "no", model.AnswerProtected, ""},
+	} {
+		facts := &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "13"}, Readings: map[string]model.Reading{},
+			Pkg: map[string]model.PkgFact{"openssh-server": {Version: version, Source: "openssh", SourceVersion: version, Arch: "amd64"}, "dpkg": {Version: "1", Arch: "amd64"}}}
+		for key, value := range map[string]string{"permittunnel": c.tunnel, "disableforwarding": c.forwarding} {
+			r := model.ReadValue(value, "")
+			if value == "?" {
+				r = model.NotRead("permission denied")
+			}
+			facts.Readings[Ask{Fact: FactInstances, Name: "sshd", Key: key}.Reading()] = r
+		}
+		x := finding(c.cve, &model.Use{State: model.UseNow, How: model.HowRuns, Part: "sshd"})
+		x.Package, x.InstalledVersion = "openssh-server", version
+		x.Affected = []model.AffectedPackage{{Package: "openssh-server", Source: "openssh", InstalledVersion: version}}
+		got := New(f, facts, nil).Of(&x)
+		if got.Answer != c.want || c.why != "" && got.Why != c.why {
+			t.Errorf("%s with PermitTunnel %s and DisableForwarding %s: %s, %s. Want %s, %s", c.cve, c.tunnel, c.forwarding, got.Answer, got.Why, c.want, c.why)
 		}
 	}
 }
@@ -465,5 +513,59 @@ func TestAnotherProcessorIsNotRead(t *testing.T) {
 		if got := j.architecture(model.AffectedPackage{Package: name}); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
 		}
+	}
+}
+
+// A line for modprobe stops a part that is not loaded yet, and nothing else. It was tried: with
+// the line written and sctp loaded, an ordinary account still opened the socket.
+func TestStepsForAPartOfTheKernel(t *testing.T) {
+	const line = "`install sctp /bin/false` in /etc/modprobe.d"
+	conditions := []string{condition("h-module", "kernel-module", `{"fact":"kernel_part"}`, `["loaded","built in","loads by itself"]`, `["blocked","not on this machine","not in this build"]`, "protected", `"shut_by":"`+line+`",`, provenIn)}
+	flaws := []string{flaw("2099-0021", `["h-module"]`, `["checker"]`), flaw("2099-0022", `["h-module"]`, `["checker"]`)}
+	raw := text(conditions, flaws)
+	file, err := Parse(entryOf(raw), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := func(how model.UseHow, state model.UseState, part string) *model.Use {
+		return &model.Use{State: state, How: how, Part: part}
+	}
+	for what, c := range map[string]struct {
+		first, second *model.Use
+		readings      map[string]model.Reading
+		want          []model.ShutBy
+		read          string
+	}{
+		"nothing is loaded": {use(model.HowLoadable, model.UseCanStart, "sctp"), use(model.HowLoadable, model.UseCanStart, "sctp_diag"), nil, []model.ShutBy{{Do: line, Condition: "h-module-sctp", Flaws: 2}}, "every account can have sctp loaded"},
+		"it is loaded":      {use(model.HowLoaded, model.UseNow, "sctp"), use(model.HowLoaded, model.UseNow, "sctp"), nil, []model.ShutBy{{Do: line + " with a restart", Condition: "h-module-sctp", Flaws: 2}}, "sctp is loaded"},
+		"one of two is":     {use(model.HowLoaded, model.UseNow, "sctp"), use(model.HowLoadable, model.UseCanStart, "sctp_diag"), nil, []model.ShutBy{{Do: line + " with a restart", Condition: "h-module-sctp", Flaws: 2}}, "sctp is loaded"},
+		"the line is there": {use(model.HowLoaded, model.UseNow, "sctp"), use(model.HowLoaded, model.UseNow, "sctp"), map[string]model.Reading{"kmod:sctp": {Values: []string{model.ModuleLoaded, model.ModuleBlocked}, Shown: "loaded, and modprobe holds it off after a restart"}},
+			[]model.ShutBy{{Do: "A restart of the machine, now that `install sctp /bin/false` is in /etc/modprobe.d,", Condition: "h-module-sctp", Flaws: 2}}, "sctp is loaded, and modprobe holds it off after a restart"},
+		"it is in the kernel itself": {use(model.HowBuiltIn, model.UseNow, "sctp"), use(model.HowBuiltIn, model.UseNow, "sctp"), nil, []model.ShutBy{}, "it is in the kernel itself"},
+	} {
+		facts := machine("1", "1", "1", "none")
+		for name, r := range c.readings {
+			facts.Readings[name] = r
+		}
+		findings := []model.Finding{finding("CVE-2099-0021", c.first), finding("CVE-2099-0022", c.second)}
+		read := New(file, facts, nil).Mark(findings)
+		got := ShutBy([]*model.Finding{&findings[0], &findings[1]}, read)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", what, got, c.want)
+		}
+		if findings[0].Applies.Answer != model.AnswerYes || !slices.ContainsFunc(read, func(x model.ConditionRead) bool { return x.ID == "h-module-sctp" && strings.Contains(x.Read, c.read) }) {
+			t.Errorf("%s: %+v, %+v", what, findings[0].Applies, read)
+		}
+	}
+}
+
+// Nobody looks at what runs on a machine with Windows or behind a web address. The reason must
+// not say that another account would see more.
+func TestNobodyLooksAtWhatRuns(t *testing.T) {
+	j := New(nil, &model.Facts{}, nil)
+	j.NotLooked()
+	f := finding("CVE-2099-0001", nil)
+	if a := j.Of(&f); a.Answer != model.AnswerNotChecked || a.Why != "Not known, the scan does not read what runs there" {
+		t.Errorf("%+v", a)
 	}
 }

@@ -156,13 +156,13 @@ func TestClosedAndOpenAgain(t *testing.T) {
 	}
 }
 
-// "3 findings are open. 3 more findings are exposed by version alone", and there are 3.
+// "3 findings are open. 3 more findings are known from the installed version", and there are 3.
 func TestMoreThanNothing(t *testing.T) {
 	b := newBench(t, estate{machines: 20, days: 40})
 	answer := core.ReportItem{Section: "executive.answer"}
 	doc := *b.document(t, b.make(t, custom(answer)))
 	doc.Findings = frozen.FindingNumbers{ByVerdict: doc.Findings.ByVerdict, Open: 3, ByVersion: 3}
-	if got := allText(t, buildItem(t, &doc, answer)); strings.Contains(got, "more finding") || !strings.Contains(got, "3 findings are exposed by version alone") {
+	if got := allText(t, buildItem(t, &doc, answer)); strings.Contains(got, "more finding") || !strings.Contains(got, "3 findings are known from the installed version") {
 		t.Errorf("%s", got)
 	}
 }

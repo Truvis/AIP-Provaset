@@ -259,6 +259,9 @@ type ConditionRead struct {
 	// Tried says that a real test went through it, and who has read the test. Read is then
 	// what the test says.
 	Tried TriedBy `json:"tried,omitempty"`
+	// Value is what was read about the setting itself, when a real test went through the door.
+	// The history compares it: that the door was open says nothing about what somebody changed.
+	Value string `json:"value,omitempty"`
 	// Flaws is how many findings of this machine take it.
 	Flaws int `json:"flaws"`
 }
@@ -272,12 +275,33 @@ func (c ConditionRead) Setting() bool {
 // ChangedFrom reports whether somebody has changed it between two scans. Of a setting every
 // other value counts. Of the rest only that it has come or gone: whether a part of the kernel is
 // loaded or can be loaded by an account changes from hour to hour and says nothing new. What a
-// real test says is no setting, and a test that could not run this time has changed nothing.
+// real test says is no setting, and a test that could not run this time has changed nothing. The
+// value that was read beside a test is compared like any other one.
 func (c ConditionRead) ChangedFrom(old ConditionRead) bool {
-	if c.Shape != old.Shape || !c.Setting() || !old.Setting() || c.Tried != "" || old.Tried != "" {
+	value := strings.HasSuffix(c.Shape, "-setting")
+	switch {
+	case c.Shape != old.Shape:
+		return false
+	case c.Tried != "" || old.Tried != "":
+		was, _ := old.ValueRead()
+		is, _ := c.ValueRead()
+		return value && was != "" && is != "" && was != is
+	case !c.Setting() || !old.Setting():
 		return false
 	}
-	return c.State != old.State || strings.HasSuffix(c.Shape, "-setting") && c.Read != old.Read
+	return c.State != old.State || value && c.Read != old.Read
+}
+
+// ValueRead is what was read on the machine itself, also where a real test has the word. ok is
+// false when nothing was.
+func (c ConditionRead) ValueRead() (value string, ok bool) {
+	switch {
+	case c.Tried != "":
+		return c.Value, c.Value != ""
+	case c.Setting():
+		return c.Read, c.Read != ""
+	}
+	return "", false
 }
 
 // Shapes of conditions that no line of the content has: the engine makes them itself.

@@ -204,6 +204,9 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 				break
 			}
 			gone++
+			if l.Sub = cves + " closed"; c.Left > 0 {
+				l.Sub += ", " + count(c.Left, "waits", "wait") + " for the next update"
+			}
 			if c.Gone {
 				l.Text, l.Sub = "Gone: "+c.Name, "Not on this machine any more"
 			}

@@ -593,6 +593,8 @@ func (r *reader) modules() {
 		switch {
 		case k == nil || k.Loaded == nil || k.BuiltIn == nil || k.OnDisk == nil:
 			r.set(a, model.NotRead("The list of kernel parts could not be read."))
+		case k.Loaded[name] && k.SameBuild && k.Stopped(name): // somebody has written the line, and it stops no part that is in already
+			r.set(a, model.Reading{Values: []string{model.ModuleLoaded, model.ModuleBlocked}, Shown: "loaded, and modprobe holds it off after a restart"})
 		case k.Loaded[name]:
 			r.set(a, model.ReadValue(model.ModuleLoaded, ""))
 		case k.BuiltIn[name]:

@@ -49,6 +49,9 @@ type rowDecision struct {
 	// undecided names the source packages that no row could be compared with,
 	// when nothing else keeps the answer open.
 	undecided []string
+	// about is the row of a package that what runs is still from, when the package has the
+	// fix or is gone: the work that is left belongs to the same update as before.
+	about *model.Row
 }
 
 // decideApplicability decides every package the rows name and keeps the
@@ -127,7 +130,7 @@ func decideApplicability(det *model.Detection, facts *model.Facts, opts Options)
 		return d, err
 	}
 	if list := Orphans(det, facts, opts); len(list) > 0 {
-		d.state, d.notes = model.ApplicabilityVersionUnknown, append([]string{list[0].says()}, d.notes...)
+		d.state, d.notes, d.about = model.ApplicabilityVersionUnknown, append([]string{list[0].says()}, d.notes...), rowHere(det, facts)
 	}
 	return d, nil
 }
@@ -159,7 +162,10 @@ func decideRows(det *model.Detection, facts *model.Facts, opts Options) (rowDeci
 		return rowDecision{}, err
 	}
 	d := a.result()
-	if why := a.runsOther(d, watched(det)); why != "" {
+	if why, old := a.runsOther(d, watched(det)); why != "" {
+		if old {
+			d.about = d.row
+		}
 		d.state, d.row, d.notes = model.ApplicabilityVersionUnknown, nil, append([]string{why}, d.notes...)
 	}
 	a.traceRows(opts.Trace, det.ID, d)

@@ -8,6 +8,8 @@
 #   dockerfile  Dockerfile, relative to this directory
 #   build_args  build arguments. Several fixtures can come from one Dockerfile:
 #               they share every layer up to the one that sets their state
+#   https       true when an archive of the build answers over https alone. Its base
+#               image has no certificates, so the build gets those of this computer
 #   like        name of a fixture further up that has the same packages, so that
 #               the two differ in configuration only. lab/observations and the
 #               "facts" of expected.yaml are kept for that one
@@ -247,7 +249,7 @@ shared:
 
   telnetd-on-23: &telnetd-on-23
     - name: tcp 23 is open on all addresses
-      argv: ["sh", "-c", "ss -H -lnt | awk '{ print $4 }' | grep -v '^127.0.0.11:'"]
+      argv: ["sh", "-c", "ss -H -lnt | awk '{ sub(/^[*]:/, \"0.0.0.0:\", $4); print $4 }' | grep -v '^127.0.0.11:'"]  # "*" where the computer has IPv6
       equals: "0.0.0.0:23"
 
   telnetd-off: &telnetd-off
@@ -2178,7 +2180,7 @@ fixtures:
       - *telnetd-state
       - *telnetd-on-23
       - name: the super-server
-        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' | sed 's/ -inetd_ipv6//'"]  # its start script adds that where the computer has IPv6
         equals: "/usr/sbin/xinetd -pidfile /run/xinetd.pid -stayalive -inetd_compat"
       - name: no disable line
         argv: ["sh", "-c", "grep -c disable /etc/xinetd.d/telnet || true"]
@@ -2198,7 +2200,7 @@ fixtures:
       - *telnetd-state
       - *telnetd-off
       - name: the super-server
-        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' | sed 's/ -inetd_ipv6//'"]  # its start script adds that where the computer has IPv6
         equals: "/usr/sbin/xinetd -pidfile /run/xinetd.pid -stayalive -inetd_compat"
       - name: the disable line
         argv: ["sh", "-c", "grep disable /etc/xinetd.d/telnet | tr -s ' '"]
@@ -2217,7 +2219,7 @@ fixtures:
       - *telnetd-state
       - *telnetd-on-23
       - name: the super-server
-        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' | sed 's/ -inetd_ipv6//'"]  # its start script adds that where the computer has IPv6
         equals: "/usr/sbin/xinetd -pidfile /run/xinetd.pid -stayalive -inetd_compat"
       - name: the disable line
         argv: ["sh", "-c", "grep disable /etc/xinetd.d/telnet | tr -s ' '"]
@@ -2970,6 +2972,7 @@ fixtures:
         equals: "0"
 
   - name: focal-ssh-fips
+    https: true
     dockerfile: focal-ssh-fips/Dockerfile
     family: debian
     proves: Ubuntu 20.04 with the version of the FIPS build, which the record lists as affected. It sorts above the fix
@@ -4821,7 +4824,7 @@ fixtures:
         argv: ["sh", "-c", "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' | grep '^installed php' || echo none"]
         equals: "none"
       - name: FPM listens on port 9000 (hexadecimal 2328) of all addresses, no ss in this image
-        argv: ["sh", "-c", "awk '$4 == \"0A\" { print $2 }' /proc/net/tcp"]
+        argv: ["sh", "-c", "awk '$4 == \"0A\" { print $2 }' /proc/net/tcp $(ls /proc/net/tcp6 2>/dev/null)"]  # all of IPv6 takes IPv4 too
         contains: "00000000:2328"
       - name: FPM master process, no ps in this image
         argv: ["sh", "-c", "for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline; echo; done 2>/dev/null | grep '^php-fpm: master' | sed 's/ *$//'"]
@@ -6528,6 +6531,7 @@ fixtures:
         equals: "none"
 
   - name: samba-u20-fixed-default
+    https: true
     <<: *samba-u20
     proves: the first focal build with the fix, configuration as in dc-default
     build_args: {DEBS: "fixed.debs", SAMBA_VERSION: "2:4.11.6+dfsg-0ubuntu1.5", LAB_STATE: "u20-fixed-default"}
@@ -6539,6 +6543,7 @@ fixtures:
         equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
 
   - name: samba-u20-fixed-with-no
+    https: true
     <<: *samba-u20
     proves: the fixed build with the unsafe line
     build_args: {DEBS: "fixed.debs", SAMBA_VERSION: "2:4.11.6+dfsg-0ubuntu1.5", LAB_STATE: "u20-fixed-with-no"}
@@ -7391,6 +7396,7 @@ fixtures:
         equals: "built-in 1, effective on"
 
   - name: needrestart-jammy-affected
+    https: true
     <<: *needrestart-jammy
     proves: the last affected build of Ubuntu 22.04
     like: null
@@ -7401,6 +7407,7 @@ fixtures:
         equals: "built-in 1, effective on"
 
   - name: needrestart-jammy-fixed
+    https: true
     <<: *needrestart-jammy
     proves: the first fixed build of Ubuntu 22.04
     build_args: {SNAPSHOT: "20241125T000000Z", NEEDRESTART_VERSION: "3.5-5ubuntu2.2"}

@@ -352,9 +352,9 @@ func TestTriedOnThePages(t *testing.T) {
 		{Title: "Does it answer?", Result: model.TryNotChecked, Reason: "switched off", At: now, Flaws: []string{"CVE-2099-0002"}},
 	}, "CVE-2099-0001")
 	for i, want := range []TriedRow{
-		{Class: "y", Said: "Open", Answer: "It answered.", About: "Today, 14:00. A person has read this test."},
-		{Class: "q", Said: "Open", Answer: "It answered. The machine does not say which program has port 80.", About: "Today, 14:00. Made automatically, not reviewed."},
-		{Class: "u", Said: "Shut for us", Answer: "It refused.", About: "Today, 14:00. Made automatically, not reviewed."},
+		{Class: "y", Said: "Open", Answer: "It answered.", About: "Today, 14:00 UTC. A person has read this test."},
+		{Class: "q", Said: "Open", Answer: "It answered. The machine does not say which program has port 80.", About: "Today, 14:00 UTC. Made automatically, not reviewed."},
+		{Class: "u", Said: "Shut for us", Answer: "It refused.", About: "Today, 14:00 UTC. Made automatically, not reviewed."},
 		{Class: "q", Answer: "Not checked: switched off.", About: "Made automatically, not reviewed."},
 	} {
 		if x := rows[i]; x.Class != want.Class || x.Said != want.Said || x.Answer != want.Answer || x.About != want.About {

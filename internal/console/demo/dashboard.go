@@ -512,7 +512,7 @@ func (w *World) contentStatus() core.ContentStatus {
 	s := load()
 	out := core.ContentStatus{Active: true, Revoked: []string{}, PulledAt: signed.Add(35 * time.Minute), LastAttemptAt: Now.Add(-40 * time.Minute), NextPullAt: Now.Add(20 * time.Minute),
 		Info: model.ContentInfo{ContentVersion: 42, GeneratedAt: signed, ExpiresAt: at(2027, 1, 7, 13, 30), Verified: true, Source: "https://content.fennmark.example/provaset",
-			KeyID: "provaset-2026", DetectionsLoaded: len(s.ids), DetectionsSkipped: []model.SkippedDetection{}, Bundles: w.attackData().Bundles()}}
+			KeyID: "provaset-2026", DetectionsLoaded: len(s.ids), DetectionsSkipped: []model.SkippedDetection{}, Bundles: w.attackData().Bundles(), Tests: &model.TestsInfo{Loaded: 12}}}
 	for _, d := range s.detections {
 		out.Reviewed += btoi(d.Provenance.Reviewed())
 	}

@@ -47,7 +47,7 @@ const maxCalendarNames = 20
 func writeCalendar(w io.Writer, tasks []Task, product, address string, from time.Time, minutes int, now time.Time) error {
 	c := calendar{bufio.NewWriter(w)}
 	const stamp = "20060102T150405Z"
-	link := func(t Task) string { return address + "/tasks/" + t.ID }
+	link := func(t Task) string { return address + t.Page() }
 	about := func(t Task) string {
 		names := make([]string, 0, len(t.Names))
 		for _, m := range t.Names[:min(len(t.Names), maxCalendarNames)] {
@@ -86,7 +86,7 @@ func writeCalendar(w io.Writer, tasks []Task, product, address string, from time
 				id += "-" + t.ID
 			}
 		}
-		event(id+"@"+strings.ToLower(product), "Maintenance: "+Plural(len(tasks), "update", "updates"), strings.Join(lines, "\n"), address+"/tasks", func() {
+		event(id+"@"+strings.ToLower(product), "Maintenance: "+Plural(len(tasks), "update", "updates"), strings.Join(lines, "\n"), address+"/vulnerabilities", func() {
 			c.line("DTSTART:" + from.UTC().Format(stamp))
 			c.line("DTEND:" + from.Add(time.Duration(minutes)*time.Minute).UTC().Format(stamp))
 		})

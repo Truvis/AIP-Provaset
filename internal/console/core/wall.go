@@ -294,7 +294,7 @@ func (s *WallService) Revoke(ctx context.Context, p Principal, id string) error 
 }
 
 func (s *WallService) Screen(ctx context.Context, key string, c Client) (WallScreen, error) {
-	refused := &Error{Code: CodeUnauthenticated, Message: "This screen has no key, or one that no longer works. An admin makes a new one under Settings, Wall screens."}
+	refused := &Error{Code: CodeUnauthenticated, Message: "This screen has no key, or one that no longer works. An admin makes a new one under Settings, API and screens."}
 	if !strings.HasPrefix(key, wallPrefix) || len(key) != len(wallPrefix)+base64.RawURLEncoding.EncodedLen(wallBytes) {
 		return WallScreen{}, refused
 	}

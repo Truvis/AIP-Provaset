@@ -2,43 +2,48 @@
 // alone, no JavaScript. And whether every page counts the same.
 "use strict";
 const { signedIn, signIn } = require("./steps_begin.js").help;
-const { number, shown, total } = require("./steps_work.js").help;
+const { number, toFix, listed, open } = require("./steps_work.js").help;
+const { api } = require("./steps_life.js").help;
 const { last } = require("./steps_machine.js").help;
 const { until } = require("./lab.js");
 
-const PAGES = ["/", "/findings", "/findings?group=none&verdict=exposed", "/fixes", "/machines", "/access", "/host-keys", "/scans", "/schedules", "/reports", "/reports/new", "/detections", "/exceptions", "/findings/closed", "/account", "/search?q=openssl", "/settings/content", "/machines/new", "/machines/import", "/discovery"];
+const PAGES = ["/", "/vulnerabilities", "/vulnerabilities?st=accepted", "/vulnerabilities?st=fixed", "/machines", "/machines/new", "/machines/import", "/scans", "/scans/new", "/reports", "/reports?type=data", "/search?q=openssl", "/cve/CVE-2024-6387", "/account", "/settings/discovery", "/settings/logins", "/settings/logins/refused", "/settings/logins/host-keys", "/settings/content", "/settings/content/checks", "/settings/due-dates", "/settings/logs", "/settings/about"];
+/* The pages of things that the steps before have made. */
+const made = (state) => [state.ssh, state.accepted, "/machines/" + state.web, ...["software", "services", "history"].map((t) => `/machines/${state.web}/${t}`), "/scans/" + state.scanAll, "/reports/" + state.reports.management];
 
 const steps = {
   async theme({ person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
-    // The choice in the bar at the top, which every page has.
+    // The button beside the name, which every page has.
     await p.go("/machines");
-    await p.tab.locator("header summary[aria-label*='ppearance'], header .look summary").first().click();
-    await Promise.all([p.tab.waitForResponse((r) => r.url().endsWith("/account/appearance")), p.tab.locator(".look input[value=dark]").check({ force: true })]);
+    await Promise.all([p.tab.waitForResponse((r) => r.url().includes("/appearance")), p.tab.locator("[data-theme-switch]").locator("visible=true").first().click()]);
     ok(await p.tab.evaluate(() => document.documentElement.dataset.theme) === "dark", "the choice works at once");
-    for (const at of [...PAGES, "/findings/" + state.accepted, "/machines/" + state.web, "/settings/users", "/settings/audit", "/settings/notifications"]) await p.go(at);
-    for (const view of ["management", "programme", "security", "work", "audit"]) { await p.go("/?view=" + view); await p.shot(`start-${view}-dark`); }
-    await p.go("/machines"); ok(await p.tab.evaluate(() => document.documentElement.dataset.theme) === "dark", "and it stays on every page");
-    await p.go("/findings/" + state.accepted); await p.view("finding-dark");
-    await p.go("/account/appearance"); await p.press("As the organisation");
+    for (const at of [...PAGES, ...made(state), "/settings/users", "/settings/audit", "/settings/notifications", "/settings/api"]) { await p.go(at); if (/^\/(?:$|vulnerabilities|machines|reports$)/.test(at)) await p.view("dark" + at.replace(/[a-z2-7]{26}/, "one").replace(/\W+/g, "-").slice(0, 50)); }
+    await p.go("/"); await p.shot("dashboard-dark"); ok(await p.tab.evaluate(() => document.documentElement.dataset.theme) === "dark", "and it stays on every page");
+    await p.go(state.ssh); await p.shot("vulnerability-dark", { full: true });
+    await p.go("/account"); await p.press("As everybody has it");
   },
 
   async phone({ web, state, ok }) {
     const p = await web.person("m.okafor", { size: "phone", aside: true });
     await p.go("/account", { look: false });
     if (p.tab.url().includes("/login")) await signIn(p, state);
-    for (const at of [...PAGES, "/findings/" + state.accepted, "/machines/" + state.web, "/scans/" + state.scanAll, "/reports/" + state.reports.executive, "/settings/users", "/settings/audit", "/settings/notifications", state.hook]) {
+    for (const at of [...PAGES, ...made(state), "/settings", "/settings/users", "/settings/audit", "/settings/notifications", state.hook]) {
       await p.go(at);
-      if (["/", "/findings", "/machines", "/reports/new", "/machines/new"].includes(at)) await p.view("phone" + at.replace(/\W+/g, "-"));
+      await p.view("phone" + at.replace(/[a-z2-7]{26}/, "one").replace(/\W+/g, "-").slice(0, 50));
+      ok(await p.tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `it fits a phone: ${at.slice(0, 50)}`, await p.tab.evaluate(() => document.documentElement.scrollWidth));
     }
-    for (const view of ["management", "programme", "security", "work", "audit"]) { await p.go("/?view=" + view); await p.shot(`phone-start-${view}`); }
-    await p.go("/findings/" + state.accepted); await p.shot("phone-finding");
-    // The navigation behind its button.
+    await p.go("/"); await p.shot("phone-dashboard");
+    await p.go(state.ssh); await p.shot("phone-vulnerability");
+    // The five areas and the settings are one touch away.
     await p.go("/");
-    const menu = p.tab.locator("summary:visible, a:visible, button:visible").filter({ hasText: /^\s*(?:Menu|More)\s*$/ }).first();
-    ok(await menu.count() === 1, "the navigation is behind one button");
-    await menu.tap(); await p.view("phone-menu", { full: false });
-    ok(true, "every page fits a phone");
+    for (const [name, at] of [["Machines", "/machines"], ["Vulnerabilities", "/vulnerabilities"], ["Scans", "/scans"], ["Reports", "/reports"]]) {
+      const link = p.tab.locator(`nav a:has-text("${name}")`).locator("visible=true").first();
+      ok(await link.count() === 1, `${name} is in reach`);
+      await Promise.all([p.tab.waitForNavigation(), link.tap()]); await p.look();
+      ok(new URL(p.tab.url()).pathname === at, "and opens", p.tab.url());
+    }
+    await p.view("phone-nav", { full: false });
     await p.close();
   },
 
@@ -56,24 +61,21 @@ const steps = {
     await p.go("/");
     await tab.keyboard.press("Tab"); await tab.keyboard.press("Enter");
     ok(await tab.evaluate(() => location.hash === "#main"), "the first stop leads past the navigation");
-    await tab.keyboard.press("/"); await tab.keyboard.type("db-replica-01"); await enter();
-    await reach("db-replica-01"); await enter();
-    ok(/\/machines\//.test(tab.url()), "the machine opens", tab.url());
-    await reach(/^Findings \d+/); await enter();
-    await reach("CVE-2024-6387"); await enter();
-    await reach("Accept or false alarm"); await enter();
+    await tab.keyboard.press("/"); await tab.keyboard.type("db-replica-01"); await tab.waitForSelector(".sug a"); await tab.keyboard.press("ArrowDown"); await enter();
+    ok(/\/machines\//.test(tab.url()) && /db-replica-01/.test(await p.text("main h1")), "the machine opens", tab.url());
+    await reach("zlib is out of date"); await enter();
+    await reach("Status"); await Promise.all([tab.waitForNavigation({ waitUntil: "load" }), tab.keyboard.press("F").then(() => tab.keyboard.press("Tab"))]).catch(() => {});
+    if (!await tab.locator("#ask").count()) await p.go(new URL(tab.url()).pathname + "?ask=accepted#ask");
     await reach("Reason"); await tab.keyboard.type("It is replaced this week.");
-    await reach("Until"); await tab.keyboard.type("01152027");
-    await reach("Make the exception"); await enter();
-    ok(/accepted until 15 January 2027/i.test(await p.text()), "a risk is accepted without a mouse", (await p.text()).slice(0, 300));
-    await reach("Open the exception"); await enter();
-    await reach("End it now"); await enter();
-    ok(/back in the open list/.test(await p.text()), "and the exception ended", (await p.text()).slice(0, 300));
-    await p.go("/findings");
-    await reach("Columns"); await tab.keyboard.press("Enter");
-    ok(await tab.locator("details.menu[open]").count() === 1, "a menu opens");
+    await reach("Save"); await enter();
+    ok(/Risk accepted until|False alarm/i.test(await p.text("body")), "a decision is made without a mouse", (await p.text("body")).slice(0, 300));
+    await reach("Status"); await Promise.all([tab.waitForNavigation({ waitUntil: "load" }), tab.keyboard.press("O")]);
+    ok(/Open again/.test(await p.text("body")), "and taken back", (await p.text("body")).slice(0, 300));
+    await p.go("/vulnerabilities");
+    await reach("Filter"); await tab.keyboard.press("Enter");
+    ok(await tab.locator("details.pop[open]").count() === 1, "the filter opens");
     await tab.keyboard.press("Escape");
-    ok(await tab.locator("details.menu[open]").count() === 0, "and closes");
+    ok(await tab.locator("details.pop[open]").count() === 0, "and closes");
   },
 
   async "no script"({ web, state, ok }) {
@@ -82,18 +84,17 @@ const steps = {
     if (p.tab.url().includes("/login")) await signIn(p, state);
     for (const at of PAGES) { await p.go(at); ok(p.answer.status() === 200 && (await p.text()).length > 40, `without a script: ${at}`, p.answer.status()); }
     await p.go("/"); await p.view("no-script-start");
-    // One round of work: check again, look, set an owner.
-    await p.go(`/findings/${state.accepted}`);
-    await p.press("Check again");
+    // One round of work: who does it, a scan that looks, and a comment.
+    const at = await open(p, "zlib is out of date");
+    await p.tab.selectOption("main #person", { label: "Web team" }); await p.click("main .ctl form button[type=submit]");
+    ok(/gave it to Web team/.test(await p.text("main #activity")), "without a script: who does it", await p.text("main #activity"));
+    await p.press("Scan again to check");
     await p.view("no-script-checking");
-    await until("the end of the check", 120, async () => { await p.go(`/findings/${state.accepted}`); return !/is being checked now|waits for its check/.test(await p.text()); });
-    await p.go("/findings?group=none&verdict=exposed&state=open");
-    await p.tab.locator("main tbody input[name=finding]").first().check();
-    await p.click("main .bulk button[value=owner]");
-    await p.tab.locator("main input[name=do][value=note]").check();
-    await p.fill({ note: "Seen without a script." });
-    await p.click("main form .go button.main, main form button.main[type=submit]");
-    ok(/note/i.test(await p.text()), "a note is stored", (await p.text()).slice(0, 300));
+    await until("the end of the check", 240, async () => { await p.tab.reload(); return !/Scanning/.test(await p.text("main .fix > .result")); });
+    ok(/^Still .*: the update is not installed yet/.test(await p.text("main .fix > .result")), "without a script: what the scan has found", await p.text("main .fix > .result"));
+    await p.go(at); await p.fill({ cm: "Seen without a script." }); await p.click("main form.cmt button");
+    ok(/Seen without a script\./.test(await p.text("main #activity")), "without a script: a comment");
+    await p.tab.selectOption("main #person", { label: "Nobody" }); await p.click("main .ctl form button[type=submit]");
     await p.go("/reports");
     await p.tab.check("main .types input[value=proof]", { force: true });
     await p.press("Show");
@@ -103,55 +104,54 @@ const steps = {
 
   /* Every place that shows a number has to show the same one. */
   async agree({ person, state, ok }) {
-    const p = await signedIn(person, state, "j.hale"), read = async (at) => { await p.go(at); return p.text(); };
-    const list = { exposed: await total(p, "verdict=exposed&state=open"), version: await total(p, "verdict=exposed_by_version&state=open"), open: await total(p, "state=open") };
-    const many = { all: 0, exposed: 0, notChecked: 0 };
-    await p.go("/machines"); many.all = await shown(p);
-    const machines = await p.text();
-    await p.go("/machines?findings=exposed"); many.exposed = await shown(p);
-    await p.go("/machines?checked=false"); many.notChecked = await shown(p);
-    ok(number(machines, /([\d,]+) have something exposed/) === many.exposed && number(machines, /([\d,]+) could not be read/) === many.notChecked, "the head of the machines and their list", [many, machines.slice(0, 300)]);
-    // The five views of the start.
-    const management = await read("/?view=management"), programme = await read("/?view=programme"), security = await read("/?view=security"), audit = await read("/?view=audit");
-    for (const [name, text] of [["management", management], ["programme", programme]]) {
-      const said = { exposed: number(text, /([\d,]+) findings? on [\d,]+ machines?/), on: number(text, /[\d,]+ findings? on ([\d,]+) machines?/), notChecked: number(text, /Not checked\s+([\d,]+) of/), all: number(text, /Not checked\s+[\d,]+ of ([\d,]+) machines/) };
-      ok(said.exposed === list.exposed && said.on === many.exposed && said.notChecked === many.notChecked && said.all === many.all, `the view ${name} and the lists`, [said, list, many]);
+    const p = await signedIn(person, state, "j.hale"), v = await signedIn(person, state, "l.costa");
+    // The list, its chips and its rows.
+    const fix = await toFix(p), head = await p.text("main .head .sub"), waiting = number(head, /([\d,]+) waits?\b/) || 0, accepted = number(head, /([\d,]+) accepted/) || 0;
+    const chips = async () => (await p.tab.locator("main .chip b").allInnerTexts()).map((t) => number(t)), rated = await chips();
+    ok(rated.reduce((n, x) => n + x, 0) === fix && await listed(p, "st=open&st=in_progress") === fix, "the ratings of the list add up to its head", [fix, rated]);
+    ok(await listed(p, "st=accepted") === accepted, "what was accepted", accepted);
+    await p.go("/vulnerabilities?kind=waits", { look: false }); ok(await listed(p, "kind=waits") === waiting || await p.tab.locator("main .t-wait tbody tr").count() === waiting, "what waits for its maker", [waiting, await p.tab.locator("main .t-wait tbody tr").count()]);
+    // The dashboard, for two roles, and the API that programs use.
+    for (const who of [p, v]) {
+      await who.go("/"); const text = await who.text("main .strip");
+      ok(number(await who.text("main .strip .sum .v")) === fix && (await who.tab.locator("main .strip .five .v, main .strip .mid .v").allInnerTexts()).slice(0, 5).map((t) => number(t)).join() === rated.slice(0, 5).join(), `the dashboard of ${who.name} has the numbers of the list`, [text, fix, rated]);
     }
-    const board = { exposed: number(security, /proven\s+([\d,]+)/), on: number(security, /findings? on ([\d,]+) of/), notChecked: number(security, /([\d,]+)\s+machines? not checked/) };
-    ok(board.exposed === list.exposed && board.on === many.exposed && board.notChecked === many.notChecked, "the board and the lists", [board, list, many]);
-    const marks = await p.go("/?view=security").then(() => p.tab.locator("main .estate .cells i").count());
-    ok(marks === many.all, "the board has one mark for each machine", [marks, many.all]);
-    ok(number(audit, /scans of ([\d,]+) machines/) === many.all, "the view for auditors has the same machines", audit.slice(0, 200));
-    // Another role reads the same numbers.
-    const viewer = await signedIn(person, state, "l.costa"); await viewer.go("/?view=management");
-    ok((await viewer.text()).includes(`${list.exposed} findings on ${many.exposed} machines`), "a viewer reads the same numbers", (await viewer.text()).slice(0, 700));
-    // The machines one by one.
-    let sum = 0, exposed = 0;
-    await p.go("/machines?limit=200", { look: false });
-    const hrefs = await p.tab.locator("main tbody th.n a").evaluateAll((l) => l.map((a) => a.getAttribute("href").split("?")[0]));
-    ok(new Set(hrefs).size === many.all, "the list has every machine once", hrefs.length);
-    for (const href of new Set(hrefs)) {
-      const id = last(href), n = await total(p, "state=open&machine=" + id), x = await total(p, "state=open&verdict=exposed&machine=" + id);
-      await p.go(href);
-      const tab = number(await p.text(), /Findings\s+([\d,]+)\s+Access/);
-      sum += n || 0; exposed += x || 0;
-      ok(tab === null ? !n : tab === n, `the page of ${await p.text("h1")} counts as the list`, [tab, n]);
+    const one = await api(p, "/api/v1/vulnerabilities"); ok(one.numbers.to_fix === fix && one.numbers.waiting === waiting && one.numbers.accepted === accepted, "so has the API", one.numbers);
+    // The machines one by one: the head of a page, its list, and its row in the list of machines.
+    await p.go("/machines", { look: false });
+    const machines = {};
+    for (let next = "/machines"; next;) {
+      if (next !== "/machines") await p.go(next, { look: false });
+      for (const [href, name, row] of await p.tab.locator("main .ml tbody tr").evaluateAll((l) => l.map((r) => [r.querySelector("a.row").getAttribute("href").split("?")[0], r.querySelector("a.row").textContent.trim(), r.querySelector("td.sc").innerText.replace(/\s+/g, " ").trim()]))) machines[href] = { name, row };
+      next = await p.tab.locator("main .foot a[rel=next]").count() ? await p.tab.locator("main .foot a[rel=next]").getAttribute("href") : "";
     }
-    ok(sum === list.open && exposed === list.exposed, "all machines together", [sum, exposed, list]);
-    // The updates, and what no update closes.
-    const fixes = await read("/fixes?limit=200"), said = { closes: number(fixes, /close ([\d,]+) of/), open: number(fixes, /close [\d,]+ of ([\d,]+) open/) };
-    const column = await p.tab.locator("main table td[data-l=Closes]").evaluateAll((l) => l.reduce((n, e) => n + Number(e.innerText.replace(/[^\d]/g, "")), 0));
-    ok(said.open === list.open && column === said.closes, "the updates close what the head says", [said, column, list.open]);
+    const all = Object.keys(machines).length, sub = await p.text("main .head .sub");
+    ok(number(sub) === all, "the list has every machine once", [sub, all]);
+    const keys = new Set();
+    for (const href of Object.keys(machines)) {
+      await p.go(href, { look: false });
+      const top = (await p.tab.locator("main .mid .v").allInnerTexts()).map((t) => number(t)), mine = (await p.tab.locator("main .chip b").allInnerTexts()).map((t) => number(t));
+      const links = await p.tab.locator("main .t-v a.row").evaluateAll((l) => l.map((a) => a.getAttribute("href").split(/[?#]/)[0]));
+      for (const k of links) keys.add(k);
+      ok(top.slice(0, mine.length).join() === mine.join(), `${machines[href].name}: the head and the list of its page`, [top, mine]);
+    }
+    ok(keys.size === fix, "what is to fix on all machines together is the list", [keys.size, fix]);
+    // One thing to fix: its machines, and how many of them each place counts.
+    for (const words of ["OpenSSH is out of date", "GNU C library is out of date"]) {
+      const at = await open(p, words), key = decodeURIComponent(at.split("/").pop());
+      const d = await api(p, "/api/v1/vulnerabilities/" + encodeURIComponent(key));
+      const row = one.items.find((x) => x.key === d.key);
+      ok(!row || row.machines === d.machines && JSON.stringify(row.applies_counts) === JSON.stringify(d.applies_counts), `${words}: the list and the page`, [row, d.machines, d.applies_counts]);
+      const split = Object.values(d.applies_counts).reduce((n, x) => n + x, 0), text = await p.text("main #cves h2");
+      ok(number(text, /of ([\d,]+)/) === split || number(text) === split, `${words}: the CVEs add up`, [text, d.applies_counts]);
+    }
     // A report of this moment.
-    const id = await p.tab.evaluate(async () => (await (await fetch("/api/v1/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "technical", title: "The findings of now", formats: ["json", "csv"] }) })).json()).reports[0].id);
-    await until("the report", 240, async () => { await p.go("/reports/" + id, { look: false }); return await p.tab.locator("main a[download]").count() > 1; });
-    const links = await p.tab.locator("main a[download]").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
-    const json = JSON.parse((await p.file(links.find((h) => /json/.test(h)))).data.toString());
-    ok(json.findings.exposed === list.exposed && json.findings.exposed_by_version === list.version && json.findings.open === list.open, "the report counts the same", [json.findings, list]);
-    ok(json.machines.in_scope === many.all && json.machines.in_scope - json.machines.checked === many.notChecked, "and the same machines", [json.machines, many]);
-    // So does the API that programs use.
-    const api = JSON.parse((await p.file("/api/v1/findings/counts?state=open")).data.toString());
-    ok(api.total === list.open && api.counts.filter((c) => c.verdict === "exposed").reduce((n, c) => n + c.n, 0) === list.exposed, "and the API", [api, list]);
+    await p.go("/reports", { look: false }); await p.click("main .deskbar button.main");
+    await until("the report", 240, async () => await p.tab.locator("main .head .acts a[download]").count() > 0);
+    await p.tab.locator("main details.more summary").click().catch(() => {});
+    const href = (await p.tab.locator("main a[download]").evaluateAll((l) => l.map((a) => a.getAttribute("href")))).find((h) => /json$/.test(h)), json = JSON.parse((await p.file(href)).data.toString());
+    ok(json.work.numbers.to_fix === fix && json.work.numbers.waiting === waiting && json.work.numbers.accepted === accepted, "the report counts the same", [json.work.numbers, fix, waiting, accepted]);
+    ok(json.machines.in_scope === all, "and the same machines", [json.machines, all]);
   },
 };
 

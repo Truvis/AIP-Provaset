@@ -133,7 +133,7 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 
 **"Does it apply here?"** Most flaws need more than the version: a setting, a program that runs, a device, an account. The scan reads these things, and each flaw on each machine gets one of five answers. **Yes**: everything that it needs is there. **Not checked**: something could not be read, or nobody has looked at this flaw yet. After an update of the kernel the reason can be "Read for 6.12.122-1 (there: Protected), not for 6.12.124-1". Somebody has looked at it for the kernel before, and not for this one, so the flaw counts. **Only if**: somebody has to do something first, and the page says what. **Protected**: a setting stands in the way, and the page says which one has to stay. **Not in use**: this kernel or this machine does not have the part with the flaw. No answer closes a flaw. Only the update does.
 
-**"Tried here."** For some flaws the scan asks the machine itself, with an ordinary and harmless request: does the web server offer HTTP/2, does Redis answer without a password. The page says what was asked, what came back, when, and whether a person has read the test. When the flaw itself has answered, that counts more than a setting that says no. "Shut for us" holds for the account and the place of the scan alone, and changes no answer. Tests with unusual input are off. An admin switches them on for a tag or a network on **Settings, Detection content, Real tests** (`docs/REAL_TESTS.md`).
+**"Tried here."** For some flaws the scan asks the machine itself, with an ordinary and harmless request: does the web server offer HTTP/2, does Redis answer without a password. The page says what was asked, what came back, when, and whether a person has read the test. When the flaw itself has answered, that counts more than a setting that says no. "Shut for us" holds for the account and the place of the scan alone, and changes no answer. Which tests there are comes with the content: **Settings, Detection content** says "On, 12 tests", or "None in this content yet". Tests that no person has read come in the part that may only add, and that part is off until its key is in place (`docs/RUNBOOK.md` section 7.3). When a test cannot be asked again, because of a limit, the time or the network, the page keeps an open door with the time of the last answer and says why. Tests with unusual input are off. An admin switches them on for a tag or a network on **Settings, Detection content, Real tests** (`docs/REAL_TESTS.md`).
 
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
 
@@ -147,9 +147,9 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
-**Which service has to restart?** The page **Fixes** has the column "Restart". It names a service only when the last scan saw a program of this package run. "Machine" means a kernel. "Not known" means that no scan has seen one, and other programs can use the package too. The page of the update then says how you find them.
+**Which service has to restart?** The steps on the page of a vulnerability say it. "Restart sshd" stands there only when the last scan saw this program of the package run. For a kernel it is the machine. "Restart what still uses the old version" means that no scan has seen a program, and that others can use the package too.
 
-**What listens and what runs.** The page of a machine has the layers "Listens" and "Runs", and **Access** of the machine has a table. A scan looks at the ports and at the programs that a detection asks for, not at every service. When nobody can say which package brought a program, the table says why.
+**What listens and what runs.** **Services** on the page of a machine lists it, with what is open there and how many flaws need it. A scan looks at the ports and at the programs that a detection asks for, not at every service. When nobody can say which package brought a program, the table says why.
 
 **A program without its package.** A package can be removed while its server goes on, for example in a container. The finding then stays open and says "Stop it". Look with `ps` whether the program still runs, stop it, and check again.
 
@@ -159,7 +159,7 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A plan keeps that from happening.
 
-**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
+**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". **Machines** lists them with the filter "With containers". Such a machine never gets the mark of one where nothing is open.
 
 - **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers on the page of a machine that was checked means that none ran then, and not that the machine has none.
 - When you add a container to the console as a machine of its own, it is checked there. The page of the machine that it runs on does not know that.
@@ -198,9 +198,9 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 ## 5a. What a scan did, and why a machine does not have a flaw
 
-**The log.** Each scan writes down what it did on each machine, line by line. Open a machine and then **Log**, or **Scans, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. What could not be read stands open, with the detection that suffers and mostly the one command that repairs it. **Save for support** makes a file for somebody who helps you. The page shows what is in it and names what is not. A log keeps its details for 30 days and its steps as long as the results of the scan.
+**The log.** Each scan writes down what it did on each machine, line by line. Open a scan and then a machine in it, or **Settings, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. What could not be read stands open, with the detection that suffers and mostly the one command that repairs it. **Save for support** makes a file for somebody who helps you. The page shows what is in it and names what is not. A log keeps its details for 30 days and its steps as long as the results of the scan.
 
-**Scans, Logs** can group the runs by scan, each with the name of its schedule, and a filter leaves the runs of one scan. The list leaves the console as CSV or JSON.
+**Settings, Logs** has every run, with filters, and leaves the console as CSV or JSON.
 
 **What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
 
@@ -469,7 +469,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - Version data that a person has approved, and detections that a person has reviewed. Every page says so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
-- A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Check again**.
+- A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Scan now**.
 - Care for machines that share something. Two machines on one host, or both halves of a pair, can be read at the same time. Put them into plans of their own when that matters.
 - A stop for one network or one tag. **Stop all scans** is for everything, and the page of a scan that runs has a **Stop** for each machine. To leave one out for good, pause it on its page.
 - Anything that repairs a machine. Provaset only reads.

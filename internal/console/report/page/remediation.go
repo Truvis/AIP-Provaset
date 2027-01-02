@@ -217,7 +217,7 @@ func (b *builder) updateList() Section {
 func (b *builder) settings() Section {
 	s := Section{Note: "They end the exposure. They do not remove the flaw, so the finding stays open as not exposed."}
 	if len(b.doc.Settings) == 0 {
-		return Section{Blocks: []Block{say("No detection behind the exposed findings names a setting that would help.")}}
+		return Section{Blocks: []Block{say("No single check behind these findings names a setting. The pages of the vulnerabilities have the steps that shut flaws out until an update is there.")}}
 	}
 	t := &Table{Cols: []Col{{Head: "Setting", Share: 1.6}, {Head: "Against", Share: 1}, {Head: "Machines", Right: true, Fit: true}}}
 	for i, x := range b.doc.Settings {

@@ -142,7 +142,7 @@ const parts = {
   async lists({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
     for (const n of [1, 2, 3]) lab.content(n, "release-new"); // other bundles begin a release of their own, and the number has to grow
-    await p.go("/settings/content"); await p.press("Get new content now");
+    await p.go("/settings/content"); await p.press("Update now");
     await until("the new content", 180, async () => { await p.go("/settings/content", { look: false }); return /\n3\n/.test(await p.text("main")); });
     await p.go("/settings/attacks"); await p.view("upgraded-attacks-read");
     await p.go("/scans/new"); await p.press("Start the scan");

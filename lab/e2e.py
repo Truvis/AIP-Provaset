@@ -43,6 +43,7 @@ import re
 import shlex
 import shutil
 import signal
+import ssl
 import stat
 import subprocess
 import sys
@@ -292,6 +293,8 @@ def load_fixtures(path: Path) -> list[dict]:
         ready = fx.get("ready")
         if not (isinstance(ready, list) and ready and all(isinstance(a, str) for a in ready)):
             raise LabError(f"{where}: ready must be a non-empty argv list")
+        if not isinstance(fx.get("https", False), bool):
+            raise LabError(f"{where}: https must be true or false")
         build_args = fx.get("build_args") or {}
         if not isinstance(build_args, dict) or not all(isinstance(v, str) for kv in build_args.items() for v in kv):
             raise LabError(f"{where}: build_args must map names to strings")
@@ -316,6 +319,7 @@ def load_fixtures(path: Path) -> list[dict]:
                 "name": name,
                 "dockerfile": dockerfile,
                 "build_args": build_args,
+                "https": fx.get("https", False),
                 "family": fx["family"],
                 "proves": str(fx.get("proves", "")),
                 "stand_in": str(fx.get("stand_in", "")),
@@ -336,8 +340,11 @@ def load_fixtures(path: Path) -> list[dict]:
     return out
 
 
-def load_feed(feed, where: str) -> dict | None:
-    """The expected findings of version rows, or None when the content has no rows."""
+def load_feed(feed, where: str, everywhere: list[str]) -> dict | None:
+    """The expected findings of version rows, or None when the content has no rows.
+
+    everywhere are the reasons that the content itself gives on each machine.
+    """
     if feed is None:
         return None
     known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete", "not_checked", "live"}
@@ -355,6 +362,8 @@ def load_feed(feed, where: str) -> dict | None:
     out["live"] = {"absent": texts(live.get("absent"), f"{where}: feed.live.absent")}
     for key in ("incomplete", "not_checked"):
         out["live"][key] = texts(live[key], f"{where}: feed.live.{key}") if key in live else out[key]
+    for part in (out, out["live"]):
+        part["incomplete"] = [*part["incomplete"], *everywhere]
     unknown = sorted(set(out["live"]["absent"]) - {*affected, *out["undetermined"], *out["not_affected"]})
     if unknown:
         raise LabError(f"{where}: feed.live.absent names {', '.join(unknown)}, which is expected nowhere")
@@ -429,6 +438,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     if missing or extra:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
     out = {"detections": list(detections), "fixtures": {}, "limits": load_limits(doc.get("limits"), path, detections)}
+    everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
     for name in fixture_names:
         entry = fixtures[name]
         if not isinstance(entry, dict) or not isinstance(entry.get("verdicts"), dict):
@@ -479,7 +489,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
             raise LabError(f"{path}: {name}: 'other' must map the id of a finding to its verdict")
         out["fixtures"][name] = {
             "verdicts": verdicts, "facts": facts, "requested": requested, "other": other,
-            "feed": load_feed(entry.get("feed"), f"{path}: {name}"), "secrets": bool(entry.get("secrets", False)),
+            "feed": load_feed(entry.get("feed"), f"{path}: {name}", everywhere), "secrets": bool(entry.get("secrets", False)),
         }
     return out
 
@@ -1255,6 +1265,10 @@ class Lab:
     def build_one(self, fx: dict, extra: list[str], context: Path, build_logs: Path):
         t0 = time.monotonic()
         own = [a for key, value in fx["build_args"].items() for a in ("--build-arg", f"{key}={value}")]
+        if fx["https"] and not any(a.startswith("id=lab_ca,") for a in extra):
+            # An archive of it answers over https alone, and its image has no certificates: it gets those of this computer.
+            ca = next((c for c in (ssl.get_default_verify_paths().cafile, "/etc/ssl/certs/ca-certificates.crt") if c and Path(c).is_file()), None)
+            own += ["--secret", f"id=lab_ca,src={ca}"] if ca else []
         argv = ["docker", "build", *extra, *own, "-f", str(context / fx["dockerfile"]), "-t", self.image(fx), str(context)]
         code, out, err = run(argv, timeout=self.args.build_timeout)
         seconds = time.monotonic() - t0
@@ -2178,6 +2192,7 @@ def parse_args(argv=None):
     p.add_argument("--image", default="provaset:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: provaset:dev)")
     p.add_argument("--content", default=str(REPO_DIR / "dist" / "content"), help="signed content directory handed to --content (default: dist/content, which 'make content-release-dev' writes)")
     p.add_argument("--fixtures", default="", help="comma-separated fixture names or patterns such as 'webmin-*' (default: all)")
+    p.add_argument("--part", type=part, default=(1, 1), metavar="N/M", help="only the part N of M equal ones, in the order of the file: all of them at once fit on no ordinary machine (default: 1/1)")
     p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, user, rootfs, ssh, http (default: all)")
     p.add_argument("--jobs", type=int, default=min(MAX_DEFAULT_JOBS, os.cpu_count() or 1), metavar="N", help=f"fixtures handled at the same time (default: the number of CPUs, at most {MAX_DEFAULT_JOBS})")
     p.add_argument("--dry-run", action="store_true", help="do everything that needs no scanner: build, start, state, export, ssh login, http banner")
@@ -2219,6 +2234,21 @@ def parse_args(argv=None):
     return args
 
 
+def part(text: str) -> tuple[int, int]:
+    """The value of --part."""
+    found = re.fullmatch(r"([0-9]{1,4})/([0-9]{1,4})", text)
+    number, of = (int(found[1]), int(found[2])) if found else (0, 0)
+    if not 1 <= number <= of:
+        raise argparse.ArgumentTypeError(f"{text!r} is no part such as 2/12")
+    return number, of
+
+
+def part_of(fixtures: list[dict], which: tuple[int, int]) -> list[dict]:
+    """Neighbours stay together, because they share the layers of their images."""
+    number, of = which
+    return fixtures[len(fixtures) * (number - 1) // of : len(fixtures) * number // of]
+
+
 def unpack(dest: Path) -> int:
     """The --unpack mode: a "docker export" stream on stdin, the statistics on stdout."""
     try:
@@ -2253,6 +2283,7 @@ def main(argv=None) -> int:
             if unknown:
                 raise LabError(f"unknown fixture(s): {', '.join(unknown)}")
             fixtures = [fx for fx in fixtures if any(fnmatch.fnmatchcase(fx["name"], n) for n in wanted)]
+        fixtures = part_of(fixtures, args.part)
         lab = Lab(args, fixtures, expected)
         lab.out_dir.mkdir(parents=True, exist_ok=True)
         lab.preflight()

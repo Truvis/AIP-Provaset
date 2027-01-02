@@ -104,7 +104,7 @@ func (l *timeLimit) run(ctx context.Context, argv []string, timeout time.Duratio
 		res, err = nil, fmt.Errorf("%s: no result after %s: %w", argv[0], there, context.DeadlineExceeded)
 	}
 	if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
-		if r := rationOf(ctx); r != nil {
+		if r := rationOf(ctx); r != nil && !r.whole {
 			r.late()
 		} else {
 			l.late.Add(1)

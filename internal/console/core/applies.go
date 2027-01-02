@@ -83,7 +83,9 @@ type AppliesCondition struct {
 // AppliesHere is the answer for one flaw on one machine, as a page shows it.
 type AppliesHere struct {
 	Answer Answer `json:"answer"`
-	// Why is one short reason: "LoginGraceTime 0". It is "" when the word says it all.
+	// Why is one short reason: "LoginGraceTime 0". Behind "Only if" it reads on after the word:
+	// "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)". It is "" when the word
+	// says it all.
 	Why        string             `json:"why,omitempty"`
 	Conditions []AppliesCondition `json:"conditions,omitempty"`
 	// Needs says what somebody needs to use the flaw, as its reader wrote it down. It is about
@@ -124,6 +126,20 @@ func AnswerOfLines(conditions []AppliesCondition) AppliesHere {
 	return out
 }
 
+// leftToDo is the reason of a flaw whose update is installed: the scan could not compare the
+// version, because two of them are there, and what is left to do says more.
+func leftToDo(f Finding) string {
+	if f.Shown() == model.VerdictVersionUnknown {
+		switch f.Fix.Kind {
+		case FixRestart:
+			return "The update is installed, the old version still runs"
+		case FixStop:
+			return "The package is gone, and its program still runs"
+		}
+	}
+	return ""
+}
+
 // Explain is the answer of the last scan with its conditions. The reason is the sentence of the
 // scan too: the report, the API and every page say the same one. Only a finding from before the
 // scans had a reason gets the one of its lines.
@@ -133,6 +149,7 @@ func Explain(f Finding, conditions []AppliesCondition) AppliesHere {
 	if f.Applies != nil {
 		why = Visible(model.PlainRead(f.Applies.Why), 200)
 	}
+	why = cmp.Or(leftToDo(f), why)
 	if out.Answer != answer || why != "" {
 		out.Answer, out.Why = answer, why
 	}
@@ -173,6 +190,7 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		if why := WhyNotCompared(r); why != "" {
 			version.Read, version.Code, version.Short = strings.TrimSuffix(why, "."), false, "The version could not be compared"
 		}
+		version.Short = cmp.Or(leftToDo(f), version.Short)
 		return []AppliesCondition{version}
 	case model.VerdictPotential:
 		version.Needs = "The version has the flaw"
@@ -213,8 +231,11 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 			}
 		case ChainUnknown:
 			c.State, c.Code = ConditionNotRead, false
-			c.Read = NotReadText(l.Missing)
-			c.Command = commandToRead(l.Missing, account)
+			missing, notSet := l.unread()
+			if c.Read = NotReadText(missing); notSet != "" {
+				c.Read = Visible(model.NotSetWords(notSet, det), 160)
+			}
+			c.Command = commandToRead(missing, account)
 		default:
 			c.State = ConditionThere
 		}
@@ -339,6 +360,27 @@ func (l ChainLink) ReadText(det *model.Detection) (text string, code bool) {
 
 // NotReadText names the facts that could not be read.
 func NotReadText(missing []string) string { return Visible(model.NotReadText(missing), 160) }
+
+// unread are the missing facts of a link that nobody could read. The scanner names the file
+// of a setting as missing, too, when it has read the file and the setting is not in it: what
+// counts then depends on a default or on another place. Nothing has to be opened for that
+// one, and notSet names it when it is all that is missing.
+func (l ChainLink) unread() (missing []string, notSet string) {
+	for _, path := range l.Missing {
+		i := slices.IndexFunc(l.Reads, func(r ChainRead) bool {
+			return r.Value == "not set" && model.FactFilePath(r.Path) != "" && (r.Path == path || strings.HasPrefix(r.Path, path+"."))
+		})
+		if i < 0 {
+			missing = append(missing, path)
+		} else if notSet == "" {
+			notSet = l.Reads[i].Path
+		}
+	}
+	if len(missing) > 0 {
+		notSet = ""
+	}
+	return missing, notSet
+}
 
 func commandToRead(missing []string, account string) string {
 	for _, path := range missing {

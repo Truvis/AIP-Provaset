@@ -29,7 +29,13 @@ type Judge struct {
 	words map[string]*Condition
 	// open has the doors that a real test went through, by the name of the condition.
 	open map[string][]Opened
+	// blind is true when the scan does not look at what runs on such a target.
+	blind bool
 }
+
+// NotLooked says that the scan never looks at what runs on a target of this kind. Another
+// account would see no more, and the reason must not send anybody to look for one.
+func (j *Judge) NotLooked() { j.blind = true }
 
 // Opened is a door of this machine that a real test went through (docs/REAL_TESTS.md section
 // 6). Nobody has to doubt that the program with the flaw has answered.
@@ -367,6 +373,7 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answ
 			if !answered {
 				now = j.through(now, c)
 			}
+			j.step(now, c, r)
 			for old := j.read[id]; old != nil && (old.State != now.State || old.Read != now.Read); old = j.read[id] {
 				id += "-2"
 				now.ID = id
@@ -418,6 +425,9 @@ func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
 	switch u.State {
 	case model.UseNow:
 		if u.How == model.HowLoaded {
+			if r := j.facts.Readings[Ask{Fact: FactKmod, Name: u.Part}.Reading()]; len(r.Values) > 1 && r.Values[0] == model.ModuleLoaded {
+				return model.Reading{Values: r.Values, Shown: u.Part + " is " + r.Text()}, u.Part
+			}
 			return read(model.ModuleLoaded, u.Part+" is loaded")
 		}
 		return read(model.ModuleBuiltIn, "it is in the kernel itself")
@@ -520,6 +530,28 @@ func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.Condi
 	return out
 }
 
+// withRestart is behind a step for a part of the kernel that is loaded already.
+const withRestart = " with a restart"
+
+// step corrects what shuts a part of the kernel out. A line for modprobe stops a part that is
+// not loaded yet, and nothing else: one that is loaded goes on working until the machine starts
+// again, and one that is in the kernel itself is there for good.
+func (j *Judge) step(now *model.ConditionRead, c *Condition, r model.Reading) {
+	if c.Shape != ShapeKernelModule || now.ShutBy == "" {
+		return
+	}
+	loaded, later := slices.Contains(r.Values, model.ModuleLoaded), slices.Contains(r.Values, model.ModuleBlocked)
+	line, _, _ := strings.Cut(strings.TrimPrefix(c.ShutBy, "`"), "`")
+	switch {
+	case slices.Contains(r.Values, model.ModuleBuiltIn):
+		now.ShutBy = ""
+	case loaded && later:
+		now.ShutBy = "A restart of the machine, now that `" + line + "` is in /etc/modprobe.d,"
+	case loaded:
+		now.ShutBy += withRestart
+	}
+}
+
 // through changes what was read about a condition when a real test went through its door. What
 // was tried counts more than what was read. When nobody has read the test and the setting says
 // no, one of the two is wrong, and that is "could not be read".
@@ -529,11 +561,17 @@ func (j *Judge) through(now *model.ConditionRead, c *Condition) *model.Condition
 		return now
 	}
 	out := *now
+	if now.State == model.ConditionThere || now.State == model.ConditionNotThere {
+		out.Value = now.Read
+	}
 	if now.State == model.ConditionThere { // what was read says the same, and it is what somebody can change
 		out.Tried = o.by()
 		return &out
 	}
 	if seen := strings.ReplaceAll(o.Seen, "`", ""); o.Reviewed || now.State != model.ConditionNotThere {
+		if out.Value != "" { // the setting says no, and the door was open all the same
+			seen = short(now.Read, 120) + " was read, and a test got in: " + seen
+		}
 		out.State, out.Read, out.Means, out.ShutBy, out.Keep, out.Tried = model.ConditionThere, seen, c.True, c.ShutBy, "", o.by()
 	} else {
 		out.State, out.Read, out.Means, out.Keep, out.Tried = model.ConditionNotRead, short(now.Read, 120)+" was read, and a test that no person has read got in: "+seen, "", "", o.by()
@@ -572,7 +610,9 @@ var account = &Condition{ID: "account-here", Shape: ShapeAccounts, Fact: &Ask{Fa
 // and for what is not there at the moment without a proof that it stays away.
 func (j *Judge) ofUse(u *model.Use, rest bool) []item {
 	if u == nil {
-		u = &model.Use{State: model.UseNotKnown, How: model.HowNotTold}
+		if u = (&model.Use{State: model.UseNotKnown, How: model.HowNotTold}); j.blind {
+			u.How = model.HowNotLooked
+		}
 	}
 	c := &model.ConditionRead{Shape: model.ShapeInUse, State: model.ConditionThere, Asks: "It is used here", Read: u.Words()}
 	word, reason := WordOnlyIf, ""
@@ -751,6 +791,20 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 	for i := range conditions {
 		by[conditions[i].ID] = &conditions[i]
 	}
+	// A part that is loaded takes the same line and a restart, and both are one step.
+	restart := map[string]bool{}
+	for _, c := range conditions {
+		if line, ok := strings.CutSuffix(c.ShutBy, withRestart); ok && c.Proven && c.State == model.ConditionThere {
+			restart[line] = true
+		}
+	}
+	step := func(c *model.ConditionRead) string {
+		line := strings.TrimSuffix(c.ShutBy, withRestart)
+		if restart[line] {
+			line += withRestart
+		}
+		return line
+	}
 	n := map[string]*model.ShutBy{}
 	for _, f := range findings {
 		if f.Applies == nil || f.Applies.Answer != model.AnswerYes || !f.Applies.Checked {
@@ -762,12 +816,13 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 			if len(there) != 1 { // another one of several lets it in all the same
 				continue
 			}
-			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[c.ShutBy] {
-				done[c.ShutBy] = true
-				if n[c.ShutBy] == nil {
-					n[c.ShutBy] = &model.ShutBy{Do: c.ShutBy, Condition: c.ID}
+			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[step(c)] {
+				do := step(c)
+				done[do] = true
+				if n[do] == nil {
+					n[do] = &model.ShutBy{Do: do, Condition: c.ID}
 				}
-				n[c.ShutBy].Flaws++
+				n[do].Flaws++
 			}
 		}
 	}

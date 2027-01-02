@@ -755,7 +755,7 @@ An index with such a file has schema version 1.3 and needs engine 0.5.0, as with
 
 ### 7.7 The part that may only add
 
-A program writes checks every day, and GitHub publishes them without a person (`docs/RUN-PROMPTS.md`). What it signs can say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.**
+A program writes checks every day, and GitHub publishes them without a person. What it signs can say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.**
 
 | Where | What |
 | --- | --- |
@@ -849,7 +849,9 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 
 `provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
-A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection and no version rows writes its report and exits 2.
+A target could not be scanned when it cannot be reached or opened, when its list of packages is not read or the scan is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection and no version rows writes its report and exits 2.
+
+Nothing new is read from a target in the last fifth of its time, at most two minutes. Its packages count then with everything that the versions say, what was not read is unknown, and `incomplete` says so.
 
 A web server that does not say which version it runs has answered, and nothing is known about it. A detection whose probe read no version there, or one that cannot be compared, stands in `detections_failed` with the reason and is not counted as evaluated, and the target has a sentence in `incomplete`. A target with an entry in `incomplete` is never a clean one.
 
@@ -863,7 +865,7 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `not_compared` of a target (version 1.3) lists the kinds of version data that say something about such a machine and that the content does not have at all: `linux`, `programs`, `windows` or `network`. A Linux machine needs the first two, a Windows machine `windows` and `programs`, a device `network`. `incomplete` says it in a sentence, so such a target is never a clean one. Version 1.4 added `in_use` to findings (section 5.4), and `to_fix` (section 5.5) and `inventory` to targets. `inventory` is the list for the page of a machine: `programs`, `ports`, `kernel`, and every installed package with version, architecture, source, maker (as the package says it, so not for Debian, Ubuntu and Alpine) and how it is used. `aliases` of a finding lists the other CVEs that its detection answers for. Version 1.5 added `applies` to findings and `conditions` to targets (section 5.6), and the severity and the order of `to_fix` follow the answers. Schema version 1.2 added `threat_reports` (publisher, report, title, address, activity, `last_reported`, `as_of`, proofs, `linked_by`, `read_at`) to findings. Version 1.3 added `unless` to findings, `place` and `newer_branch` to affected packages, `not_compared` to targets, and `device` and `parts` to the summary of the facts.
 
-Version 1.6 added `tried` to findings and targets and `content.tests`, for the real tests of section 7.8, and `automatic` and `content.added` for section 7.7. `tried` of a target has each test with its result, what was sent, what came back, as which account, from where, and a line that a person can type to see the same. `doubt` says why another program may have answered. `tried` of a finding has the door and the result in short. The basis `tried_open` says that an open door has decided the verdict.
+Version 1.6 added `tried` to findings and targets and `content.tests`, for the real tests of section 7.8, and `automatic` and `content.added` for section 7.7. `tried` of a target has each test with its result, what was sent, what came back, as which account, from where, and a line that a person can type to see the same. `doubt` says why another program may have answered. `tried` of a finding has the door and the result in short. The basis `tried_open` says that an open door has decided the verdict. `kept` of a test says why it could not be asked again: its result and its time are then those of an earlier scan. `value` of a condition that a test went through is what was read about the setting itself.
 
 ### 8.3 `provaset run`
 

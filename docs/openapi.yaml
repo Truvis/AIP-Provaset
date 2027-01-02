@@ -12078,6 +12078,8 @@ components:
           type: string
         tried:
           type: string
+        value:
+          type: string
         flaws:
           type: integer
     ConsoleAbout:
@@ -15061,6 +15063,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -15732,6 +15735,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17849,6 +17853,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17880,6 +17885,8 @@ components:
       properties:
         package:
           type: string
+        kind:
+          type: string
         how:
           type: string
           enum:
@@ -17900,6 +17907,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -19585,6 +19593,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -21908,6 +21917,8 @@ components:
             type: string
         reviewed:
           type: boolean
+        kept:
+          type: string
     TriedDoor:
       type: object
       required:
@@ -22003,6 +22014,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -22176,6 +22188,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22185,6 +22198,7 @@ components:
         - parts
         - hosts
         - hosts_page
+        - hosts_total
         - host_answers
         - done_total
         - cves
@@ -22230,6 +22244,8 @@ components:
           type: string
         applies_counts:
           $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
+          $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer
         machine_names:
@@ -22271,6 +22287,8 @@ components:
         asked_for:
           type: boolean
         hosts_page:
+          type: integer
+        hosts_total:
           type: integer
         host_answers:
           $ref: '#/components/schemas/AnswerCounts'
@@ -22715,6 +22733,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22758,6 +22777,8 @@ components:
         applies:
           type: string
         applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
           $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer

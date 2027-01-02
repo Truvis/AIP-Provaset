@@ -139,3 +139,46 @@ func TestAnswerThatCannotBeStored(t *testing.T) {
 		t.Errorf("what waits for a restart: %+v", got.OldPrograms)
 	}
 }
+
+// TestDoorsOfTheLastScan: the scanner gets what the last good scan found open, with its time and
+// the versions of then, and what it keeps of that stays with its time until a scan asks again.
+func TestDoorsOfTheLastScan(t *testing.T) {
+	b := newBench(t)
+	b.start()
+	m := b.machine("web-01")
+	var got []scan.EarlierTry
+	open := model.Tried{Test: "web-http2", Version: 1, Title: "Does it offer HTTP/2?", Door: "http2-offered", Class: model.ClassAsks, Result: model.TryOpen, Text: "The server agrees to HTTP/2.", Flaws: []string{"CVE-1"}, Exchange: []model.Exchange{}}
+	scanned := func(list ...model.Tried) {
+		t.Helper()
+		b.host(m, func(ctx context.Context, set *content.Set, o scan.Options) answer {
+			got = o.LastTried(m.Target)
+			a := finds(result("CVE-1", model.VerdictExposed))(ctx, set, o)
+			a.inventory, a.tried = &model.Inventory{}, list
+			return a
+		})
+		if x := b.targets(b.scan(m).ID)[0]; x.State != core.TargetCompleted {
+			t.Fatalf("the scan: %s, %s", x.State, x.Error)
+		}
+		b.wait(time.Minute)
+	}
+	last := func() time.Time {
+		return ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) }).LastGoodScanAt
+	}
+	scanned(open)
+	if len(got) != 0 {
+		t.Errorf("before the first scan: %+v", got)
+	}
+	asked := last()
+	kept := open
+	kept.At, kept.Kept = asked, "port 443 was asked 5 times without a login in the last ten minutes"
+	shut := open
+	shut.Test, shut.Result = "redis-open", model.TryShut
+	scanned(kept, shut)
+	if len(got) != 1 || got[0].Test != "web-http2" || got[0].Installed["CVE-1"] != "1.0" || !got[0].At.Equal(asked) {
+		t.Errorf("after the first scan: %+v, want the time %s", got, asked)
+	}
+	scanned(kept)
+	if len(got) != 1 || !got[0].At.Equal(asked) || got[0].Kept == "" || last().Equal(asked) {
+		t.Errorf("what was kept has the time of the scan that asked: %+v, want %s", got, asked)
+	}
+}
