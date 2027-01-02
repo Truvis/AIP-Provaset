@@ -78,6 +78,9 @@ func NewAccountSetup(m Machine, c Credential) (AccountSetup, error) {
 	if account == "" {
 		return AccountSetup{}, Conflictf("%s is not reached over SSH, so it needs no account.", m.Name)
 	}
+	if m.Windows() {
+		return AccountSetup{}, Conflictf("%s is a Windows machine. One script sets it up, and there are no commands for it.", m.Name)
+	}
 	return SetupFor(account, c)
 }
 

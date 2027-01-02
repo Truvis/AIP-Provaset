@@ -404,7 +404,7 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 	}
 	for i := range keys {
 		if k := &keys[i]; k.State == core.HostKeyTrusted {
-			out.Key, out.Print = k, printCommand(k.Type)
+			out.Key, out.Print = k, printCommandOf(m, k.Type)
 			out.KeyBy = "since " + longDay(k.DecidedAt) + ", approved by " + core.Visible(k.DecidedBy.Public(), 60)
 		}
 	}
@@ -809,7 +809,14 @@ func (s *Server) repairOf(ctx context.Context, r *Request, page *machinePage) (*
 			if err != nil && !errors.Is(err, core.ErrNotFound) {
 				return nil, err
 			}
-			if setup, err := newKeySetup(m.Account(), c); err == nil {
+			limits, err := s.opts.Services.Machines.Limits(ctx, r.Principal)
+			if err != nil {
+				return nil, err
+			}
+			if setup, err := keySetupOf(m, c, limits.Sources); err == nil {
+				if m.Windows() {
+					out.Journal, out.Text = false, "The usual causes: the account was removed, the console has another address now, or a policy of your company keeps local accounts out."
+				}
 				out.Text += " This puts the key back. You can run it more than once."
 				out.Before = &setup.Again
 				if setup.Label != "" {

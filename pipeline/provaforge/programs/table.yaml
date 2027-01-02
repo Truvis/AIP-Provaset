@@ -553,10 +553,24 @@ programs:
       - {cna: chrome, product: "chrome", vendor: "google"}
       - {cna: chrome, product: "google chrome prior to .*"}
     same: repaired
-    systems: "Google Chrome (?:on|for) (?:on )?([A-Za-z, ]+?)(?: prior| before| allowed| to |,? [0-9]|\\.|$)"
+    # "Prior to 59.0.3071.92 for Android", and a sentence that names Linux anywhere speaks about Linux too
+    systems: "Google Chrome (?:on|for) (?:on )?([A-Za-z, ]+?)(?: prior| before| allowed| to |,? [0-9]|\\.|$)|^(?!.*Linux).*Google Chrome prior to [0-9.]+ for ((?:Windows|Mac|Android|iOS)(?:(?:, and|,| and) (?:Windows|Mac|Android|iOS))*)\\b"
     clean:
-      - ["^Google Chrome prior to ([0-9.]+)(?: for [A-Za-z, ]*\\bLinux\\b.*)?$", "before \\1"]
+      - ["^Google Chrome prior to ([0-9.]+)(?: unknown| for [A-Za-z, ]*\\bLinux\\b.*)?$", "before \\1"]
     flaws:
+      # "Before Blink M12" is Chrome 12, and "before Blink M11 and M12" was repaired in both
+      2011-1802: {affected: [["0", 12.0.0.0]], from: ["the record"]}
+      2011-1803: {affected: [["0", 12.0.0.0]], from: ["the record"]}
+      2011-2334: {affected: [["0", 12.0.0.0]], from: ["the record"]}
+      2011-2335: {affected: [["0", 12.0.0.0]], from: ["the record"]}
+      2011-2336: {affected: [["0", 12.0.0.0]], from: ["the record"]}
+      2011-2353: {affected: [["0", 13.0.0.0]], from: ["the record"]}
+      2011-2807: {affected: [["0", 13.0.0.0]], from: ["the record"]}
+      2011-2808: {affected: [["0", 13.0.0.0]], from: ["the record"]}
+      # "Prior to 54.0.2840.98 for Mac, and 54.0.2840.99 for Windows, and 54.0.2840.100 for Linux"
+      2016-5199: {affected: [["0", 54.0.2840.100]], from: ["the record"]}
+      2016-5200: {affected: [["0", 54.0.2840.100]], from: ["the record"]}
+      2016-9652: {affected: [["0", 55.0.2883.75]], from: ["the record"]}
       2016-1646: {affected: [["0", 49.0.2623.108]], from: ["the record"]}
       2016-5198: {affected: [["0", 54.0.2840.90]], from: ["the record"]}
 

@@ -19,7 +19,7 @@ type MachineMount struct {
 
 // target turns the input for a machine into its canonical target string, so
 // that the same place always has the same text. A problem names the field:
-// "address", "port", "user", "url", "mount" or "kind".
+// "address", "port", "user", "system", "url", "mount" or "kind".
 //
 // local: and docker: targets cannot be made: there is no kind for them. Both
 // would give the console rights on the system that it runs on.
@@ -54,10 +54,21 @@ func (in *NewMachine) sshTarget() (string, error) {
 		in.User = DefaultSSHUser
 	}
 	problems.Add(checkAccount(in.User))
+	scheme := schemeSSH
+	switch in.System {
+	case "", SystemLinux:
+	case SystemWindows:
+		scheme = schemeWindows
+		if in.User != WindowsAccount {
+			problems.Addf("user", "On Windows the account has the name %s, because the set-up script makes no other.", WindowsAccount)
+		}
+	default:
+		problems.Addf("system", "Choose linux or windows.")
+	}
 	if err := problems.Err(); err != nil {
 		return "", err
 	}
-	return "ssh://" + in.User + "@" + net.JoinHostPort(host, strconv.Itoa(in.Port)), nil
+	return scheme + in.User + "@" + net.JoinHostPort(host, strconv.Itoa(in.Port)), nil
 }
 
 // maxAccount is the longest account name that Linux takes.
@@ -196,10 +207,10 @@ func targetHost(target string) string {
 func SamePlace(a, b string) bool { return place(a) == place(b) }
 
 // place is a target without the account. Two accounts on one machine are one
-// machine with one host key.
+// machine with one host key, and so are two ways of reading it over SSH.
 func place(target string) string {
-	if rest, ok := strings.CutPrefix(target, "ssh://"); ok {
-		return "ssh://" + rest[strings.LastIndexByte(rest, '@')+1:]
+	if rest, ok := CutSSH(target); ok {
+		return schemeSSH + rest[strings.LastIndexByte(rest, '@')+1:]
 	}
 	return target
 }

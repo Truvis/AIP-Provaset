@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/common.schema.json",
+  "title": "provaset forge: shared definitions",
+  "description": "Definitions that the documents of the detection engine share (docs/DETECTION_ENGINE.md).",
+  "$defs": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "cve": {
+      "type": "string",
+      "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https?://[^\\s]+$"
+    },
+    "word": {
+      "description": "A name of ours: lower case, digits and hyphens.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "claim_id": {
+      "type": "string",
+      "pattern": "^c[0-9]{2,3}$"
+    },
+    "work_order_id": {
+      "type": "string",
+      "pattern": "^wo-[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "reader": {
+      "enum": [
+        "a",
+        "b",
+        "third",
+        "person"
+      ],
+      "description": "Who read it: the two readers, the third reading of one question, or a person."
+    },
+    "shape_id": {
+      "description": "The file names in pipeline/provaforge/forge/shapes.",
+      "enum": [
+        "package-only",
+        "service-used",
+        "listening-service",
+        "server-setting",
+        "file-setting",
+        "setting-combination",
+        "fix-by-setting",
+        "rule-text",
+        "related-directives",
+        "server-role",
+        "program-module",
+        "kernel-module",
+        "kernel-setting",
+        "outside-answer",
+        "custom",
+        "windows-build-and-setting",
+        "device-version-and-setting"
+      ]
+    },
+    "verdict": {
+      "description": "The verdicts of docs/SPEC.md, and no_finding for a target about which the report says nothing.",
+      "enum": [
+        "exposed",
+        "potential",
+        "affected_exposure_unknown",
+        "affected_not_exposed",
+        "version_unknown",
+        "not_affected",
+        "not_applicable",
+        "no_finding"
+      ]
+    },
+    "view": {
+      "enum": [
+        "live_root",
+        "live_user",
+        "offline",
+        "outside"
+      ],
+      "description": "How the scanner looks: a login as root, a login without root, an unpacked file system, or the network only."
+    },
+    "level": {
+      "enum": [
+        "facts",
+        "tree",
+        "container",
+        "systemd",
+        "vm",
+        "windows",
+        "device"
+      ],
+      "description": "What it takes to show a state."
+    },
+    "test": {
+      "description": "How a value is compared. \"other\" is for a condition that none of them can hold.",
+      "enum": [
+        "is_on",
+        "is_off",
+        "is_set",
+        "is_not_set",
+        "is_not_empty",
+        "equals",
+        "not_equals",
+        "contains",
+        "contains_not",
+        "matches",
+        "other"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "line": {
+      "description": "One plain line.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+    }
+  }
+}

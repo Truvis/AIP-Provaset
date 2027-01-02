@@ -80,11 +80,11 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 
 ## What this is not
 
-- **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The detections with a condition are a few samples. No scanner covers every CVE.
-- **Not proven on Windows and on devices.** The scanner reads a file that a Windows machine records about itself (`docs/WINDOWS_TESTING.md`) and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). Both were tried on written answers and simulators only, and the web console cannot do either yet. macOS is not read at all.
+- **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The single detections are 19. No scanner covers every CVE.
+- **Not proven on Windows and on devices.** The scanner reads a Windows machine over SSH after one script has set it up (`docs/WINDOWS_SSH.md`), or a file that the machine records about itself (`docs/WINDOWS_TESTING.md`), and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). Windows was tried on fresh machines of GitHub Actions and on none that people use, and the devices on written answers and simulators only (`docs/LIMITS.md` section 2). The web console can add Windows machines and no devices yet. macOS is not read at all.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
-- **Not production ready.** One signing key, one content origin, unsigned binaries, and seven sample detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
+- **Not production ready.** One signing key, one content origin, unsigned binaries, and 19 detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
 
 Scan only systems you are authorised to scan.
 
@@ -128,6 +128,7 @@ make content-release-dev  # copies the detections to dist/content and signs the 
 The samples cover seven CVEs. The version rows cover the rest of what the distributions publish. They are made from the public feeds, which takes about 700 MB of downloads at the first run and four to nine minutes:
 
 ```sh
+make content-gather                                    # programs, Windows and network devices: one to two hours the first time. For Linux packages alone leave it out
 make content-bundle                                    # writes dist/bundles, signs nothing
 make approve-batch                                     # shows what changed on one page and asks for your name. In a lab you can leave it out
 make content-release-dev BATCH=dist/bundles            # signs a copy with the development key
@@ -302,7 +303,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
 - Linux first, with a closed catalogue of facts. Windows and devices by their version only, and never tried on a real server or appliance. A new kind of fact needs an engine release.
 - Microsoft's own update data is not connected yet. `docs/SOURCES.md` names every source with its licence: Debian's tracker states none, and the rows of Ubuntu and Alpine are share-alike files of their own (CC BY-SA 4.0).
-- AI-authored content must be reviewed by a person before release. None of the seven samples has been.
+- AI-authored content must be reviewed by a person before release. None of the 19 detections has been.
 - A third-party package with the same name as a distribution's package can be judged by the wrong row. A detection drafted by the pipeline can call a vulnerable nginx.org build `not_affected` for that reason.
 - No finding is lowered without lab validation and a named approver.
 - Content signing uses a single key. `docs/SECURITY.md` section 4 lists what a production design adds.

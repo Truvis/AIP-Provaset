@@ -8,6 +8,7 @@ GET    /machines/import/login                        operator
 GET    /machines/import/login/file                   operator
 GET    /machines/change                              operator
 POST   /machines/change                              operator
+GET    /downloads/Prepare-ProvasetTarget.ps1         operator
 GET    /machines/{id}                                viewer
 GET    /machines/{id}/software                       viewer
 GET    /machines/{id}/services                       viewer

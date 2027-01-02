@@ -254,6 +254,7 @@ func TestOneFlawAmongManyIsNamed(t *testing.T) {
 	m := b.machine("web-03")
 	b.feed = map[string]bool{}
 	list := []*model.Finding{benchFinding("CVE-2024-6387", model.VerdictAffectedNotExposed, model.LevelHigh)}
+	list[0].Applies = &model.Applies{Answer: model.AnswerOnlyIf, Why: "LoginGraceTime is not 0 (read: LoginGraceTime 0)"}
 	for i := range 80 {
 		f := benchFinding(fmt.Sprintf("CVE-2026-%04d", 1000+i), model.VerdictExposed, model.LevelMedium)
 		b.feed[f.ID] = true // the version alone says so, and that is not checked

@@ -121,6 +121,9 @@ func TestTheProductPlaysNoDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range strings.Fields(string(out)) {
+		if name == "provaset/internal/realtest" { // the real tests of the content, and no test of ours
+			continue
+		}
 		if strings.HasPrefix(name, "provaset/") && (strings.HasSuffix(name, "test") || strings.HasPrefix(name, "provaset/lab")) {
 			t.Errorf("the product contains %s", name)
 		}

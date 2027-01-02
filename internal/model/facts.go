@@ -87,6 +87,9 @@ type Facts struct {
 	// of. No detection can ask for them. See inuse.go.
 	Running     *RunningFact     `json:"running,omitempty"`
 	KernelParts *KernelPartsFact `json:"kernel_parts,omitempty"`
+	// Readings are the answers to what the conditions of flaws ask, by the name of the
+	// question. No detection can ask for them. See readings.go.
+	Readings map[string]Reading `json:"readings,omitempty"`
 	// Advisories is what the package manager of the target says. See advisories.go.
 	Advisories *AdvisoriesFact `json:"advisories,omitempty"`
 	// Device is what a network system or another appliance says about itself, and Parts
@@ -213,6 +216,9 @@ type NginxDirective struct {
 	// outside one facts document.
 	Block  int   `json:"block,omitempty"`
 	Blocks []int `json:"blocks,omitempty"`
+	// At is the file and the line: "/etc/nginx/conf.d/site.conf line 9". It is for people, and
+	// no expression can read it.
+	At string `json:"at,omitempty"`
 }
 
 // FileFact is metadata of one path. No content.
@@ -231,7 +237,11 @@ type ProcFact struct {
 
 // ProductFact is the version a known product reports about itself.
 type ProductFact struct {
+	// Version is what the first program in the search order reports.
 	Version string `json:"version"`
+	// Others holds the versions of further programs of the product in the
+	// places the engine knows, as far as they differ from Version.
+	Others []string `json:"others,omitempty"`
 }
 
 // UnknownFact records one fact that could not be collected.
@@ -274,6 +284,11 @@ func UnknownProc(name string) string { return "proc." + name }
 
 // UnknownProduct returns "product.<name>".
 func UnknownProduct(name string) string { return "product." + name }
+
+// UnknownProductOthers returns "product.<name>.others": more than one program
+// of the product is on the target, and the version of a further one is
+// unknown.
+func UnknownProductOthers(name string) string { return UnknownProduct(name) + ".others" }
 
 // unknownPathRE is the same pattern as $defs/unknown_path in the facts schema.
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +

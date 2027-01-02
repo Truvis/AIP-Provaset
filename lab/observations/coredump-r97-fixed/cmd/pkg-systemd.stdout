@@ -1,0 +1,31 @@
+Name        : systemd
+Version     : 252
+Release     : 55.el9_7.7.rocky.0.1
+Architecture: x86_64
+Install Date: Fri Dec 25 05:13:53 2026
+Group       : Unspecified
+Size        : 12869686
+License     : LGPLv2+ and MIT and GPLv2+
+Signature   : RSA/SHA256, Wed Dec  3 16:16:00 2025, Key ID 702d426d350d275d
+Source RPM  : systemd-252-55.el9_7.7.rocky.0.1.src.rpm
+Build Date  : Wed Dec  3 16:00:17 2025
+Build Host  : ord1-prod-x86build007.svc.aws.rockylinux.org
+Packager    : Rocky Linux Build System <releng@rockylinux.org>
+Vendor      : Rocky Enterprise Software Foundation
+URL         : https://systemd.io
+Bug URL     : https://bugs.rockylinux.org
+Summary     : System and Service Manager
+Description :
+systemd is a system and service manager that runs as PID 1 and starts
+the rest of the system. It provides aggressive parallelization
+capabilities, uses socket and D-Bus activation for starting services,
+offers on-demand starting of daemons, keeps track of processes using
+Linux control groups, maintains mount and automount points, and
+implements an elaborate transactional dependency-based service control
+logic. systemd supports SysV and LSB init scripts and works as a
+replacement for sysvinit. Other parts of this package are a logging daemon,
+utilities to control basic system configuration like the hostname,
+date, locale, maintain a list of logged-in users, system accounts,
+runtime directories and settings, and daemons to manage simple network
+configuration, network time synchronization, log forwarding, and name
+resolution.

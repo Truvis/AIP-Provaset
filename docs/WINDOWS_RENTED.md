@@ -55,17 +55,18 @@ This page is for the owner of the project. It is the round W1 and W5 of [WINDOWS
    explorer C:\ProvasetTest
    ```
 
-   Then these two. The last one asks twice for a new password: 8 to 14 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
+   Then these three. The second one puts a copy for the administrator where the new user cannot change it. The last one asks twice for a new password: 8 to 14 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
 
    ```powershell
    Unblock-File C:\ProvasetTest\Record-Provaset.ps1
+   mkdir 'C:\Program Files\ProvasetTest'; copy C:\ProvasetTest\Record-Provaset.ps1 'C:\Program Files\ProvasetTest\'
    net user provaset * /add
    ```
 
 7. **Record "before"** (10 minutes). One by one: the first line records as administrator. The second one asks for the password of `provaset` and records as an ordinary user in a new window. Each asks two questions: type `yes`. Close the new window when it says "Done".
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-before -Folder C:\ProvasetTest
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W5-before -Folder C:\ProvasetTest
    runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-before -Folder C:\ProvasetTest"
    ```
 
@@ -78,7 +79,7 @@ This page is for the owner of the project. It is the round W1 and W5 of [WINDOWS
 9. **Record "installed"** (10 minutes). The same two lines with another name, one by one. If the window of step 6 is closed, open it again as there. Then copy the two new files to your PC. If the summary shows "PLEASE NOTE", do what it says before you go on: after the restart nobody can bring this moment back.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W5-installed -Folder C:\ProvasetTest
    runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest"
    ```
 
@@ -86,7 +87,7 @@ This page is for the owner of the project. It is the round W1 and W5 of [WINDOWS
 11. **Record "restarted" and send** (20 minutes). Open the window as in step 6. The line "Windows build" must now end with a higher number than in step 7. If it does not, tell us before you go on.
 
     ```powershell
-    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W5-restarted -Folder C:\ProvasetTest
     runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest"
     ```
 

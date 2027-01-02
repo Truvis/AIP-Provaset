@@ -323,7 +323,7 @@ func TestRolesOfSection5(t *testing.T) {
 		adminOnly := changes && begins(page, "/credentials") || page == "/settings/logins/new" || page == "/settings/logins/{id}/delete" || page == "/settings/logins/host-keys/{id}/change" || begins(page, "/settings/users", "/settings/tokens", "/settings/api", "/settings/notifications", "/settings/due-dates") || page == "/settings/reports" ||
 			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
 			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour", "/settings/log", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
-			changes && (page == "/attacks/settings" || page == "/settings/content/threat-reports" || page == "/settings/logs") ||
+			changes && (page == "/attacks/settings" || page == "/settings/content/threat-reports" || page == "/settings/logs") || begins(page, "/settings/content/tests") ||
 			r.Method == remove && page == "/comments/{id}"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
@@ -349,7 +349,7 @@ func TestRolesOfSection5(t *testing.T) {
 		// Fresh proof of identity. Taking a right away needs none: it must be
 		// quick.
 		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/api/tokens/new" || page == "/settings/api/screens/new" || page == "/settings/logins/new" || page == "/settings/logins/{id}/delete" ||
-			page == "/settings/logins/host-keys/{id}/change" || page == "/host-keys/{id}/approve-changed" ||
+			page == "/settings/logins/host-keys/{id}/change" || page == "/host-keys/{id}/approve-changed" || page == "/settings/content/tests/new" ||
 			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
 		if proof != r.Proof {
 			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)

@@ -66,6 +66,9 @@ POST   /settings/logins/host-keys/{id}/change        admin proof
 GET    /settings/content                             viewer
 POST   /settings/content/pull                        operator
 POST   /settings/content/threat-reports              admin
+GET    /settings/content/tests/new                   admin
+POST   /settings/content/tests/new                   admin proof
+POST   /settings/content/tests/off                   admin
 GET    /settings/content/gaps                        viewer
 GET    /settings/content/checks                      viewer
 GET    /settings/content/checks/{id}                 viewer

@@ -426,10 +426,7 @@ func sshServer(t *testing.T, addr string) *fakeSSH {
 func signSample(t *testing.T, dir string, key model.PrivateKey, version int64, changed ...string) {
 	t.Helper()
 	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: time.Now().UTC().Add(-time.Hour), ExpiresAt: time.Now().UTC().AddDate(0, 0, 14), MinEngine: "0.2.0"}
-	files, _ := filepath.Glob("../../content/detections/*.json")
-	if len(files) == 0 {
-		t.Fatal("there are no sample detections")
-	}
+	files := sampleFiles()
 	must := func(err error) {
 		if err != nil {
 			t.Helper()

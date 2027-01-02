@@ -58,7 +58,7 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		(q.DueWithin == 0 || !closed && !x.DueAt.IsZero() && x.DueAt.Before(now.AddDate(0, 0, q.DueWithin))) &&
 		(q.DueBefore.IsZero() || !closed && !x.DueAt.IsZero() && x.DueAt.Before(q.DueBefore)) &&
 		(q.TaskID == "" || w.inTask(q.TaskID, f)) &&
-		(q.FixKey == "" || q.FixKey == x.Fix.Key()) && (len(q.FixKinds) == 0 || slices.Contains(q.FixKinds, x.Fix.Kind)) && (len(q.Use) == 0 || slices.Contains(q.Use, x.InUse.StateOf())) &&
+		(q.FixKey == "" || q.FixKey == x.Fix.Key()) && (len(q.FixKinds) == 0 || slices.Contains(q.FixKinds, x.Fix.Kind)) && (len(q.Use) == 0 || slices.Contains(q.Use, x.InUse.StateOf())) && (len(q.Answers) == 0 || slices.Contains(q.Answers, x.Applies.AnswerOf())) &&
 		(len(q.Exceptions) == 0 || x.Accepted(now) && slices.Contains(q.Exceptions, x.ExceptionKind)) &&
 		(q.Query == "" || contains(x.DetectionID, q.Query) || contains(x.Title, q.Query) || contains(x.Package, q.Query) || contains(x.Fix.Package, q.Query) || contains(x.Machine.Name, q.Query)) &&
 		!x.LastSeenAt.Before(q.SeenSince) && !x.OpenedAt.Before(q.OpenedSince) &&
@@ -476,6 +476,8 @@ func (s findings) Get(ctx context.Context, p core.Principal, id string) (core.Fi
 		return core.FindingDetail{}, err
 	}
 	out := core.FindingDetail{Finding: w.is(f), Result: f.result, Detection: load().detections[f.DetectionID]}
+	out.Conditions = core.Taken(w.conditionsOf(f.machine), f.Applies)
+	out.Tried = core.Grounds{At: f.machine.LastGoodScanAt, Tried: w.triedOn(f.machine)}.TriedFor(f.DetectionID)
 	for _, x := range w.exceptions {
 		if x.ID == f.ExceptionID && x.InForce(w.now()) {
 			out.Exception = &x.Exception

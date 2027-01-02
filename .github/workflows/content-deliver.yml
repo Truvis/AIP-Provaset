@@ -44,6 +44,10 @@ jobs:
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # content-added writes the folder content/added of the same branch. Each waits for the other.
+    concurrency:
+      group: content-live
+      cancel-in-progress: false
     permissions:
       contents: write   # push content-live
     steps:

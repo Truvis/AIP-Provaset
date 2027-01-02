@@ -29,9 +29,9 @@ func TestToFixAgainstTheRule(t *testing.T) {
 	hows := map[model.UseState]model.UseHow{model.UseNow: model.HowLoaded, model.UseNotKnown: model.HowNoData, model.UseCanStart: model.HowLoadable, model.UseOnDisk: model.HowNotLoaded, model.UseBlocked: model.HowBlocked,
 		model.UseNotInstalled: model.HowNoPackage, model.UseNotBuilt: model.HowNoSetting}
 	var all []core.Finding
-	uses := map[string]map[string]model.Use{}
+	uses := map[string]map[string]core.SeenUse{}
 	for _, m := range machines {
-		uses[m.ID] = map[string]model.Use{}
+		uses[m.ID] = map[string]core.SeenUse{}
 		for i := range 90 {
 			verdict := []model.Verdict{model.VerdictExposed, model.VerdictExposed, model.VerdictAffectedNotExposed, model.VerdictVersionUnknown}[pick(4)]
 			f := newFinding(m, fmt.Sprintf("CVE-2099-%04d", i), verdict, model.Levels()[pick(6)])
@@ -44,12 +44,13 @@ func TestToFixAgainstTheRule(t *testing.T) {
 			f.FirstSeenAt = f.OpenedAt
 			if pick(10) > 0 {
 				u := model.Use{State: model.UseStates()[pick(7)], Part: fmt.Sprintf("part%d", pick(9))}
+				a := model.Applies{Answer: model.Answers()[pick(5)], Why: fmt.Sprintf("reason %d", pick(3)), Takes: [][]string{{"account-here"}, {"use-loaded-x", "nf-tables"}}}
 				if f.Fix.Package == "nginx" {
-					u.State = model.UseOnDisk // a group in which nothing is in use
+					u.State, a.Answer = model.UseNotBuilt, model.AnswerNotInUse // a group in which nothing counts
 				}
 				u.How = hows[u.State]
-				uses[m.ID][f.DetectionID] = u
-				f.InUse = &u
+				uses[m.ID][f.DetectionID] = core.SeenUse{Use: &u, Applies: &a}
+				f.InUse, f.Applies = &u, &a
 			}
 			all = append(all, f)
 		}
@@ -79,8 +80,10 @@ func TestToFixAgainstTheRule(t *testing.T) {
 			if x.State == core.FindingOpen && x.Status == core.FindingOpen && x.Verdict != model.VerdictVersionUnknown && keep(x) {
 				groups[x.Fix.Key()] = append(groups[x.Fix.Key()], x)
 				counts.Findings.Add(x.InUse)
+				counts.Applies.Add(x.Applies.AnswerOf(), 1)
 				if x.KEV {
 					counts.Attacked.Add(x.InUse)
+					counts.AttackedApplies.Add(x.Applies.AnswerOf(), 1)
 				}
 			}
 		}
@@ -104,13 +107,18 @@ func TestToFixAgainstTheRule(t *testing.T) {
 				t.Fatalf("%s: the group %+v is too much", what, g.Fix)
 			}
 			same(t, what+" "+g.Package, *g.InUse, *want[i].InUse)
-			if g.Findings != want[i].Findings || g.InUse.Flaws.Total() != g.Detections {
+			if g.Findings != want[i].Findings || g.InUse.Flaws.Total() != g.Detections || g.InUse.Applies.Total() != g.Detections {
 				t.Errorf("%s %s: %d findings of %d flaws, want %d and %d", what, g.Package, g.Findings, g.InUse.Flaws.Total(), want[i].Findings, g.Detections)
 			}
 		}
 		for i := 1; i < len(got); i++ {
 			a, b := got[i-1].InUse, got[i].InUse
-			if !a.Now && b.Now || a.Now == b.Now && a.AttackedUse.Counting()+a.AttackedUse.OnDisk == 0 && b.AttackedUse.Counting()+b.AttackedUse.OnDisk > 0 {
+			if pair := []core.FixGroup{got[i], got[i-1]}; len(pair) == 2 {
+				if core.SortToDo(pair); pair[0].Key == got[i].Key && (a.Now != b.Now || a.Severity != b.Severity || a.Answer != b.Answer) {
+					t.Errorf("%s: %s stands before %s, and the rule has them the other way round", what, got[i-1].Package, got[i].Package)
+				}
+			}
+			if !a.Now && b.Now || a.Now == b.Now && a.AttackedApplies.Counting() == 0 && b.AttackedApplies.Counting() > 0 {
 				t.Errorf("%s: %s stands before %s", what, got[i-1].Package, got[i].Package)
 			}
 		}
@@ -122,7 +130,12 @@ func TestToFixAgainstTheRule(t *testing.T) {
 		compare("all", core.FindingFilter{}, func(core.Finding) bool { return true })
 		compare("one machine", core.FindingFilter{Machines: []string{machines[1].ID}}, func(f core.Finding) bool { return f.Machine.ID == machines[1].ID })
 		compare("a tag", core.FindingFilter{Tags: []string{"edge"}}, func(f core.Finding) bool { return f.Machine.ID == machines[0].ID || f.Machine.ID == machines[1].ID })
-		compare("in use", core.FindingFilter{Use: []model.UseState{model.UseNow, model.UseNotKnown, model.UseCanStart}}, func(f core.Finding) bool { return f.InUse.StateOf().Counts() })
+		compare("in use", core.FindingFilter{Use: []model.UseState{model.UseNow, model.UseNotKnown, model.UseCanStart}}, func(f core.Finding) bool {
+			return slices.Contains([]model.UseState{model.UseNow, model.UseNotKnown, model.UseCanStart}, f.InUse.StateOf())
+		})
+		compare("an answer", core.FindingFilter{Answers: []model.Answer{model.AnswerYes, model.AnswerOnlyIf}}, func(f core.Finding) bool {
+			return f.Applies.AnswerOf() == model.AnswerYes || f.Applies.AnswerOf() == model.AnswerOnlyIf
+		})
 		yes := true
 		compare("attacked", core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV })
 	}
@@ -131,8 +144,8 @@ func TestToFixAgainstTheRule(t *testing.T) {
 	// The next scan sees a few parts otherwise, and then nothing new.
 	for i := range all {
 		if f := &all[i]; i%23 == 0 {
-			u := model.Use{State: model.UseNow, How: model.HowBuiltIn}
-			uses[f.Machine.ID][f.DetectionID], f.InUse = u, &u
+			u, a := model.Use{State: model.UseNow, How: model.HowBuiltIn}, model.Applies{Answer: model.AnswerYes, Why: "it is in the kernel itself", Takes: [][]string{{"use-built-in"}}}
+			uses[f.Machine.ID][f.DetectionID], f.InUse, f.Applies = core.SeenUse{Use: &u, Applies: &a}, &u, &a
 		}
 	}
 	store()
@@ -161,6 +174,7 @@ func TestToFixAgainstTheRule(t *testing.T) {
 	for i := range 40 {
 		f := get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, all[i].ID) })
 		same(t, f.DetectionID, f.InUse, all[i].InUse)
+		same(t, f.DetectionID, f.Applies, all[i].Applies)
 	}
 }
 

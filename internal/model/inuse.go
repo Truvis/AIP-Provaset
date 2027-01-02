@@ -12,7 +12,8 @@ import (
 // kernel, or a program or library of a package. It never says that the machine does not
 // have the flaw: a program on the disk can be started a minute later, and a device that
 // somebody plugs in loads a part of the kernel. So the verdict, the priority and the number
-// of what an update has to end stay as they are (SPEC section 5.4).
+// of what an update has to end stay as they are (SPEC section 5.4). It is one of the
+// conditions behind the answer whether a flaw applies (applies.go, SPEC section 5.6).
 //
 // UseNotKnown is what remains when nothing is proven. UseOnDisk and those after it are
 // answers that need a proof.
@@ -22,11 +23,10 @@ const (
 	// UseNow: loaded, built in, running, or the machine starts it without a person: a service,
 	// a job, a connection from outside, a login.
 	UseNow UseState = "in_use"
-	// UseNotKnown: nobody could look at everything that would show a use. It counts like
-	// UseNow everywhere.
+	// UseNotKnown: nobody could look at everything that would show a use.
 	UseNotKnown UseState = "not_known"
 	// UseCanStart: nothing uses it now, and every ordinary account of the machine can start it
-	// with more rights than it has itself, or have the kernel load it. It counts like UseNow.
+	// with more rights than it has itself, or have the kernel load it.
 	UseCanStart UseState = "can_start"
 	// UseOnDisk: it did not run and was not loaded when the scan looked. Nothing that was found
 	// starts it, and the scan knows for this kind of thing what a use looks like.
@@ -44,11 +44,6 @@ const (
 // UseStates returns every state, the most urgent first.
 func UseStates() []UseState {
 	return []UseState{UseNow, UseNotKnown, UseCanStart, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt}
-}
-
-// Counts reports whether a flaw in this state is counted like one in use.
-func (s UseState) Counts() bool {
-	return s == UseNow || s == UseNotKnown || s == UseCanStart || s == ""
 }
 
 // Rank is higher for the more urgent state.
@@ -88,6 +83,7 @@ const (
 
 	// Nobody knows.
 	HowNotTold    UseHow = "not_told"    // the account may not look into other processes, or not at every job
+	HowNotLooked  UseHow = "not_looked"  // the scan does not look at what runs on a target of this kind
 	HowNoData     UseHow = "no_data"     // the content does not say which part it is
 	HowNoList     UseHow = "no_list"     // the machine did not tell which parts or which files it has
 	HowOtherBuild UseHow = "other_build" // the kernel that runs is another build than the one on the disk
@@ -103,7 +99,7 @@ const (
 // UseHows returns every value.
 func UseHows() []UseHow {
 	return []UseHow{HowLoaded, HowBuiltIn, HowRuns, HowOnDemand, HowStarts, HowScheduled, HowAtLogin, HowAnyAccount, HowLoadable, HowNotLoaded, HowNotRunning, HowBlocked, HowLoadingOff, HowNoPackage,
-		HowNoSetting, HowNoKernel, HowNotTold, HowNoData, HowNoList, HowOtherBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
+		HowNoSetting, HowNoKernel, HowNotTold, HowNotLooked, HowNoData, HowNoList, HowOtherBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
 }
 
 // Use is what is known about one flaw on one machine.
@@ -138,7 +134,7 @@ var useWords = map[UseHow]string{
 	HowAnyAccount: "Every account can start it with more rights", HowLoadable: "Every account can have it loaded",
 	HowNotLoaded: "Not loaded when we looked", HowNotRunning: "Not running when we looked", HowBlocked: "Modprobe is told not to load it", HowLoadingOff: "Not loaded, and this kernel loads nothing more until its next start",
 	HowNoPackage: "The package that brings it is not installed", HowNoSetting: "Not in this build of the kernel", HowNoKernel: "No part of a kernel",
-	HowNotTold: "Not known, this account may not look at everything", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk",
+	HowNotTold: "Not known, this account may not look at everything", HowNotLooked: "Not known, the scan does not read what runs there", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk",
 	HowRead: "Not known, programs read its files unseen", HowRecent: "Not known, it does not run and was used or read in the last weeks", HowNamed: "Not known, something that starts on its own names it", HowNeeded: "Not known, something in use needs it",
 	HowUnknownRun: "Not known, nobody knows what this one starts", HowAtStart: "Not known, it is used while the machine starts", HowOffline: "Not known, nothing runs on a file system",
 }

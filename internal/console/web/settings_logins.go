@@ -560,7 +560,7 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 		if from, mono := sourceFrom(f, ""); mono {
 			x.From = from
 		}
-		if page.Operator && m.Kind == core.AccessSSH {
+		if page.Operator && m.Kind == core.AccessSSH && !m.Windows() {
 			x.Commands, x.Text = openAgain(account, f)
 		}
 		if slices.Contains(m.Access.Lost, f) {
@@ -650,7 +650,11 @@ func (p *repairPage) steps(t core.Trouble, m core.Machine, port int, key *core.C
 	where := strings.Join(sources, " or ")
 	var setup *KeySetup
 	if key != nil {
-		setup, _ = newKeySetup(m.Account(), *key) // nil for a key that no command can install
+		setup, _ = keySetupOf(m, *key, sources) // nil for a key that no command can install
+	}
+	if m.Windows() {
+		p.windowsSteps(t, m, port, setup, where)
+		return
 	}
 	log := step("Look at the last lines of its log", "sudo journalctl -u ssh -u sshd -n 20 --no-pager")
 	switch t {
@@ -690,6 +694,37 @@ func (p *repairPage) steps(t core.Trouble, m core.Machine, port int, key *core.C
 		p.Steps = []repairStep{step("Give the account a shell", "sudo usermod --shell /bin/sh "+cmp.Or(m.Account(), core.DefaultSSHUser))}
 	default:
 		p.Steps = []repairStep{log}
+	}
+}
+
+// windowsSteps are the same for a Windows machine. One script sets it up, says what is wrong,
+// and puts the key there again (docs/WINDOWS_SSH.md).
+func (p *repairPage) windowsSteps(t core.Trouble, m core.Machine, port int, setup *KeySetup, where string) {
+	check := repairStep{Text: "See on " + p.Name + " what is right and what is not"}
+	if setup != nil {
+		check.Command = &setup.Windows.Check
+	} else {
+		check = repairStep{Text: "Choose a login for it", Href: machineHref(m.ID) + "/edit", Link: "Settings of the machine"}
+	}
+	switch t {
+	case core.TroubleLogin, core.TroubleNotSetUp:
+		if setup == nil {
+			p.Steps = []repairStep{check}
+			break
+		}
+		p.Steps = []repairStep{{Text: "Get the set-up script, when it is not on " + p.Name + " any more", Href: scriptHref, Link: "Download the script"}, {Text: "Run it there as an administrator. It puts the key on the machine again", Command: &setup.Again}}
+		p.More = []repairStep{check, {Text: "Another login may fit", Href: machineHref(m.ID) + "/edit", Link: "Choose another login"}}
+	case core.TroubleNoAnswer, core.TroubleRefused:
+		p.Steps = []repairStep{step("Look whether it is on, and still has the address "+core.Visible(m.Address(), 120), ""), step("Look whether its SSH server runs", "Get-Service sshd")}
+		if where != "" && port > 0 {
+			p.Steps = append(p.Steps, step("Let "+where+" reach port "+itoa(port)+" in the firewall", ""))
+		}
+	case core.TroubleTimeout:
+		p.Steps = []repairStep{step("Look at what keeps it busy", "")}
+	case core.TroublePlatform:
+		p.Text = "It is no Windows. Remove it, and add it as what it is."
+	default:
+		p.Steps = []repairStep{check}
 	}
 }
 

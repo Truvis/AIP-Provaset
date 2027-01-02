@@ -164,7 +164,7 @@ func TestJudge(t *testing.T) {
 		{"blocked and loaded all the same", "0003", proven, change(func(k *Machine) { k.Loaded = set("sctp") }), model.Use{State: model.UseNow, How: model.HowLoaded, Part: "sctp"}},
 		{"nothing can be loaded any more", "0002", proven, change(func(k *Machine) { k.LoadingOff = true }), model.Use{State: model.UseBlocked, How: model.HowLoadingOff, Part: "nf_tables"}},
 		{"a piece that is on, in a loaded part", "0004", proven, machine(), model.Use{State: model.UseNow, How: model.HowLoaded, Part: "amdgpu"}},
-		{"a piece that is off, in a loaded part", "0009", proven, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: "amdgpu"}},
+		{"a piece that is off, in a loaded part", "0009", proven, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting}},
 		{"the same without a proof", "0009", other, machine(), model.Use{State: model.UseNow, How: model.HowLoaded, Part: "amdgpu"}},
 		{"another architecture", "0005", proven, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting}},
 		{"the part is not in this build", "0006", proven, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: "bcache"}},
@@ -215,7 +215,7 @@ func TestUnreadNeverHelps(t *testing.T) {
 			id := fmt.Sprintf("CVE-2099-%04d", n+1)
 			k := machine()
 			blind(k)
-			if with, without := m.Judge(id, proven, machine()), m.Judge(id, proven, k); without.State.Rank() < with.State.Rank() && !without.State.Counts() {
+			if with, without := m.Judge(id, proven, machine()), m.Judge(id, proven, k); without.State.Rank() < with.State.Rank() && !slices.Contains([]model.UseState{model.UseNow, model.UseNotKnown, model.UseCanStart}, without.State) {
 				t.Errorf("without %s, %s is %s and not %s any more", name, id, without.State, with.State)
 			}
 		}
@@ -264,7 +264,7 @@ func TestCanLoad(t *testing.T) {
 	}
 	k := machine()
 	k.OnDisk, k.Asks = set("af_alg"), asks()
-	if got := m.Judge("CVE-2099-0019", proven, k); got != (model.Use{State: model.UseCanStart, How: model.HowLoadable, Part: "af_alg"}) || !got.State.Counts() {
+	if got := m.Judge("CVE-2099-0019", proven, k); got != (model.Use{State: model.UseCanStart, How: model.HowLoadable, Part: "af_alg"}) {
 		t.Errorf("a part that every account can have loaded: %+v", got)
 	}
 	k.LoadingOff = true

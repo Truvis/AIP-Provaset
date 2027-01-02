@@ -294,6 +294,125 @@
         "kev": {"description": "In ascending order of id.", "type": "array", "minItems": 1, "maxItems": 100000, "items": {"$ref": "#/$defs/kev"}}
       }
     },
+    "applies_header": {
+      "description": "First line of applies/<distro>-<release>.jsonl.gz (SPEC section 7.6): what the flaws of a release take. The conditions follow, and behind them the flaws.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "distro", "release", "architectures", "feed", "feed_time", "url", "licence", "conditions"],
+      "properties": {
+        "kind": {"const": "applies"},
+        "schema_version": {"const": "1.0"},
+        "distro": {"$ref": "index.schema.json#/$defs/distro"},
+        "release": {"$ref": "index.schema.json#/$defs/release"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "architectures": {"description": "The processors whose builds were read, as the packages name them. On another one every flaw counts as not read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["amd64", "arm64", "armhf", "armel", "i386", "ppc64el", "riscv64", "s390x", "mips64el", "loong64", "x86_64", "aarch64", "ppc64le"]}},
+        "conditions": {"description": "How many of the lines that follow are conditions.", "type": "integer", "minimum": 1, "maximum": 20000}
+      }
+    },
+    "applies_text": {"description": "One line for people, without an em dash.", "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]([^\u0000-\u001f\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]*[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff])?$"},
+    "applies_long": {"type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]([^\u0000-\u001f\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]*[^\u0000-\u0020\u007f-\u009f\u2014\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff])?$"},
+    "applies_who": {"description": "What somebody is, reader or checker, and never a name.", "type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9 .,_-]{0,59}$"}},
+    "applies_fact": {
+      "description": "One question from the closed list of facts (SPEC section 4). It can never name a command or a file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact"],
+      "properties": {
+        "fact": {"enum": ["sysctl", "kernel_config", "kernel_part", "kmod", "kernel_service", "devices", "mounts", "pkg_any", "build", "accounts", "rights", "instances", "boot", "virt", "disk_options", "net_setup", "settings", "applets", "library_users", "lsm", "file_mode", "bpf_programs"]},
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,80}$"},
+        "names": {"type": "array", "minItems": 1, "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+.*=_-]{0,80}$"}},
+        "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,120}$"},
+        "except": {"description": "Packages that use the library and do not have the call that the flaw needs.", "type": "array", "minItems": 1, "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9+.*_-]{1,80}$"}}
+      }
+    },
+    "applies_condition": {
+      "description": "One thing that flaws take, and how a machine is asked for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["condition", "shape", "asks", "true", "false", "unread", "word", "sources", "read_by", "checked_by", "proven", "approved_by"],
+      "properties": {
+        "condition": {"$ref": "#/$defs/applies_id"},
+        "shape": {"enum": ["kernel-setting", "kernel-part", "kernel-module", "package-part", "build-part", "service-used", "server-setting", "library-used", "mount", "device", "accounts", "boot", "person", "not-read-yet"]},
+        "fact": {"description": "Absent for the shapes person and not-read-yet.", "$ref": "#/$defs/applies_fact"},
+        "open": {"description": "Values that let the flaw in. An entry like >3 stands for every number above 3.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/applies_text"}},
+        "shut": {"description": "Values that shut it out. A value in neither list counts as not read.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/applies_text"}},
+        "loose": {"description": "Values that shut it out at the moment alone, because somebody who is not the administrator can change them. The condition is not there then, and never proven.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/applies_text"}},
+        "asks": {"description": "The condition as a statement.", "$ref": "#/$defs/applies_text"},
+        "shown": {"description": "What was read. {value} stands for the value.", "$ref": "#/$defs/applies_text"},
+        "true": {"$ref": "#/$defs/applies_text"},
+        "false": {"$ref": "#/$defs/applies_text"},
+        "unread": {"$ref": "#/$defs/applies_text"},
+        "short": {"description": "The reason behind the answer when the condition is not there.", "maxLength": 60, "$ref": "#/$defs/applies_text"},
+        "word": {"description": "What the answer is called when the condition is proven and not there.", "enum": ["protected", "not_in_use", "only_if"]},
+        "keep": {"$ref": "#/$defs/applies_text"},
+        "shut_by": {"$ref": "#/$defs/applies_text"},
+        "doors": {"description": "Doors of real tests (SPEC section 7.8). Whoever got through one of them has shown that the condition is there. The condition itself is a door by its own name.", "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/$defs/applies_id"}},
+        "defaults": {"type": "object", "additionalProperties": {"$ref": "#/$defs/applies_text"}},
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "says"],
+            "properties": {
+              "url": {"type": "string", "maxLength": 500, "pattern": "^https://[^\\s]+$"},
+              "says": {"$ref": "#/$defs/applies_long"},
+              "seen": {"$ref": "index.schema.json#/$defs/date"},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+            }
+          }
+        },
+        "read_by": {"minItems": 1, "$ref": "#/$defs/applies_who"},
+        "checked_by": {"$ref": "#/$defs/applies_who"},
+        "proven": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["how", "where", "on", "states"],
+              "properties": {
+                "how": {"enum": ["lab", "code"]},
+                "where": {"$ref": "#/$defs/applies_long"},
+                "on": {"$ref": "index.schema.json#/$defs/date"},
+                "states": {"type": "array", "minItems": 1, "maxItems": 40, "items": {"$ref": "#/$defs/applies_long"}}
+              }
+            }
+          ]
+        },
+        "approved_by": {"description": "A person, or null for nobody. An agent never stands here.", "oneOf": [{"type": "null"}, {"$ref": "index.schema.json#/$defs/person"}]}
+      },
+      "if": {"properties": {"shape": {"enum": ["person", "not-read-yet"]}}},
+      "then": {"properties": {"word": {"const": "only_if"}, "proven": {"type": "null"}, "fact": false, "open": false, "shut": false, "loose": false, "shown": false, "keep": false, "doors": false}},
+      "else": {"required": ["fact", "open", "shown"], "anyOf": [{"required": ["shut"]}, {"required": ["loose"]}]}
+    },
+    "applies_id": {"type": "string", "pattern": "^[a-z0-9-]{3,60}$"},
+    "applies_flaws": {
+      "description": "What some flaws of a package take.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package", "versions", "ids", "all", "read_by", "checked_by"],
+      "properties": {
+        "package": {"type": "string", "minLength": 1, "maxLength": 200},
+        "versions": {"description": "Source versions for which this was read. Another one gets the answer of a flaw that nobody has read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
+        "ids": {"$ref": "#/$defs/cves"},
+        "all": {
+          "description": "Every condition that has to be there. A list inside means one of these.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"oneOf": [{"$ref": "#/$defs/applies_id"}, {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"$ref": "#/$defs/applies_id"}}]}
+        },
+        "read_by": {"minItems": 1, "$ref": "#/$defs/applies_who"},
+        "checked_by": {"$ref": "#/$defs/applies_who"},
+        "needs": {"description": "What somebody needs to use the flaws, for the page of each.", "$ref": "#/$defs/applies_long"},
+        "note": {"description": "For those who keep the file.", "$ref": "#/$defs/applies_long"}
+      }
+    },
     "kernel_header": {
       "description": "First line of kernel.jsonl.gz (SPEC section 7.5). The rules follow, and behind them the places.",
       "type": "object",

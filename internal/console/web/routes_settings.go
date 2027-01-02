@@ -125,6 +125,10 @@ func (s *Server) settingsOfContent() []Route {
 		{Method: get, Pattern: "/settings/content", Access: viewer, Handler: s.contentState},
 		{Method: post, Pattern: "/settings/content/pull", Access: operator, Handler: s.contentPull},
 		{Method: post, Pattern: "/settings/content/threat-reports", Access: admin, Handler: s.threatReportsSet},
+		// Unusual input for the program with the flaw takes a fresh proof. Switching it off must be quick.
+		{Method: get, Pattern: "/settings/content/tests/new", Access: admin, Handler: s.testsTouchNew},
+		{Method: post, Pattern: "/settings/content/tests/new", Access: admin, Proof: true, Handler: s.testsTouchOn},
+		{Method: post, Pattern: "/settings/content/tests/off", Access: admin, Handler: s.testsTouchOff},
 		{Method: get, Pattern: "/settings/content/gaps", Access: viewer, Handler: s.contentGaps},
 
 		{Method: get, Pattern: "/settings/content/checks", Access: viewer, Handler: s.checksShow},

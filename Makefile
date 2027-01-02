@@ -90,7 +90,7 @@ CREATED  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 DOCKER_BUILD_ARGS ?=
 
 # Extra options for the two runs of the lab harness and for the demo.
-E2E_ARGS  ?=
+E2E_ARGS  ?= --fixtures 'ssh-*,cups-*,nginx-vuln-*,nginx-own-unit,nginx-fixed-on,nginx-backport,alpine,rpm'
 COVERAGE_ARGS ?=
 CONSOLE_E2E_ARGS ?=
 CONSOLE_BROWSER_ARGS ?=
@@ -145,6 +145,25 @@ ifeq ($(strip $(DETECTIONS)),)
 else
 	$(BIN) lint $(DETECTIONS)
 endif
+
+.PHONY: lint-added lint-tests
+ADDED_PART := dist/added
+REAL_TESTS := $(sort $(filter-out %.proof.json,$(wildcard content/tests/*.json)))
+
+## lint-tests: check that no real test could do harm and that each one has its proof (docs/REAL_TESTS.md)
+lint-tests: build
+ifeq ($(strip $(REAL_TESTS)),)
+	@echo "lint-tests: no real tests in content/tests"
+else
+	$(BIN) lint-test $(REAL_TESTS)
+endif
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.realtests check --content content
+
+## lint-added: lint the detections that a program has made and the ledger, as they go into the part that may only add
+lint-added: build lint-tests
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.ledger --content content check
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.added build --content content --part $(ADDED_PART)
+	$(BIN) lint --only-add $(ADDED_PART)/detections/*.json
 
 ## lint-examples: lint the worked example detections in examples/detections
 lint-examples: build
@@ -214,9 +233,11 @@ check-scripts:
 	$(PYTHON) scripts/tests/test_proxmox.py
 
 ## pytest: run the pipeline tests (no network, no API key)
-# Runs from the root, so that PYTHON=.venv/bin/python works.
+# Runs from the root, so that PYTHON=.venv/bin/python works. The tests of the
+# detection engine that ask the scanner need PROVASET_BIN and are skipped
+# without it.
 pytest:
-	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests
+	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests pipeline/provaforge/forge
 
 ## lock: rewrite the pinned requirements that the workflows with a secret install (needs uv)
 lock:
@@ -295,7 +316,7 @@ content-release: build
 # Takes what "make content-gather" has made as well: run that first.
 content-bundle:
 	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
-	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(if $(wildcard $(GATHER)/rows),--gathered "$(GATHER)",) --with-kernel-parts $(BUNDLE_ARGS)
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(if $(wildcard $(GATHER)/rows),--gathered "$(GATHER)",) --with-kernel-parts --with-applies $(BUNDLE_ARGS)
 
 .PHONY: content-gather
 
@@ -331,7 +352,7 @@ approve-batch:
 ## approve-version-data: read the summary of the batch that is offered as a pull request and approve it (asks in a terminal)
 # Run it on the branch of the pull request, version-data/offer. It writes
 # content/approvals/<id>/approval.json and shows the commands that commit it.
-# docs/RUNBOOK.md section 3.6 has all steps.
+# docs/RUNBOOK.md section 3.9 has all steps.
 approve-version-data:
 	$(PROVAFORGE) approve --content content
 
@@ -361,8 +382,9 @@ e2e: e2e-detections e2e-coverage
 
 ## e2e-detections: the sample detections on their fixtures (lab/expected.yaml)
 # Signs a copy of content/ again first, so the lab always tests the detections
-# as they are now. E2E_ARGS passes options through, for example
-# E2E_ARGS="--fixtures ssh-vuln --modes docker".
+# as they are now. Without E2E_ARGS these are the first 21 fixtures, in all modes. All 411 fit on
+# no ordinary machine at once: E2E_ARGS="--part 3/12 --inside --modes docker,user,rootfs" takes a
+# twelfth of them, and GitHub runs the parts side by side. E2E_ARGS="--fixtures ssh-vuln" takes one.
 e2e-detections: build dev-keys
 	$(MAKE) --no-print-directory content-release-dev DEV_CONTENT=$(E2E_CONTENT) BATCH=
 	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(E2E_CONTENT) $(E2E_ARGS)

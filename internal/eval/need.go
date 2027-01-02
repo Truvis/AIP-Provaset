@@ -11,7 +11,9 @@ import "provaset/internal/model"
 //     requires list: the conditions are evaluated.
 //   - Otherwise, while a product row could not be checked because its product
 //     fact is neither collected nor listed as unknown, the answer is those
-//     product requests: they can still make the target affected.
+//     product requests: they can still make the target affected. That holds
+//     also when a package has the fix, because a second build of the product
+//     can lie next to it.
 //   - When a package has the fix, the answer is the list of the instances that
 //     the detection asks for, without their settings: a process from before the
 //     update does not have it.
@@ -40,6 +42,13 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 		ref, ok := model.ParseUnknownPath(path)
 		if ok && ref.Fact == model.FactProduct && !listedUnknown(facts, path) {
 			open[ref.Param] = true
+		}
+	}
+	if decision.state == model.ApplicabilityNotAffected {
+		for _, row := range det.Applicability.Rows {
+			if row.Ecosystem == model.EcosystemProduct && facts.Product == nil && !listedUnknown(facts, model.UnknownProduct(row.Package)) {
+				open[row.Package] = true
+			}
 		}
 	}
 	var out []model.FactRequest

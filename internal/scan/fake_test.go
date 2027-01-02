@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -38,9 +39,13 @@ type fakeHost struct {
 	// stuck makes every file read wait until the transport is closed. deaf
 	// makes it wait until the test ends.
 	stuck, deaf bool
-	released    chan struct{}
+	// denied are files that the account may not read.
+	denied   map[string]bool
+	released chan struct{}
 	// delay slows the host down, so that it finishes after its neighbours.
 	delay time.Duration
+	// lag is how long reading a file etc/sysctl.d/slow-... takes.
+	lag time.Duration
 
 	mu     sync.Mutex
 	reads  []string
@@ -52,6 +57,7 @@ type fakeTransport struct {
 	collect.Transport
 	name string
 	h    *fakeHost
+	shut bool // somebody has closed the connection
 }
 
 func (f *fakeTransport) Kind() string {
@@ -70,10 +76,19 @@ func (f *fakeTransport) note(list *[]string, s string) {
 }
 
 func (f *fakeTransport) ReadFile(ctx context.Context, p string, max int64) ([]byte, error) {
+	if err := collect.Spend(ctx); err != nil { // as if each file was a command
+		return nil, err
+	}
 	f.note(&f.h.reads, p)
+	if strings.HasPrefix(p, "/etc/sysctl.d/slow-") {
+		time.Sleep(f.h.lag)
+	}
 	if f.h.stuck {
 		<-f.h.released
 		return nil, errors.New("connection closed")
+	}
+	if f.h.denied[strings.TrimPrefix(p, "/")] {
+		return nil, fmt.Errorf("open %s: %w", p, fs.ErrPermission)
 	}
 	return f.Transport.ReadFile(ctx, p, max)
 }
@@ -81,6 +96,9 @@ func (f *fakeTransport) ReadFile(ctx context.Context, p string, max int64) ([]by
 func (f *fakeTransport) Run(ctx context.Context, argv []string, _ time.Duration) (*collect.CommandResult, error) {
 	if f.h.offline {
 		return nil, collect.ErrOffline
+	}
+	if err := collect.Spend(ctx); err != nil {
+		return nil, err
 	}
 	line := strings.Join(argv, " ")
 	f.note(&f.h.runs, line)
@@ -91,9 +109,20 @@ func (f *fakeTransport) Run(ctx context.Context, argv []string, _ time.Duration)
 	return &collect.CommandResult{Stdout: []byte(out)}, nil
 }
 
+// Lost is what a connection says that somebody has closed.
+func (f *fakeTransport) Lost() error {
+	f.h.mu.Lock()
+	defer f.h.mu.Unlock()
+	if f.shut {
+		return collect.ErrConnectionLost
+	}
+	return nil
+}
+
 func (f *fakeTransport) Close() error {
 	f.h.mu.Lock()
 	f.h.closed++
+	f.shut = true
 	if f.h.stuck && !f.h.deaf && f.h.closed == 1 {
 		close(f.h.released)
 	}
@@ -329,7 +358,7 @@ func contentSet(t testing.TB, raws ...[]byte) *content.Set {
 	return set
 }
 
-// samples loads the seven sample detections of the repository.
+// samples loads the detections of the repository.
 func samples(t testing.TB) *content.Set {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(spectest.RepoRoot(t), "content", "detections", "*.json"))

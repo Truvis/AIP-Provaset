@@ -1,0 +1,40 @@
+Package: systemd
+Status: install ok installed
+Priority: important
+Section: admin
+Installed-Size: 15084
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Multi-Arch: foreign
+Version: 245.4-4ubuntu3
+Depends: libacl1 (>= 2.2.23), libapparmor1 (>= 2.9.0-3+exp2), libaudit1 (>= 1:2.2.1), libcap2 (>= 1:2.24-9~), libcrypt1 (>= 1:4.4.0), libcryptsetup12 (>= 2:2.0.1), libgnutls30 (>= 3.6.12), libgpg-error0 (>= 1.14), libidn2-0 (>= 2.0.0), libip4tc2 (>= 1.8.3), libkmod2 (>= 5~), liblz4-1 (>= 0.0~r130), libmount1 (>= 2.30), libpam0g (>= 0.99.7.1), libpcre2-8-0 (>= 10.22), libseccomp2 (>= 2.4.1), libsystemd0 (= 245.4-4ubuntu3), systemd-timesyncd | time-daemon, util-linux (>= 2.27.1), mount (>= 2.26), adduser
+Pre-Depends: libblkid1 (>= 2.24), libc6 (>= 2.30), libgcrypt20 (>= 1.8.0), liblz4-1 (>= 0.0~r122), liblzma5 (>= 5.1.1alpha+20120614), libselinux1 (>= 2.1.9)
+Recommends: dbus, networkd-dispatcher
+Suggests: systemd-container, policykit-1
+Breaks: python-dbusmock (<< 0.18), python3-dbusmock (<< 0.18), systemd-shim (<< 10-4~)
+Conflicts: consolekit, libpam-ck-connector, systemd-shim, upstart
+Conffiles:
+ /etc/dhcp/dhclient-enter-hooks.d/resolved e8e0972a855a7878ff68ad16e69654c8
+ /etc/pam.d/systemd-user 3d97692a0125712fcfbd7ddf756f7696
+ /etc/systemd/journald.conf f571f0e823d646d7066ddcb32763d674
+ /etc/systemd/logind.conf 65afdb550557d875b792b89a67c46016
+ /etc/systemd/networkd.conf 48693dc359d4aad0622b4b31f82fac8b
+ /etc/systemd/pstore.conf fb081468c018a53786a975ce467c4989
+ /etc/systemd/resolved.conf a0e9dba8d52f8da49d2ef2c2efe3a2bf
+ /etc/systemd/sleep.conf e912ff7c0833daa5a45d3918b3d6585f
+ /etc/systemd/system.conf 4674b9889d4f24ceab2dd129a498e4a2
+ /etc/systemd/user.conf c07f4d6ae57ae557427290455f2dcff1
+Description: system and service manager
+ systemd is a system and service manager for Linux. It provides aggressive
+ parallelization capabilities, uses socket and D-Bus activation for starting
+ services, offers on-demand starting of daemons, keeps track of processes using
+ Linux control groups, maintains mount and automount points and implements an
+ elaborate transactional dependency-based service control logic.
+ .
+ systemd is compatible with SysV and LSB init scripts and can work as a
+ drop-in replacement for sysvinit.
+ .
+ Installing the systemd package will not switch your init system unless you
+ boot with init=/lib/systemd/systemd or install systemd-sysv in addition.
+Homepage: https://www.freedesktop.org/wiki/Software/systemd
+Original-Maintainer: Debian systemd Maintainers <pkg-systemd-maintainers@lists.alioth.debian.org>

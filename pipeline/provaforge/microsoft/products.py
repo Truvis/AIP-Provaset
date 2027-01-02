@@ -706,6 +706,9 @@ def dotnet(channels: dict[str, Any], flaws: Iterable[Flaw], notes: Notes) -> lis
                         said.fixed[channel] = max(said.fixed.get(channel, ()), number)
                         notes.add("the documents name a flaw that the release files do not have", f"CVE-{flaw.id}: {update.build} for {name}")
                     else:
+                        # This channel has the flaw, and its release with the repair is not known. The others are not named here.
+                        said.named.add(channel)
+                        said.day = max(said.day, flaw.published)
                         said.kbs.update(filter(None, (update.kb,)))
                         notes.add("no release of the runtime has this number", f"CVE-{flaw.id}: {update.build} for {name}")
                 elif number is not None and number != have[0]:

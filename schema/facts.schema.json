@@ -120,6 +120,24 @@
     "advisories": {"$ref": "#/$defs/advisories"},
     "running": {"$ref": "#/$defs/running"},
     "kernel_parts": {"$ref": "#/$defs/kernel_parts"},
+    "readings": {
+      "description": "The answers to what the conditions of flaws ask (SPEC section 4), by the name of the question. Never a line of a file, a password or the name of a person.",
+      "type": "object",
+      "maxProperties": 5000,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "values": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 1000}},
+          "shown": {"description": "The same for a person.", "type": "string", "maxLength": 300},
+          "unread": {"description": "Why nothing could be read.", "type": "string", "maxLength": 300}
+        },
+        "if": {"required": ["values"]},
+        "then": {"properties": {"unread": false}},
+        "else": {"required": ["unread"]}
+      }
+    },
     "device": {"$ref": "#/$defs/device"},
     "parts": {
       "description": "Programs and libraries that no package manager of the system installed, or that lie inside of an application. A program that nobody could look for is in unknown and is not missing here without a word.",
@@ -472,7 +490,7 @@
         "port": {"type": "integer", "minimum": 0, "maximum": 65535}
       }
     },
-    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "on_demand", "starts", "scheduled", "at_login", "any_account", "loadable", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "no_data", "no_list", "other_build", "read", "recent", "named", "needed", "others_run", "at_start", "offline"]},
+    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "on_demand", "starts", "scheduled", "at_login", "any_account", "loadable", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "not_looked", "no_data", "no_list", "other_build", "read", "recent", "named", "needed", "others_run", "at_start", "offline"]},
     "reach": {"description": "From where a program can be reached. No firewall is looked at.", "enum": ["all_addresses", "some_addresses", "not_known", "this_machine", "no_port"]},
     "sentences": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
     "running_program": {
@@ -679,7 +697,8 @@
               "args": {"type": "array", "items": {"type": "string"}},
               "context": {"description": "Enclosing blocks joined by '/', for example http/server. 'main' at top level.", "type": "string", "maxLength": 256},
               "block": {"$ref": "#/$defs/block"},
-              "blocks": {"$ref": "#/$defs/blocks"}
+              "blocks": {"$ref": "#/$defs/blocks"},
+              "at": {"description": "The file and the line, for people: /etc/nginx/nginx.conf line 9.", "type": "string", "maxLength": 256}
             }
           }
         }
@@ -705,7 +724,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["version"],
-      "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 64}}
+      "properties": {
+        "version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "others": {
+          "description": "Versions of further programs of the product on the target, as far as they differ from version.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {"type": "string", "minLength": 1, "maxLength": 64}
+        }
+      }
     },
     "block": {
       "description": "Number of the block a setting stands in. Absent at the top level. For an entry that opens a block, the number of that block.",
@@ -730,6 +758,7 @@
         "context": {"type": "string", "maxLength": 1024},
         "block": {"$ref": "#/$defs/block"},
         "blocks": {"$ref": "#/$defs/blocks"},
+        "at": {"description": "The file and the line, for people: /etc/nginx/nginx.conf line 9.", "type": "string", "maxLength": 256},
         "redacted": {"type": "boolean"}
       },
       "if": {"required": ["redacted"], "properties": {"redacted": {"const": true}}},

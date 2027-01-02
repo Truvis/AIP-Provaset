@@ -1,4 +1,5 @@
-# The image build needs the Go module files and three source trees.
+# The image build needs the Go module files, three source trees and the set-up
+# script for Windows, which the console offers for download.
 # Everything else stays out of the build context, so a key, a report or a
 # work directory can never reach an image layer by accident.
 *
@@ -8,6 +9,8 @@
 !cmd/
 !internal/
 !schema/
+!scripts/windows/embed.go
+!scripts/windows/Prepare-ProvasetTarget.ps1
 
 # Not needed to compile, and never wanted in a context.
 **/*_test.go

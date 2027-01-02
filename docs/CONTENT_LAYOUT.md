@@ -15,7 +15,7 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
 | Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never in the history.** They pass through two branches with one commit each (section 6) |
 | Links to threat reports | the reports of the publisher, and `content/intel/tti-review.yaml` for what a person decided | `content/intel/tti.json`, by `provaforge intel` | both yes: the file is small, and a person reviews its change (`docs/INTEL.md`) |
-| Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `internal/tools/fingerprints pack` | source yes, built files no |
+| Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `provaforge devices`, or `internal/tools/fingerprints pack` where Go is | source yes, built files no |
 | Who approved version data | `content/approvals/<id>/`: the change report and one person's approval | the name in the index and in the reports | yes |
 | End of support of each release | `content/platforms.json` (branch `coverage`) | copied into the index | yes |
 | The big searchable list | none, it is an output | built by the console on the customer's machine | never |
@@ -41,8 +41,11 @@ content/
       <ID>.json                         the check. Only this file is shipped
       research.md  states.yaml  break.md    its dossier
       expected.yaml                     its expected results in the lab
+  tests/<name>.json                     a real test (docs/REAL_TESTS.md), for one door and many flaws
+  tests/<name>.proof.json               on which machines it was proven
   keys/                                 public keys
 lab/
+  realtests/                            the machines for these proofs, and prove.py which makes them
   fixtures/<name>/                      one directory per fixture, with its own fixture.yaml
   observations/<name>/                  what the scanner saw there
   recordings/<name>.json                what real servers and devices say, byte by byte. Never shipped
@@ -124,7 +127,7 @@ A breaker must not see the research before writing its own attacks (`docs/COVERA
 
 **Bundles are release files, not git files.** Thirty days of packed bundles let a repository grow from 5.0 to 133.4 MB, and as text a single day is a comparison of up to 48.6 MB that nobody can read [R2]. This decision has to stand before the first daily run, because history cannot be removed later without rewriting it.
 
-**One release is one directory** with the index, its signature, the checks and the bundles. Since 26 December 2026 it lies on the branch `content-live`, which has one commit and no history: each release replaces it, so nothing grows. The scanner needs no change, since it already reads any https address or a directory. `docs/RUNBOOK.md` section 3.8 has the reasons and what remains. The files of a GitHub release were looked at too: GitHub changes names with a slash, such as `rows/debian-12.jsonl.gz`, and their address leads to another host, which the scanner refuses [R1, R2].
+**One release is one directory** with the index, its signature, the checks and the bundles. Since 26 December 2026 it lies on the branch `content-live`, which has one commit and no history: each release replaces it, so nothing grows. The scanner needs no change, since it already reads any https address or a directory. `docs/RUNBOOK.md` section 3.11 has the reasons and what remains. The files of a GitHub release were looked at too: GitHub changes names with a slash, such as `rows/debian-12.jsonl.gz`, and their address leads to another host, which the scanner refuses [R1, R2].
 
 **Which host customers pull from, is open** (section 12). A private GitHub repository cannot serve customers without a key to our sources, and raw downloads from GitHub are limited without a published number [R1]. Any web server that shows the folder `content` of the branch will do. One archive per release, kept where nobody can change it, would be a record of what was released. It does not exist yet, and neither does the catalogue on `content-live`.
 

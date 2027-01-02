@@ -3,6 +3,7 @@ package eval
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -169,23 +170,36 @@ func TestAmbiguousKeyIsUnknown(t *testing.T) {
 	}
 }
 
-// The report must not carry the arguments of a target's configuration.
+// The report must not carry the arguments of a target's configuration. It has the directives
+// that the condition asks for, with the place of each.
 func TestDirectiveEvidenceHasNoArguments(t *testing.T) {
 	det := newDetection(func(d *model.Detection) {
-		d.Exposure = condition(`nginx.directives.exists(d, d.name == "resolver")`)
+		d.Exposure = condition(`nginx.directives.exists(d, d.name == "resolver" || d.name == "mp4" || d.name.startsWith("set_"))`)
 	})
 	facts := newFacts(func(f *model.Facts) {
 		f.Nginx = &model.NginxFact{Version: "1.18.0", Modules: []string{}, Directives: []model.NginxDirective{
-			{Name: "resolver", Args: []string{"127.0.0.11"}, Context: "http"},
+			{Name: "resolver", Args: []string{"127.0.0.11"}, Context: "http", At: "/etc/nginx/nginx.conf line 9"},
+			{Name: "set_real_ip_from", Args: []string{"10.0.0.1"}, Context: "http"},
 			{Name: "fastcgi_param", Args: []string{"DB_PASS", "hunter2"}, Context: "http/server"},
 			{Name: "fastcgi_param", Args: []string{"DB_USER", "app"}, Context: "http/server"},
 		}}
 	})
 	got := mustEvaluate(t, det, facts, Options{})
-	value, ok := evidenceValue(got, "nginx.directives")
-	list, _ := value.([]string)
-	if !ok || got.Verdict != model.VerdictExposed || !sameSet(list, []string{"resolver [http]", "fastcgi_param [http/server]"}) {
-		t.Errorf("verdict %s, evidence %v", got.Verdict, value)
+	said := map[string]any{}
+	for _, e := range got.Evidence {
+		if strings.HasPrefix(e.Path, "nginx.") {
+			said[e.Path] = e.Value
+		}
+	}
+	want := map[string]any{"nginx.resolver": []string{"[http], /etc/nginx/nginx.conf line 9"}, "nginx.mp4": false, "nginx.set_real_ip_from": []string{"[http]"}}
+	if got.Verdict != model.VerdictExposed || !reflect.DeepEqual(said, want) || got.Reason.Read != "resolver in /etc/nginx/nginx.conf line 9, set_real_ip_from is set" {
+		t.Errorf("verdict %s, evidence %v, reason %q", got.Verdict, said, got.Reason.Read)
+	}
+	// A condition that asks for no name gets all of them, still without the words.
+	det.Exposure = condition(`nginx.directives.exists(d, d.args.size() > 1)`)
+	value, _ := evidenceValue(mustEvaluate(t, det, facts, Options{}), "nginx.directives")
+	if list, _ := value.([]string); !sameSet(list, []string{"resolver [http]", "set_real_ip_from [http]", "fastcgi_param [http/server]"}) {
+		t.Errorf("evidence %v", value)
 	}
 }
 

@@ -139,7 +139,7 @@ func ScanSteps() []string {
 // port that is the usual one: "10.20.1.15", "https://shop.example.com" or the
 // path of a mounted file system.
 func (m Machine) Address() string {
-	rest, ok := strings.CutPrefix(m.Target, "ssh://")
+	rest, ok := CutSSH(m.Target)
 	if !ok {
 		return strings.TrimPrefix(m.Target, "rootfs:")
 	}

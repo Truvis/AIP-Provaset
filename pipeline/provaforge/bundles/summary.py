@@ -32,6 +32,23 @@ SYSTEMS = {
     "mariner": "Azure Linux", "amzn": "Amazon Linux", "sles": "SUSE Linux Enterprise Server", "sles_sap": "SUSE Linux Enterprise Server for SAP", "sled": "SUSE Linux Enterprise Desktop",
     "sl-micro": "SUSE Linux Micro", "sle-micro": "SUSE Linux Enterprise Micro", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
 }  # fmt: skip
+# What a file is about that is no distribution. A test holds this against the files that are made.
+OTHERS = {
+    "asa": "Cisco ASA", "bigip": "F5 BIG-IP", "cisco-secure-email": "Cisco Secure Email", "cisco-ucm": "Cisco Unified Communications Manager", "dsm": "Synology DSM", "eos": "Arista EOS",
+    "esxi": "VMware ESXi", "fmc": "Cisco Firewall Management Center", "fortiadc": "FortiADC", "fortianalyzer": "FortiAnalyzer", "fortiauthenticator": "FortiAuthenticator", "fortimail": "FortiMail",
+    "fortimanager": "FortiManager", "fortios": "FortiOS", "fortipam": "FortiPAM", "fortiproxy": "FortiProxy", "fortirecorder": "FortiRecorder", "fortisandbox": "FortiSandbox",
+    "fortiswitchmanager": "FortiSwitchManager", "fortivoice": "FortiVoice", "fortiweb": "FortiWeb", "ftd": "Cisco Firewall Threat Defense", "gaia": "Check Point Gaia", "ios": "Cisco IOS",
+    "iosxe": "Cisco IOS XE", "iosxr": "Cisco IOS XR", "ise": "Cisco ISE", "ivanti-connect-secure": "Ivanti Connect Secure", "ivanti-epmm": "Ivanti EPMM", "ivanti-policy-secure": "Ivanti Policy Secure",
+    "junos": "Junos", "junos-evo": "Junos Evolved", "netscaler": "NetScaler", "nxos": "Cisco NX-OS", "panos": "PAN-OS", "qts": "QNAP QTS", "quts-hero": "QNAP QuTS hero", "routeros": "MikroTik RouterOS",
+    "sdwan-controller": "Cisco SD-WAN Controller", "sdwan-manager": "Cisco SD-WAN Manager", "sfos": "Sophos Firewall", "sma100": "SonicWall SMA 100", "sma1000": "SonicWall SMA 1000", "sonicos": "SonicOS",
+    "vcenter": "VMware vCenter", "macos": "macOS",
+    "programs": "Programs on Linux, from the CVE List", "windows-programs": "Programs on Windows, from the CVE List", "maven": "Java libraries", "npm": "JavaScript libraries",
+    "pypi": "Python libraries", "composer": "PHP libraries",
+    "maker-atlassian": "Atlassian's products", "maker-curl": "curl", "maker-httpd": "Apache HTTP Server", "maker-mozilla": "Mozilla's products", "maker-postgresql": "PostgreSQL",
+    "maker-tomcat": "Apache Tomcat", "maker-zimbra": "Zimbra",
+    "defender-engine": "Microsoft Defender, its engine", "defender-platform": "Microsoft Defender, its platform", "dotnet-framework": ".NET Framework", "dotnet-runtime": ".NET",
+    "microsoft-365-apps": "Microsoft 365 Apps", "visual-studio": "Visual Studio",
+}  # fmt: skip
 LISTS = {
     "debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine Linux", "almalinux": "AlmaLinux", "rocky": "Rocky Linux", "azurelinux": "Azure Linux", "suse": "SUSE",
     "amazon": "Amazon Linux", "elts": "Debian after its end of support, by Freexian", "kev": "CISA, flaws that are known to be exploited", "attack": "MITRE, techniques of attackers",
@@ -60,30 +77,37 @@ class Kind:
     kernel_day: int = 0  # the same in packages of the kernel
     kernel_week: int = 0
     rows: bool = True  # counted in rows with a flaw
+    other: str = ""  # "one" in the words of a file about Windows, a device or a program
+    other_week: int = 0  # there: the most rows in any of five weeks, all files together
 
 
 # In the order in which a person should worry. The numbers come from the lists of Debian and Ubuntu, seven days and four
-# weeks up to 26 December 2026. docs/research/version_data_changes.md has all of them and says how they were counted.
+# weeks up to 26 December 2026, and for everything that is no package from five weeks of the CVE List and one of all makers.
+# docs/research/version_data_changes.md has all of them and says how they were counted.
 GONE, SAYS_CLEAN, WAS_OPEN, LOWER, WEAKER, KNOWN_FIX, FIRST_FIX, NO_ANSWER, LIMITED, LOST_LIST, OLDER_LISTED = (
     "gone", "clean", "was open", "lower", "weaker", "known fix", "first fix", "no answer", "limited", "lost list", "older listed",
 )
 KINDS = {
     GONE: Kind("Rows that are gone", "The finding ends. Right when the publisher took the flaw back, wrong when the list is damaged",
-               "a row is gone", "A list that was cut off or damaged looks like this", 22, 706, 3392, 3392),
+               "a row is gone", "A list that was cut off or damaged looks like this", 22, 706, 3392, 3392, other="the row is gone", other_week=6),
     SAYS_CLEAN: Kind('Rows that now say "not affected"', "The finding ends. Right when the publisher looked again",
                      'a row says "not affected" and said "affected" before', "A publisher looks again at some flaws every day. Many at once are more likely a mistake in the list or in its reader", 30, 98, 0, 2),
     WAS_OPEN: Kind('Rows that said "nobody knows" and now say "not affected"', "The finding ends. Right when the publisher has decided",
-                   'a row says "not affected" and said "nobody knows" before', "A reader that takes a missing answer for a good one looks like this"),
+                   'a row says "not affected" and said "nobody knows" before', "A reader that takes a missing answer for a good one looks like this",
+                   other="a version about which nobody knew is not affected now", other_week=6),
     LOWER: Kind("Rows with a lower fixed version", "Machines with a version between the two lose the finding",
                 "a fixed version is lower than before", "A publisher hardly ever lowers one"),
-    WEAKER: Kind("Rows about Windows, devices and programs that name fewer versions", "Machines with a version that was affected before lose the finding",
-                 "a version that was affected before is not affected now", "A maker corrects a notice now and then. Many at once are more likely a mistake in the list or in its reader"),
+    WEAKER: Kind("Rows that name fewer versions", "Machines with a version that was affected before lose the finding",
+                 "a version that was affected before is not affected now", "A maker corrects a notice now and then. Many at once are more likely a mistake in the list or in its reader", other_week=2),
     KNOWN_FIX: Kind("New fixes in a version that the package already had", "The finding ends on every machine that is up to date. Right when the publisher finds out late that an old version has the fix",
-                    "a flaw is called fixed in a version that the package already had", "A new fix comes in a new version. A reader that takes the version in the archive for the fixed one looks like this", 4, 156, 8886, 8886),
+                    "a flaw is called fixed in a version that the package already had", "A new fix comes in a new version. A reader that takes the version in the archive for the fixed one looks like this", 4, 156, 8886, 8886,
+                    other="called repaired in a version that was known before, and the list named no repair until now", other_week=1),
     FIRST_FIX: Kind("First fixes of a package, with nothing to compare", "The finding ends. Whether the version is a new one cannot be seen here",
-                    "a package got its first fix, and none of its versions was known", "The lists of Red Hat do not say which versions were published, so this happens there. A new minor release brings many at once"),
+                    "a package got its first fix, and none of its versions was known", "The lists of Red Hat do not say which versions were published, so this happens there. A new minor release brings many at once",
+                    other="the first repair in a branch of which no version was known"),
     NO_ANSWER: Kind('Rows that say "nobody knows" and said "affected" before', "The finding stays and says less",
-                    'a row says "nobody knows" and said "affected" before', "A list with another form can look like this", 6, 16),
+                    'a row says "nobody knows" and said "affected" before', "A list with another form can look like this", 6, 16,
+                    other="a version that was called affected is unknown now", other_week=2),
     LIMITED: Kind("Rows that are now about some versions only", "Machines with another version lose the finding",
                   "a row is about some versions only, and was about all before", "A publisher seldom does this"),
     LOST_LIST: Kind("Packages without their list of published versions", 'The scanner now believes "not affected" for a build of the package from anywhere',
@@ -122,6 +146,16 @@ def is_kernel(package: str) -> bool:
     return name not in _NO_KERNEL and re.fullmatch(r"(?:linux|kernel)(?:-.+)?", name) is not None
 
 
+# What a change is about. What is usual is another number for each of them.
+KERNEL, OTHER = "kernel", "other"
+_PARTS = {"": "", KERNEL: ", in packages of the kernel", OTHER: ", about Windows, devices and programs"}
+
+
+def part_of(suspect: Suspect) -> str:
+    """"" for a package of a distribution, KERNEL for one of its kernel, OTHER for Windows, a device, a program or a library."""
+    return OTHER if suspect.other else KERNEL if is_kernel(suspect.package) else ""
+
+
 def package_name(package: str, module: str) -> str:
     name, is_binary = split_kind(package)
     return ("binary package " if is_binary else "") + name + (f" ({module})" if module else "")
@@ -132,8 +166,13 @@ def system(path: str) -> str:
     found = re.fullmatch(r"rows/([a-z0-9._-]+)-([A-Za-z0-9.]+)\.jsonl\.gz", path)
     if not found:
         return {"meta": "Titles and severities", "signals.json.gz": "The list of exploited flaws"}.get(path, path)
-    release = "" if found.group(2) == "all" else f" {found.group(2)}"  # a file about a device, a program or a library has no release
-    return f"{SYSTEMS.get(found.group(1), found.group(1))}{release}"
+    name, release = found.groups()
+    if windows := re.fullmatch(r"windows-(server|client)-?(.*)", name):  # windows-server-2022, windows-client-11-24h2
+        return " ".join(["Windows", *(["Server"] if windows.group(1) == "server" else []), *filter(None, (windows.group(2), release.upper()))])
+    if release != "all":  # a file about a device, a program or a library has no release
+        return f"{SYSTEMS.get(name, name)} {release}"
+    words = {"exchange": "Exchange", "mssql": "SQL Server", "office": "Office", "sharepoint": "SharePoint", "ltsc": "LTSC", "se": "Subscription Edition", "onenote": "OneNote", "powerpoint": "PowerPoint"}
+    return OTHERS.get(name) or SYSTEMS.get(name) or " ".join(words.get(word, word.capitalize()) for word in name.split("-"))
 
 
 @dataclass
@@ -148,6 +187,8 @@ class Suspect:
     cve: str
     before: str
     now: str
+    other: bool = False  # not about a package of a distribution
+    example: str = ""  # there: a version that is told less
 
 
 @dataclass
@@ -158,7 +199,7 @@ class Move:
     what: str
     why: str
     accepted: bool  # by --accept-move, when the batch was made
-    kind: tuple[str, bool] = ("", False)  # of KINDS, and whether it is about packages of the kernel
+    kind: tuple[str, str] = ("", "")  # of KINDS, and what it is about (part_of)
 
 
 @dataclass
@@ -180,12 +221,17 @@ class Counted:
     suspects: list[Suspect] = field(default_factory=list)
     new_fixes: int = 0  # rows that got a fix in a version above everything that the package had
     days: int = 0  # between the newest data in use and this batch
-    sizes: list[tuple[str, int, int, int | None]] = field(default_factory=list)  # of a first batch: path, rows, packages, rows that are expected
+    # Of lists with nothing to compare them with: name, rows, packages, rows that are expected.
+    sizes: list[tuple[str, int, int | None, int | None]] = field(default_factory=list)
+    absent: list[str] = field(default_factory=list)  # of a first batch: files that it does not have and that were there when the sizes were counted
     faded: int = 0
     lost_titles: int = 0
     not_exploited: list[str] = field(default_factory=list)
     no_ransomware: list[str] = field(default_factory=list)
     less_about_attacks: int = 0  # lines of the lists about attacks that say less than before
+    # Flaws that a proven condition can call Protected or Not in use now, in another way than before, and the conditions behind them.
+    calmer: int = 0
+    calming: list[str] = field(default_factory=list)
     held_back: list[tuple[str, str]] = field(default_factory=list)  # (group, why) of what keeps its older files, because too much moved
     moves: list[Move] = field(default_factory=list)
     drawn: list[tuple[str, str, str, str, str, str]] = field(default_factory=list)  # path, url, package, module, cve, what the row says
@@ -193,11 +239,11 @@ class Counted:
     severity: dict[str, str] = field(default_factory=dict)
 
 
-def _most(counted: Counted, kind: Kind, kernel: bool = False) -> int:
+def _most(counted: Counted, kind: Kind, part: str = "") -> int:
     """The most rows of a kind that were seen between two batches as far apart as these."""
     if counted.days > LONG:
-        return kind.kernel_week if kernel else kind.week
-    return kind.kernel_day if kernel else kind.day
+        return {"": kind.week, KERNEL: kind.kernel_week, OTHER: kind.other_week}[part]
+    return {"": kind.day, KERNEL: kind.kernel_day, OTHER: kind.other_week}[part]  # days were counted for the packages only
 
 
 def _usual(most: int) -> str:
@@ -308,6 +354,8 @@ def _sentence(counted: Counted, suspect: Suspect) -> str:
     marks = [m for m in ("known to be exploited" if suspect.cve in counted.exploited else "", counted.severity.get(suspect.cve, "")) if m]
     if suspect.kind == GONE:
         what = f'said "{suspect.before}", and the row is gone'
+    elif suspect.other:
+        what = f'{suspect.example} is told less than before. The list said "{suspect.before}", and says "{suspect.now}"'
     elif suspect.kind == KNOWN_FIX:
         what = f'"{suspect.now}", and the package already had {suspect.before}'
     elif suspect.kind == FIRST_FIX:
@@ -335,7 +383,7 @@ def _to_open(counted: Counted) -> list[str]:
 
     for kind in KINDS:
         of_kind = [s for s in ranked if s.kind == kind]
-        first = next((s for s in of_kind if s.url not in pages and not is_kernel(s.package)), None) or next((s for s in of_kind if s.url not in pages), None)
+        first = next((s for s in of_kind if s.url not in pages and part_of(s) != KERNEL), None) or next((s for s in of_kind if s.url not in pages), None)
         if first is not None and len(chosen) < OPEN_AT_MOST - 1:
             take(first)
     for suspect in ranked:
@@ -362,8 +410,8 @@ def lines(counted: Counted) -> list[str]:
     """The summary, as Markdown."""
     c = counted
     feed_lines, unusual_lists, failed, refused = _lists(c)
-    number: Counter[tuple[str, bool]] = Counter((s.kind, is_kernel(s.package)) for s in c.suspects)
-    hiding, in_kernels = (sum(count for (kind, kernel), count in number.items() if KINDS[kind].rows and kernel is which) for which in (False, True))
+    number: Counter[tuple[str, str]] = Counter((s.kind, part_of(s)) for s in c.suspects)
+    hiding, in_kernels, in_others = (sum(count for (kind, part), count in number.items() if KINDS[kind].rows and part == which) for which in ("", KERNEL, OTHER))
     span = "a week" if c.days > LONG else "a day"
     most = sum(_most(c, kind) for kind in KINDS.values() if kind.rows)
     lost = len(c.not_exploited) + len(c.no_ransomware)
@@ -385,23 +433,30 @@ def lines(counted: Counted) -> list[str]:
     if not failed and not refused:
         out.append("- Every list was read." if all(f["status"] == "new" for f in c.feeds) else "- Every list that was asked for was read.")
     if not c.first:
-        if hiding or in_kernels:
-            out.append(f"- **{_many(hiding, 'change of a row', 'changes of rows')} could hide a flaw.** Up to {most:,} in {span} are usual."
+        if hiding or in_kernels or in_others:
+            out.append(f"- **{_many(hiding, 'change of a row', 'changes of rows')}{' about packages' if in_others else ''} could hide a flaw.** Up to {most:,} in {span} are usual."
                        + (f" In packages of the kernel there are {in_kernels:,} more, mostly the same few flaws in many packages." if in_kernels else ""))
+            if in_others:
+                out.append(f"- **{_many(in_others, 'change of a row', 'changes of rows')} about Windows, devices and programs could hide a flaw.** Up to {sum(_most(c, kind, OTHER) for kind in KINDS.values()):,} in a week are usual.")
         else:
             out.append("- No row was taken away, none says less than before, and every new fix is in a new version.")
+    if c.calmer:
+        out.append(f'- **{_many(c.calmer, "flaw", "flaws")} can be called "Protected" or "Not in use" now** where a machine does not have what the flaw takes{"" if c.first else ", and could not before"}. Look at the conditions under "What flaws take".')
     to_open = _to_open(c)
     out += [f"- Open the {_many(len(to_open), 'row', 'rows')} at the end of this part before you approve.", ""]
 
     out += ["## What came, went and changed", ""]
-    names = {"flaws": "Known flaws (CVE numbers)", "packages": "Packages with a known flaw", "rows": "Rows: one flaw in one package of one release"}
+    names = {"flaws": "Known flaws (CVE numbers)", "packages": "Packages, programs and systems with a known flaw", "rows": "Rows: one flaw in one package of one release, in one program or in one system"}
     if c.first:
         out += ["| | Now |", "| --- | --- |", *(f"| {text} | {c.now[key]:,} |" for key, text in names.items())]
         out += ["", "**Look at the size of each list.** Half a list looks like a whole one, except here:", "", "| System | Rows | Expected | Packages |", "| --- | --- | --- | --- |"]
-        out += [f"| {system(path)} | {count:,} | {f'about {expected:,}' if expected else 'not known'} | {packages:,} |" for path, count, packages, expected in c.sizes]
+        out += [f"| {name} | {count:,} | {f'about {expected:,}' if expected else 'not known'} | {'' if packages is None else f'{packages:,}'} |" for name, count, packages, expected in c.sizes]
     else:
         out += ["| | Before | Now | Came | Went | Changed |", "| --- | --- | --- | --- | --- | --- |"]
         out += [f"| {text} | {c.before[key]:,} | {c.now[key]:,} | {c.came[key]:,} | {c.went[key]:,} | {c.changed[key]:,} |" for key, text in names.items()]
+        if c.sizes:
+            out += ["", "**These are new, and there is nothing to compare them with.** Look at their size. A new file takes no finding away, and half of one looks like a whole one, except here:", "",
+                    "| Files | Rows | Expected |", "| --- | --- | --- |", *(f"| {name} | {count:,} | {f'about {expected:,}' if expected else 'not known'} |" for name, count, _, expected in c.sizes)]
         if c.new_fixes:
             out += ["", f"{_many(c.new_fixes, 'row', 'rows')} got a fix in a version that is newer than every one that the package had. That is the ordinary change, and up to {_most(c, NEW_FIXES):,} in {span} are usual. It ends the finding on every machine that has this version or a later one."]
         if c.days > 10:
@@ -411,22 +466,23 @@ def lines(counted: Counted) -> list[str]:
     base = ["**Nobody has approved the data in use.** This page shows only what is different from it, and not what may be wrong in it. A release key does not sign a batch on top of it."] if c.unapproved else []
     more = []
     for name, kind in KINDS.items() if not c.first else ():
-        for kernel in (False, True):
-            most_ = _most(c, kind, kernel)
-            if (count := number[(name, kernel)]) > most_ and (name, kernel) not in {m.kind for m in c.moves}:
-                more.append(f"**{kind.what}{', in packages of the kernel' if kernel else ''}: {count:,}.** " + (f"Up to {most_:,} in {span} are usual. {kind.reason}." if most_ else f"None are usual in {span}. {kind.reason}."))
+        for part, where in _PARTS.items():
+            most_ = _most(c, kind, part)
+            if (count := number[(name, part)]) > most_ and (name, part) not in {m.kind for m in c.moves}:
+                more.append(f"**{kind.what}{where}: {count:,}.** " + (f"Up to {most_:,} in {'a week' if part == OTHER else span} are usual. {kind.reason}." if most_ else f"None are usual in {'a week' if part == OTHER else span}. {kind.reason}."))
     unusual = base + [f"**{system(m.group)}** (`{m.group}`): {m.what}. {m.why}" + (" Whoever made the batch let it through with --accept-move." if m.accepted else "") for m in c.moves]
     unusual += [f"**{system(group)}** (`{group}`) keeps the older data, or has none when there is no older data. The program that made the batch gives this reason: \"{cell(why)}\"" for group, why in c.held_back]
+    if c.absent:
+        unusual.append(f"**{_many(len(c.absent), 'file is', 'files are')} not in this batch** that this program makes when it reads every list: {', '.join(system(path) for path in c.absent[:NAMED_AT_MOST])}" + (f" and {len(c.absent) - NAMED_AT_MOST} more" if len(c.absent) > NAMED_AT_MOST else "") + ". Nothing is known about these systems.")
     unusual += unusual_lists + more
     out += [f"- {text}" for text in unusual] or ["Nothing. Every list was read, none is older than usual, and none is much smaller than it should be." if c.first else f"Nothing. Every kind of change is within what is usual in {span}, and no list is older than usual."]
 
     out += ["", "## What could hide a flaw", ""]
     table = []
     for name, kind in KINDS.items():
-        if count := number[(name, False)]:
-            table.append((kind.what, count, _usual(_most(c, kind)), kind.means))
-        if count := number[(name, True)]:
-            table.append((f"{kind.what}, in packages of the kernel", count, _usual(_most(c, kind, True)), kind.means))
+        for part, where in _PARTS.items():
+            if count := number[(name, part)]:
+                table.append((f"{kind.what}{where}", count, _usual(_most(c, kind, part)) + (" in a week" if part == OTHER else ""), kind.means))
     if c.lost_flaws:
         table.insert(0, ("Flaws that no list names any more", len(c.lost_flaws), "", f"No machine gets a finding for them: {_named(c.lost_flaws)}"))
     if c.faded:
@@ -437,12 +493,14 @@ def lines(counted: Counted) -> list[str]:
         table.append(("Flaws that are no longer called exploited, or used by ransomware", lost, "", f"The mark goes away: {_named([*c.not_exploited, *c.no_ransomware])}"))
     if c.less_about_attacks:
         table.append(("Lines about attacks that say less than before", c.less_about_attacks, "", 'The finding stays and looks less urgent. Each one stands by name under "Lists about attacks"'))
+    if c.calmer:
+        table.append(("Flaws that a setting or a missing part can put behind the others now", c.calmer, "", f"The finding stays open and goes to the end of the list on a machine without one of these conditions: {', '.join(c.calming[:NAMED_AT_MOST])}{f' and {len(c.calming) - NAMED_AT_MOST:,} more' if len(c.calming) > NAMED_AT_MOST else ''}"))
     if c.first:
         out.append("There is no older data, so nothing can be seen to vanish. A row that is wrong from the start shows only in the rows that you open.")
     elif table:
         out += [f"| What | How many | Usual in {span} | What it does |", "| --- | --- | --- | --- |", *(f"| {what} | {count:,} | {usual} | {means} |" for what, count, usual, means in table)]
-        out += ["", f'"Usual" is what was not exceeded in all but one of the {"four weeks" if c.days > LONG else "seven days"} that were counted for Debian and Ubuntu, all systems together. For Red Hat and Alpine nobody has counted.']
-        if hiding or in_kernels:
+        out += ["", f'"Usual" is what was not exceeded in all but one of the {"four weeks" if c.days > LONG else "seven days"} that were counted for Debian and Ubuntu, all systems together. For Red Hat and Alpine nobody has counted. For Windows, devices and programs it is the most in any of five weeks up to 1 January 2027, and the lists of Microsoft were counted in one of them.']
+        if hiding or in_kernels or in_others:
             out += _where(c.suspects)
         out += ["", 'Each one stands by name under "Every removed row" and the parts after it.']
     else:

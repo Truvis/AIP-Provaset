@@ -88,6 +88,8 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 3. **Compare the key.** The console shows the host key that the machine answered with. Print it on the machine itself with the command that stands there, and paste the line. This makes sure that nobody stands in between. The console does not log in before both are the same.
 4. **Check and scan.** The console logs in once and says what it can read and what it cannot. When something goes wrong, the page names it and shows what repairs it. Then start the first scan.
 
+**A Windows machine** is added in the same four steps, with **Windows** in the first one. In the place of the command of step 2 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
+
 **Many machines at once:** **Add from a list** takes a file or lines that you paste, such as `web-01,10.20.1.11,Web,shop`. It shows every line first, with the reason for each one that is left out.
 
 **Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 2 open **Settings, Logins and keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 3.
@@ -129,6 +131,10 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 | **Version unknown** | Nobody knows whether this version has the flaw. The page says why: no data for the system, a package that somebody else built or that is from another release, two sources that disagree, or an update that is installed while the old program still runs | Treat it as open. For an old program: restart it |
 | **Potential** | A web server says that it has an old version, or a library lies on the disk and nobody knows whether a program uses it. That may be wrong | Look at the machine |
 
+**"Does it apply here?"** Most flaws need more than the version: a setting, a program that runs, a device, an account. The scan reads these things, and each flaw on each machine gets one of five answers. **Yes**: everything that it needs is there. **Not checked**: something could not be read, or nobody has looked at this flaw yet. **Only if**: somebody has to do something first, and the page says what. **Protected**: a setting stands in the way, and the page says which one has to stay. **Not in use**: this kernel or this machine does not have the part with the flaw. No answer closes a flaw. Only the update does.
+
+**"Tried here."** For some flaws the scan asks the machine itself, with an ordinary and harmless request: does the web server offer HTTP/2, does Redis answer without a password. The page says what was asked, what came back, when, and whether a person has read the test. When the flaw itself has answered, that counts more than a setting that says no. "Shut for us" holds for the account and the place of the scan alone, and changes no answer. Which tests there are comes with the content: **Settings, Detection content** says "On, 12 tests", or "None in this content yet". Tests that no person has read come in the part that may only add, and that part is off until its key is in place (`docs/RUNBOOK.md` section 7.3). When a test cannot be asked again, because of a limit, the time or the network, the page keeps an open door with the time of the last answer and says why. Tests with unusual input are off. An admin switches them on for a tag or a network on **Settings, Detection content, Real tests** (`docs/REAL_TESTS.md`).
+
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
 
 A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Settings, Logins and keys** names it with the next step. There is the button **Try again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
@@ -141,9 +147,9 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
-**Which service has to restart?** The page **Fixes** has the column "Restart". It names a service only when the last scan saw a program of this package run. "Machine" means a kernel. "Not known" means that no scan has seen one, and other programs can use the package too. The page of the update then says how you find them.
+**Which service has to restart?** The steps on the page of a vulnerability say it. "Restart sshd" stands there only when the last scan saw this program of the package run. For a kernel it is the machine. "Restart what still uses the old version" means that no scan has seen a program, and that others can use the package too.
 
-**What listens and what runs.** The page of a machine has the layers "Listens" and "Runs", and **Access** of the machine has a table. A scan looks at the ports and at the programs that a detection asks for, not at every service. When nobody can say which package brought a program, the table says why.
+**What listens and what runs.** **Services** on the page of a machine lists it, with what is open there and how many flaws need it. A scan looks at the ports and at the programs that a detection asks for, not at every service. When nobody can say which package brought a program, the table says why.
 
 **A program without its package.** A package can be removed while its server goes on, for example in a container. The finding then stays open and says "Stop it". Look with `ps` whether the program still runs, stop it, and check again.
 
@@ -153,7 +159,7 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A plan keeps that from happening.
 
-**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
+**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". **Machines** lists them with the filter "With containers". Such a machine never gets the mark of one where nothing is open.
 
 - **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers on the page of a machine that was checked means that none ran then, and not that the machine has none.
 - When you add a container to the console as a machine of its own, it is checked there. The page of the machine that it runs on does not know that.
@@ -182,7 +188,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 | `windows` | Windows, Exchange, SQL Server, SharePoint, Office, .NET and others | about 20 minutes | some minutes |
 | `network` | Firewalls, switches and other devices of 45 systems, VMware vCenter and ESXi | an hour | some minutes |
 
-**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. You can stop it: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps 2 GB.
+**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. It has two parts: the Linux machines can be scanned after the first one, and the makers are asked in the second. Each minute it says which list it reads or how many notices of a maker are left. You can stop it with Ctrl-C: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps about 2 GB.
 
 **What is missing says so.** At its end the script lists what is in the data now. **Settings, Detection content** has a line for each kind, with its age and how many of the attacked flaws on the list of CISA it names. When a kind is missing, the page of every machine that would need it says that the content has no version data about it, and the machine does not count as fully checked.
 
@@ -192,9 +198,9 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 ## 5a. What a scan did, and why a machine does not have a flaw
 
-**The log.** Each scan writes down what it did on each machine, line by line. Open a machine and then **Log**, or **Scans, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. What could not be read stands open, with the detection that suffers and mostly the one command that repairs it. **Save for support** makes a file for somebody who helps you. The page shows what is in it and names what is not. A log keeps its details for 30 days and its steps as long as the results of the scan.
+**The log.** Each scan writes down what it did on each machine, line by line. Open a scan and then a machine in it, or **Settings, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. What could not be read stands open, with the detection that suffers and mostly the one command that repairs it. **Save for support** makes a file for somebody who helps you. The page shows what is in it and names what is not. A log keeps its details for 30 days and its steps as long as the results of the scan.
 
-**Scans, Logs** can group the runs by scan, each with the name of its schedule, and a filter leaves the runs of one scan. The list leaves the console as CSV or JSON.
+**Settings, Logs** has every run, with filters, and leaves the console as CSV or JSON.
 
 **What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
 
@@ -208,7 +214,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 ## 6. Many machines at once
 
-**Machines, Add a machine, Add from a list** takes a CSV file, or lines that you paste, with the columns `name,address,port,user,credential,tags,owner,importance,internet`. Only the address is needed: a list of addresses without anything else works too. Without a first line with names the order is name, address, owner, tags. `importance` is high, normal or low, and `internet` is yes, no or unknown. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: the page after the import has one file, `provaset-login.sh`, that you copy to each of them and run there as root. It can run again and changes nothing that belongs to somebody else. The host keys then wait under **Settings, Logins and keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Add a machine, Add from a list** takes a CSV file, or lines that you paste, with the columns `name,address,port,user,credential,tags,owner,importance,internet,system`. Only the address is needed: a list of addresses without anything else works too. Without a first line with names the order is name, address, owner, tags. `importance` is high, normal or low, `internet` is yes, no or unknown, and `system` is linux or windows, where empty means linux. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: the page after the import has one file, `provaset-login.sh`, that you copy to each of them and run there as root. It can run again and changes nothing that belongs to somebody else. The host keys then wait under **Settings, Logins and keys**. Paste what your machines print, and the console finds the pairs.
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back. Only what answers on SSH is added there. For a printer or a web server the button leads to **Add a machine** with the address filled in, and the control of a machine has no button.
 
@@ -226,6 +232,8 @@ Give machines **tags**, for example `web` or `berlin`. Plans and reports use the
 **Scans, New scan.** One form scans now, once at a later time, or again and again. Choose the machines: all, some by name, or those with a tag. **How gentle** begins with **Gentle**, which rests the longest after each command on a machine with SSH. Under **More** stand **No start after**, the latest time at which one more machine begins, and the time zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time. A plan stands on top of the list. Open it to change it, to pause it or to delete it.
 
 **Times** are those of your browser. Where the console does not know its zone, for example without JavaScript, they say `UTC`.
+
+**A plan waits for the detection content.** After a start or an update the console loads it first, which takes up to some minutes with all version data. A run that is due starts then. When no content can be got, one message says `the scan waits for detection content` with the reason, and no scan runs and fails in the meantime. When its latest start time is over by then, it is left out, and its plan says so.
 
 **Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. It comes as a web page, PDF, Word, PowerPoint, Markdown, CSV or XLSX, whatever fits its type. A report can be planned as well.
 
@@ -407,6 +415,14 @@ The address can change when Docker makes the network again. The console then ref
 
 **A proxy on the way to the internet.** Set `HTTPS_PROXY` before you start `install.sh`, `update-console.sh` or `get-version-data.sh`. When it inspects the traffic, name a file with its certificates in `PROVASET_BUILD_CA`. The console itself does not need the internet.
 
+Docker needs to know that certificate too, or it cannot load its base images and says `x509: certificate signed by unknown authority`. On Debian and Ubuntu, with the name of your file in the place of `company.crt`:
+
+```sh
+sudo cp company.crt /usr/local/share/ca-certificates/
+sudo update-ca-certificates
+sudo systemctl restart docker
+```
+
 ## 15. The configuration file
 
 `~/provaset-data/console/console.yaml`. The networks, the port and the address have options of `scripts/start-console.sh`. For the rest change the file with an editor, for example `nano ~/provaset-data/console/console.yaml`. Every setting has an explanation there. Then:
@@ -444,7 +460,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 
 ## 17. What is not there yet
 
-- Windows, VMware and network devices. The version data for them is there. The scanner can read them from the command line (`docs/WINDOWS_TESTING.md` section 0, `docs/DEVICES.md`), and the console has no page for them yet. macOS is not read at all.
+- VMware and network devices. The version data for them is there. The scanner can read them from the command line (`docs/DEVICES.md`), and the console has no page for them yet. The same holds for recorded files of Windows machines (`docs/WINDOWS_TESTING.md` section 0). macOS is not read at all.
 - What is inside of containers. Their number is there, see section 5.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
@@ -453,7 +469,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - Version data that a person has approved, and detections that a person has reviewed. Every page says so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
-- A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Check again**.
+- A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Scan now**.
 - Care for machines that share something. Two machines on one host, or both halves of a pair, can be read at the same time. Put them into plans of their own when that matters.
 - A stop for one network or one tag. **Stop all scans** is for everything, and the page of a scan that runs has a **Stop** for each machine. To leave one out for good, pause it on its page.
 - Anything that repairs a machine. Provaset only reads.

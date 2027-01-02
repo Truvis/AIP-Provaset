@@ -63,7 +63,7 @@ func walked(t *testing.T, n int) *client {
 	cfg.Content.Source = filepath.Join(dir, "content")
 	signSample(t, cfg.Content.Source, private, 1)
 	cfg.ReviewDir = filepath.Join(dir, "review")
-	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
+	copySamples(t, cfg.ReviewDir)
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
 	cfg.Network.Discovery = discover.Careful(here)

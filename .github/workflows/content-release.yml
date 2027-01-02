@@ -80,7 +80,7 @@ on:
         type: string
         default: ""
       drop_bundles:
-        description: "Files of version data to take out, separated by spaces, for example rows/debian-12.jsonl.gz (docs/RUNBOOK.md section 3.7). An approved batch that waits stays out, and needs a new approval afterwards"
+        description: "Files of version data to take out, separated by spaces, for example rows/debian-12.jsonl.gz or applies/debian-13.jsonl.gz (docs/RUNBOOK.md section 3.10). An approved batch that waits stays out, and needs a new approval afterwards"
         type: string
         default: ""
       skip_version_data:
@@ -143,7 +143,8 @@ jobs:
           unrevoke="$(checked "$IN_UNREVOKE")"
           drop=""
           for path in $IN_DROP; do
-            if ! printf '%s' "$path" | grep -Eq '^(rows/[a-z0-9-]{1,32}-[A-Za-z0-9.]{1,32}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$'; then
+            # Every kind of file that signing takes (BUNDLE_PATH_RE in pipeline/provaforge/signing.py).
+            if ! printf '%s' "$path" | grep -Eq '^(rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|applies/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$'; then
               echo "::error::not a file of version data: rejected" >&2; exit 1
             fi
             drop="$drop $path"
@@ -339,7 +340,7 @@ jobs:
           for name in index.json index.json.sig; do
             cp "$RUNNER_TEMP/signed/$name" "content/$name"
           done
-          for part in rows meta signals.json.gz; do
+          for part in rows meta attacks applies signals.json.gz kernel.jsonl.gz; do
             if [ -e "$RUNNER_TEMP/unsigned/$part" ]; then cp -R "$RUNNER_TEMP/unsigned/$part" content/; fi
           done
 

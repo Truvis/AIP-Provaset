@@ -19,7 +19,7 @@ from .config import HostPolicy
 from .feeds import alpine, debian, kev, osv, redhat, redhat_vex
 from .feeds import cve as cve_feed
 from .fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, Fetcher, FetchResult, normalise_url
-from .htmltext import body_to_text
+from .htmltext import body_to_text, hidden_text
 from .scope import Scope
 from .util import (
     PipelineError,
@@ -343,6 +343,9 @@ def research(
                 item = bundle.add(KIND_ADVISORY, page, result, status="failed", error="no text in the page")
             else:
                 item = bundle.add(KIND_ADVISORY, page, result, text=text)
+                unseen = hidden_text(result.body, result.content_type)
+                if unseen:
+                    item["hidden_text"] = unseen
             if page != url:
                 item["requested_url"] = url
         except FetchError as exc:

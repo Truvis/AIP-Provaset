@@ -1,6 +1,7 @@
 package content
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -47,29 +48,47 @@ var errSourceDown = errors.New("the content source stopped answering")
 // listed in Set.Skipped. Two things end a pull part way, with a plain error
 // and an unchanged state: a cancelled context, and an https source that
 // stops answering (maxUnavailableStreak files in a row).
+//
+// The part that may only add is pulled afterwards, also when the first one could not be.
+// It cannot make Pull fail: Set.AddedInfo says what became of it.
 func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	set, err := pull(ctx, opts)
+	added, info := pullAdded(ctx, opts)
+	if set != nil {
+		set.setAdded(added, info)
+	}
+	return set, err
+}
+
+func clockOf(opts PullOptions) func() time.Time {
+	if opts.Now == nil {
+		return time.Now
+	}
+	return opts.Now
+}
+
+func engineOf(opts PullOptions) string { return cmp.Or(opts.EngineVersion, model.EngineVersion) }
+
+func pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	if opts.Validate == nil {
 		return nil, errors.New("content.Pull: PullOptions.Validate is required")
 	}
 	if strings.TrimSpace(opts.StateDir) == "" {
 		return nil, errors.New("content.Pull: PullOptions.StateDir is required")
 	}
-	clock := opts.Now
-	if clock == nil {
-		clock = time.Now
-	}
-	engine := opts.EngineVersion
-	if engine == "" {
-		engine = model.EngineVersion
-	}
+	clock, engine := clockOf(opts), engineOf(opts)
 	if _, err := model.CompareEngineVersions(engine, engine); err != nil {
 		return nil, fmt.Errorf("content.Pull: %w", err)
 	}
 
-	trusted, err := LoadTrust(opts.TrustDir)
+	trust := LoadTrust
+	if opts.adds {
+		trust = LoadTrustAdded
+	}
+	trusted, err := trust(opts.TrustDir)
 	if err != nil {
 		return nil, fmt.Errorf("content pull: %w", err)
 	}
@@ -116,6 +135,11 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	idx, err := parseIndex(indexBytes, engine)
 	if err != nil {
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
+	}
+	if opts.adds {
+		if err := checkAdded(idx, clock()); err != nil {
+			return nil, fmt.Errorf("content pull from %s: %w", src, err)
+		}
 	}
 	if idx.ContentVersion < doc.LastAcceptedVersion {
 		return nil, fmt.Errorf("content pull from %s: %w: offered %d, last accepted %d",
@@ -223,6 +247,7 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 			intact = intact && (r.Status == model.BundleMissing || fromActive[r.Entry.Path] || r.Status == model.BundleLastGood && sd.bundleIntact(doc.Active, r.Entry))
 		}
 		if intact {
+			set.pullTests(ctx, src, trusted, sd.path, engine, opts.adds)
 			return set, nil
 		}
 	}
@@ -241,16 +266,18 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		fallback.LastKnownGood = true
 		return fallback, fmt.Errorf("%w; content version %d stays active", actErr, fallback.Index.ContentVersion)
 	}
+	// The real tests belong to the set that is active now, so they come last.
+	set.pullTests(ctx, src, trusted, sd.path, engine, opts.adds)
 	return set, nil
 }
 
 // checkEngine is the min_engine rule.
 func checkEngine(idx *model.Index, engine string) error {
-	cmp, err := model.CompareEngineVersions(idx.MinEngine, engine)
+	order, err := model.CompareEngineVersions(idx.MinEngine, engine)
 	if err != nil {
 		return fmt.Errorf("%w: min_engine: %s", ErrInvalidIndex, clip(err.Error(), 200))
 	}
-	if cmp > 0 {
+	if order > 0 {
 		return fmt.Errorf("%w: content version %d needs engine %s, this is %s",
 			ErrEngineTooOld, idx.ContentVersion, idx.MinEngine, engine)
 	}

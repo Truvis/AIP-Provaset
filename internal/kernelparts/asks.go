@@ -14,6 +14,9 @@ type Asks struct {
 	Names []Ask
 	// Needs are the parts that are loaded together with a part.
 	Needs map[string][]string
+	// Hard are those of them without which the part cannot be loaded at all (modules.dep). The
+	// others are wishes (modules.softdep).
+	Hard map[string][]string
 	// Ignored reports a part that modprobe leaves out when it was asked for by one of its names
 	// ("blacklist").
 	Ignored func(part string) bool
@@ -40,10 +43,10 @@ const (
 )
 
 // Every account has these asked for: a socket of a family or protocol, and a program of
-// another form. partsByAll are asked for by their own names, by a socket of AF_ALG or of RDS.
+// another form. partsByAll are asked for by their own names, by a socket of AF_ALG.
 var (
 	askedByAll = []string{"net-pf-", "can-proto-", "bt-proto-", "binfmt-"}
-	partsByAll = []string{"algif_", "rds_"}
+	partsByAll = []string{"algif_"}
 )
 
 // askedInNamespace are asked for with rights that an account has in a user namespace of its own:
@@ -54,8 +57,44 @@ var askedInNamespace = []string{"fs-", "nft-", "nfnetlink-", "nf-", "nf_", "nfct
 // partsInNamespace are parts that the kernel asks for by their own name there.
 var partsInNamespace = []string{"sch_", "cls_", "act_", "em_", "xt_", "ipt_", "ip6t_", "arpt_", "ebt_", "iptable_", "ip6table_", "arptable_", "ebtable_", "nft_", "nf_", "ip_vs", "ip_set", "nls_"}
 
+// ByName reports whether the kernel asks for a part by its own name for an ordinary account,
+// in a user namespace or without one. A "blacklist" line does not stop that.
+func (k *Machine) ByName(part string) bool {
+	return begins(part, partsByAll) || begins(part, partsInNamespace) || slices.Contains(plainRequests, part)
+}
+
+// plainRequests are the other parts that the kernel asks for without a word in front of the
+// name, where the one who makes it ask need not be root of the machine: found by reading every
+// call of request_module in Linux 6.12.122. An ioctl on any socket asks for the first two, and 6lowpan for
+// those of the last line as soon as it is loaded.
+var plainRequests = []string{"bridge", "8021q", "br_netfilter", "pppoatm", "br2684", "mpoa", "clip", "lec", "nfnetlink_log", "ts_kmp", "ts_bm", "ts_fsm",
+	"nhc_dest", "nhc_fragment", "nhc_hop", "nhc_ipv6", "nhc_mobility", "nhc_routing", "nhc_udp"}
+
 func begins(name string, with []string) bool {
 	return slices.ContainsFunc(with, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
+// Stopped reports whether modprobe is told not to load a part, or another one that it cannot
+// do without. modprobe loads those first, by the same lines, and gives up when one fails:
+// "install l2tp_core /bin/false" keeps l2tp_ip away too.
+func (k *Machine) Stopped(part string) bool {
+	if k.Blocked == nil {
+		return false
+	}
+	if k.Blocked(part) {
+		return true
+	}
+	return k.Asks != nil && slices.ContainsFunc(k.Asks.Hard[part], func(n string) bool { return !k.Loaded[n] && !k.BuiltIn[n] && k.Blocked(n) })
+}
+
+// DiagName reports whether a name loads the part that tells about the sockets of a family.
+func DiagName(name string) bool { return strings.HasPrefix(name, "net-pf-16-proto-4-type-") }
+
+// Diag reports whether the kernel loads such a part. It does so for a family that is there
+// already (sock_load_diag_module in net/core/sock_diag.c), so what the part needs has to be
+// there, and the part never brings its family along.
+func (k *Machine) Diag(part string, there func(part string) bool) bool {
+	return !slices.ContainsFunc(k.Asks.Needs[part], func(n string) bool { return !strings.HasSuffix(n, "_diag") && !there(n) })
 }
 
 // canLoad reports whether an ordinary account can have a part loaded.
@@ -72,8 +111,21 @@ func (k *Machine) canLoad(part string) sure {
 			}
 		}
 		for _, x := range a.Names {
-			if a.asked(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) {
+			if !DiagName(x.Name) && a.asked(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) {
 				k.opens(x.Part)
+			}
+		}
+		for _, x := range a.Names {
+			if DiagName(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) && k.Diag(x.Part, k.there) {
+				k.opens(x.Part)
+			}
+		}
+		// A socket of RDS asks for the ways to send, and some distributions load RDS for nobody.
+		if k.there("rds") {
+			for part := range k.OnDisk {
+				if strings.HasPrefix(part, "rds_") {
+					k.opens(part)
+				}
 			}
 		}
 		// The algorithms are reached through a socket of AF_ALG, or with the rights above.
@@ -93,7 +145,7 @@ func (k *Machine) canLoad(part string) sure {
 
 // opens notes a part and those that are loaded with it.
 func (k *Machine) opens(part string) {
-	if k.Asks.open[part] || k.Blocked != nil && k.Blocked(part) {
+	if k.Asks.open[part] || k.Stopped(part) {
 		return
 	}
 	k.Asks.open[part] = true
@@ -104,7 +156,7 @@ func (k *Machine) opens(part string) {
 
 // there reports whether an account gets at a part: it is in the kernel, loaded, or can be.
 func (k *Machine) there(part string) bool {
-	return k.Loaded[part] || k.BuiltIn[part] || k.Settings["CRYPTO_USER_API"] == 'y' || k.Asks.open[part]
+	return k.Loaded[part] || k.BuiltIn[part] || part == "af_alg" && k.Settings["CRYPTO_USER_API"] == 'y' || k.Asks.open[part]
 }
 
 func (a *Asks) asked(name string) bool {

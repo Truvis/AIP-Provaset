@@ -25,6 +25,7 @@ type fileMemo struct {
 	dirs  map[string]answer[[]DirEntry]
 	files map[string][]byte
 	bytes int
+	real  map[string]string // where a requested path leads, asked for many at once (ahead)
 	ids   map[string]fileID // zero for a path without an answer
 }
 
@@ -111,6 +112,72 @@ func (c *collector) prefetch(ctx context.Context, paths []string) {
 		}
 		want = want[n:]
 	}
+}
+
+// fewFiles is how many requested files are asked for one after the other. More are looked at
+// together first.
+const fewFiles = 2
+
+// ahead looks at the files that requests name, all of them in a few commands, and reads those
+// whose content is asked for. One by one each of them costs two or three. What does not come
+// back is asked for alone afterwards, so this changes no answer.
+func (c *collector) ahead(ctx context.Context, reqs []model.FactRequest) {
+	bulk, ok := c.t.(interface {
+		realPaths(ctx context.Context, paths []string) []string
+	})
+	if !ok || !c.live {
+		return
+	}
+	content := map[string]bool{}
+	var paths []string
+	for _, r := range reqs {
+		switch r.Fact {
+		case model.FactFile, model.FactKV, model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
+			if _, twice := content[r.Path]; !twice && model.ValidatePath(r.Path) == nil && remembers(r.Path) && r.Path == cleanAbs(r.Path) {
+				paths = append(paths, r.Path)
+			}
+			content[r.Path] = content[r.Path] || r.Fact != model.FactFile
+		}
+	}
+	if len(paths) <= fewFiles {
+		return
+	}
+	c.look(ctx, paths)
+	paths = slices.DeleteFunc(paths, func(p string) bool {
+		known, ok := c.memo.stats[p]
+		return !ok || known.err != nil || c.memo.real[p] != ""
+	})
+	if c.memo.real == nil {
+		c.memo.real = map[string]string{}
+	}
+	var asked, read []string
+	for len(paths) > 0 {
+		batch := paths[:min(len(paths), bulkSize)]
+		paths = paths[len(batch):]
+		for i, p := range bulk.realPaths(ctx, batch) {
+			if checkTargetPath(p) != nil || p != path.Clean(p) {
+				continue
+			}
+			if c.memo.real[batch[i]] = p; content[batch[i]] && mayLeadTo(batch[i], p) == nil {
+				asked, read = append(asked, batch[i]), append(read, p)
+			}
+		}
+	}
+	c.prefetch(ctx, read)
+	for i, p := range read {
+		if data, ok := c.memo.files[p]; ok { // some readers go by the name that was asked for
+			c.memo.files[asked[i]] = data
+		}
+	}
+}
+
+// requestedFile reads a file whose path resolveRequested gave.
+func (c *collector) requestedFile(ctx context.Context, resolved string) ([]byte, error) {
+	if data, ok := c.memo.files[resolved]; ok {
+		c.fromMemory(resolved, len(data))
+		return data, nil
+	}
+	return c.t.ReadFile(ctx, resolved, DefaultMaxFileBytes)
 }
 
 // readMany implements bulkReader with three commands: readlink -f, stat -L and

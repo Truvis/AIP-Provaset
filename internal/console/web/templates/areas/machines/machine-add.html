@@ -5,7 +5,7 @@
 <fieldset class="kinds k{{len .Kinds}}"><legend class="sr">What kind of machine</legend>{{range .Kinds}}<label class="kind"><input type="radio" name="kind" value="{{.Value}}"{{if eq .Value $.First.Kind}} checked{{end}}>{{template "icon" (mark "" .Icon "")}}<b>{{.Name}}</b><small>{{.Sub}}</small></label>{{end}}</fieldset>
 <div class="addr-f if-login">{{template "fld" .Addr}}{{template "fld" .Port}}</div><div class="if-web">{{template "fld" .URL}}</div>{{if .Mount.Options}}<div class="if-disk">{{template "fld" .Mount}}</div>{{end}}
 <div class="two-f">{{template "fld" .Name}}{{template "fld" .Owner}}</div>
-<details class="more"{{if .More}} open{{end}}><summary>{{template "i-fold"}}More</summary><div class="form"><div class="two-f"><div class="if-login">{{template "fld" .User}}</div>{{template "fld" .Tags}}</div>{{template "fld" .Internet}}</div></details>
+<details class="more"{{if .More}} open{{end}}><summary>{{template "i-fold"}}More</summary><div class="form"><div class="two-f"><div class="if-login if-user">{{template "fld" .User}}</div>{{template "fld" .Tags}}</div>{{template "fld" .Internet}}</div></details>
 <div class="next"><button class="btn main" type="submit">{{template "i-right"}}Next</button></div></form>{{end}}{{end}}
 
 {{define "add-let-in"}}{{$id := .ID}}{{with .LetIn}}{{template "refused" $.Form}}
@@ -26,7 +26,12 @@
 {{- with .There}}<details class="more"><summary>{{template "i-fold"}}The user {{$.User}} is there already</summary><div><p>Run this as {{$.User}}:</p>{{template "cmd" .}}</div></details>{{end}}{{end}}
 
 {{/* One script in the place of the commands, for a Windows machine: a *letIn with a Script. */}}
-{{define "add-script"}}{{with .Script}}<ol class="todo"><li><b>Save this file on {{$.Name}}</b><p><a class="btn small" href="{{.Href}}" download>{{template "i-download"}}{{.File}}</a></p></li><li><b>Open PowerShell as administrator, and paste the lines one by one</b>{{template "cmd" .Run}}</li><li><b>Read the list, and type yes</b></li></ol><details class="more"><summary>{{template "i-fold"}}Take it back later</summary><div>{{template "cmd" .Undo}}</div></details>{{end}}{{end}}
+{{define "add-script"}}{{$name := .Name}}{{with .Script}}<ol class="todo"><li><b>Save this file on {{$name}}</b><p><a class="btn small" href="{{.Href}}" download>{{template "i-download"}}{{.File}}</a></p><p class="q raw">SHA-256: <span class="mono">{{.SHA256}}</span></p></li><li><b>Open Windows PowerShell as administrator</b><p>Click Start, type powershell, and choose "Run as administrator".</p></li>
+{{- range .Lines}}<li><b>{{.Text}}</b>{{with .Command}}{{template "cmd" .}}{{end}}</li>{{end}}</ol>
+{{- if .From}}<p class="q">{{$name}} sees Provaset as <span class="mono">{{.From}}</span>. If that is another address, change it in the last line.</p>
+{{- else}}<div class="result" role="note">{{template "i-info"}}<div><b>Put the address of this console into the last line</b><span>It is the address of the computer on which Provaset runs, as {{$name}} sees it</span></div></div>{{end}}
+<p class="q">Windows may fetch its SSH server first. That can take 20 minutes. Never run it on a domain controller.</p>
+<details class="more"><summary>{{template "i-fold"}}Check it, or take it back later</summary><div>{{template "cmd" .Check}}{{template "cmd" .Undo}}</div></details>{{end}}{{end}}
 
 {{define "add-key"}}{{$id := .ID}}{{with .Key}}{{template "refused" $.Form}}
 {{- if eq .State "silent"}}{{template "add-problem" .Problem}}<form method="post" action="/machines/{{$id}}/host-key/fetch" class="next"><input type="hidden" name="from" value="new"><button class="btn main" type="submit">{{template "i-again"}}Try again</button><a class="btn" href="/machines/{{$id}}/edit">Change the address</a><a class="btn" href="/machines/{{$id}}/remove">Remove it</a></form>

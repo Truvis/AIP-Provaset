@@ -43,7 +43,7 @@ from ..feeds import deltalog
 from ..fetch import PURPOSE_FEED, FetchError, read_body, check_url
 from ..lists import rows as lists_rows
 from ..programs import reader as programs
-from ..util import info, parse_json, parse_rfc3339, read_json, rfc3339, sha256_hex, utc_now, write_json
+from ..util import info, now_at, parse_json, parse_rfc3339, read_json, rfc3339, sha256_hex, utc_now, write_json
 
 LOG_URL = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json"
 RECORD_URL = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/{place}"
@@ -366,6 +366,8 @@ class Store:
                             continue
                         if made:
                             packs[made[0]].add(made[1])
+                        if count % 20_000 == 0:
+                            now_at(f"{count:,} of some {before['count'] if before else 450_000:,} records")
                         if count % 100_000 == 0:
                             info(f"cve-list: {count} records")
             except FetchError as exc:

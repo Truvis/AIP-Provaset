@@ -35,6 +35,7 @@ type ContentOptions struct {
 
 	// The settings of the configuration.
 	Source, TrustDir, StateDir string
+	AddedSource                string // empty: the directory added of Source
 	PullInterval, PullJitter   time.Duration
 	MaxAge                     time.Duration // 0: content of any age is used
 
@@ -57,6 +58,8 @@ type Content struct {
 	active atomic.Pointer[activeSet]
 	// loaded is closed once the stored content was looked at.
 	loaded chan struct{}
+	// asked is true once the first pull since the start has ended, well or not.
+	asked atomic.Bool
 	// pulling is held for the time of a pull.
 	pulling sync.Mutex
 	// changed wakes who waits for the stored content.
@@ -104,7 +107,7 @@ func NewContent(opts ContentOptions) *Content {
 	}
 	if c.opts.pull == nil {
 		c.opts.pull = func(ctx context.Context) (*content.Set, error) {
-			return content.Pull(ctx, content.PullOptions{Source: opts.Source, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
+			return content.Pull(ctx, content.PullOptions{Source: opts.Source, AddedSource: opts.AddedSource, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
 				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now, Keep: c.wanted(ctx)})
 		}
 	}
@@ -142,8 +145,12 @@ type activeSet struct {
 	since   time.Time
 	entries map[string]core.ContentEntry
 	byID    map[string]*model.Detection
-	// rows has the platforms and packages of each detection.
-	rows []core.DetectionRow
+	// dets are all detections: those that persons have read, and behind them those of the
+	// part that may only add, which are in automatic too. rows has the platforms and
+	// packages of each.
+	dets      []*model.Detection
+	automatic map[string]bool
+	rows      []core.DetectionRow
 	// catalogue is nil when the release has none.
 	catalogue *content.Catalogue
 	// list is everything that can be searched, made when it is asked for the
@@ -173,7 +180,13 @@ func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogu
 	a.kinds = sync.OnceValue(set.Rows.Kinds)
 	a.list = sync.OnceValue(func() *searchList { return newSearchList(a) })
 	a.words = sync.OnceValue(func() core.DetectionWords { return makeWords(a.list()) })
-	for _, det := range set.Detections {
+	a.dets, a.automatic = slices.Clone(set.Detections), map[string]bool{}
+	if set.Added != nil {
+		for _, det := range set.Added.Detections {
+			a.dets, a.automatic[det.ID] = append(a.dets, det), true
+		}
+	}
+	for _, det := range a.dets {
 		a.byID[det.ID] = det
 		a.rows = append(a.rows, rowOf(det))
 		if det.Provenance.Reviewed() {
@@ -190,6 +203,13 @@ func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogu
 			}
 			det := a.byID[e.ID]
 			a.entries[e.ID] = core.ContentEntry{SHA256: e.SHA256, Setting: det != nil && len(det.Mitigations) > 0}
+		}
+		if set.Added != nil && set.Added.Index != nil {
+			for _, e := range set.Added.Index.Entries {
+				if a.automatic[e.ID] {
+					a.entries[e.ID] = core.ContentEntry{SHA256: e.SHA256, Setting: len(a.byID[e.ID].Mitigations) > 0}
+				}
+			}
 		}
 	}
 	return a
@@ -254,7 +274,7 @@ func (c *Content) Asking(fact string) []string {
 		return nil
 	}
 	var out []string
-	for _, d := range a.set.Detections {
+	for _, d := range a.dets {
 		if slices.ContainsFunc(d.Requires, func(r model.FactRequest) bool {
 			return slices.ContainsFunc(r.UnknownPaths(), func(path string) bool { return model.UnknownCovers(fact, path) || model.UnknownCovers(path, fact) })
 		}) {
@@ -273,6 +293,14 @@ func (c *Content) ActiveDetection(id string) *model.Detection {
 	return nil
 }
 
+// Needs implements core.FlawReader.
+func (c *Content) Needs(distro, release, source, id string) string {
+	if a := c.active.Load(); a != nil && a.set != nil {
+		return a.set.Rows.Needs(distro, release, source, id)
+	}
+	return ""
+}
+
 // Name implements core.Worker.
 func (c *Content) Name() string { return "content" }
 
@@ -286,6 +314,9 @@ func (c *Content) Run(ctx context.Context) error {
 	for {
 		// The outcome is on the page of the content and in the log.
 		c.pullOnce(ctx, core.System("content"))
+		if !c.asked.Swap(true) {
+			c.changed() // whoever waited for content knows now whether there is some
+		}
 		wait := c.opts.PullInterval
 		if c.opts.PullJitter > 0 {
 			wait += rand.N(c.opts.PullJitter)
@@ -401,6 +432,9 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		for _, s := range set.Skipped {
 			c.log.Warn("a detection was skipped", "id", s.ID, "reason", s.Reason)
 		}
+		if x := set.Info(c.now()).Added; x != nil {
+			c.log.Info("automatic detections", "status", x.Status, "reason", x.Reason, "detections", x.DetectionsLoaded, "skipped", len(x.DetectionsSkipped), "key", x.KeyID)
+		}
 	} else if before.catalogue == nil {
 		// The same content as before, which came without its catalogue.
 		if cat := fetched(); cat != nil {
@@ -416,7 +450,17 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 // index. A file that failed on the way is an older copy or is missing, and the next pull
 // can bring it.
 func (a *activeSet) holds(set *content.Set) bool {
-	return reflect.DeepEqual(a.bundles, set.Rows.Bundles()) && slices.Equal(a.set.Skipped, set.Skipped) && len(a.set.Detections) == len(set.Detections)
+	return reflect.DeepEqual(a.bundles, set.Rows.Bundles()) && slices.Equal(a.set.Skipped, set.Skipped) && len(a.set.Detections) == len(set.Detections) &&
+		sameAdded(a.set, set)
+}
+
+// sameAdded reports whether two sets have the same part that may only add, with the same
+// words about it.
+func sameAdded(a, b *content.Set) bool {
+	if (a.Added == nil) != (b.Added == nil) || !reflect.DeepEqual(a.AddedInfo, b.AddedInfo) {
+		return false
+	}
+	return a.Added == nil || a.Added.IndexSHA256 == b.Added.IndexSHA256 && slices.Equal(a.Added.Skipped, b.Added.Skipped)
 }
 
 // pullProblem is the error of a pull for people. The errors of package content
@@ -576,6 +620,28 @@ func (c *Content) refused(a *activeSet, now time.Time) error {
 			int(now.Sub(a.set.Index.GeneratedAt).Hours()/24), int(c.opts.MaxAge.Hours()/24))
 	}
 	return nil
+}
+
+// Ready reports whether a scan can have content now. When it cannot, problem says why. It
+// is empty as long as the first pull since the start goes on: after an update the stored
+// content can be one that this version does not read, and the right one comes a moment
+// later.
+func (c *Content) Ready(now time.Time) (ok bool, problem string) {
+	asked := c.asked.Load() // first: what the pull brought is there when this is true
+	err := c.refused(c.active.Load(), now)
+	if err == nil {
+		return true, ""
+	}
+	if !asked {
+		return false, ""
+	}
+	problem = err.Error()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.last.Error != "" {
+		problem += " " + c.last.Error
+	}
+	return false, problem
 }
 
 // Status implements core.Content.

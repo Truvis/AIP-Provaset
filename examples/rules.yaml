@@ -1,0 +1,40 @@
+# Where real tests run, and where not.
+#
+#   provaset scan --rules rules.yaml --target ssh://scan@10.1.2.3 ...
+#   provaset run, with "rules_file: /config/rules.yaml"
+#
+# A real test asks a machine whether a door that an attacker needs is open
+# (docs/REAL_TESTS.md). Two functions decide whether it may:
+#
+#   tests.ask     ordinary requests, as every program makes them. On without a rule.
+#   tests.touch   unusual and harmless input for the program with the flaw. Off without a
+#                 rule. It can be switched on for a network, a tag or a device, not for all,
+#                 and only tests that a person has read are made.
+#
+# "at" is one of these, from wide to narrow. The narrower one counts, and of two at one
+# place "false" does:
+#
+#   organisation
+#   network:10.1.0.0/16
+#   kind:server               refused for now: nothing here knows the kind of a machine
+#   tag:fragile               its machines stand under "tags"
+#   device:ssh://scan@10.1.2.3
+#
+# A rule that checks less or risks more needs a reason. It stands in the report beside
+# each test that was not made. "until" ends a rule. Unknown words are an error.
+
+version: provaset-control/1
+
+tags:
+  fragile:
+    - ssh://scan@10.1.2.9
+
+policies:
+  - at: tag:fragile
+    set: {tests.ask: false}
+    reason: fell over in March
+
+  - at: device:ssh://scan@10.1.2.3
+    set: {tests.touch: true}
+    reason: our own lab
+    until: 2027-02-01T00:00:00Z

@@ -975,6 +975,61 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/test-rules:
+    get:
+      operationId: getTestRules
+      summary: Where real tests run. Without a rule, tests that only ask a machine run, and those that touch the program with the flaw do not
+      tags:
+        - test-rules
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRules'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postTestRules
+      summary: Put other rules for real tests in the place of all of them. Checking less for good needs the role admin. Switching tests.touch on needs a person with the password and no API token
+      tags:
+        - test-rules
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRulesBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRules'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/scans/{id}/news:
     get:
       operationId: getScansIdNews
@@ -1151,6 +1206,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -1687,6 +1750,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -2071,6 +2142,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -2409,6 +2488,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -4488,6 +4575,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -4826,6 +4921,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -5794,6 +5897,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -9889,6 +10000,36 @@ components:
           type: string
         display_name:
           type: string
+    AddedInfo:
+      type: object
+      required:
+        - status
+        - detections_loaded
+      properties:
+        status:
+          type: string
+        reason:
+          type: string
+        content_version:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+        source:
+          type: string
+        key_id:
+          type: string
+        detections_loaded:
+          type: integer
+        detections_skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedDetection'
     AdvisedPackage:
       type: object
       required:
@@ -10190,15 +10331,20 @@ components:
       type: object
       required:
         - answer
+        - why
       properties:
         answer:
           type: string
         why:
           type: string
-        conditions:
+        takes:
           type: array
           items:
-            $ref: '#/components/schemas/AppliesCondition'
+            type: array
+            items:
+              type: string
+        needs:
+          type: string
     AppliesCondition:
       type: object
       required:
@@ -10217,7 +10363,24 @@ components:
           type: boolean
         keep:
           type: string
+        shut_by:
+          type: string
         command:
+          type: string
+    AppliesHere:
+      type: object
+      required:
+        - answer
+      properties:
+        answer:
+          type: string
+        why:
+          type: string
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppliesCondition'
+        needs:
           type: string
     Assignable:
       type: object
@@ -10853,6 +11016,39 @@ components:
           type: integer
         missing:
           type: string
+    Automatic:
+      type: object
+      required:
+        - verdict
+        - basis
+        - text
+      properties:
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        basis:
+          type: string
+        text:
+          type: string
+        held_back:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
     BasketBody:
       type: object
       required:
@@ -11852,6 +12048,40 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ConditionRead:
+      type: object
+      required:
+        - id
+        - shape
+        - asks
+        - state
+        - proven
+        - flaws
+      properties:
+        id:
+          type: string
+        shape:
+          type: string
+        asks:
+          type: string
+        read:
+          type: string
+        state:
+          type: string
+        means:
+          type: string
+        proven:
+          type: boolean
+        shut_by:
+          type: string
+        keep:
+          type: string
+        tried:
+          type: string
+        value:
+          type: string
+        flaws:
+          type: integer
     ConsoleAbout:
       type: object
       required:
@@ -12010,6 +12240,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BundleInfo'
+        tests:
+          anyOf:
+            - $ref: '#/components/schemas/TestsInfo'
+            - type: "null"
+        added:
+          anyOf:
+            - $ref: '#/components/schemas/AddedInfo'
+            - type: "null"
     ContentMark:
       type: object
       required:
@@ -12181,6 +12419,7 @@ components:
           type: string
           enum:
             - kernel
+            - setting
             - port
             - program
             - package
@@ -12906,6 +13145,8 @@ components:
           type: string
         reviewed:
           type: boolean
+        automatic:
+          type: boolean
         origin:
           type: string
           enum:
@@ -13548,6 +13789,27 @@ components:
             $ref: '#/components/schemas/Exception'
         findings:
           type: integer
+    Exchange:
+      type: object
+      required:
+        - step
+        - sent
+        - outcome
+      properties:
+        step:
+          type: string
+        sent:
+          type: string
+        outcome:
+          type: string
+        got:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        why:
+          type: string
     Expectation:
       type: object
       required:
@@ -13875,6 +14137,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/KernelPartsFact'
             - type: "null"
+        readings:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Reading'
         advisories:
           anyOf:
             - $ref: '#/components/schemas/AdvisoriesFact'
@@ -14213,6 +14479,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Use'
             - type: "null"
+        applies:
+          anyOf:
+            - $ref: '#/components/schemas/Applies'
+            - type: "null"
         missing_facts:
           type: array
           items:
@@ -14345,6 +14615,16 @@ components:
           anyOf:
             - $ref: '#/components/schemas/ScannerFinding'
             - type: "null"
+        conditions:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/ConditionRead'
+        tried:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tried'
         chain:
           $ref: '#/components/schemas/Chain'
         exception:
@@ -14712,15 +14992,22 @@ components:
       type: object
       required:
         - now
+        - answer
+        - applies
         - severity
         - highest
         - flaws
         - machines
         - attacked
+        - attacked_applies
         - attacked_use
       properties:
         now:
           type: boolean
+        answer:
+          type: string
+        applies:
+          $ref: '#/components/schemas/AnswerCounts'
         severity:
           type: string
           enum:
@@ -14745,6 +15032,8 @@ components:
           type: integer
         attacked:
           type: integer
+        attacked_applies:
+          $ref: '#/components/schemas/AnswerCounts'
         attacked_use:
           $ref: '#/components/schemas/UseCounts'
         attacked_ids:
@@ -14774,6 +15063,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -14807,6 +15097,10 @@ components:
           enum:
             - machine
             - programs
+        shut_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShutBy'
     FlawStatement:
       type: object
       required:
@@ -15441,6 +15735,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -16434,6 +16729,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PackageUsers'
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConditionRead'
+        tried:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tried'
     MachineIDsBody:
       type: object
       required:
@@ -16917,6 +17220,11 @@ components:
           type: integer
         user:
           type: string
+        system:
+          type: string
+          enum:
+            - linux
+            - windows
         url:
           type: string
         mount:
@@ -17035,6 +17343,8 @@ components:
           type: array
           items:
             type: integer
+        at:
+          type: string
     NginxFact:
       type: object
       properties:
@@ -17543,6 +17853,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17574,6 +17885,8 @@ components:
       properties:
         package:
           type: string
+        kind:
+          type: string
         how:
           type: string
           enum:
@@ -17594,6 +17907,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17627,6 +17941,10 @@ components:
           enum:
             - machine
             - programs
+        shut_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShutBy'
     PackedFile:
       type: object
       required:
@@ -17993,6 +18311,10 @@ components:
       properties:
         version:
           type: string
+        others:
+          type: array
+          items:
+            type: string
     ProgramHit:
       type: object
       required:
@@ -18070,6 +18392,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MachineRef'
+    Reading:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+        shown:
+          type: string
+        unread:
+          type: string
     Reference:
       type: object
       required:
@@ -19032,6 +19365,24 @@ components:
         read_at:
           type: string
           format: date-time
+    Rule:
+      type: object
+      required:
+        - at
+        - set
+        - reason
+      properties:
+        at:
+          type: string
+        set:
+          type: object
+          additionalProperties:
+            type: boolean
+        reason:
+          type: string
+        until:
+          type: string
+          format: date-time
     RunFacts:
       type: object
       required:
@@ -19242,6 +19593,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -19854,6 +20206,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AffectedPackage'
+        applies:
+          anyOf:
+            - $ref: '#/components/schemas/Applies'
+            - type: "null"
         in_use:
           anyOf:
             - $ref: '#/components/schemas/Use'
@@ -19862,6 +20218,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Unless'
+        tried:
+          type: array
+          items:
+            $ref: '#/components/schemas/TriedDoor'
+        automatic:
+          anyOf:
+            - $ref: '#/components/schemas/Automatic'
+            - type: "null"
         evidence:
           type: array
           items:
@@ -20115,6 +20479,8 @@ components:
           type: array
           items:
             type: integer
+        at:
+          type: string
         redacted:
           type: boolean
     Severity:
@@ -20158,6 +20524,19 @@ components:
         info:
           type: integer
         not_rated:
+          type: integer
+    ShutBy:
+      type: object
+      required:
+        - do
+        - condition
+        - flaws
+      properties:
+        do:
+          type: string
+        condition:
+          type: string
+        flaws:
           type: integer
     SkippedDetection:
       type: object
@@ -21150,6 +21529,47 @@ components:
             - type: "null"
         message:
           type: string
+    TestRules:
+      type: object
+      required:
+        - policies
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          $ref: '#/components/schemas/Actor'
+    TestRulesBody:
+      type: object
+      required:
+        - policies
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    TestsInfo:
+      type: object
+      required:
+        - loaded
+        - added
+      properties:
+        loaded:
+          type: integer
+        added:
+          type: integer
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedDetection'
+        problems:
+          type: array
+          items:
+            type: string
     TextBody:
       type: object
       required:
@@ -21215,6 +21635,8 @@ components:
         - no_update
         - findings
         - attacked
+        - applies
+        - attacked_applies
         - undecided
       properties:
         things:
@@ -21227,6 +21649,10 @@ components:
           $ref: '#/components/schemas/UseCounts'
         attacked:
           $ref: '#/components/schemas/UseCounts'
+        applies:
+          $ref: '#/components/schemas/AnswerCounts'
+        attacked_applies:
+          $ref: '#/components/schemas/AnswerCounts'
         undecided:
           type: integer
     TraceEvent:
@@ -21434,6 +21860,84 @@ components:
           type: integer
         content_version:
           type: integer
+    Tried:
+      type: object
+      required:
+        - test
+        - version
+        - title
+        - door
+        - class
+        - result
+        - took_ms
+        - exchange
+        - flaws
+        - reviewed
+      properties:
+        test:
+          type: string
+        version:
+          type: integer
+        title:
+          type: string
+        door:
+          type: string
+        class:
+          type: string
+        result:
+          type: string
+        text:
+          type: string
+        shut_by:
+          type: string
+        doubt:
+          type: string
+        reason:
+          type: string
+        as:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        at:
+          type: string
+          format: date-time
+        took_ms:
+          type: integer
+        exchange:
+          type: array
+          items:
+            $ref: '#/components/schemas/Exchange'
+        repeat:
+          type: string
+        flaws:
+          type: array
+          items:
+            type: string
+        reviewed:
+          type: boolean
+        kept:
+          type: string
+    TriedDoor:
+      type: object
+      required:
+        - test
+        - door
+        - result
+        - text
+        - reviewed
+      properties:
+        test:
+          type: string
+        door:
+          type: string
+        result:
+          type: string
+        text:
+          type: string
+        reviewed:
+          type: boolean
     TrustedKey:
       type: object
       required:
@@ -21510,6 +22014,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -21683,6 +22188,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -21737,6 +22243,8 @@ components:
         applies:
           type: string
         applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
           $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer
@@ -21804,6 +22312,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/VulnSettingHelp'
             - type: "null"
+        shut_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShutBy'
         attacked_ids:
           type: array
           items:
@@ -22018,7 +22530,7 @@ components:
         cves:
           type: integer
         applies:
-          $ref: '#/components/schemas/Applies'
+          $ref: '#/components/schemas/AppliesHere'
         flaw:
           type: string
         finding_id:
@@ -22027,6 +22539,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VulnOther'
+        tried:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tried'
         part:
           type: string
           enum:
@@ -22217,6 +22733,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22260,6 +22777,8 @@ components:
         applies:
           type: string
         applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
           $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer

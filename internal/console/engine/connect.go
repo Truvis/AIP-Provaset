@@ -29,7 +29,8 @@ import (
 // as text. What the hooks saw tells its cause, so that no text has to be
 // guessed at.
 type connection struct {
-	kind core.AccessKind
+	kind    core.AccessKind
+	windows bool // a Windows machine over SSH
 
 	mu        sync.Mutex
 	dialed    bool  // a TCP connection was made
@@ -74,7 +75,7 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 		break
 	case !c.dialed:
 		return core.ErrorOther
-	case strings.Contains(text, collect.ErrNotUnix.Error()):
+	case strings.Contains(text, collect.ErrNotUnix.Error()), strings.Contains(text, collect.ErrNotWindows.Error()):
 		// The first line of the server is that of a switch or of Windows. It was
 		// told nothing, and there is a connection.
 		return core.ErrorPlatform
@@ -87,6 +88,9 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 	switch {
 	case late, strings.Contains(text, collect.ErrNoLongerAnswers.Error()):
 		return core.ErrorTimeout
+	case c.windows:
+		// The login worked, and no document came that counts. The text says why.
+		return core.ErrorNoFacts
 	case strings.Contains(text, collect.ErrConnectionLost.Error()):
 		return core.ErrorUnreachable
 	case strings.Contains(text, "nothing on the target could be identified"):
@@ -112,10 +116,17 @@ func (c *connection) words(text string) string {
 		return e.Message
 	case c.signErr != nil:
 		return "The stored SSH key could not be used: " + c.signErr.Error()
-	case strings.HasSuffix(text, ": "+collect.ErrNotUnix.Error()):
+	case strings.HasSuffix(text, ": "+collect.ErrNotUnix.Error()), strings.HasSuffix(text, ": "+collect.ErrNotWindows.Error()):
 		// The words about the handshake in front of it help nobody.
 		if i := strings.Index(text, "the server says "); i >= 0 {
-			return "The" + strings.TrimSuffix(text[i+len("the"):], ": "+collect.ErrNotUnix.Error()) + "."
+			text = strings.TrimSuffix(strings.TrimSuffix(text, ": "+collect.ErrNotUnix.Error()), ": "+collect.ErrNotWindows.Error())
+			text = strings.Replace(text, "Windows has a way of its own, ssh+windows://", "Remove this machine and add it as a Windows machine", 1)
+			return "The" + text[i+len("the"):] + "."
+		}
+	case c.windows && c.entered:
+		// "ssh 192.0.2.7: the machine has no facts to give: its task ..."
+		if _, what, ok := strings.Cut(text, ": "); ok && strings.HasPrefix(text, "ssh ") {
+			return strings.ToUpper(what[:1]) + what[1:] + "."
 		}
 	}
 	if strings.HasPrefix(text, "not finished within") {
@@ -193,7 +204,7 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 
 // connectWith is connect with the care of a scan.
 func (e *Engine) connectWith(ctx context.Context, m core.Machine, care core.CareProfile) (*connection, scan.Options, error) {
-	c := &connection{kind: m.Kind}
+	c := &connection{kind: m.Kind, windows: m.Windows()}
 	opts := scan.Options{Concurrency: 1, NoThreatReports: e.opts.Content.noThreatReports.Load(), TargetTimeout: e.opts.MachineTimeout, Now: e.now, Warn: &logWriter{log: e.log, machine: m.Name},
 		OnStep: func(_ string, s scan.Step) {
 			c.set(func() { c.entered, c.collected = true, s >= scan.StepCheck })
@@ -242,7 +253,7 @@ func (e *Engine) allowed(m core.Machine) error {
 	kind, path := "", ""
 	switch u, err := url.Parse(m.Target); {
 	case err != nil:
-	case u.Scheme == "ssh":
+	case u.Scheme == "ssh", u.Scheme == "ssh+windows":
 		kind = string(core.AccessSSH)
 	case u.Scheme == "http", u.Scheme == "https":
 		kind = string(core.AccessWeb)

@@ -35,6 +35,7 @@ type vulnPage struct {
 	Notes   []Point
 	Steps   []vulnStep
 	Interim *core.VulnSettingHelp // what helps until the update is in
+	Shut    []*ShutStep           // the same, from what the flaws take
 	Left    string                // what stays open after the fix
 
 	Applies *vulnApplies
@@ -100,6 +101,9 @@ type vulnHost struct {
 	Open                  bool
 	Not                   string // why what stands here is not from today
 	Flaw                  string
+	Needs                 string // what somebody needs to use this flaw
+	Tried                 []TriedRow
+	Against               string // why it is open although a test got in
 	Others                []vulnOther
 }
 
@@ -446,12 +450,7 @@ func (p *vulnPage) closes() {
 		return
 	}
 	c := &vulnCloses{}
-	ends, applied := total-p.Waiting, 0
-	for _, x := range p.Parts {
-		if !x.Kind.Waits() {
-			applied = max(applied, x.Applied)
-		}
-	}
+	ends := total - p.Waiting
 	switch {
 	case p.Waiting == 0 && total == 1:
 		c.Lead = "Closes the CVE"
@@ -460,7 +459,7 @@ func (p *vulnPage) closes() {
 	default:
 		c.Lead = "Closes " + count(ends, "CVE", "CVEs")
 		if p.Applied() > 0 {
-			switch ends := min(applied, p.Applied()); {
+			switch ends := p.Vulnerability.Closes(); {
 			case ends == p.Applied():
 				c.Rest = ", " + plural(ends, "including the one that applies", "including all "+num(ends)+" that apply")
 			default:
@@ -469,6 +468,9 @@ func (p *vulnPage) closes() {
 		} else {
 			c.Rest = " of " + num(total)
 		}
+	}
+	if n := p.CVEs.NotChecked; n > 0 && p.Applied() > 0 { // "1 of the 1 that apply" is not all of it
+		c.Rest += ". " + num(n) + " not checked"
 	}
 	c.Words = num(ends) + " of " + count(total, "CVE", "CVEs") + " closed"
 	n, classes := []int{ends}, []string{"r-on"}
@@ -585,6 +587,9 @@ func (p *vulnPage) steps() {
 	}
 	if p.Kind == core.VulnUpdate && p.Setting != nil {
 		p.Interim = p.Setting
+	}
+	for _, x := range p.ShutBy[:min(len(p.ShutBy), 5)] {
+		p.Shut = append(p.Shut, newShutStep(x.Do, x.Flaws))
 	}
 	if p.MayWork && p.VulnDetail.Status != core.VulnAccepted && p.VulnDetail.Status != core.VulnFalseAlarm {
 		add(vulnStep{Again: true})
@@ -747,6 +752,12 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		if total > 1 && h.Flaw != "" {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
+		x.Needs, x.Against = h.Applies.Needs, triedAgainst(h.Applies)
+		one := ""
+		if total == 1 {
+			one = h.Flaw
+		}
+		x.Tried = triedRows(now, h.Tried, one)
 		for _, y := range h.Others {
 			z := vulnOther{Answer: y.Answer, Text: core.Visible(y.ID, 60), Why: y.Why, Keep: core.Visible(y.Keep, 200)}
 			if y.ID == "" {

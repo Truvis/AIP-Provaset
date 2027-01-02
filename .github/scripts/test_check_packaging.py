@@ -30,6 +30,7 @@ import check_packaging  # noqa: E402
 COPY_FILES = [
     "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore", ".gitattributes",
     "go.mod", "go.sum", "pipeline/pyproject.toml", "pipeline/requirements.lock", "pipeline/requirements-signing.lock",
+    "pipeline/provaforge/signing.py",
 ]
 COPY_TREES = ["docs", "examples", "schema", "sources", "scripts", ".github"]
 STUB_FILES = {
@@ -74,6 +75,8 @@ RELEASE = ".github/workflows/content-release.yml"
 INTEL = ".github/workflows/content-intel.yml"
 DELIVER = ".github/workflows/content-deliver.yml"
 VERSION_DATA = ".github/workflows/version-data.yml"
+ADDED = ".github/workflows/content-added.yml"
+RULE = ".github/workflows/only-adds.yml"
 
 # (name, mutation, text that must appear in a failure)
 CASES = [
@@ -241,6 +244,12 @@ CASES = [
     ("dockerignore lets keys in",
      lambda r: edit(r, ".dockerignore", "!schema/\n", "!schema/\n!.dev-keys/\n"),
      ".dev-keys must stay out"),
+    ("dockerignore lets all scripts in",
+     lambda r: edit(r, ".dockerignore", "!scripts/windows/embed.go\n", "!scripts/\n"),
+     "scripts must stay out"),
+    ("dockerignore forgets the script for Windows",
+     lambda r: edit(r, ".dockerignore", "!scripts/windows/Prepare-ProvasetTarget.ps1\n", ""),
+     "excluded by .dockerignore"),
     ("workflow action on a branch",
      lambda r: edit(r, ".github/workflows/ci.yml", "actions/checkout@v6.0.1", "actions/checkout@main"),
      "not pinned to a full version tag"),
@@ -381,6 +390,30 @@ CASES = [
     ("release goes on without a file that the scanner refuses",
      lambda r: edit(r, RELEASE, 'select(.status != "current" or .skipped != null)', "select(false)"),
      "that the scanner does not take must stop"),
+    ("the run without a person brings its own rule",
+     lambda r: edit(r, RULE, "  pull_request_target:\n", "  pull_request:\n"),
+     "the rule must come from the default branch"),
+    ("the rule looks at the branch of the pull request",
+     lambda r: edit(r, RULE, "          persist-credentials: false\n", "          persist-credentials: false\n          ref: ${{ github.event.pull_request.head.sha }}\n"),
+     "one checkout of the default branch"),
+    ("the rule starts something else",
+     lambda r: edit(r, RULE, '          python3 -m provaforge.onlyadds', '          make lint-added\n          python3 -m provaforge.onlyadds'),
+     "the program of the default branch judges, and nothing else runs"),
+    ("another workflow uses the trigger of the rule",
+     lambda r: edit(r, ".github/workflows/ci.yml", "  pull_request:\n", "  pull_request_target:\n"),
+     "ci.yml: pull_request_target must not be used"),
+    ("the part that only adds is on by default",
+     lambda r: edit(r, ADDED, "vars.PROVAFORGE_ADDED_ENABLED == 'true'\n      && ", ""),
+     "content-added.yml: job check must be off by default"),
+    ("the part that only adds is signed with the key for releases",
+     lambda r: edit(r, ADDED, "PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_ADDING_KEY }}", "PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_SIGNING_KEY }}"),
+     "content-added.yml: uses secrets it should not"),
+    ("the job with the adding key builds the scanner",
+     lambda r: edit(r, ADDED, "          python -m provaforge.added sign", "          make build\n          python -m provaforge.added sign"),
+     "the job with the key must not build or start the scanner"),
+    ("the adding key is no secret of its environment",
+     lambda r: edit(r, ADDED, "    environment: content-added\n", ""),
+     "only job sign may use the environment content-added"),
     ("release is not started by an approval",
      lambda r: edit(r, RELEASE, '      - "content/approvals/*/approval.json"\n', ""),
      "content/intel/provaset.json and the approvals, found"),
@@ -434,6 +467,21 @@ CASES = [
     ("release leaves an approved batch out by itself",
      lambda r: edit(r, RELEASE, "SKIP: ${{ (inputs.skip_version_data || inputs.drop_bundles != '') && '--skip-version-data' || '' }}", "SKIP: --skip-version-data"),
      "only the person who starts the run may leave an approved batch out"),
+    ("the release forgets a kind of version data",
+     lambda r: edit(r, RELEASE, "for part in rows meta attacks applies signals.json.gz kernel.jsonl.gz; do", "for part in rows meta attacks signals.json.gz kernel.jsonl.gz; do"),
+     "must copy every kind of version data"),
+    ("git takes a kind of version data",
+     lambda r: edit(r, ".gitignore", "/content/applies/\n", ""),
+     "content/applies/ is version data"),
+    ("nobody can take a wrong condition out",
+     lambda r: edit(r, RELEASE, "|applies/[a-z0-9]", "|apply/[a-z0-9]"),
+     "drop_bundles must take every kind"),
+    ("nobody can accept a smaller kernel map",
+     lambda r: edit(r, VERSION_DATA, "|kernel\\.jsonl\\.gz", ""),
+     "accept_move must take every kind"),
+    ("signing learns a new kind and the workflows do not",
+     lambda r: edit(r, "pipeline/provaforge/signing.py", r"|kernel\.jsonl\.gz|", r"|kernel\.jsonl\.gz|sounds/[a-z]{1,9}\.jsonl\.gz|"),
+     "content/sounds/ is version data"),
     ("another target approves",
      lambda r: edit(r, "Makefile", "test:\n\t$(GO) test ./...\n", "test: approve-batch\n\t$(GO) test ./...\n"),
      "target test approves version data"),

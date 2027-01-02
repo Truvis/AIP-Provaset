@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,6 +44,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"facts", "--target", "local:", det}, "unexpected argument"},
 		{[]string{"facts", "--target", "https://example.com"}, "for probes only"},
 		{[]string{"facts", "--target", "ssh://scan@host1"}, "--known-hosts"},
+		{[]string{"facts", "--target", "ssh+windows://scan@host1"}, "an ssh+windows:// target needs --known-hosts"},
 		{[]string{"scan"}, "at least one --target"},
 		{[]string{"scan", "local:"}, "unexpected argument"},
 		{[]string{"scan", "--target", "local:"}, "exactly one of --content and --state"},
@@ -55,6 +57,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"scan", "--target", "local:", "--content", "a", "--all"}, "--all goes with --format table"},
 		{[]string{"scan", "--target", "gopher://x", "--content", "a"}, "invalid target"},
 		{[]string{"scan", "--target", "ssh://scan@host1", "--content", "a"}, "--known-hosts"},
+		{[]string{"scan", "--target", "ssh+windows://scan@host1", "--content", "a"}, "--known-hosts"},
 		{[]string{"run"}, "--config is required"},
 		{[]string{"run", "--config", "/no/such/file"}, "no such file"},
 	}
@@ -90,7 +93,7 @@ func TestNoSecretOnTheCommandLine(t *testing.T) {
 			}
 		}
 	}
-	for _, target := range []string{"ssh://scan:hunter2@host1", "https://scan:hunter2@host1"} {
+	for _, target := range []string{"ssh://scan:hunter2@host1", "ssh+windows://scan:hunter2@host1", "https://scan:hunter2@host1"} {
 		r := provaset(t, "scan", "--content", "x", "--known-hosts", "y", "--target", target).want(t, model.ExitError, "", "invalid target")
 		if strings.Contains(r.stderr, "hunter2") {
 			t.Errorf("the password is repeated: %s", r.stderr)
@@ -110,7 +113,7 @@ func TestLintAndTest(t *testing.T) {
 		t.Fatal("no samples")
 	}
 	samples = append(samples, repoFile(t, "examples", "detections", "PROVASET-EXAMPLE-0001.json"))
-	provaset(t, append([]string{"lint"}, samples...)...).want(t, 0, "8 of 8 detections pass", "")
+	provaset(t, append([]string{"lint"}, samples...)...).want(t, 0, fmt.Sprintf("%d of %d detections pass", len(samples), len(samples)), "")
 	provaset(t, append([]string{"test"}, samples...)...).want(t, 0, ", 0 failed\n", "")
 
 	dir := t.TempDir()
@@ -213,6 +216,30 @@ func TestContentPullAndStatus(t *testing.T) {
 	// A damaged state directory is a verification failure too.
 	write(t, filepath.Join(state, "state.json"), []byte(`{"format": 1, "last_accepted_version": -1}`))
 	provaset(t, "content", "status", "--state", state).want(t, model.ExitContent, "", "damaged")
+}
+
+// The part that a program makes and that may only add, from the command line.
+func TestContentThatOnlyAdds(t *testing.T) {
+	c := newContent(t, 3, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), "CVE-2024-6387", "CVE-2023-4911")
+	pub, priv := testKey("add-1")
+	write(t, filepath.Join(c.trust, content.OnlyAddDir, "add-1.json"), marshal(t, pub))
+	made := time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
+	part := *c
+	part.dir, part.priv = filepath.Join(t.TempDir(), "elsewhere"), priv
+	part.sign(t, content.AddedVersion(made), made, made.Add(time.Hour), "CVE-2023-4911", "CVE-2026-9256")
+	state := filepath.Join(t.TempDir(), "state")
+	provaset(t, "content", "pull", "--source", c.dir, "--trust", c.trust, "--state", state).want(t, 0, "automatic   none: there is no added part", "")
+	provaset(t, "content", "pull", "--source", c.dir, "--added-source", part.dir, "--trust", c.trust, "--state", state).want(t, 0, "automatic   1 detections that no person has read", "")
+	provaset(t, "content", "status", "--state", state).want(t, 0, `"added": {`, "")
+	root := rootfs(t, sshVulnerable)
+	provaset(t, "scan", "--target", "rootfs:"+root, "--state", state, "--format", "json").want(t, 1, `"key_id": "add-1"`, "")
+	// For whoever delivers it: the part alone, and nothing of it may be left out.
+	provaset(t, "content", "pull", "--only-added", "--source", part.dir, "--trust", c.trust, "--state", filepath.Join(t.TempDir(), "s")).want(t, 0, "detections  2 loaded, 0 skipped", "")
+	part.sign(t, content.AddedVersion(made), made, made.Add(time.Hour), "CVE-2021-23017", "CVE-2026-9256")
+	provaset(t, "content", "pull", "--only-added", "--source", part.dir, "--trust", c.trust, "--state", filepath.Join(t.TempDir(), "s")).want(t, model.ExitContent, "skipped CVE-2021-23017: lint: only_add", "")
+	provaset(t, "content", "pull", "--only-added", "--source", c.dir, "--trust", c.trust, "--state", filepath.Join(t.TempDir(), "s")).want(t, model.ExitContent, "", "not trusted")
+	provaset(t, "lint", "--only-add", repoFile(t, "content", "detections", "CVE-2021-23017.json")).want(t, 1, "[only_add] /validation/tier", "")
+	provaset(t, "lint", "--only-add", repoFile(t, "content", "detections", "CVE-2026-9256.json")).want(t, 0, "1 of 1 detections pass", "")
 }
 
 func TestScanExitCodes(t *testing.T) {

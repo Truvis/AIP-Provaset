@@ -32,6 +32,8 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/kernelparts` | In which part of the kernel each flaw is: reading the file of the content, and the answer for one machine (section 8.3) |
 | `internal/inuse` | What a machine does with the thing that a flaw is in, and the list of what it runs and has (section 8.3) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
+| `internal/realtest`, `internal/realtest/ask` | Real tests: form, lint and rule, and the steps that are sent (docs/REAL_TESTS.md) |
+| `internal/policy` | The rules for which function is on for which machine |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
 | `cmd/provaset` | Command line, the `run` loop and its configuration |
@@ -104,7 +106,8 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 ```go
 const SchemaVersion = "1.0"              // of detections
 const IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14 = "1.0", "1.1", "1.2", "1.3", "1.4"
-const ReportSchemaVersion = "1.3"
+const IndexSchema15, IndexSchema16 = "1.5", "1.6"   // the parts of the kernel, and what flaws take
+const ReportSchemaVersion = "1.6"
 const EngineVersion = "0.5.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
@@ -126,7 +129,7 @@ func (Verdict) Actionable() bool  // exposed or potential: exit code 1
 type Applicability string  // ApplicabilityAffected, ApplicabilityNotAffected, ApplicabilityVersionUnknown, ApplicabilityNotApplicable
 type Basis string          // BasisVersion, BasisNoRow, BasisUnconditional, BasisConditionMet, BasisPreconditionFalse,
                            // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner, BasisPlatformEOL,
-                           // BasisUndetermined
+                           // BasisUndetermined, BasisRetired, BasisTriedOpen
 type Confidence string     // ConfidenceLocal, ConfidenceRemoteBanner
 type Tier string           // TierT1, TierT2, TierT3, TierDraft; Valid(), Released()
 type Ecosystem string      // EcosystemDeb, EcosystemRPM, EcosystemAPK, EcosystemProduct; Valid(), Scheme(), Manager()
@@ -352,7 +355,13 @@ type Finding struct {
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
     InUse *Use                       // SPEC 5.4. Nil: the finding is about nothing installed, or nobody looked
+    Applies *Applies                 // SPEC 5.6: Answer, Why, Takes. Nil: no scan has asked. AnswerOf() is "not checked" then
+    Tried []TriedDoor                // real tests that answer for it (SPEC 7.8). The details stand in TargetReport.Tried
+    Automatic *Automatic             // what a detection says that no person has read (SPEC 7.7). It can only add
 }
+// The one place that makes the answer to "Does it apply here?". Whoever knows a condition fills in a Taken.
+func Decide(takes []Taken) (a Answer, by int)
+type Taken struct { State ConditionState; Proven bool; Word Answer; Answered Trial }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
 type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string; InstalledIsHigher bool }
@@ -398,16 +407,24 @@ type TargetReport struct {
     Containers *Containers           // containers that were noticed and not looked into. Nil for rootfs: and http targets
     Incomplete []string              // why the version checks do not cover everything, in sentences
     ToFix []ToFix                    // what somebody does about the findings, in this order (SPEC 5.5)
+    Conditions []ConditionRead       // what the flaws take and what this machine says about it (SPEC 5.6)
     Inventory *Inventory             // what runs, what listens, the kernel and every package. Nil when nothing was read
 }
 type Use struct { State UseState; How UseHow; Part string }     // StateOf works on nil: UseNotKnown
 type UseState string                 // UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt: UseStates()
 type UseCounts struct { InUse, NotKnown, OnDisk, Blocked, NotInstalled, NotBuilt int }   // Add, Get, Set, Merge, Total, Counting
-func CountsNow(u *Use, attacked bool) bool                      // in use, not known, can be started by every account, or attacked and on the disk
+type Applies struct { Answer Answer; Why string; Takes [][]string; Needs string }   // Finding.Applies. AnswerOf works on nil: AnswerNotChecked
+type Answer string                   // AnswerYes, AnswerNotChecked, AnswerOnlyIf, AnswerProtected, AnswerNotInUse: Answers(). Counts, Rank, Word, Or
+type AnswerCounts struct { Yes, NotChecked, OnlyIf, Protected, NotInUse int }   // Add, Get, Set, Merge, Total, Counting
+type ConditionRead struct { ID, Shape, Asks, Read string; State ConditionState; Means string; Proven bool; ShutBy, Keep string; Flaws int }   // Setting
+type ConditionState string           // ConditionThere, ConditionNotThere, ConditionNotRead, ConditionPerson. Mark
+type Reading struct { Values []string; Unread, Shown string }   // Facts.Readings, by applies.Ask.Reading
+type ShutBy struct { Do, Condition string; Flaws int }          // a step that shuts flaws out
 type ToFix struct {
     Kind ToFixKind; Possible bool; Package, Module, Installed, Place string; Kernel bool; Version, FixedVersion string; FixedVersions []string
     Subscription string; InstalledIsHigher bool; Title string
-    Severity, Highest Level; InUseNow bool; Flaws int; Use UseCounts; Attacked int; AttackedUse UseCounts; AttackedIDs, First []string
+    Severity, Highest Level; Counts bool; Answer Answer; Why string; Flaws int; Applies AnswerCounts; Use UseCounts
+    Attacked int; AttackedApplies AnswerCounts; AttackedUse UseCounts; AttackedIDs, First []string; ShutBy []ShutBy
     Programs []string; Reach Reach; Restart ToFixStart
 }
 type Inventory struct { Complete bool; Programs []RunningProgram; Ports []OpenPort; Kernel *KernelPartsFact; Packages []InventoryPackage; NotKnown []string }
@@ -572,6 +589,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
 - `SSHHostKey` runs before authentication. An error ends the connection before the server learns the user name or a key, and the error of `Open` wraps it. With it no host certificate is asked for, so the key is always a plain one. Together with `SSHInsecureHostKey` it is an error.
 - `OpenOptions` can hold a private key through `SSHSigner`. Never print it.
+- `Product[name].Others` holds the versions of further programs of a product in the known places. `product.<name>.others` is listed as unknown when there is one whose version cannot be read.
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
 
 ## 8. `internal/content`
@@ -801,7 +819,29 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 func SortToFix(list []model.ToFix)
 ```
 
-`scan` looks after every verdict stands (`scan/inuse.go`). A look that fails or takes too long leaves the findings "not known" and the scan good. A connection that is lost during the look fails the target, as at every other moment.
+### 8.4 Does it apply here: `internal/applies`
+
+```go
+func Parse(entry model.Bundle, raw []byte) (*File, error)              // applies/<distro>-<release>.jsonl (SPEC 7.6). One bad line: the whole file
+func (*File) Of(pkg, id string) (l *Flaws, ok bool)
+func (*rows.Data) Applies(os *model.OSFact) *File                      // nil without a file for this release
+func (*rows.Data) Needs(distro, release, source, id string) string     // one sentence about the flaw, for a page that has no scan
+type Ask struct { Fact, Key, Name string; Names, Files []string }      // one question of the closed list. Check, Reading, OfKernel, OfPrograms
+type Parts func(id string) (names []string, ok bool)                   // the parts of the kernel that a flaw is in: inuse.Judge.Parts
+func Wants(file *File, findings []model.Finding, parts Parts) []Ask    // what the machine has to be asked for these findings, each once
+func New(file *File, facts *model.Facts, parts Parts) *Judge
+func (*Judge) Open(condition, seen string)                             // a real test went through this door. Before Mark
+func (*Judge) Mark(findings []model.Finding) []model.ConditionRead     // writes Applies into each
+func (*Judge) Of(f *model.Finding) *model.Applies
+func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model.ShutBy
+
+// collect
+func Readings(ctx context.Context, t Transport, facts *model.Facts, running *model.RunningFact, kernel *kernelparts.Machine, asks []applies.Ask) map[string]model.Reading
+```
+
+`Mark` of `inuse` comes first: a flaw that nobody has read gets its answer from there. A real test that gets in calls `Open` with the name of the condition. Nothing calls anything when it does not get in.
+
+`scan` looks after every verdict stands (`scan/inuse.go`). Conditions are asked before the programs that run, because that look is the long one. A look that fails or takes too long leaves the findings "not known" and the scan good. A connection that is lost during the look fails the target, as at every other moment.
 
 ## 9. `internal/probe`
 

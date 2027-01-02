@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/realtest.schema.json",
+  "title": "provaset real test",
+  "description": "content/tests/<id>.json (docs/REAL_TESTS.md section 7): which question is put to a machine to see whether a door is open. It picks steps and words from closed lists of the engine and holds no command, no bytes and no address. $defs/proof is the file beside it, $defs/set the packed file of a release, $defs/none the list of flaws that have no harmless test.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "version", "title", "door", "class", "at", "flaws", "steps", "open_when", "shut_when", "says", "examples", "provenance"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"$ref": "#/$defs/name"},
+    "version": {"description": "Goes up with every change of what is asked or how it is judged.", "type": "integer", "minimum": 1, "maximum": 100000},
+    "title": {"description": "The question that a person would ask.", "$ref": "#/$defs/sentence"},
+    "door": {"description": "The name of the door. Where applies/*.jsonl has a condition for the same thing, its name.", "$ref": "#/$defs/name"},
+    "class": {"description": "asks: an ordinary request. touches: unusual and harmless input to the program with the flaw. The engine computes it from the steps and refuses a file that says another one.", "enum": ["asks", "touches"]},
+    "at": {"$ref": "#/$defs/at"},
+    "flaws": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/flaw"}},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/step"}},
+    "open_when": {"$ref": "#/$defs/rule"},
+    "shut_when": {"$ref": "#/$defs/rule"},
+    "says": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["open", "shut"],
+      "properties": {
+        "open": {"$ref": "#/$defs/sentence"},
+        "shut": {"$ref": "#/$defs/sentence"},
+        "shut_by": {"description": "The setting that shuts the door, as a person writes it.", "$ref": "#/$defs/sentence"}
+      }
+    },
+    "time_s": {"description": "Less time than the engine allows for one test.", "type": "integer", "minimum": 1, "maximum": 20},
+    "examples": {"description": "Recorded answers and the result that has to follow. They run when the test is loaded.", "type": "array", "minItems": 3, "maxItems": 32, "items": {"$ref": "#/$defs/example"}},
+    "provenance": {"$ref": "#/$defs/provenance"}
+  },
+  "$defs": {
+    "pages": {"description": "The paths that a test may ask for although no person has read it. The same list as in internal/realtest/lint.go.", "enum": ["/", "/robots.txt", "/favicon.ico", "/api/org", "/api/v1/settings", "/app", "/axis/services", "/cpmws/", "/fmi/xml/fmresultset.dtd", "/info/", "/jsonapi", "/mcp/", "/pa", "/rps/", "/surveys/"]},
+    "name": {"type": "string", "minLength": 3, "maxLength": 60, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "word": {"description": "One word of an answer.", "type": "string", "pattern": "^[!-~]{1,100}$"},
+    "sentence": {"description": "One plain line for people, in letters that everybody can tell apart (ASCII).", "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[ -~]+$"},
+    "day": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "cve": {"type": "string", "pattern": "^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "https": {"type": "string", "maxLength": 2048, "pattern": "^https://[^\\s]+$"},
+    "quote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "quote"],
+      "properties": {"url": {"$ref": "#/$defs/https"}, "quote": {"description": "Word for word.", "type": "string", "minLength": 10, "maxLength": 1000}}
+    },
+    "at": {
+      "description": "What is asked. The engine decides where that is, and no file can name an address.",
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["place"], "properties": {"place": {"const": "machine"}}},
+        {"type": "object", "additionalProperties": false, "required": ["place", "programs", "ports"], "properties": {"place": {"enum": ["service", "web"]}, "programs": {"$ref": "#/$defs/programs"}, "ports": {"$ref": "#/$defs/ports"}}}
+      ]
+    },
+    "programs": {"description": "Names of processes of servers. A port that belongs to another one is not asked, where the machine tells the name.", "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"enum": ["sshd", "redis-server", "valkey-server", "mongod", "nginx", "httpd", "apache2", "java", "haproxy", "caddy", "named", "unbound", "exim4", "exim", "master"]}},
+    "ports": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 65535}},
+    "flaw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "alone", "needs", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "alone": {"description": "Besides the version this door is all that an attacker needs. True only when the source says so.", "type": "boolean"},
+        "needs": {"description": "What the attacker needs, in a sentence.", "$ref": "#/$defs/sentence"},
+        "source": {"$ref": "#/$defs/quote"}
+      }
+    },
+    "step": {
+      "description": "One question from the closed list of the engine (docs/REAL_TESTS.md section 3).",
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["id", "step"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "ssh-hello"}}},
+        {"type": "object", "additionalProperties": false, "required": ["id", "step"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "tls-hello"},
+          "versions": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"enum": ["1.0", "1.1", "1.2", "1.3"]}},
+          "alpn": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["h2", "http/1.1"]}}}},
+        {"type": "object", "additionalProperties": false, "required": ["id", "step", "method", "path"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "http"},
+          "method": {"enum": ["GET", "HEAD", "OPTIONS", "TRACE", "PROPFIND"]},
+          "path": {"type": "string", "maxLength": 100, "pattern": "^(\\*|/[A-Za-z0-9/._-]*)$"}}},
+        {"type": "object", "additionalProperties": false, "required": ["id", "step", "phrase"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "tcp-ask"},
+          "phrase": {"enum": ["redis-ping", "mongodb-hello", "mongodb-hello-zlib", "smtp-ehlo"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["id", "step", "question"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "udp-ask"},
+          "question": {"enum": ["dns-recursion"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["id", "step", "question"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "kernel-ask"},
+          "question": {"enum": ["user-namespace", "user-network", "bpf-program", "perf-own-process", "perf-with-kernel", "io-uring", "socket"]},
+          "family": {"enum": ["sctp", "tipc", "alg", "mptcp"]}},
+          "if": {"required": ["question"], "properties": {"question": {"const": "socket"}}}, "then": {"required": ["family"]}, "else": {"properties": {"family": false}}}
+      ]
+    },
+    "step_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,19}$"},
+    "field": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,19}\\.[a-z][a-z_]{0,19}$"},
+    "words": {"type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true, "items": {"$ref": "#/$defs/word"}},
+    "rule": {
+      "description": "A tree of all and any with leaves about one field of one answer. It is true, false or not known.",
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["all"], "properties": {"all": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/rule"}}}},
+        {"type": "object", "additionalProperties": false, "required": ["any"], "properties": {"any": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/rule"}}}},
+        {"type": "object", "additionalProperties": false, "required": ["field", "has"], "properties": {"field": {"$ref": "#/$defs/field"}, "has": {"$ref": "#/$defs/words"}}},
+        {"type": "object", "additionalProperties": false, "required": ["field", "has_none"], "properties": {"field": {"$ref": "#/$defs/field"}, "has_none": {"$ref": "#/$defs/words"}}}
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": {"enum": ["answered", "refused", "silent", "unclear", "not-asked"]},
+        "fields": {"type": "object", "maxProperties": 16, "propertyNames": {"pattern": "^[a-z][a-z_]{0,19}$"}, "additionalProperties": {"type": "array", "maxItems": 200, "items": {"type": "string", "minLength": 1, "maxLength": 200}}},
+        "why": {"type": "string", "maxLength": 300}
+      }
+    },
+    "answers": {"description": "By the id of the step.", "type": "object", "minProperties": 1, "maxProperties": 4, "propertyNames": {"$ref": "#/$defs/step_id"}, "additionalProperties": {"$ref": "#/$defs/answer"}},
+    "result": {"enum": ["open", "shut", "not_checked"]},
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "answers", "expect"],
+      "properties": {"name": {"$ref": "#/$defs/sentence"}, "answers": {"$ref": "#/$defs/answers"}, "expect": {"$ref": "#/$defs/result"}}
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authored_by", "reviewed_by", "sources"],
+      "properties": {
+        "authored_by": {"enum": ["human", "pipeline", "ai-assisted"]},
+        "reviewed_by": {"description": "People. No program writes here.", "type": "array", "maxItems": 10, "items": {"$ref": "index.schema.json#/$defs/person"}},
+        "sources": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["url"], "properties": {"url": {"$ref": "#/$defs/https"}, "seen": {"$ref": "#/$defs/day"}}}}
+      }
+    },
+    "line": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "^[^\u0000-\u001f\u007f]+$"},
+    "proof": {
+      "description": "content/tests/<id>.proof.json (section 8). Written by lab/realtests/prove.py from machines that were started for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "test", "test_version", "test_sha256", "made_on", "engine", "states", "row", "cost", "not_proven"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "test": {"$ref": "#/$defs/name"},
+        "test_version": {"type": "integer", "minimum": 1},
+        "test_sha256": {"$ref": "#/$defs/sha256"},
+        "made_on": {"$ref": "#/$defs/day"},
+        "engine": {"$ref": "#/$defs/line"},
+        "states": {"type": "array", "minItems": 4, "maxItems": 40, "items": {"$ref": "#/$defs/state"}},
+        "row": {"type": "array", "minItems": 2, "maxItems": 10, "items": {"$ref": "#/$defs/row"}},
+        "cost": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["connections", "commands", "sent_bytes", "received_bytes", "median_ms", "target_cpu_ms"],
+          "properties": {
+            "connections": {"description": "Besides the one of the scan.", "type": "integer", "minimum": 0}, "commands": {"type": "integer", "minimum": 0},
+            "sent_bytes": {"type": "integer", "minimum": 0}, "received_bytes": {"type": "integer", "minimum": 0},
+            "median_ms": {"type": "number", "minimum": 0}, "target_cpu_ms": {"description": "Of one run, from many. Null when nobody could measure it.", "type": ["number", "null"]},
+            "how": {"$ref": "#/$defs/line"}
+          }
+        },
+        "not_proven": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/line"}}
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "software", "made_with", "expected", "got", "finding", "answers"],
+      "properties": {
+        "kind": {"description": "other: the door is open for another reason, and nobody may take it for the flaw.", "enum": ["open", "repaired", "shut", "other"]},
+        "name": {"$ref": "#/$defs/line"},
+        "software": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/line"}},
+        "made_with": {"type": "array", "minItems": 1, "maxItems": 60, "items": {"$ref": "#/$defs/line"}},
+        "expected": {"$ref": "#/$defs/result"},
+        "got": {"$ref": "#/$defs/result"},
+        "finding": {"description": "Whether the scanner lists one of the flaws on this machine. Without one the test does not run in a scan.", "type": "boolean"},
+        "answers": {"$ref": "#/$defs/answers"},
+        "note": {"$ref": "#/$defs/line"}
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "runs", "same", "logs", "lines", "alarming"],
+      "properties": {
+        "state": {"$ref": "#/$defs/line"},
+        "runs": {"type": "integer", "minimum": 1},
+        "same": {"type": "integer", "minimum": 0},
+        "logs": {"description": "Which logs of the target were read before and after.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/line"}},
+        "lines": {"description": "What came into them, each kind once with its number.", "type": "array", "maxItems": 40, "items": {"type": "object", "additionalProperties": false, "required": ["text", "count"], "properties": {"text": {"$ref": "#/$defs/line"}, "count": {"type": "integer", "minimum": 1}, "from_login": {"description": "A line of the login of the scan, which is there without the test too.", "type": "boolean"}}}},
+        "alarming": {"description": "Lines that an administrator would take for an attack or a fault.", "type": "integer", "minimum": 0}
+      }
+    },
+    "set": {
+      "description": "real-tests.json of a release.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "holds", "index_sha256", "min_engine", "tests"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "holds": {"const": "real-tests"},
+        "index_sha256": {"$ref": "#/$defs/sha256"},
+        "min_engine": {"$ref": "index.schema.json#/$defs/engine_version"},
+        "tests": {"type": "array", "maxItems": 2000, "items": {"$ref": "#"}},
+        "taken_back": {"description": "Names of tests that the part that only adds must not bring. Only the first part may have it.", "type": "array", "uniqueItems": true, "maxItems": 2000, "items": {"$ref": "#/properties/id"}}
+      }
+    }
+  }
+}

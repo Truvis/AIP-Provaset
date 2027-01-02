@@ -4,12 +4,13 @@ A first batch, and the first one after all version data was taken out, shows no
 row that went away. Half a list would look like a whole one. So
 data/list_sizes.json says how many rows and packages each system had on one day,
 and the gate closes when a list is more than a tenth below that. Lists grow, so
-the numbers stay good for a floor. Make them again when a system is added:
+the numbers stay good for a floor. Make them again when a system is added, or when a rule
+takes rows away:
 
     python -m provaforge.bundles.sizes dist/bundles > pipeline/provaforge/data/list_sizes.json
 
-The files about Windows, devices, programs and libraries are not in it. Their rows
-come from rules that are typed by hand, so they get fewer as well as more.
+The rows about Windows, devices, programs and libraries come from rules that are
+typed by hand, so they get fewer as well as more, and the gate leaves them a quarter.
 """
 
 from __future__ import annotations
@@ -46,6 +47,8 @@ def count(directory: Path) -> dict[str, Any]:
     named: set[str] = set()  # by a row about a package
     for entry in sorted(manifest["bundles"], key=lambda e: e["kind"] != "rows"):
         if entry["kind"] == "rows" and files.format_of(directory, entry) == makers.FORMAT:
+            statements = makers.read(directory, entry)
+            lists[entry["path"]] = {"entries": len(statements), "packages": len(statements.lines)}
             continue
         known = lists.setdefault(group_of(entry["path"]), {"entries": 0, "packages": 0})
         if entry["kind"] == "rows":

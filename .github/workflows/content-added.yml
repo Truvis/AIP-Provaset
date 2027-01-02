@@ -1,0 +1,158 @@
+# Sign the checks that a program has made and that no person has read, and put
+# them where scanners pull them: the folder content/added of the branch
+# content-live (docs/SPEC.md section 7.7, docs/RUNBOOK.md section 7.3).
+#
+# It is off by default: it does nothing unless the repository variable
+# PROVAFORGE_ADDED_ENABLED is "true". Then it runs after each merge that
+# touches a check, and nobody has to be awake.
+#
+# The key PROVAFORGE_ADDING_KEY may only add. Scanners keep such keys apart and
+# hold what they sign to that: it can find more and never hide anything. It is
+# a secret of the environment "content-added", which allows the default branch
+# only and asks no person. The key for releases is another one, in another
+# environment, and this workflow cannot read it.
+#
+# Three jobs on one commit. The first lets the scanner check every file and has
+# no secret. The second has the key and believes the first one nothing but that
+# it went well: it reads the files of its own checkout and makes the index
+# itself. The third lets the scanner pull the signed part and pushes.
+#
+# The actions are pinned by commit, because a tag can be moved.
+name: content-added
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "content/added/**"
+      - "content/detections/**"
+      - "content/tests/**"
+      - "content/withdrawn.yaml"
+      - "content/keys/only-add/**"
+  schedule:
+    # The index is good for 14 days. It is signed again when half of them are over.
+    - cron: "19 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-added
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Let the scanner check every file
+    if: >-
+      vars.PROVAFORGE_ADDED_ENABLED == 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      - name: Check the files and the ledger
+        run: make lint-added
+
+  sign:
+    name: Sign the part that only adds
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: content-added
+    outputs:
+      signed: ${{ steps.key.outputs.present }}
+    steps:
+      - name: Check that the key is there
+        id: key
+        env:
+          PROVAFORGE_ADDING_KEY: ${{ secrets.PROVAFORGE_ADDING_KEY }}
+        run: |
+          if [ -n "$PROVAFORGE_ADDING_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::PROVAFORGE_ADDING_KEY is not set in the environment content-added. Nothing was signed. See docs/RUNBOOK.md section 7.3."
+          fi
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        if: steps.key.outputs.present == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        if: steps.key.outputs.present == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install the cryptography package, pinned by hash
+        if: steps.key.outputs.present == 'true'
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements-signing.lock
+      # The only step that uses the key. The program refuses a key that may do
+      # more than add, and one whose public half is not committed.
+      - name: Make and sign the index
+        if: steps.key.outputs.present == 'true'
+        env:
+          PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_ADDING_KEY }}
+          PYTHONPATH: pipeline
+        run: |
+          python -m provaforge.added sign --content content --part "$RUNNER_TEMP/part"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: added
+          path: ${{ runner.temp }}/part
+          if-no-files-found: error
+          retention-days: 7
+
+  deliver:
+    name: Put it where scanners pull
+    needs: sign
+    if: needs.sign.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # content-deliver writes the same branch. Each waits for the other.
+    concurrency:
+      group: content-live
+      cancel-in-progress: false
+    permissions:
+      contents: write   # push content-live
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          # The token stays in the checkout because the last step pushes.
+          persist-credentials: true
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      - name: Build the scanner
+        run: make build
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: added
+          path: ${{ runner.temp }}/part
+      - name: Let the scanner pull it and put it on content-live
+        env:
+          PYTHONPATH: pipeline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m provaforge.added deliver --content content --part "$RUNNER_TEMP/part" --provaset-bin bin/provaset

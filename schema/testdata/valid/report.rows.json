@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.4",
+  "schema_version": "1.6",
   "scanner_version": "0.2.0",
   "generated_at": "2026-12-24T01:00:00Z",
   "strict": false,
@@ -131,8 +131,16 @@
           "fixed_version": "3.0.13-1~deb12u1",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 2,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 2,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 2,
@@ -143,6 +151,13 @@
             "not_built": 0
           },
           "attacked": 1,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 1,
@@ -171,8 +186,16 @@
           "title": "Example of a kernel flaw",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -182,7 +205,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, nothing runs on a file system",
           "attacked": 1,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 1,
@@ -208,8 +239,16 @@
           "title": "Example of a flaw in a library that nodejs also carries",
           "severity": "critical",
           "highest": "critical",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -219,7 +258,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, nothing runs on a file system",
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -243,8 +290,16 @@
           "title": "Synthetic CVE-2099-0002",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -254,7 +309,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, nothing runs on a file system",
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -278,8 +341,16 @@
           "title": "CVE-2099-0011",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -289,7 +360,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, nothing runs on a file system",
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -311,8 +390,16 @@
           "title": "CVE-2099-0005",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -322,7 +409,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, nothing runs on a file system",
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -336,6 +431,26 @@
             "CVE-2099-0005"
           ],
           "how": "offline"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "check-cve-2099-0012",
+          "shape": "check",
+          "asks": "The machine has the version with the flaw",
+          "read": "The version could not be compared.",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 1
+        },
+        {
+          "id": "use-offline",
+          "shape": "in-use",
+          "asks": "It is used here",
+          "read": "Not known, nothing runs on a file system",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 6
         }
       ],
       "inventory": {
@@ -422,6 +537,15 @@
               "fixed_version": "3.0.11-1~deb12u2"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -505,6 +629,15 @@
               "fixed_version": "2.0-1"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -582,6 +715,15 @@
               "installed_version": "1.0.9-2"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -651,6 +793,15 @@
               "installed_version": "3.0.11-1~deb12u1"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -728,6 +879,15 @@
               "fixed_version": "6.1.195-1"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -804,6 +964,15 @@
               "installed_version": "6.1.140-1"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -858,6 +1027,15 @@
           "review": "feed data, batch review by Jane Example",
           "package": "nodejs",
           "installed_version": "18.20.4+dfsg-1~deb12u1",
+          "applies": {
+            "answer": "not_checked",
+            "why": "The version could not be compared",
+            "takes": [
+              [
+                "check-cve-2099-0012"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -951,8 +1129,16 @@
           "fixed_version": "3.0.2-0ubuntu1.15",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 2,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 2,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 2,
@@ -963,6 +1149,13 @@
             "not_built": 0
           },
           "attacked": 1,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 1,
@@ -991,8 +1184,16 @@
           "title": "Example of a flaw in a library that nodejs also carries",
           "severity": "critical",
           "highest": "critical",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -1002,7 +1203,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, nothing runs on a file system",
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -1016,6 +1225,17 @@
             "CVE-2099-0003"
           ],
           "how": "offline"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "use-offline",
+          "shape": "in-use",
+          "asks": "It is used here",
+          "read": "Not known, nothing runs on a file system",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 3
         }
       ],
       "inventory": {
@@ -1086,6 +1306,15 @@
               "fixed_version": "3.0.2-0ubuntu1.12"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -1164,6 +1393,15 @@
               "subscription": "Ubuntu Pro"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -1240,6 +1478,15 @@
               "fixed_version": "3.0.2-0ubuntu1.15"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known, nothing runs on a file system",
+            "takes": [
+              [
+                "use-offline"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "offline"
@@ -1326,8 +1573,16 @@
           "title": "This release gets no security fixes for everybody any more",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "yes",
+          "applies": {
+            "yes": 1,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
@@ -1337,7 +1592,15 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "It gets no repairs any more",
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
@@ -1350,6 +1613,16 @@
           "first": [
             "PLATFORM-EOL"
           ]
+        }
+      ],
+      "conditions": [
+        {
+          "id": "check-platform-eol",
+          "shape": "check",
+          "asks": "It gets no repairs any more",
+          "state": "there",
+          "proven": false,
+          "flaws": 1
         }
       ],
       "inventory": {
@@ -1380,6 +1653,15 @@
           "kev": false,
           "reviewed": false,
           "review": "support dates from the signed content",
+          "applies": {
+            "answer": "yes",
+            "why": "It gets no repairs any more",
+            "takes": [
+              [
+                "check-platform-eol"
+              ]
+            ]
+          },
           "evidence": [
             {
               "path": "os.id",

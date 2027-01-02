@@ -27,9 +27,10 @@ from .. import config, platforms, schemas, signing, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..gather.kinds import KINDS, kind_of
+from ..applies import write as applies
 from ..kernelparts import write as kernelparts
-from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import amazon, attacks, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
+from ..util import PipelineError, info, loud_warning, now_at, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
+from . import amazon, attacks, elts, files, makers, meta, published, readers, rebuilds, report, summary, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, STRANGE, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, short_id, strange
 
@@ -47,6 +48,7 @@ ATTACK, MAPPING, VULNRICHMENT = "attack", "ctid", "vulnrichment"
 LISTS = (ATTACK, KEV, MAPPING, VULNRICHMENT)
 # The file about the parts of the kernel. It comes with --prepared and is no feed that a run asks for.
 KERNEL = "kernel"
+APPLIES = "applies"
 ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, ELTS = "almalinux", "rocky", "azurelinux", "suse", "amazon", "elts"
 FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, ELTS, *LISTS)
 # The distributions of a feed that has another name than its only one.
@@ -194,6 +196,8 @@ def head_of(entry: dict[str, Any], head: dict[str, Any]) -> dict[str, Any] | Non
         return attacks.header_of(feed, time, head.get("read_on", ""), head.get("version", ""))
     if entry["kind"] == KERNEL:  # the trees and the builds behind them are in the change report
         return {**head, "feed": kernelparts.FEED, "feed_time": time, "url": kernelparts.URL, "licence": kernelparts.LICENCE}
+    if entry["kind"] == APPLIES:  # the processors and the number of conditions are looked at when it is read
+        return {**head, "feed": applies.FEED, "feed_time": time, "url": applies.URLS.get(entry["distro"], ""), "licence": applies.LICENCE}
     if makers.is_header(head):
         return head if makers.known_head(head) else None
     name = next((name for name in HEADERS if name not in LISTS and entry["distro"] in in_files(name) and feed in feeds_of(name)), None)
@@ -748,9 +752,11 @@ class Builder:
         old = [e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "meta"]
         alone = all(e["feed"] == makers.CVE_LIST for e in old)  # no list of a distribution has given a title yet
         feed_time = states[self.meta_from[0]].feed_time
-        why = ""
+        why, nobody_asked = "", False
         if failed:
             why = f"meta: the titles come from {', '.join(self.meta_from)}, and {', '.join(failed)} was not read in this run"
+            if nobody_asked := all(states[s].message.endswith("not asked for in this run") for s in failed) and len(failed) == len(self.meta_from):
+                why = "meta: not asked for in this run"  # no list failed, so no person has to hear of it
         elif old and not alone and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
             # Another order of --meta-from does this. A scanner refuses a file that goes back.
             why = f"meta: the titles would be from {feed_time} and the ones in use are from {newest}. A feed must not go back"
@@ -762,8 +768,10 @@ class Builder:
             self.states.append(state)
             if old and self.texts_of_makers:
                 self._add_titles(old)
-                state.message += ". Those of the files from --prepared were added"
-                info(f"bundle: {state.message}")
+                added = "Those of the files from --prepared were added"
+                if not nobody_asked:
+                    state.message += f". {added}"
+                info(f"bundle: {why}. {added}")
                 return
             for entry in old:
                 target = self.staging / entry["path"]
@@ -771,7 +779,7 @@ class Builder:
                 shutil.copyfile(self.previous.directory / entry["path"], target)  # type: ignore[union-attr]
                 self.raw_total += entry["raw_size"]
                 self.entries.append(dict(entry))
-            loud_warning(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
+            (info if nobody_asked else loud_warning)(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
             return
         own = self.texts_of_makers
         if self.of_makers and not own and self.previous:
@@ -822,9 +830,55 @@ class Builder:
             raw, records = files.meta_raw(by_year[year], header)
             self._write(f"meta/{year}.jsonl.gz", raw, records, header)
 
+    def applies(self, directories: list[Path]) -> None:
+        """What the flaws of a release take, from a directory of python -m provaforge.applies write.
+
+        A wrong one can call a machine protected that is not. So an older or a much shorter file does not replace the one
+        in use, and the change report names every condition that is proven now and was not before.
+        """
+        old = {e["path"]: e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "applies"}
+        found: dict[str, Path] = {}
+        for directory in directories:
+            for path in sorted((Path(directory) / "applies").glob("*.jsonl.gz")):
+                name = f"applies/{path.name}"
+                if name in found:
+                    raise FeedError(f"{found[name]} and {path} are about the same release. One of the two has to go")
+                found[name] = path
+        for name in sorted(found.keys() | old.keys()):
+            state = FeedState(APPLIES, f"{APPLIES} {name.removeprefix('applies/').removesuffix('.jsonl.gz')}", applies.FEED)
+            self.states.append(state)
+            why = "no directory has it"
+            if name in found:
+                raw = files.unpack_file(found[name])
+                new = applies.read(raw, str(found[name]))
+                if new.path != name:
+                    raise FeedError(f"{found[name]} says that it is {new.path}")
+                if parse_rfc3339(new.header["feed_time"]) > self.now + CLOCK_SKEW:
+                    raise PipelineError(f"{found[name]} says that it is from {new.header['feed_time']}, and that is in the future")
+                was = applies.read(files.raw_of(self.previous.directory, old[name]), name) if name in old else None  # type: ignore[union-attr]
+                if was is not None and parse_rfc3339(new.header["feed_time"]) < parse_rfc3339(was.header["feed_time"]):
+                    why = f"the new file is from {new.header['feed_time']}, and the one in use from {was.header['feed_time']}"
+                elif was is not None and len(new) < len(was) * (1 - report.MAX_MOVE) and name not in self.accepted:
+                    why = f"it would shrink from {len(was)} to {len(new)} flaws. When that is right, name it with --accept-move {name}"
+                else:
+                    state.feed, state.feed_time = new.header["feed"], new.header["feed_time"]
+                    self._write(name, raw, raw.count(b"\n") - 1, new.header)
+                    continue
+            entry = old[name]
+            (self.staging / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(self.previous.directory / name, self.staging / name)  # type: ignore[union-attr]
+            self.raw_total += entry["raw_size"]
+            self.entries.append(dict(entry))
+            state.status, state.feed, state.feed_time, state.message = "kept", entry["feed"], entry["feed_time"], f"{name}: {why}"
+            (loud_warning if name in found else info)(f"bundle: {name} stays as it is: {why}.")
+
+
+def _has_applies(directory: Path) -> bool:
+    return any((Path(directory) / "applies").glob("*.jsonl.gz"))
+
 
 # The order of the files in a manifest and in an index.
-_KINDS = {"rows": 0, "meta": 1, "signals": 2, attacks.KIND: 3, KERNEL: 4}
+_KINDS = {"rows": 0, "meta": 1, "signals": 2, attacks.KIND: 3, KERNEL: 4, APPLIES: 5}
 
 
 def _order(entry: dict[str, Any]) -> tuple[int, str]:
@@ -901,15 +955,17 @@ def build(
         builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=meta_from, jobs=jobs, now=now)
         builder.own = own_flaws(Path(content))
         with_kernel = [Path(d) for d in prepared or [] if (Path(d) / kernelparts.PATH).is_file()]
+        with_applies = [Path(d) for d in prepared or [] if _has_applies(Path(d))]
         for feed in FEEDS:
             if feed == LISTS[0]:  # the lists have to know every flaw that some row names
                 try:
-                    builder.prepared([Path(d) for d in prepared or [] if Path(d) not in with_kernel or (Path(d) / "rows").is_dir()], sources or [])
+                    builder.prepared([Path(d) for d in prepared or [] if Path(d) not in with_kernel + with_applies or (Path(d) / "rows").is_dir()], sources or [])
                 except FeedError as exc:
                     raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
             if feed not in LISTS and not _wanted(feed, releases):
                 continue  # no release of it gets rows
             if feed in only:
+                now_at(f"the list of {summary.LISTS.get(feed, feed)}")
                 getattr(builder, feed)()
             else:
                 state = FeedState(feed, feed, HEADERS[feed]["feed"])
@@ -917,6 +973,7 @@ def build(
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
         try:
             builder.kernel(with_kernel)
+            builder.applies(with_applies)
         except FeedError as exc:
             raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
         builder.titles()
@@ -934,6 +991,7 @@ def build(
             "feeds": [vars(state) for state in builder.states],
             "bundles": entries,
         }
+        now_at("comparing the new data with the one in use")
         text, stops = report.make(manifest, staging, previous.directory if previous else None)
         if hold_back and stops:
             _hold_back(manifest, stops, staging, previous)

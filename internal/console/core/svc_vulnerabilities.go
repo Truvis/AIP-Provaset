@@ -364,7 +364,7 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 			p := places[i]
 			t.on(p)
 			t.FixedVersion, t.Versions, t.FirstSeenAt, t.hosts = p.FixedVersion, p.Versions, p.FirstSeen, p.Machines
-			t.CVEs = AnswerCounts{}
+			t.CVEs, t.Left = AnswerCounts{}, AnswerCounts{}
 		}
 		if decided == 0 {
 			if err := s.needed(ctx, r, f, part); err != nil {
@@ -373,6 +373,9 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		}
 		for _, c := range counts {
 			part[c.Thing].CVEs.Add(c.Answer, c.N)
+		}
+		if err := leftOf(ctx, r, f, part); err != nil {
+			return err
 		}
 		if decided == 1 {
 			for _, t := range part {
@@ -404,6 +407,39 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		t.say(setting)
 	}
 	return nil
+}
+
+// leftOf counts what of each thing waits for its maker, and so stays open when somebody has done
+// everything else.
+func leftOf(ctx context.Context, r Reader, f FindingFilter, things []*thing) error {
+	var mixed []*thing
+	var fixes []Fix
+	f.Fixes = nil
+	for _, t := range things {
+		switch {
+		case t.waits == 0:
+		case t.waits == t.open:
+			t.Left = t.CVEs
+		default:
+			mixed, fixes = append(mixed, t), append(fixes, t.fix)
+			for _, part := range t.fix.Parts() {
+				if part.Kind.Waits() && t.kinds[part.Kind] {
+					f.Fixes = append(f.Fixes, part.Key())
+				}
+			}
+		}
+	}
+	if len(mixed) == 0 {
+		return nil
+	}
+	counts, err := r.VulnFlawCounts(ctx, f, fixes)
+	for _, c := range counts {
+		mixed[c.Thing].Left.Add(c.Answer, c.N)
+	}
+	for _, t := range mixed {
+		t.Waiting = t.Left.Total()
+	}
+	return err
 }
 
 // on takes over on which machines it is.
@@ -673,7 +709,7 @@ func (s *VulnService) Home(ctx context.Context, p Principal) (Home, error) {
 		}
 		for _, t := range rows {
 			out.First = append(out.First, t.Vulnerability)
-			out.FirstApplied += t.Applied()
+			out.FirstApplied, out.FirstLeft, out.FirstNotChecked = out.FirstApplied+t.Closes(), out.FirstLeft+t.Left.Yes, out.FirstNotChecked+t.CVEs.NotChecked
 		}
 		if calm && len(all) > 0 {
 			out.WaitsFor = waitsFor(all)
@@ -953,6 +989,15 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 				d.RuleDueAt = places[0].RuleDueAt
 			}
 		}
+		if t.Machines == 1 && len(d.Hosts) == 1 { // what shuts flaws out is a setting of one machine
+			c, err := r.ContentsOfMachine(ctx, d.Hosts[0].Machine.ID)
+			if err != nil {
+				return d, err
+			}
+			if c != nil && t.fix.Package != "" && t.Fix.Kind != FixSetting && t.Fix.Kind != FixRelease {
+				d.ShutBy = c.StepsOf(t.fix.Package)
+			}
+		}
 		if d.Kind == VulnUpdate && d.Status != VulnFixed {
 			if d.Installed, err = r.InstalledPackages(ctx, t.fix, ""); err != nil {
 				return d, err
@@ -1051,6 +1096,7 @@ func (s *VulnService) machinesOf(ctx context.Context, r Reader, t *thing, toDo b
 
 // parts says what each of the fixes ends.
 func (s *VulnService) parts(ctx context.Context, r Reader, f FindingFilter, t *thing, d *VulnDetail) error {
+	d.Waiting = 0 // each part is asked for here
 	for _, k := range fixOrder {
 		if !t.kinds[k] {
 			continue
@@ -1096,8 +1142,16 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if err != nil {
 		return err
 	}
-	conditions, alone := ConditionsOf(f, result, det, m.Account())
-	h.Applies = Judge(conditions, alone)
+	if h.grounds, err = r.GroundsOfMachine(ctx, h.Machine.ID); err != nil {
+		return err
+	}
+	h.Applies = Explain(f, ConditionsOf(f, result, det, m.Account(), Taken(h.grounds.Conditions, f.Applies)))
+	if err := tried(ctx, r, h, d.Fix); err != nil {
+		return err
+	}
+	if reader, ok := s.content.(FlawReader); ok {
+		h.Applies.Needs = Visible(reader.Needs(f.Fix.Distro, f.Fix.Release, f.Fix.Package, f.DetectionID), 300)
+	}
 	if det == nil || f.Origin != OriginDetection {
 		return nil
 	}
@@ -1110,6 +1164,22 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 		}
 	}
 	return nil
+}
+
+// tried fills in the real tests that answer for a flaw of the thing on a machine.
+func tried(ctx context.Context, r Reader, h *VulnMachine, fix Fix) error {
+	var ids []string
+	for _, t := range h.grounds.Tried {
+		ids = append(ids, t.Flaws...)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	f := fix.Filter(FindingFilter{States: []FindingState{FindingOpen}, Machines: []string{h.Machine.ID}})
+	here, err := r.FirstFindings(ctx, f, GroupDetection, slices.Compact(ids), 1)
+	h.Tried = h.grounds.TriedFor(slices.Collect(maps.Keys(here))...)
+	return err
 }
 
 // others fills in the flaws of a machine with another answer than the one that it stands
@@ -1163,8 +1233,8 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 			if err != nil {
 				return err
 			}
-			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
-			x.Why = Judge(conditions, alone).Why
+			conditions := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", Taken(h.grounds.Conditions, one.Applies))
+			x.Why = Explain(one, conditions).Why
 			for _, c := range conditions {
 				if c.State == ConditionNotThere {
 					x.Keep = cmp.Or(x.Keep, c.Keep)
@@ -1256,8 +1326,7 @@ func (s *VulnService) flaws(ctx context.Context, r Reader, f FindingFilter, t *t
 					return err
 				}
 			}
-			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
-			x.Why = Judge(conditions, alone).Why
+			x.Why = Explain(one, ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", nil)).Why
 		}
 	}
 	return nil

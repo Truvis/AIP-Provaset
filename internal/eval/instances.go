@@ -395,6 +395,9 @@ func (s *session) instanceEvidence(r factRef, add func(path string, value any)) 
 			if p.Context != "" {
 				value += " [" + shownContext(reader, key, p.Context) + "]"
 			}
+			if p.At != "" {
+				value += ", " + p.At
+			}
 			items = append(items, label+": "+value)
 		}
 	}

@@ -1,0 +1,199 @@
+"""How the lab installs, configures, starts and asks a program: one kit for each program and init system.
+
+A kit writes shell for a container that has the affected package already. The
+images are those of lab/fixtures. Nothing here sends a request to the program
+and nothing triggers a flaw: a kit reads versions and settings.
+"""
+
+from __future__ import annotations
+
+import re
+import shlex
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from . import formats
+from .material import ECOSYSTEM, Material, MaterialError, Settings
+
+HERE = Path(__file__).resolve().parent
+
+
+def recipes() -> dict[str, dict[str, Any]]:
+    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["kits"]
+
+
+def images() -> dict[str, dict[str, Any]]:
+    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["images"]
+
+
+def put(path: str, text: str) -> str:
+    """Writes a file byte for byte, also with characters that a here document would change."""
+    out = "".join(ch if 32 <= ord(ch) < 127 and ch not in "\\%'" else "".join(f"\\{b:03o}" for b in ch.encode()) for ch in text)
+    lines = [f"mkdir -p {shlex.quote(path.rsplit('/', 1)[0])}", f": > {shlex.quote(path)}"]
+    lines += [f"printf '{out[i:j]}' >> {shlex.quote(path)}" for i, j in _pieces(out)]
+    return "\n".join(lines) + "\n"
+
+
+def _pieces(text: str, size: int = 4000) -> list[tuple[int, int]]:
+    out, start = [], 0
+    while start < len(text):
+        end = min(start + size, len(text))
+        while end < len(text) and "\\" in text[end - 3:end]:
+            end -= 1
+        out.append((start, end))
+        start = end
+    return out
+
+
+@dataclass
+class Kit:
+    """One program on one image. The fields are those of recipes.yaml."""
+
+    name: str
+    program: str
+    image: str
+    init: str  # systemd, openrc, upstart, script or none
+    binary: str
+    main: str
+    file_option: str
+    test: str  # shell: %A for the arguments or the file, %K for a pattern of the keys. Prints "key<TAB>value" lines
+    open_file: str
+    material: Material
+    unit: str = ""
+    inline: str = ""  # an option for one setting: %K and %V
+    skeleton: str = ""  # shell that prints the part of the main file that does not matter
+    second: str = ""  # lines that let a second instance run next to the first
+    variable: str = ""  # the variable with which the packaged start takes arguments
+    file_variable: str = ""  # a variable that names another main file
+    prepare: str = ""  # shell that takes the state of the fixture away
+    start: str = ""  # without an init system
+    stop: str = ""
+    foreground: str = ""  # arguments of a program that a unit starts
+    reload: str = ""
+    first_wins: bool = False
+    include: str = ""  # a line that includes a file: %F
+    include_dir: str = ""
+    comment: str = "#"
+    process: str = ""  # pattern for pgrep -f
+    docker: list[str] = field(default_factory=list)
+    adds: list[str] = field(default_factory=list)  # classes for which this kit is needed next to the plain one
+    cannot: dict[str, str] = field(default_factory=dict)  # states that no machine with this program can be in, with the reason
+    may_end: bool = False  # the program ends by itself when its settings leave it nothing to do
+    background: bool = False  # the program does not put itself into the background
+    runs: bool = True  # the packaged service runs in this container. False for a domain controller without a domain
+    others: dict[str, str] = field(default_factory=dict)  # what only this program has, by name
+    release: str = "debian 12"  # distribution and release of the image, as the rows name them
+    fixed: list[str] = field(default_factory=list)  # fixtures of the same release with a fixed build. The rows say which one fits
+    fixed_prepare: str = ""  # shell that takes affected packages away which such a fixture kept
+    by_hand: str = ""  # shell that starts the program with its main file where no init system runs
+
+    @property
+    def manager(self) -> str:
+        return {"rhel": "rpm", "alpine": "apk"}.get(self.release.split(" ")[0], "dpkg")
+
+    @property
+    def scheme(self) -> str:
+        return ECOSYSTEM[self.manager]
+
+    # text
+
+    def file_text(self, lines: list[Any], extra: str = "") -> str:
+        """The settings as a file. extra stands in front, because some programs take the first value."""
+        body = formats.text(self.program, lines)
+        return extra + body if self.first_wins else body + extra
+
+    def write(self, path: str, text: str) -> str:
+        shell = put("/tmp/forge-text", text)
+        if self.skeleton:
+            return shell + f"{{ {self.skeleton}; cat /tmp/forge-text; }} > /tmp/forge-new\nmkdir -p $(dirname {path})\ncat /tmp/forge-new > {shlex.quote(path)}\n"
+        return shell + f"mkdir -p $(dirname {shlex.quote(path)})\ncat /tmp/forge-text > {shlex.quote(path)}\n"
+
+    def open_text(self) -> str:
+        return self.file_text(self.material.open_lines())
+
+    def safe_text(self, word: str) -> str:
+        return self.file_text(self.material.safe_lines() if word == "safe" else self.material.unset_lines())
+
+    def safe_line(self) -> tuple[str, str]:
+        """(setting, value) that closes the flaw. Raises when safe means that a line is missing."""
+        lines = [line for line in self.material.safe_lines() if line[1] is not None]
+        closed = {part["key"] for part in self.material.clauses[-1]}
+        for key, value, _ in lines:
+            if key in closed and value is not None:
+                return key, value
+        raise MaterialError("the safe state is that nothing is set")
+
+    def open_arguments(self) -> str:
+        """Arguments that open the flaw: single settings where the program takes them, else another main file."""
+        if self.inline:
+            return " ".join(shlex.quote(self.inline.replace("%K", k.rsplit("/", 1)[-1]).replace("%V", str(v))) for k, v, _ in self.material.open_lines())
+        return f"{self.file_option} {self.open_file}".strip()
+
+    # what holds
+
+    def look(self, arguments: str) -> str:
+        """Shell that asks the program's own test command what holds with these arguments."""
+        keys = "|".join(re.escape(k.rsplit("/", 1)[-1]).replace("\\ ", " ") for k in self.material.keys)
+        return self.test.replace("%A", arguments).replace("%K", keys)
+
+    def look_file(self, path: str) -> str:
+        return self.look(f"{self.file_option} {shlex.quote(path)}".strip() if self.file_option else shlex.quote(path))
+
+    def settings(self, output: str) -> Settings:
+        """The output of look as settings, by the names of the form."""
+        names = {k.rsplit("/", 1)[-1].lower(): k for k in self.material.keys}
+        out: Settings = {k: [] for k in self.material.keys}
+        for line in output.splitlines():
+            key, tab, value = line.partition("\t")
+            if tab and key.strip().lower() in names:
+                value = value.strip()
+                out[names[key.strip().lower()]].append({"value": value, "args": split_words(value), "block": 1, "blocks": [1]})
+        return out
+
+    # start and stop
+
+    def go(self, word: str) -> str:
+        """Brings the packaged service into "running" or "stopped", enabled in both."""
+        if self.init == "systemd":
+            return f"systemctl daemon-reload\nsystemctl {'restart' if word == 'running' else 'stop'} {self.unit}\n"
+        if self.init == "openrc":
+            quiet = ("rc-service sshd stop >/dev/null 2>&1 || true\nfor n in 1 2 3 4 5 6 7 8; do pgrep -x sshd >/dev/null || break; [ $n = 6 ] && pkill -x sshd; sleep 0.5; done\n"
+                     "rc-service sshd zap >/dev/null 2>&1 || true\n")
+            return quiet + ("rc-service sshd start >/dev/null 2>&1\n" if word == "running" else "")
+        return self.stop + "\n" + (self.start + "\n" if word == "running" else "")
+
+    def base(self, word: str, running: str) -> str:
+        return self.prepare + "\n" + self.write(self.main, self.safe_text(word)) + self.go(running)
+
+
+def split_words(text: str) -> list[str]:
+    try:
+        return shlex.split(text.rstrip(";"))
+    except ValueError:
+        return text.split()
+
+
+def kit(name: str, material: Material) -> Kit:
+    entry = dict(recipes()[name])
+    prefer = entry.pop("prefer", {})
+    material.words = tuple(entry.pop("words", material.words))  # type: ignore[assignment]
+    material.prefer = {k: v for k, v in prefer.items() if k in material.keys}
+    return Kit(name=name, material=material, **entry)
+
+
+def for_form(form: dict[str, Any]) -> list[Kit]:
+    """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven."""
+    from .machine import slots_of
+    from .material import of_form
+
+    slots, shape_id = slots_of(form), form["shape"]["id"]
+    out = []
+    for name, entry in recipes().items():
+        if entry["program"] == slots.get("program") or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
+            made = of_form(shape_id, slots)
+            if made is not None:
+                out.append(kit(name, made))
+    return sorted(out, key=lambda k: bool(k.adds))

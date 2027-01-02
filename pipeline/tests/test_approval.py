@@ -112,8 +112,8 @@ def test_the_summary_says_what_came_went_and_changed_and_what_could_hide_a_flaw(
     flaws = re.search(r"\| Known flaws \(CVE numbers\) \| ([0-9,]+) \| ([0-9,]+) \| ([0-9,]+) \| ([0-9,]+) \| ([0-9,]+) \|", page).groups()
     # 0002 has no row left that calls it affected, so it went like 0001.
     assert int(flaws[1]) == int(flaws[0]) - 1 and flaws[2:] == ("1", "2", "2")
-    assert re.search(r"\| Packages with a known flaw \| [0-9]+ \| [0-9]+ \| 1 \| 0 \| 2 \|", page)
-    assert re.search(r"\| Rows: one flaw in one package of one release \| [0-9,]+ \| [0-9,]+ \| 1 \| 1 \| 3 \|", page)
+    assert re.search(r"\| Packages, programs and systems with a known flaw \| [0-9]+ \| [0-9]+ \| 1 \| 0 \| 2 \|", page)
+    assert re.search(r"\| Rows: one flaw in one package of one release, in one program or in one system \| [0-9,]+ \| [0-9,]+ \| 1 \| 1 \| 3 \|", page)
     assert "- Nothing is over a limit." in page and "- **4 changes of rows could hide a flaw.**" in page
     assert "| Flaws that no list names any more | 2 |  | No machine gets a finding for them: CVE-2098-0001, CVE-2098-0002 |" in page
     for what in ("Rows that are gone", 'Rows that now say "not affected"', "Rows with a lower fixed version", 'Rows that say "nobody knows" and said "affected" before'):
@@ -210,7 +210,13 @@ def test_the_expected_sizes_name_every_list_that_is_made():
     table = parse_json(sizes.TABLE.read_bytes())["lists"]
     wanted = {f"rows/{dict(redhat='rhel', elts='debian').get(feed, feed)}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
     wanted |= {f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items()} | {"meta", "signals.json.gz"}
-    assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
+    assert wanted <= table.keys() and all(table[path]["entries"] > 1000 for path in wanted)
+    # The files about everything else: each release of Windows, each device, and the programs.
+    from provaforge.cvelist.devices import SYSTEMS
+    from provaforge.cvelist.windows import RELEASES
+
+    others = {f"rows/{r.key}.jsonl.gz" for r in RELEASES} | {f"rows/{s.id}-all.jsonl.gz" for s in SYSTEMS} | {f"rows/{name}-all.jsonl.gz" for name in ("programs", "windows-programs", "maven", "npm", "pypi", "composer", "dotnet-runtime", "maker-tomcat")}
+    assert others <= table.keys() and all(table[path]["entries"] > 0 for path in others)
 
 
 def test_an_old_list_is_named_by_its_part():
@@ -247,7 +253,7 @@ def test_what_is_usual_depends_on_the_days_between_two_batches():
 
     counted = summary.Counted("2026-12-26", first=False, version=1, feeds=[])
     kind = replace(summary.KINDS[summary.GONE], day=3, week=30, kernel_day=5, kernel_week=50)
-    assert [summary._most(replace(counted, days=days), kind, kernel) for days in (0, 2, 3, 40) for kernel in (False, True)] == [3, 5, 3, 5, 30, 50, 30, 50]
+    assert [summary._most(replace(counted, days=days), kind, kernel) for days in (0, 2, 3, 40) for kernel in ("", summary.KERNEL)] == [3, 5, 3, 5, 30, 50, 30, 50]
     # What was seen in a week is never less than what was seen in a day.
     for known in summary.KINDS.values():
         assert known.day <= known.week and known.kernel_day <= known.kernel_week

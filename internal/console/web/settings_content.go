@@ -50,6 +50,9 @@ type contentPage struct {
 	Files []contentFile
 	Bad   int
 	Keys  []Pair
+	// Tests are the rules that say where real tests run (settings_tests.go).
+	Tests []testRuleRow
+	Asks  string
 }
 
 // contentRow is one line of the card.
@@ -179,6 +182,11 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	for _, v := range versions.Items {
 		page.Versions = append(page.Versions, newVersionRow(now, v))
 	}
+	asks := false
+	if page.Tests, asks, err = s.testRules(r); err != nil {
+		return err
+	}
+	page.Asks = asksWords(status, asks)
 	return s.Render(w, r, http.StatusOK, "settings-content", "Detection content", page)
 }
 
@@ -210,6 +218,9 @@ func (s *Server) contentRows(ctx context.Context, r *Request, status core.Conten
 		read.Href = ""
 	}
 	page.Rows = append(page.Rows, read)
+	if fact, ok := automaticRow(r.Now, status.Info.Added); ok {
+		page.Rows = append(page.Rows, fact)
+	}
 	gaps, err := s.opts.Services.Machines.WithoutData(ctx, r.Principal)
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
 		return err
@@ -229,6 +240,22 @@ func (s *Server) contentRows(ctx context.Context, r *Request, status core.Conten
 		page.Rows = append(page.Rows, contentRow{Name: "Machines without data", Sub: "Only checks of their own look at these systems", Value: num(without), Href: "/settings/content/checks#systems"})
 	}
 	return nil
+}
+
+// automaticRow is the line about the part of the content that may only add. ok is false when the
+// console trusts no key for it.
+func automaticRow(now time.Time, a *model.AddedInfo) (row contentRow, ok bool) {
+	if a == nil {
+		return row, false
+	}
+	row = contentRow{Name: "Automatic checks", Sub: core.AutomaticDetection + ". Made " + momentIn(now, a.GeneratedAt), Value: num(a.DetectionsLoaded), Href: "/settings/content/checks"}
+	if a.Status == model.BundleMissing {
+		row.Sub, row.Value, row.Href = core.AutomaticDetection, "None", ""
+	}
+	if a.Status != model.BundleCurrent {
+		row.Bad, row.Sub = true, core.Visible(sentence(a.Reason), 300)
+	}
+	return row, true
 }
 
 // approvedBy names who has approved the version data, and how many files nobody has.
@@ -259,6 +286,8 @@ func feedGives(f core.FeedStatus) string {
 		return "Fixed versions"
 	case slices.Contains(f.Kinds, model.BundleKernel):
 		return "Parts of the kernel"
+	case slices.Contains(f.Kinds, model.BundleApplies):
+		return "What flaws need"
 	case slices.Contains(f.Kinds, model.BundleMeta):
 		return "Titles and severity"
 	}

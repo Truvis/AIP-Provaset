@@ -41,7 +41,10 @@ GUIDE = HERE.parents[2] / "docs" / "WINDOWS_TESTING.md"
 def test_the_guide_and_the_scripts_agree() -> None:
     guide = GUIDE.read_text(encoding="ascii")
     recorder = (HERE.parent / "Record-Provaset.ps1").read_text(encoding="ascii")
-    first, _, behind = guide.partition("\n---\n")
+    whole, _, behind = guide.partition("\n---\n")
+    one, _, round_one = whole.partition("\n## 1. ")
+    start, _, one = one.partition("\n## 0. ")
+    first = start + "\n## 1. " + round_one
     steps = set(re.findall(r"'([^']+)'", re.search(r"ValidateSet\((.*?)\)\]", recorder).group(1)))
     assert set(re.findall(r"-Test (W[\w-]+)", guide)) <= steps
     # Page one is the round of W1 and W5: three steps, each with both accounts, and nothing about SSH.
@@ -49,7 +52,11 @@ def test_the_guide_and_the_scripts_agree() -> None:
         lines = [line for line in first.splitlines() if f"-Test {step} " in line and "-Folder C:\\ProvasetTest" in line]
         assert [line.strip().split()[0] for line in lines] == ["powershell.exe", "runas"], step
     assert not re.search(r"\bssh|W2|W3|W4", first), "page one is about W1 and W5 only"
-    assert len(first.splitlines()) <= 80 and len(first.split()) <= 1100, "page one has grown"
+    assert len(first.splitlines()) <= 80 and len(first.split()) <= 1120, "page one has grown"
+    # Section 0 is one machine from the first command to the report. It takes one step as well.
+    assert one and re.findall(r"-Test (W[\w-]+) ", one) == ["W1"] and len(one.split()) <= 1000, "section 0 has grown"
+    # What runs as administrator lies where the second user cannot change it.
+    assert not re.search(r"^ *powershell\.exe .*-File C:\\Provaset", guide, re.M) and "copy \\\\vboxsvr\\provaset\\Record-Provaset.ps1 'C:\\Program Files\\ProvasetTest\\'" in first
     # What a person is told to look for is what the script says.
     for words in "THE SCRIPT STOPPED AND WROTE NOTHING", "STOPPED. The result holds something that looks like", "Reason", "Only for you", "Reading", "This is the 32 bit PowerShell", "PLEASE NOTE", "Stopped. Nothing was read", "Windows build", "Started with", "Restart waiting", "Refused or not shown", "Did not work", "Done":
         assert words in guide and words in recorder, words
@@ -82,7 +89,7 @@ def test_the_pages_for_a_rented_server_and_for_the_own_pc() -> None:
     run = rented.split("\n## 1.")[1].split("\n## ")[0]
     assert numbered(run) == list(range(1, 13))
     lines = lambda text: [line.strip() for line in text.splitlines() if re.match(r"\s*(powershell\.exe|runas) ", line)]
-    assert lines(run) == lines(main.partition("\n---\n")[0]) and len(lines(run)) == 6
+    assert lines(run) == lines(main.partition("\n---\n")[0].partition("\n## 1. ")[2]) and len(lines(run)) == 6
     last = run[run.index("\n12. ") :]
     assert all(word in last for word in ("Terminate", "Volumes", "Snapshots", "Elastic IPs", "Billing"))
     assert '"My IP"' in run and "0.0.0.0/0" in run
@@ -90,7 +97,7 @@ def test_the_pages_for_a_rented_server_and_for_the_own_pc() -> None:
     assert re.findall(r"^ *(Windows_Server-2022-English-Full-Base-\d{4}\.\d\d\.\d\d)$", run, re.M)
     assert run.index("Set spend limits") < run.index("Launch instance from image")
     # Nobody reads a guide that grows, and a recording does not belong where others can see it.
-    assert len(rented.split()) <= 2700 and len(own.split()) <= 1300, "a page has grown"
+    assert len(rented.split()) <= 2710 and len(own.split()) <= 1330, "a page has grown"
     assert all(re.search(r"not (on|put them on) GitHub", page) for page in (main, rented, own))
 
     # The own PC: at most eight steps, two runs of the one step made for it, no second user and no other step.

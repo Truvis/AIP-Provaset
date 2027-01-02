@@ -36,8 +36,8 @@ type Machine struct {
 	Name string     `json:"name"`
 	Kind AccessKind `json:"kind"`
 	// Target is the canonical target string of SPEC section 8:
-	// "ssh://user@host:port", "https://host[:port]" or "rootfs:/path". It is
-	// unique.
+	// "ssh://user@host:port", "ssh+windows://user@host:port",
+	// "https://host[:port]" or "rootfs:/path". It is unique.
 	Target string `json:"target"`
 	// CredentialID is empty until a key was picked, and for other kinds.
 	CredentialID   string   `json:"credential_id,omitempty"`
@@ -158,19 +158,21 @@ func (m Machine) LetIn() bool {
 // For a web address: URL. For an offline mount: Mount, the name of a rootfs
 // entry of the configuration.
 type NewMachine struct {
-	Name         string     `json:"name,omitempty"`
-	Kind         AccessKind `json:"kind,omitempty"`
-	Address      string     `json:"address,omitempty"`
-	Port         int        `json:"port,omitempty"` // 0 means 22
-	User         string     `json:"user,omitempty"` // "" means DefaultSSHUser
-	URL          string     `json:"url,omitempty"`
-	Mount        string     `json:"mount,omitempty"`
-	CredentialID string     `json:"credential_id,omitempty"`
-	Tags         []string   `json:"tags,omitempty"`
-	Notes        string     `json:"notes,omitempty"`
-	Importance   Importance `json:"importance,omitempty"` // "" means normal
-	Internet     Reach      `json:"internet,omitempty"`   // "" means unknown
-	Owner        string     `json:"owner,omitempty"`
+	Name    string     `json:"name,omitempty"`
+	Kind    AccessKind `json:"kind,omitempty"`
+	Address string     `json:"address,omitempty"`
+	Port    int        `json:"port,omitempty"` // 0 means 22
+	User    string     `json:"user,omitempty"` // "" means DefaultSSHUser
+	// System says what answers over SSH. "" means SystemLinux.
+	System       MachineSystem `json:"system,omitempty"`
+	URL          string        `json:"url,omitempty"`
+	Mount        string        `json:"mount,omitempty"`
+	CredentialID string        `json:"credential_id,omitempty"`
+	Tags         []string      `json:"tags,omitempty"`
+	Notes        string        `json:"notes,omitempty"`
+	Importance   Importance    `json:"importance,omitempty"` // "" means normal
+	Internet     Reach         `json:"internet,omitempty"`   // "" means unknown
+	Owner        string        `json:"owner,omitempty"`
 }
 
 // DefaultSSHUser is the account name that "Add a machine" suggests.

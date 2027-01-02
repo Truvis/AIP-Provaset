@@ -145,6 +145,7 @@ func (t *table) header(r *model.Report) {
 	t.line("  loaded     %s, %d skipped", plural(c.DetectionsLoaded, "detection"), len(c.DetectionsSkipped))
 
 	t.feeds(c.Bundles)
+	t.automatic(c.Added)
 
 	failed, incomplete, findings, unreviewed, feed := 0, 0, 0, 0, 0
 	reviews := map[string]int{}
@@ -197,6 +198,14 @@ func (t *table) header(r *model.Report) {
 	if incomplete > 0 {
 		t.line("WARNING: the version checks of %d of %s are incomplete. The INCOMPLETE lines say why.", incomplete, plural(len(r.Targets), "target"))
 	}
+	if c.Tests != nil {
+		for _, s := range c.Tests.Problems {
+			t.line("WARNING: the real tests of the content are not used: %s", clean(s, tableTextMax))
+		}
+		if n := len(c.Tests.Skipped); n > 0 {
+			t.line("WARNING: %s of the content could not be used. The JSON report says why.", plural(n, "real test"))
+		}
+	}
 	for _, b := range c.Bundles {
 		path := clean(b.Path, 256)
 		switch {
@@ -243,6 +252,21 @@ func (t *table) feeds(bundles []model.BundleInfo) {
 		if releases > 0 && !kinds[kind] {
 			t.line("  no data    about %s", kind.Words())
 		}
+	}
+}
+
+// automatic says what there is of the part that may only add.
+func (t *table) automatic(a *model.AddedInfo) {
+	if a == nil {
+		return
+	}
+	if a.Status == model.BundleMissing {
+		t.line("  automatic  no detections that a program has made: %s", clean(a.Reason, tableTextMax))
+		return
+	}
+	t.line("  automatic  %s that a program has made and no person has read, generated %s, key %s", plural(a.DetectionsLoaded, "detection"), stamp(a.GeneratedAt), dash(clean(a.KeyID, 64)))
+	if a.Status == model.BundleLastGood {
+		t.line("             an older copy is in use: %s", clean(a.Reason, tableTextMax))
 	}
 }
 
@@ -337,6 +361,8 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		t.skipped("    ", tr.DetectionsFailed)
 	}
 
+	t.tried(tr.Tried)
+
 	listed := slices.DeleteFunc(sortedFindings(tr.Findings), func(f *model.Finding) bool { return f.Kind == model.FindingRows })
 	switch {
 	case len(listed) > 0:
@@ -367,6 +393,7 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 			t.line("  There is one line for each thing to fix. Use --all, or the JSON report, for every CVE.")
 		}
 	}
+	t.conditions(tr)
 	t.threats(tr.Findings)
 	t.inventory(tr)
 	if tr.Error == "" || tr.Counts.Total() > 0 {
@@ -409,6 +436,41 @@ func (t *table) toFixFirst(tr *model.TargetReport) {
 		t.line("  The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.")
 	}
 }
+
+// tried writes what the real tests found out, open doors first.
+func (t *table) tried(list []model.Tried) {
+	if len(list) == 0 {
+		return
+	}
+	t.line("  real tests: %d", len(list))
+	for _, x := range list {
+		unread := ""
+		if !x.Reviewed {
+			unread = ", made automatically and not reviewed"
+		}
+		text := x.Text
+		if x.Result == model.TryNotChecked {
+			text = x.Reason
+		}
+		t.line("    %s  %s (test %s%s)", tryWords[x.Result], clean(text, tableTextMax), clean(x.Test, 64), unread)
+		if x.Result != model.TryNotChecked {
+			t.line("      tried as %s, from %s, at %s", clean(x.As, 200), clean(x.From, 200), clean(x.To, 300))
+			if x.Doubt != "" {
+				t.line("      %s", clean(x.Doubt, 200))
+			}
+		}
+		flaws := x.Flaws
+		more := ""
+		if len(flaws) > 5 {
+			more = fmt.Sprintf(" and %d more", len(flaws)-5)
+			flaws = flaws[:5]
+		}
+		t.line("      for %s%s", clean(strings.Join(flaws, ", "), tableTextMax), more)
+	}
+}
+
+// tryWords are the results as the table writes them, of one width.
+var tryWords = map[model.TryResult]string{model.TryOpen: "OPEN       ", model.TryShut: "shut       ", model.TryNotChecked: "not checked"}
 
 // updates writes the findings grouped by what ends them.
 func (t *table) updates(groups []*Update) {
@@ -723,6 +785,11 @@ func (t *table) details(f *model.Finding) {
 	}
 	if len(f.MitigationsApplied) > 0 {
 		t.line("%smitigations applied: %s", in, clean(strings.Join(f.MitigationsApplied, ", "), tableTextMax))
+	}
+	for _, x := range f.Tried {
+		if x.Result != model.TryNotChecked {
+			t.line("%stried: %s, %s (%s)", in, x.Result, clean(x.Text, tableTextMax), clean(x.Test, 64))
+		}
 	}
 	for _, n := range f.Notes {
 		t.line("%snote: %s", in, clean(n, tableTextMax))

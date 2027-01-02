@@ -1,0 +1,164 @@
+{
+  "schema_version": "1.0",
+  "id": "kernel-bpf",
+  "version": 2,
+  "title": "Does the kernel let an ordinary account load BPF programs?",
+  "door": "bpf-for-accounts",
+  "class": "asks",
+  "at": {
+    "place": "machine"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2021-3490",
+      "alone": true,
+      "needs": "An account that may load BPF programs",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-3490.json",
+        "quote": "The setting of 1 would mean that unprivileged users can not use eBPF, mitigating the flaw."
+      }
+    },
+    {
+      "id": "CVE-2021-31440",
+      "alone": true,
+      "needs": "An account that may load BPF programs",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-31440.json",
+        "quote": "The setting of 1 would mean that unprivileged users can not use eBPF, mitigating the flaw."
+      }
+    },
+    {
+      "id": "CVE-2022-23222",
+      "alone": true,
+      "needs": "An account that may load BPF programs",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-23222.json",
+        "quote": "The setting of 1 would mean that unprivileged users can not use eBPF, mitigating the flaw."
+      }
+    },
+    {
+      "id": "CVE-2021-4204",
+      "alone": true,
+      "needs": "An account that may load BPF programs",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-4204.json",
+        "quote": "The setting of 1 would mean that unprivileged users can not use eBPF, mitigating the flaw."
+      }
+    },
+    {
+      "id": "CVE-2017-16995",
+      "alone": true,
+      "needs": "An account that may load BPF programs",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2017-16995.json",
+        "quote": "Setting parameter \"kernel.unprivileged_bpf_disabled=1\" prevents such privilege escalation by restricting access to bpf(2) call."
+      }
+    },
+    {
+      "id": "CVE-2023-52462",
+      "alone": true,
+      "needs": "An account that may load BPF programs",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-52462.json",
+        "quote": "Red Hat Enterprise Linux disables unprivileged eBPF by default, meaning an attacker must already possess CAP_BPF or CAP_SYS_ADMIN rights to load arbitrary BPF programs."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "kernel-ask",
+      "question": "bpf-program"
+    }
+  ],
+  "open_when": {
+    "field": "ask.answer",
+    "has": [
+      "taken"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.answer",
+    "has": [
+      "refused"
+    ]
+  },
+  "says": {
+    "open": "The kernel loaded a BPF program for the account of the scan, an empty one that returns 0.",
+    "shut": "The kernel refused a BPF program of the account of this scan. Other accounts, and programs with other rights, were not tried.",
+    "shut_by": "kernel.unprivileged_bpf_disabled=1"
+  },
+  "examples": [
+    {
+      "name": "the kernel did it",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "the kernel said no",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EPERM"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a login as root",
+      "answers": {
+        "ask": {
+          "outcome": "not-asked",
+          "why": "the scan logs in as root"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-3490.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-31440.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-23222.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-4204.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2017-16995.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-52462.json",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

@@ -28,11 +28,12 @@ const (
 	columnOwner      = "owner"
 	columnImportance = "importance"
 	columnInternet   = "internet"
+	columnSystem     = "system" // linux or windows, empty is linux
 )
 
 // ImportColumns returns the columns in the order of the template.
 func ImportColumns() []string {
-	return []string{columnName, columnAddress, columnPort, columnUser, columnCredential, columnTags, columnOwner, columnImportance, columnInternet}
+	return []string{columnName, columnAddress, columnPort, columnUser, columnCredential, columnTags, columnOwner, columnImportance, columnInternet, columnSystem}
 }
 
 const (
@@ -205,6 +206,7 @@ func ReadImport(in io.Reader) (lines []ImportLine, ignored []string, err error) 
 		for _, cell := range tags {
 			in.Tags = append(in.Tags, strings.FieldsFunc(cell, func(r rune) bool { return r == ';' || r == ',' })...)
 		}
+		in.System = MachineSystem(strings.ToLower(get(columnSystem)))
 		line.CredentialName = get(columnCredential)
 		if port := get(columnPort); port != "" {
 			if in.Port, err = strconv.Atoi(port); err != nil || in.Port < 1 || in.Port > 65535 {
@@ -435,6 +437,9 @@ func (im *importer) insert(ctx context.Context, tx Tx, preview ImportPreview, nu
 			continue
 		}
 		m := im.machines[i]
+		if err := mayChangeTags(ctx, tx, im.p, im.now, nil, m.Tags); err != nil {
+			return err
+		}
 		if err := tx.InsertMachine(ctx, m); err != nil {
 			return err
 		}

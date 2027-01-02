@@ -1,0 +1,255 @@
+{
+  "schema_version": "1.0",
+  "id": "kernel-user-network",
+  "version": 1,
+  "title": "Does the kernel let an ordinary account be administrator of a network of its own?",
+  "door": "own-network-for-accounts",
+  "class": "asks",
+  "at": {
+    "place": "machine"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2024-1086",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-1086.json",
+        "quote": "can still allow privilege escalation if user namespaces are enabled and Netfilter is being used"
+      }
+    },
+    {
+      "id": "CVE-2021-22555",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and x_tables",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-22555.json",
+        "quote": "disable unprivileged users from running unshare(CLONE_NEWUSER) or unshare(CLONE_NEWNET)"
+      }
+    },
+    {
+      "id": "CVE-2022-34918",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-34918.json",
+        "quote": "In order to trigger the issue, it requires the ability to create user/net namespaces."
+      }
+    },
+    {
+      "id": "CVE-2022-32250",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-32250.json",
+        "quote": "In order to trigger the issue, it requires the ability to create user/net namespaces."
+      }
+    },
+    {
+      "id": "CVE-2022-1015",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-1015.json",
+        "quote": "In order to trigger the issue, it requires the ability to create user/net namespaces."
+      }
+    },
+    {
+      "id": "CVE-2023-32233",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-32233.json",
+        "quote": "On Red Hat Enterprise Linux, local unprivileged users can exploit unprivileged user namespaces (CONFIG_USER_NS) to grant themselves this capability."
+      }
+    },
+    {
+      "id": "CVE-2023-3390",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-3390.json",
+        "quote": "Only local users with `CAP_NET_ADMIN` capability or root can trigger this issue. On Red Hat Enterprise Linux, local unprivileged users can exploit unprivileged user namespaces (CONFIG_USER_NS) to grant themselves this capability."
+      }
+    },
+    {
+      "id": "CVE-2024-53141",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and ipset",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-53141.json",
+        "quote": "Only local users with `CAP_NET_ADMIN` capability or root can trigger this issue. On Red Hat Enterprise Linux, local unprivileged users can exploit unprivileged user namespaces (CONFIG_USER_NS) to grant themselves this capability."
+      }
+    },
+    {
+      "id": "CVE-2023-4244",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-4244.json",
+        "quote": "Exploiting this flaw will require CAP_NET_ADMIN access privilege in any user or network namespace."
+      }
+    },
+    {
+      "id": "CVE-2023-3777",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-3777.json",
+        "quote": "Exploiting this flaw will require CAP_NET_ADMIN access privilege in any user or network namespace."
+      }
+    },
+    {
+      "id": "CVE-2023-31248",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-31248.json",
+        "quote": "Exploiting this flaw will require the CAP_NET_ADMIN access privilege in any user or network namespace."
+      }
+    },
+    {
+      "id": "CVE-2023-35001",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and nf_tables in the kernel or loadable",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-35001.json",
+        "quote": "Exploiting this flaw will require the CAP_NET_ADMIN access privilege in any user or network namespace."
+      }
+    },
+    {
+      "id": "CVE-2025-38001",
+      "alone": false,
+      "needs": "An account with rights over a network of its own, and the scheduler hfsc",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-38001.json",
+        "quote": "regular (non-root) users can exploit this issue by abusing unprivileged user namespaces"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "kernel-ask",
+      "question": "user-network"
+    }
+  ],
+  "open_when": {
+    "field": "ask.answer",
+    "has": [
+      "taken"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.answer",
+    "has": [
+      "refused"
+    ]
+  },
+  "says": {
+    "open": "The kernel gave the account of the scan a network of its own, in which it is administrator.",
+    "shut": "The kernel refused the account of this scan a network of its own. Other accounts, and programs with other rights, were not tried.",
+    "shut_by": "user.max_user_namespaces=0, on Debian also kernel.unprivileged_userns_clone=0"
+  },
+  "examples": [
+    {
+      "name": "the kernel did it",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "the kernel said no",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EPERM"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "Ubuntu with its limit",
+      "answers": {
+        "ask": {
+          "outcome": "not-asked",
+          "why": "each try would leave a line with DENIED in the log"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-1086.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-22555.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-34918.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-32250.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-1015.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-32233.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-3390.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-53141.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-4244.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-3777.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-31248.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-35001.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-38001.json",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

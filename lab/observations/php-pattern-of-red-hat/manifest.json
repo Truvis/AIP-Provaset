@@ -1,0 +1,198 @@
+{
+  "fixture": "php-pattern-of-red-hat",
+  "family": "debian",
+  "proves": "vulnerable by setting: The pattern of Red Hat's mitigation, without if_not_empty and without a check of the file.",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-php7.3-fpm",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "php7.3-fpm"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-php7.3-fpm.stdout"
+    },
+    {
+      "name": "pkg-nginx-common",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "nginx-common"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-nginx-common.stdout"
+    },
+    {
+      "name": "nginx-v",
+      "argv": [
+        "nginx",
+        "-v"
+      ],
+      "exit_code": 0,
+      "note": "nginx writes the version to stderr",
+      "stderr": "cmd/nginx-v.stderr"
+    },
+    {
+      "name": "nginx-V",
+      "argv": [
+        "nginx",
+        "-V"
+      ],
+      "exit_code": 0,
+      "note": "version and build options, on stderr",
+      "stderr": "cmd/nginx-V.stderr"
+    },
+    {
+      "name": "nginx-T",
+      "argv": [
+        "nginx",
+        "-T"
+      ],
+      "exit_code": 0,
+      "note": "the parsed configuration with includes, on stdout",
+      "stdout": "cmd/nginx-T.stdout",
+      "stderr": "cmd/nginx-T.stderr"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 0,
+      "note": "the command in the SPEC fact catalogue",
+      "stdout": "cmd/ss-lntu.stdout"
+    },
+    {
+      "name": "ss-lntup",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntup"
+      ],
+      "exit_code": 0,
+      "note": "with process names (needs root)",
+      "stdout": "cmd/ss-lntup.stdout"
+    },
+    {
+      "name": "systemctl-is-enabled-php7.3-fpm.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "php7.3-fpm.service"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "systemctl is not installed in this fixture; enabled comes from the symlinks, active is unknown"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "unit-file-php7.3-fpm.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/php7.3-fpm.service\" ] && echo \"$p/php7.3-fpm.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-php7.3-fpm.service.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 132191,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/nginx/nginx.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 1482,
+      "type": "regular file",
+      "copy": "files/etc/nginx/nginx.conf"
+    },
+    {
+      "path": "/etc/nginx/conf.d/lab.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 308,
+      "type": "regular file",
+      "copy": "files/etc/nginx/conf.d/lab.conf"
+    },
+    {
+      "path": "/etc/nginx/conf.d/marker.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 262,
+      "type": "regular file",
+      "copy": "files/etc/nginx/conf.d/marker.conf"
+    },
+    {
+      "path": "/etc/php/7.3/fpm/pool.d/www.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 19255,
+      "type": "regular file",
+      "copy": "files/etc/php/7.3/fpm/pool.d/www.conf"
+    }
+  ]
+}

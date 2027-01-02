@@ -147,7 +147,7 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 		c.unknown(model.UnknownNginx, reason)
 		return nil
 	}
-	if reason := c.otherBuild(ctx, "nginx", asked); reason != "" {
+	if reason, _ := c.otherBuild(ctx, "nginx", asked, nil); reason != "" {
 		fact.Version, versionReason, modulesReason = "", reason, reason
 	}
 	fact.Directives = parser.out
@@ -484,7 +484,7 @@ func contextOf(blocks []nginxBlock) string {
 
 // emit records a directive. opens is the number of the block it opens, 0 for
 // a simple directive.
-func (p *nginxParser) emit(name string, args []string, blocks []nginxBlock, opens int) error {
+func (p *nginxParser) emit(name string, args []string, blocks []nginxBlock, opens int, at string) error {
 	if name == "" || len(name) > 128 {
 		return fmt.Errorf("a directive name is empty or longer than 128 bytes: %w", errNginxSyntax)
 	}
@@ -505,7 +505,7 @@ func (p *nginxParser) emit(name string, args []string, blocks []nginxBlock, open
 		}
 		clean[i] = a
 	}
-	d := model.NginxDirective{Name: name, Args: redactNginxArgs(name, clean), Context: ctx}
+	d := model.NginxDirective{Name: name, Args: redactNginxArgs(name, clean), Context: ctx, At: at}
 	for _, b := range blocks {
 		d.Blocks = append(d.Blocks, b.number)
 	}
@@ -560,7 +560,15 @@ func (p *nginxParser) parseText(ctx context.Context, file, text string, blocks [
 	blocks = append([]nginxBlock{}, blocks...)
 	opaque := 0 // nesting depth inside an opaque block, 0 when outside
 	var words []string
+	line, counted, at := 1, 0, "" // the line of the first word of a directive
 	for {
+		if len(words) == 0 {
+			lex.skip()
+			line += strings.Count(text[counted:lex.pos], "\n")
+			if counted = lex.pos; strings.HasPrefix(file, "/") {
+				at = fmt.Sprintf("%s line %d", printable(file, 200), line)
+			}
+		}
 		tok, kind, err := lex.next()
 		if err != nil {
 			return fmt.Errorf("%s: %w", file, err)
@@ -585,7 +593,7 @@ func (p *nginxParser) parseText(ctx context.Context, file, text string, blocks [
 			if opaque > 0 {
 				continue
 			}
-			if err := p.emit(name, args, blocks, 0); err != nil {
+			if err := p.emit(name, args, blocks, 0, at); err != nil {
 				return fmt.Errorf("%s: %w", file, err)
 			}
 			if name == "include" {
@@ -607,7 +615,7 @@ func (p *nginxParser) parseText(ctx context.Context, file, text string, blocks [
 				continue
 			}
 			p.numbers++
-			if err := p.emit(name, args, blocks, p.numbers); err != nil {
+			if err := p.emit(name, args, blocks, p.numbers, at); err != nil {
 				return fmt.Errorf("%s: %w", file, err)
 			}
 			switch {
@@ -688,7 +696,24 @@ type nginxLexer struct {
 	pos int
 }
 
+// skip goes over white space and comments, to the next word.
+func (l *nginxLexer) skip() {
+	for l.pos < len(l.src) {
+		switch ch := l.src[l.pos]; {
+		case ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n':
+			l.pos++
+		case ch == '#':
+			for l.pos < len(l.src) && l.src[l.pos] != '\n' {
+				l.pos++
+			}
+		default:
+			return
+		}
+	}
+}
+
 func (l *nginxLexer) next() (string, int, error) {
+	l.skip()
 	for l.pos < len(l.src) {
 		ch := l.src[l.pos]
 		switch {

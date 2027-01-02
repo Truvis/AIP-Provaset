@@ -209,7 +209,8 @@ def test_the_file(tmp_path: Path) -> None:
     head, *lines = map(json.loads, gzip.open(tmp_path / "rows" / "windows-programs-all.jsonl.gz"))
     names = [line["package"] for line in lines]
     assert head["distro"] == "windows-programs" and head["ecosystem"] == "program" and "name" not in head and names == sorted(names) and "google-chrome" in names
-    assert summary["programs"]["google-chrome"]["flaws"] == 1
+    typed = next(len(program.flaws) for program in reader.programs if program.id == "google-chrome")
+    assert summary["programs"]["google-chrome"]["flaws"] == 1 + typed
     for line in lines:
         for item in line.get("ranges", []):
             assert "fixed" not in item or schemes.compare(line.get("scheme", "dotted"), item["introduced"], item["fixed"]) == -1

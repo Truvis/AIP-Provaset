@@ -104,8 +104,11 @@ func (s *Server) machineEditForm(w http.ResponseWriter, r *Request, status int, 
 		if m.CredentialID == "" {
 			options = append([]Option{{Value: "", Text: "None yet"}}, options...)
 		}
-		page.Pairs = append(page.Pairs, machinePair{Fields: []Field{form.Field(Field{ID: "mkey", Label: "Login", Type: "select", Options: options}),
-			form.Field(Field{ID: "muser", Label: "User on the machine", Plain: true, MaxLength: 32, Autocomplete: "off"}), form.Field(Field{ID: "mport", Label: "Port", InputMode: "numeric", MaxLength: 5})}})
+		login := []Field{form.Field(Field{ID: "mkey", Label: "Login", Type: "select", Options: options})}
+		if !m.Windows() { // its script makes one user, and no other
+			login = append(login, form.Field(Field{ID: "muser", Label: "User on the machine", Plain: true, MaxLength: 32, Autocomplete: "off"}))
+		}
+		page.Pairs = append(page.Pairs, machinePair{Fields: append(login, form.Field(Field{ID: "mport", Label: "Port", InputMode: "numeric", MaxLength: 5}))})
 	}
 	if form.Values.Get("enabled") == "" { // a form that does not name it
 		form.Values.Set("enabled", "no")
@@ -633,7 +636,12 @@ func (s *Server) machineRemoveForm(w http.ResponseWriter, r *Request, status int
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return err
 		}
-		if setup, err := core.NewAccountSetup(m, c); err == nil && len(setup.Systems) > 0 {
+		if m.Windows() {
+			if setup, err := core.WindowsSetupFor(c, ""); err == nil {
+				c := newCommand(setup.Undo.Text)
+				page.Command = &c
+			}
+		} else if setup, err := core.NewAccountSetup(m, c); err == nil && len(setup.Systems) > 0 {
 			var lines []string
 			for _, x := range setup.Systems[0].Remove {
 				lines = append(lines, x.Text)

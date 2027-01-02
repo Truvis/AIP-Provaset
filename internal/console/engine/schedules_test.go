@@ -504,3 +504,85 @@ func TestADoubtfulClock(t *testing.T) {
 		t.Errorf("off for a week: %t, %+v", may(), doubt())
 	}
 }
+
+// TestNothingStartsBeforeTheContent: after an update the stored content can be one that the
+// new version does not read, and a schedule can be overdue. Its scan waits for the first
+// pull, and when that brings nothing somebody is told, once.
+func TestNothingStartsBeforeTheContent(t *testing.T) {
+	b := newBench(t)
+	s := NewSchedules(ScheduleOptions{Store: b.store, Engine: b.engine, Content: b.content, Notifier: b.notices, Log: testLog(t), Now: b.time})
+	b.goTo(at(t, "2026-12-20T12:00:00Z"))
+	m := b.machine("web-01")
+	open, err := s.Create(bg, operator, nightly(m.ID))
+	no(t, err)
+	windowed := nightly(m.ID)
+	windowed.Name, windowed.LatestStart = "Windowed", &core.TimeOfDay{Hour: 5}
+	narrow, err := s.Create(bg, operator, windowed)
+	no(t, err)
+	runs := func() [2]int { return [2]int{len(b.queued(open.ID)), len(b.queued(narrow.ID))} }
+
+	// The console starts, and nothing is known about its content yet.
+	b.goTo(at(t, "2026-12-21T03:00:00Z"))
+	no(t, s.look(bg))
+	if n, told := runs(), b.notices.take(); n != [2]int{} || len(told) != 0 {
+		t.Errorf("before the first pull: %v scans, told %q", n, told)
+	}
+	// The source does not answer. Both schedules wait, and each says so once.
+	b.content.finish(bg, core.System("content"), pullRecord{At: b.time(), Error: "The content source did not deliver: no route"}, nil, nil)
+	b.content.asked.Store(true)
+	for range 3 {
+		no(t, s.look(bg))
+	}
+	told := b.notices.take()
+	if n := runs(); n != [2]int{} || len(told) != 2 || !strings.Contains(strings.Join(told, "\n"), "Nightly: the scan waits for detection content") || !strings.Contains(told[0], "no route") {
+		t.Errorf("without content: %v scans, told %q", n, told)
+	}
+	// Another start of the console tells nobody again.
+	again := NewSchedules(ScheduleOptions{Store: b.store, Engine: b.engine, Content: b.content, Notifier: b.notices, Log: testLog(t), Now: b.time})
+	no(t, again.look(bg))
+	if told := b.notices.take(); len(told) != 0 {
+		t.Errorf("told once more after a start: %q", told)
+	}
+	// The content comes at noon: the one without a window starts, the other one waits for its next night.
+	b.goTo(at(t, "2026-12-21T11:00:00Z"))
+	b.content.use(b.set, b.time(), nil)
+	no(t, s.look(bg))
+	if n := runs(); n != [2]int{1, 0} {
+		t.Errorf("with content: %v scans, want one of the first schedule", n)
+	}
+	x, err := s.Get(bg, operator, narrow.ID)
+	no(t, err)
+	if !strings.HasPrefix(x.SkipReason, "There was no detection content at the time") {
+		t.Errorf("the reason of the run that was left out: %q", x.SkipReason)
+	}
+	// Content that is too old for the configuration is none.
+	b.finish()
+	b.goTo(b.time().Add(40 * 24 * time.Hour))
+	b.content.asked.Store(false)
+	no(t, s.look(bg))
+	if n := len(b.queued(open.ID)); n != 1 {
+		t.Errorf("with content that is too old: %d scans, want none more", n-1)
+	}
+}
+
+// TestAScanOfAPersonWaitsForTheFirstPull: somebody presses "Scan now" while the console gets its
+// content after an update. The scan waits for it and does not fail.
+func TestAScanOfAPersonWaitsForTheFirstPull(t *testing.T) {
+	b := newBench(t)
+	set := b.set
+	b.set = nil
+	stop := b.start()
+	defer stop()
+	b.content.asked.Store(false)
+	m := b.machine("web-01")
+	scan := b.queue(m)
+	b.engine.Wake()
+	time.Sleep(100 * time.Millisecond)
+	if x := ask(b, func(r core.Reader) (core.Scan, error) { return r.Scan(bg, scan.ID) }); x.State != core.ScanQueued {
+		t.Fatalf("the scan is %s before the content: %s", x.State, x.Error)
+	}
+	b.content.use(set, b.time(), nil)
+	b.content.asked.Store(true)
+	b.engine.Wake()
+	b.done(scan.ID)
+}

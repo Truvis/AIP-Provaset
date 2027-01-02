@@ -1,0 +1,8 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           sleep infinity
+      9       1 root     nginx           nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+     10       9 www-data nginx           nginx: worker process
+     11       9 www-data nginx           nginx: worker process
+     12       9 www-data nginx           nginx: worker process
+     13       9 www-data nginx           nginx: worker process
+    250       0 root     ps              ps -e -o pid,ppid,user,comm,args

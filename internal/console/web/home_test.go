@@ -4,6 +4,7 @@ import (
 	"context"
 	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -100,7 +101,7 @@ func TestFirstDays(t *testing.T) {
 	if l.Numbers.ToFix != 0 || !l.WaitsOnly || l.Numbers.Waiting != 9 {
 		t.Fatalf("%+v", l.Numbers)
 	}
-	a = v.get("/").has(t, 200, "0to fix", "9 packages wait for an update from Debian", "194 CVEs wait for an update", "149 not checked", "All 9", "log-01", "4, not scanned", "Runs now", "sshd")
+	a = v.get("/").has(t, 200, "0to fix", "9 packages wait for an update from Debian", "2 CVEs apply here", "of 194 that wait, 151 not checked", "All 9", "log-01", "4, not scanned", "Runs now", "sshd")
 	a.hasNot(t, "Nothing to fix", "0 CVEs apply", "Trend")
 	if !strings.Contains(a.Body, `class="five wait"`) {
 		t.Error("what waits looks like something to fix")
@@ -169,6 +170,53 @@ func TestWayOutOfATrouble(t *testing.T) {
 		to, do := wayOut(m)
 		if do != want || !s.mayOpen(admin, to) || troubleWords(trouble) == "" {
 			t.Errorf("%s: %q leads to %s, want %q", trouble, do, to, want)
+		}
+	}
+}
+
+// Nobody reads "0 CVEs apply here" when nobody has looked.
+func TestWhatWaitsAndApplies(t *testing.T) {
+	for _, c := range []struct {
+		n          core.AnswerCounts
+		head, text string
+	}{
+		{core.AnswerCounts{NotChecked: 149, OnlyIf: 45}, "194 CVEs wait for an update", "149 not checked"},
+		{core.AnswerCounts{NotChecked: 3}, "3 CVEs wait for an update", "Not checked whether they apply here"},
+		{core.AnswerCounts{Yes: 2, NotChecked: 151, NotInUse: 41}, "2 CVEs apply here", "of 194 that wait, 151 not checked"},
+		{core.AnswerCounts{NotInUse: 4}, "0 CVEs apply here", "of 4 that wait"},
+	} {
+		p := &homePage{Calm: true, Scan: &homeScan{}, Home: core.Home{Waiting: c.n}}
+		p.lead(demo.Now)
+		if p.Lead.Head != c.head || p.Lead.Text != c.text {
+			t.Errorf("%+v: %q, %q", c.n, p.Lead.Head, p.Lead.Text)
+		}
+	}
+}
+
+// After the first steps nobody may believe that everything that applies is closed. The kernel has
+// an update for most of its flaws and none for others: what stays open stands behind what ends,
+// and so does what nobody has checked. The dashboard and the page have the same numbers.
+func TestNoStepClosesMoreThanItDoes(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.One}, "j.hale")
+	l := v.list(core.VulnFilter{})
+	i := slices.IndexFunc(l.Items, func(x core.Vulnerability) bool { return x.Key == kernelKey })
+	if i < 0 || l.Items[i].Applied() != 25 || l.Items[i].Left.Yes != 2 || l.Items[i].Closes() != 23 || l.Items[i].Left.Total() != 97 {
+		t.Fatalf("the sample is another one: %+v", l.Items[i])
+	}
+	v.get("/").has(t, 200, "One step closes 23 CVEs that apply here, 2 more wait for an update, 569 not checked")
+	v.get(vulnHref(kernelKey)).has(t, 200, "Closes 1,081 CVEs, 23 of the 25 that apply. 569 not checked", "97 CVEs wait for the next update from Debian")
+	for _, x := range []struct {
+		steps, closed, left, unknown int
+		want                         string
+	}{
+		{3, 72, 35, 440, "Three steps close 72 CVEs that apply here, 35 more wait for an update, 440 not checked"},
+		{3, 72, 0, 0, "Three steps close 72 CVEs that apply here"},
+		{1, 1, 1, 0, "One step closes 1 CVE that applies here, 1 more waits for an update"},
+		{2, 0, 2, 7, "2 CVEs that apply here wait for an update, 7 not checked"},
+		{2, 0, 0, 7, ""}, // nobody reads "0 apply" when nobody has looked
+	} {
+		if got := leadWords(x.steps, x.closed, x.left, x.unknown); got != x.want {
+			t.Errorf("%+v: %q", x, got)
 		}
 	}
 }

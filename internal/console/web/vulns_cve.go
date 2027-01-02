@@ -48,6 +48,7 @@ type cveRow struct {
 	Answer                   core.Answer // "" for a machine that does not have it
 	Why                      string
 	Code                     string // what was read, before Why
+	Tried                    string // what a real test said, when, and who has read the test
 }
 
 // cveShown is how many machines of a group the page shows at first.
@@ -195,8 +196,8 @@ func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cve
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return row, err
 		}
-		conditions, alone := core.ConditionsOf(d.Finding, d.Result, d.Detection, "")
-		if a := core.Judge(conditions, alone); err == nil && a.Answer == m.Applies && a.Why != "" {
+		conditions := core.ConditionsOf(d.Finding, d.Result, d.Detection, "", d.Conditions)
+		if a := core.Explain(d.Finding, conditions); err == nil && a.Answer == m.Applies && a.Why != "" {
 			row.Why = core.Visible(a.Why, 200)
 			if slices.ContainsFunc(conditions, func(c core.AppliesCondition) bool { return c.Code && c.Read == a.Why }) {
 				if row.Code, row.Why = row.Why, ""; m.Applies == core.AnswerProtected {
@@ -205,6 +206,12 @@ func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cve
 			}
 		} else if m.Installed != "" {
 			row.Code, row.Why = m.Installed, "has the flaw"
+		}
+		if len(d.Tried) > 0 && d.Tried[0].Result != model.TryNotChecked {
+			t := triedRows(r.Now, d.Tried[:1], d.Finding.DetectionID)[0]
+			if row.Tried = t.About; strings.TrimSuffix(t.Answer, ".") != strings.TrimSuffix(row.Why, ".") {
+				row.Tried = t.Answer + " " + t.About
+			}
 		}
 	} else if m.Mark == model.MarkHasNot && m.Installed != "" && m.Fixed != "" {
 		row.Code, row.Why = m.Installed, "has the fix"

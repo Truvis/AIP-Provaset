@@ -5,19 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 
+	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/scan"
 	"provaset/schema"
 )
 
-const lintUsage = `usage: provaset lint <detection.json>...
+const lintUsage = `usage: provaset lint [--only-add] <detection.json>...
 
 Checks each file the way the scanner does before it loads a detection:
 schema, type-check and cost of the expressions, the lint rules, the safety
 rules for probes and the embedded tests. Exits 1 when a file has an error and
 2 when a file cannot be read. Warnings do not change the exit code.
+
+  --only-add  also check what a detection must not say that a program has made and
+              that no person has read (docs/SPEC.md section 7.7)
 `
 
 const testUsage = `usage: provaset test <detection.json>...
@@ -40,7 +45,8 @@ JSON, whatever the verdict. Exits 1 when the verdict is exposed.
 const maxFactsBytes = 64 << 20
 
 func (a *app) lint(_ context.Context, args []string) (int, error) {
-	files, err := detectionArgs("lint", args)
+	onlyAdd := slices.Contains(args, "--only-add")
+	files, err := detectionArgs("lint", slices.DeleteFunc(slices.Clone(args), func(s string) bool { return s == "--only-add" }))
 	if err != nil {
 		return 0, err
 	}
@@ -54,6 +60,9 @@ func (a *app) lint(_ context.Context, args []string) (int, error) {
 			continue
 		}
 		det, issues := scan.Validate(raw)
+		if det != nil && onlyAdd {
+			issues = append(issues, content.AddedRules(det)...)
+		}
 		if det != nil && filepath.Base(file) != det.FileName() {
 			issues = append(issues, model.Issue{Severity: model.SeverityWarning, Code: model.IssueSchema, Path: "/id",
 				Message: fmt.Sprintf("the file name must be %s to be released", det.FileName())})

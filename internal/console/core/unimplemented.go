@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/policy"
 )
 
 // UnimplementedActivity answers every method of Activity with an error of code
@@ -1570,6 +1571,16 @@ func (UnimplementedScans) StopAll(context.Context, Principal, string) (_ Stop, e
 
 func (UnimplementedScans) GoOn(context.Context, Principal) (_ Stop, err error) {
 	err = NotImplemented("Scans.GoOn")
+	return
+}
+
+func (UnimplementedScans) TestRules(context.Context, Principal) (_ TestRules, err error) {
+	err = NotImplemented("Scans.TestRules")
+	return
+}
+
+func (UnimplementedScans) SetTestRules(context.Context, Principal, []policy.Rule) (_ TestRules, err error) {
+	err = NotImplemented("Scans.SetTestRules")
 	return
 }
 

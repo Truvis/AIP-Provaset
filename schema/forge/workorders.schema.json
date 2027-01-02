@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/workorders.schema.json",
+  "title": "provaset forge: work orders",
+  "description": "Facts, formats and rules that the scanner lacks, with the flaws each would open (F13). The list decides what the scanner learns next.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "made_at",
+    "orders"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "orders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "wanted",
+          "unknown_when",
+          "truth",
+          "asked_by",
+          "opens",
+          "still_blocked_by",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/work_order_id"
+          },
+          "kind": {
+            "enum": [
+              "fact",
+              "format",
+              "instances",
+              "product",
+              "rows",
+              "engine_rule",
+              "shape",
+              "feed",
+              "lab"
+            ]
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/line"
+          },
+          "wanted": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What it has to tell, from where, and by whose rules a file is read."
+          },
+          "unknown_when": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/line"
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "When it must say unknown. A fact without this list is not finished."
+          },
+          "truth": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The program's own command that the reader is compared with."
+          },
+          "asked_by": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "cve",
+                "claims",
+                "slot",
+                "gives"
+              ],
+              "properties": {
+                "cve": {
+                  "$ref": "common.schema.json#/$defs/cve"
+                },
+                "claims": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common.schema.json#/$defs/claim_id"
+                  },
+                  "maxItems": 16
+                },
+                "slot": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,32}$"
+                    }
+                  ]
+                },
+                "gives": {
+                  "enum": [
+                    "a_check",
+                    "not_exposed",
+                    "fewer_unknown"
+                  ]
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 10000
+          },
+          "opens": {
+            "description": "Counted from asked_by, never estimated.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "checks",
+              "not_exposed",
+              "known_exploited"
+            ],
+            "properties": {
+              "checks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "not_exposed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "known_exploited": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "still_blocked_by": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/line"
+            },
+            "maxItems": 16,
+            "description": "What stays in the way when this is built."
+          },
+          "status": {
+            "enum": [
+              "open",
+              "taken",
+              "built",
+              "refused"
+            ]
+          }
+        }
+      },
+      "maxItems": 10000
+    }
+  }
+}

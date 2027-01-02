@@ -39,6 +39,8 @@ RUN --mount=type=secret,id=build_ca \
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY schema/ ./schema/
+# The set-up script for Windows machines, which the console offers for download.
+COPY scripts/windows/embed.go scripts/windows/Prepare-ProvasetTarget.ps1 ./scripts/windows/
 
 RUN go build -trimpath -ldflags="-s -w" -o /out/provaset ./cmd/provaset \
     && /out/provaset version

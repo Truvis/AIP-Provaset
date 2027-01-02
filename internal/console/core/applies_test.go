@@ -1,147 +1,92 @@
 package core
 
 import (
+	"slices"
 	"testing"
 
 	"provaset/internal/model"
 )
 
-// The table of DECISIONS 1 of design A. Each state can only make the answer less than "Yes"
-// when something was read, and what was not read says so.
+// The table of DECISIONS 1 of design A, in the form of a page. Each state can only make the
+// answer less than "Yes" when something was read, and what was not read says so.
 func TestJudge(t *testing.T) {
 	version := AppliesCondition{State: ConditionThere, Needs: "The fix is missing", Read: "1:9.2p1-2"}
 	there := AppliesCondition{State: ConditionThere, Needs: "sshd waits for logins", Read: "Port 22"}
 	setting := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerProtected, Read: "LoginGraceTime 0"}
 	unused := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerNotInUse, Read: "Not running"}
-	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Read: "LoginGraceTime 0"}
+	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Needs: "LoginGraceTime is not 0 for every ssh server", Read: "LoginGraceTime 0"}
 	unread := AppliesCondition{State: ConditionNotRead, Needs: "Logins with GSSAPI are on", Read: "sshd_config could not be opened"}
 	person := AppliesCondition{State: ConditionPerson, Needs: "Somebody unpacks a strange archive"}
+	step := AppliesCondition{State: ConditionThere, Needs: "Accounts may make a network of their own", Read: "unprivileged_userns_clone 1", ShutBy: "kernel.unprivileged_userns_clone=0"}
 	for _, tc := range []struct {
 		name string
 		in   []AppliesCondition
-		all  bool
 		want Answer
 		why  string
 	}{
-		{"every condition is there", []AppliesCondition{version, there}, false, AnswerYes, "Port 22"},
-		{"only the version is known", []AppliesCondition{version}, false, AnswerNotChecked, ""},
-		{"nothing is known", nil, false, AnswerNotChecked, ""},
-		{"a person has looked, and it takes nothing else", []AppliesCondition{version}, true, AnswerYes, ""},
-		{"a proven setting stands in the way", []AppliesCondition{version, there, setting}, false, AnswerProtected, "LoginGraceTime 0"},
-		{"proven that nothing uses it", []AppliesCondition{version, unused}, false, AnswerNotInUse, "Not running"},
-		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, false, AnswerOnlyIf, "somebody changes LoginGraceTime 0"},
-		{"the part with the flaw is not in use now", []AppliesCondition{version, {State: ConditionNotThere, Needs: "A browser for printers is set to start", Read: "cups-browsed does not run"}}, false, AnswerOnlyIf, "a browser for printers is set to start"},
-		{"a condition was not read", []AppliesCondition{version, there, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
-		{"somebody has to do something", []AppliesCondition{version, there, person}, false, AnswerOnlyIf, "somebody unpacks a strange archive"},
-		{"what is proven decides before what was not read", []AppliesCondition{version, unread, setting}, false, AnswerProtected, "LoginGraceTime 0"},
-		{"not read comes before a person", []AppliesCondition{version, person, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
-		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Read: "x"}}, false, AnswerOnlyIf, "x"},
+		{"every condition is there", []AppliesCondition{version, there}, AnswerYes, "Port 22"},
+		{"what somebody can change is the reason", []AppliesCondition{version, step, there}, AnswerYes, "unprivileged_userns_clone 1"},
+		{"nothing is known", nil, AnswerNotChecked, ""},
+		{"a proven setting stands in the way", []AppliesCondition{version, there, setting}, AnswerProtected, "LoginGraceTime 0"},
+		{"proven that nothing uses it", []AppliesCondition{version, unused}, AnswerNotInUse, "Not running"},
+		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, AnswerOnlyIf, "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)"},
+		{"a condition was not read", []AppliesCondition{version, there, unread}, AnswerNotChecked, "sshd_config could not be opened"},
+		{"somebody has to do something", []AppliesCondition{version, there, person}, AnswerOnlyIf, "Somebody unpacks a strange archive"},
+		{"what is proven decides before what was not read", []AppliesCondition{version, unread, setting}, AnswerProtected, "LoginGraceTime 0"},
+		{"not read comes before a person", []AppliesCondition{version, person, unread}, AnswerNotChecked, "sshd_config could not be opened"},
+		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Needs: "A program uses it", Read: "x"}}, AnswerOnlyIf, "a program uses it (read: x)"},
 	} {
-		if got := Judge(tc.in, tc.all); got.Answer != tc.want || got.Why != tc.why {
+		if got := AnswerOfLines(tc.in); got.Answer != tc.want || got.Why != tc.why {
 			t.Errorf("%s: %s %q, want %s %q", tc.name, got.Answer, got.Why, tc.want, tc.why)
 		}
 	}
 }
 
-// What the store counts by. A wrong "Protected" or "Not in use" is the worst error, so they
-// take a detection of the first tier that a person has read.
-func TestAnswerOf(t *testing.T) {
-	for _, v := range append(model.Verdicts(), ExposedByVersion, model.Verdict("something new")) {
-		for _, tier := range []model.Tier{model.TierT1, model.TierT2, model.TierT3, ""} {
-			for _, reviewed := range []bool{true, false} {
-				for _, basis := range []model.Basis{model.BasisMitigationApplied, model.BasisPreconditionFalse, ""} {
-					if got := AnswerOf(v, ProvenBy(tier, reviewed), basis, false, ""); got == AnswerYes {
-						t.Errorf("%s: something was not read, and the answer is Yes", v)
-					}
-					got := AnswerOf(v, ProvenBy(tier, reviewed), basis, true, "")
-					want := AnswerNotChecked
-					switch {
-					case v == model.VerdictExposed:
-						want = AnswerYes
-					case v == model.VerdictAffectedNotExposed && (tier != model.TierT1 || !reviewed):
-						want = AnswerOnlyIf
-					case v == model.VerdictAffectedNotExposed && basis == model.BasisMitigationApplied:
-						want = AnswerProtected
-					case v == model.VerdictAffectedNotExposed:
-						want = AnswerNotInUse
-					}
-					if got != want {
-						t.Errorf("%s %s %v %s: %s, want %s", v, tier, reviewed, basis, got, want)
-					}
-				}
-			}
+// A page says the answer of the scan and no other one, with the conditions that the scan read.
+// No line looks as if it shut the flaw out when the scan does not say so.
+func TestConditionsOfAPage(t *testing.T) {
+	f := Finding{Verdict: model.VerdictExposed, Origin: OriginFeed, InstalledVersion: "6.12.90-1", Package: "linux-image", Fix: Fix{Kind: FixUpdate, Package: "linux"}}
+	account := model.ConditionRead{ID: "account-here", Shape: "accounts", Asks: "Somebody here is not root", Read: "3 accounts", State: ConditionThere}
+	bpf := model.ConditionRead{ID: "bpf", Shape: "kernel-setting", Asks: "Accounts may load BPF programs", Read: "`kernel.unprivileged_bpf_disabled 2`", State: ConditionNotThere, Proven: true, Keep: "Keep `kernel.unprivileged_bpf_disabled 2`."}
+	perf := model.ConditionRead{ID: "perf", Shape: "kernel-setting", Asks: "Accounts may watch other programs", Read: "`kernel.perf_event_paranoid 3`", State: ConditionNotThere, Proven: true}
+	person := model.ConditionRead{ID: "file", Shape: model.ShapePerson, Asks: "Somebody opens a strange file", Read: "The machine cannot show it", State: ConditionPerson}
+	rest := model.ConditionRead{ID: "not-read-yet", Shape: model.ShapeNotSorted, Asks: "What else this flaw takes", Read: "Nobody has read this flaw yet", State: ConditionNotRead}
+	all := []model.ConditionRead{account, bpf, perf, person, rest}
+	for _, c := range []struct {
+		what  string
+		said  *model.Applies
+		lines []AppliesCondition
+		why   string
+	}{
+		{"no scan has asked", nil, []AppliesCondition{{State: ConditionNotRead, Needs: "What else it takes", Read: "No scan has asked yet"}}, "No scan has asked yet"},
+		{"protected", &model.Applies{Answer: AnswerProtected, Why: "unprivileged_bpf_disabled 2", Takes: [][]string{{"account-here"}, {"bpf"}}}, []AppliesCondition{
+			{State: ConditionThere, Needs: "Somebody here is not root", Read: "3 accounts"},
+			{State: ConditionNotThere, Needs: "Accounts may load BPF programs", Read: "kernel.unprivileged_bpf_disabled 2", Code: true, Proven: true, Word: AnswerProtected, Keep: "kernel.unprivileged_bpf_disabled 2"}}, "unprivileged_bpf_disabled 2"},
+		{"one reader alone", &model.Applies{Answer: AnswerOnlyIf, Why: "accounts may load BPF programs", Takes: [][]string{{"bpf"}}}, []AppliesCondition{
+			{State: ConditionNotThere, Needs: "Accounts may load BPF programs", Read: "kernel.unprivileged_bpf_disabled 2", Code: true, Keep: "kernel.unprivileged_bpf_disabled 2"}}, "accounts may load BPF programs"},
+		{"one of two is enough", &model.Applies{Answer: AnswerProtected, Why: "both are shut", Takes: [][]string{{"bpf", "perf"}}}, []AppliesCondition{
+			{State: ConditionNotThere, Needs: "Accounts may load BPF programs, or accounts may watch other programs", Read: "kernel.unprivileged_bpf_disabled 2", Code: true, Proven: true, Word: AnswerProtected, Keep: "kernel.unprivileged_bpf_disabled 2"}}, "both are shut"},
+		{"a person", &model.Applies{Answer: AnswerOnlyIf, Why: "somebody opens a strange file", Takes: [][]string{{"file"}}}, []AppliesCondition{{State: ConditionPerson, Needs: "Somebody opens a strange file"}}, "somebody opens a strange file"},
+		{"nobody has read it", &model.Applies{Answer: AnswerNotChecked, Why: "Nobody has read this flaw yet", Takes: [][]string{{"not-read-yet"}}}, []AppliesCondition{{State: ConditionNotRead, Needs: "What else this flaw takes", Read: "Nobody has read this flaw yet"}}, "Nobody has read this flaw yet"},
+		{"what a machine does not have any more", &model.Applies{Answer: AnswerYes, Why: "x", Takes: [][]string{{"gone"}}}, nil, "x"},
+	} {
+		f.Applies = c.said
+		list := ConditionsOf(f, nil, nil, "", Taken(all, c.said))
+		if len(list) != len(c.lines)+1 || list[0].Read != "6.12.90-1" || !slices.Equal(list[1:], c.lines) {
+			t.Errorf("%s:\n%+v\nwant\n%+v", c.what, list[1:], c.lines)
+		}
+		a := Explain(f, list)
+		if a.Answer != f.Answer() || a.Why != c.why {
+			t.Errorf("%s: %s %q, want %s %q", c.what, a.Answer, a.Why, f.Answer(), c.why)
+		}
+		if own := AnswerOfLines(list).Answer; own != a.Answer && len(c.lines) > 0 {
+			t.Errorf("%s: the lines say %s, the answer is %s", c.what, own, a.Answer)
 		}
 	}
-	for i, a := range Answers() {
-		if a.Place() != i+1 || AnswerAt(i+1) != a || a.Word() == "" || a.Counts() != (i < 3) {
-			t.Errorf("%s: %d %s %v", a, a.Place(), a.Word(), a.Counts())
-		}
-	}
-	if AnswerAt(0) != AnswerNotChecked || AnswerAt(6) != AnswerNotChecked || Answer("no").Place() != 2 {
-		t.Error("what nobody knows is not called \"Not checked\"")
-	}
-}
-
-// What a scan saw in use is one more condition, and nothing else. What is not in this build of
-// a kernel is the only thing that it rules out, and that something runs is no "Yes".
-func TestUseIsACondition(t *testing.T) {
-	use := func(s model.UseState, h model.UseHow) *model.Use { return &model.Use{State: s, How: h, Part: "x"} }
-	uses := []*model.Use{nil, use(model.UseNow, model.HowRuns), use(model.UseNow, model.HowLoaded), use(model.UseNotKnown, model.HowNamed), use(model.UseCanStart, model.HowAnyAccount), use(model.UseCanStart, model.HowLoadable),
-		use(model.UseOnDisk, model.HowNotRunning), use(model.UseBlocked, model.HowBlocked), use(model.UseNotInstalled, model.HowNoPackage), use(model.UseNotBuilt, model.HowNoSetting)}
-	byVersion := map[model.UseState]Answer{"": AnswerNotChecked, model.UseNow: AnswerNotChecked, model.UseNotKnown: AnswerNotChecked, model.UseCanStart: AnswerOnlyIf,
-		model.UseOnDisk: AnswerOnlyIf, model.UseBlocked: AnswerNotChecked, model.UseNotInstalled: AnswerNotInUse, model.UseNotBuilt: AnswerNotInUse}
-	for _, v := range append(model.Verdicts(), model.VerdictPotential) {
-		if !v.Listed() {
-			continue
-		}
-		for _, origin := range []Origin{OriginFeed, OriginDetection} {
-			for _, u := range uses {
-				state := model.UseState("")
-				if u != nil {
-					state = u.State
-				}
-				f := Finding{Verdict: v, Origin: origin, InUse: u, Package: "x", Fix: Fix{Kind: FixUpdate, Package: "x"}}
-				if v == model.VerdictAffectedNotExposed {
-					f.Basis = model.BasisPreconditionFalse
-				}
-				got, conditions := f.Answer(), Applies{}
-				if origin == OriginFeed && v != model.VerdictAffectedNotExposed {
-					list, all := ConditionsOf(f, nil, nil, "")
-					if conditions = Judge(list, all); conditions.Answer != got {
-						t.Errorf("%s with %s: the conditions say %s, the list says %s", f.Shown(), state, conditions.Answer, got)
-					}
-				}
-				switch shown := f.Shown(); {
-				case !useAsked(shown):
-					if got != AnswerNotChecked {
-						t.Errorf("%s with %s is %s, and nobody knows whether the version has the flaw", shown, state, got)
-					}
-				case shown == ExposedByVersion || shown == model.VerdictAffectedExposureUnknown:
-					if got != byVersion[state] {
-						t.Errorf("%s with %q is %s, want %s", shown, state, got, byVersion[state])
-					}
-				}
-				if got == AnswerYes && origin == OriginFeed {
-					t.Errorf("%s with %s: a version alone says Yes", f.Shown(), state)
-				}
-			}
-		}
-	}
-	// A detection that has found its own condition there has the answer, whatever runs.
-	for _, x := range []struct {
-		basis model.Basis
-		use   model.UseState
-		want  Answer
-	}{{model.BasisConditionMet, model.UseOnDisk, AnswerYes}, {model.BasisConditionMet, model.UseCanStart, AnswerYes}, {model.BasisConditionMet, model.UseNotBuilt, AnswerNotInUse},
-		{model.BasisUnconditional, model.UseOnDisk, AnswerOnlyIf}, {model.BasisUnconditional, model.UseNow, AnswerYes}, {model.BasisUnconditional, model.UseNotKnown, AnswerYes}, {model.BasisPlatformEOL, "", AnswerYes}} {
-		if got := AnswerOf(model.VerdictExposed, false, x.basis, true, x.use); got != x.want {
-			t.Errorf("exposed, %s, %s: %s, want %s", x.basis, x.use, got, x.want)
-		}
-	}
-	// The reason is what would have to change, and what the scan has seen stands beside it.
-	list, all := ConditionsOf(Finding{Verdict: model.VerdictExposed, Origin: OriginFeed, InUse: use(model.UseOnDisk, model.HowNotRunning)}, nil, nil, "")
-	if a := Judge(list, all); a.Why != "somebody starts it" || len(a.Conditions) != 2 || a.Conditions[1].Read != "Not running when we looked: x" {
-		t.Errorf("%+v", a)
+	// Nobody knows whether the version has the flaw: nothing else is a question.
+	f.Verdict, f.Applies = model.VerdictVersionUnknown, &model.Applies{Answer: AnswerNotChecked, Takes: [][]string{{"bpf"}}}
+	if list := ConditionsOf(f, nil, nil, "", Taken(all, f.Applies)); len(list) != 1 || list[0].State != ConditionNotRead {
+		t.Errorf("an unknown version: %+v", list)
 	}
 }
 
@@ -250,8 +195,8 @@ func TestASettingThatIsNotInItsFile(t *testing.T) {
 		{"one of two was not read", []string{"kv." + file, "kv./etc/ssh/other.x"}, r.Evidence, "/etc/ssh/other could not be opened", true},
 	} {
 		r.MissingFacts, r.Evidence = x.missing, x.read
-		list, all := ConditionsOf(f, r, det, "provaset")
-		a := Judge(list, all)
+		list := ConditionsOf(f, r, det, "provaset", nil)
+		a := AnswerOfLines(list)
 		if a.Answer != AnswerNotChecked || a.Why != x.want || (list[1].Command != "") != x.command {
 			t.Errorf("%s: %s, %q, command %q", x.name, a.Answer, a.Why, list[1].Command)
 		}
@@ -263,8 +208,12 @@ func TestASettingThatIsNotInItsFile(t *testing.T) {
 func TestWhatIsLeftIsTheReason(t *testing.T) {
 	for kind, want := range map[FixKind]string{FixRestart: "The update is installed, the old version still runs", FixStop: "The package is gone, and its program still runs", FixBuild: "The version could not be compared"} {
 		f := Finding{Verdict: model.VerdictVersionUnknown, Origin: OriginDetection, Fix: Fix{Kind: kind, Package: "openssh"}}
-		list, all := ConditionsOf(f, &model.Finding{Verdict: f.Verdict, Notes: []string{"openssh-client 3 and sshd are not the same"}}, nil, "")
-		if a := Judge(list, all); a.Answer != AnswerNotChecked || a.Why != want || list[0].Read == "" {
+		list := ConditionsOf(f, &model.Finding{Verdict: f.Verdict, Notes: []string{"openssh-client 3 and sshd are not the same"}}, nil, "", nil)
+		f.Applies = &model.Applies{Answer: AnswerNotChecked, Why: "The version could not be compared"} // as the scan says it
+		if got := Explain(f, nil).Why; got != want {
+			t.Errorf("%s: a page without the lines says %q, want %q", kind, got, want)
+		}
+		if a := Explain(f, list); a.Answer != AnswerNotChecked || a.Why != want || list[0].Read == "" {
 			t.Errorf("%s: %s, %q, read %q", kind, a.Answer, a.Why, list[0].Read)
 		}
 	}

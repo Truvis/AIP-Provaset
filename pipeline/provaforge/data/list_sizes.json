@@ -2,6 +2,10 @@
   "note": "Rows and packages of each list on one day. pipeline/provaforge/bundles/sizes.py says how to make it again.",
   "counted_on": "2026-12-26",
   "lists": {
+    "meta": {
+      "entries": 84209,
+      "packages": 0
+    },
     "rows/almalinux-10.jsonl.gz": {
       "entries": 6226,
       "packages": 425
@@ -38,9 +42,29 @@
       "entries": 75214,
       "packages": 2740
     },
+    "rows/asa-all.jsonl.gz": {
+      "entries": 250,
+      "packages": 1
+    },
     "rows/azurelinux-3.jsonl.gz": {
       "entries": 17133,
       "packages": 756
+    },
+    "rows/bigip-all.jsonl.gz": {
+      "entries": 674,
+      "packages": 1
+    },
+    "rows/cisco-secure-email-all.jsonl.gz": {
+      "entries": 71,
+      "packages": 1
+    },
+    "rows/cisco-ucm-all.jsonl.gz": {
+      "entries": 101,
+      "packages": 1
+    },
+    "rows/composer-all.jsonl.gz": {
+      "entries": 15,
+      "packages": 12
     },
     "rows/debian-10.jsonl.gz": {
       "entries": 85197,
@@ -66,9 +90,273 @@
       "entries": 82929,
       "packages": 3947
     },
+    "rows/defender-engine-all.jsonl.gz": {
+      "entries": 34,
+      "packages": 1
+    },
+    "rows/defender-platform-all.jsonl.gz": {
+      "entries": 9,
+      "packages": 1
+    },
+    "rows/dotnet-framework-all.jsonl.gz": {
+      "entries": 3680,
+      "packages": 129
+    },
+    "rows/dotnet-runtime-all.jsonl.gz": {
+      "entries": 646,
+      "packages": 9
+    },
+    "rows/dsm-all.jsonl.gz": {
+      "entries": 114,
+      "packages": 1
+    },
+    "rows/eos-all.jsonl.gz": {
+      "entries": 120,
+      "packages": 1
+    },
+    "rows/esxi-all.jsonl.gz": {
+      "entries": 91,
+      "packages": 1
+    },
+    "rows/exchange-15.0-all.jsonl.gz": {
+      "entries": 2145,
+      "packages": 27
+    },
+    "rows/exchange-15.1-all.jsonl.gz": {
+      "entries": 5928,
+      "packages": 34
+    },
+    "rows/exchange-15.2-all.jsonl.gz": {
+      "entries": 4449,
+      "packages": 26
+    },
+    "rows/fmc-all.jsonl.gz": {
+      "entries": 172,
+      "packages": 1
+    },
+    "rows/fortiadc-all.jsonl.gz": {
+      "entries": 49,
+      "packages": 1
+    },
+    "rows/fortianalyzer-all.jsonl.gz": {
+      "entries": 140,
+      "packages": 1
+    },
+    "rows/fortiauthenticator-all.jsonl.gz": {
+      "entries": 40,
+      "packages": 1
+    },
+    "rows/fortimail-all.jsonl.gz": {
+      "entries": 78,
+      "packages": 1
+    },
+    "rows/fortimanager-all.jsonl.gz": {
+      "entries": 169,
+      "packages": 1
+    },
+    "rows/fortios-all.jsonl.gz": {
+      "entries": 282,
+      "packages": 1
+    },
+    "rows/fortipam-all.jsonl.gz": {
+      "entries": 37,
+      "packages": 1
+    },
+    "rows/fortiproxy-all.jsonl.gz": {
+      "entries": 140,
+      "packages": 1
+    },
+    "rows/fortirecorder-all.jsonl.gz": {
+      "entries": 23,
+      "packages": 1
+    },
+    "rows/fortisandbox-all.jsonl.gz": {
+      "entries": 66,
+      "packages": 1
+    },
+    "rows/fortiswitchmanager-all.jsonl.gz": {
+      "entries": 24,
+      "packages": 1
+    },
+    "rows/fortivoice-all.jsonl.gz": {
+      "entries": 26,
+      "packages": 1
+    },
+    "rows/fortiweb-all.jsonl.gz": {
+      "entries": 120,
+      "packages": 1
+    },
+    "rows/ftd-all.jsonl.gz": {
+      "entries": 345,
+      "packages": 1
+    },
+    "rows/gaia-all.jsonl.gz": {
+      "entries": 24,
+      "packages": 1
+    },
+    "rows/ios-all.jsonl.gz": {
+      "entries": 186,
+      "packages": 1
+    },
+    "rows/iosxe-all.jsonl.gz": {
+      "entries": 472,
+      "packages": 1
+    },
+    "rows/iosxr-all.jsonl.gz": {
+      "entries": 130,
+      "packages": 1
+    },
+    "rows/ise-all.jsonl.gz": {
+      "entries": 229,
+      "packages": 1
+    },
+    "rows/ivanti-connect-secure-all.jsonl.gz": {
+      "entries": 58,
+      "packages": 1
+    },
+    "rows/ivanti-epmm-all.jsonl.gz": {
+      "entries": 28,
+      "packages": 1
+    },
+    "rows/ivanti-policy-secure-all.jsonl.gz": {
+      "entries": 44,
+      "packages": 1
+    },
+    "rows/junos-all.jsonl.gz": {
+      "entries": 833,
+      "packages": 1
+    },
+    "rows/junos-evo-all.jsonl.gz": {
+      "entries": 376,
+      "packages": 1
+    },
+    "rows/macos-all.jsonl.gz": {
+      "entries": 3629,
+      "packages": 1
+    },
+    "rows/maker-atlassian-all.jsonl.gz": {
+      "entries": 2299,
+      "packages": 20
+    },
+    "rows/maker-curl-all.jsonl.gz": {
+      "entries": 453,
+      "packages": 2
+    },
+    "rows/maker-httpd-all.jsonl.gz": {
+      "entries": 245,
+      "packages": 1
+    },
+    "rows/maker-mozilla-all.jsonl.gz": {
+      "entries": 10229,
+      "packages": 9
+    },
+    "rows/maker-postgresql-all.jsonl.gz": {
+      "entries": 229,
+      "packages": 2
+    },
+    "rows/maker-tomcat-all.jsonl.gz": {
+      "entries": 257,
+      "packages": 1
+    },
+    "rows/maker-zimbra-all.jsonl.gz": {
+      "entries": 193,
+      "packages": 1
+    },
     "rows/mariner-2.jsonl.gz": {
       "entries": 6519,
       "packages": 541
+    },
+    "rows/maven-all.jsonl.gz": {
+      "entries": 39,
+      "packages": 28
+    },
+    "rows/microsoft-365-apps-all.jsonl.gz": {
+      "entries": 149022,
+      "packages": 102
+    },
+    "rows/mssql-2014-all.jsonl.gz": {
+      "entries": 112,
+      "packages": 8
+    },
+    "rows/mssql-2016-all.jsonl.gz": {
+      "entries": 856,
+      "packages": 8
+    },
+    "rows/mssql-2017-all.jsonl.gz": {
+      "entries": 564,
+      "packages": 2
+    },
+    "rows/mssql-2019-all.jsonl.gz": {
+      "entries": 684,
+      "packages": 2
+    },
+    "rows/mssql-2022-all.jsonl.gz": {
+      "entries": 664,
+      "packages": 2
+    },
+    "rows/mssql-2025-all.jsonl.gz": {
+      "entries": 488,
+      "packages": 2
+    },
+    "rows/netscaler-all.jsonl.gz": {
+      "entries": 95,
+      "packages": 1
+    },
+    "rows/npm-all.jsonl.gz": {
+      "entries": 16,
+      "packages": 14
+    },
+    "rows/nxos-all.jsonl.gz": {
+      "entries": 221,
+      "packages": 1
+    },
+    "rows/office-2016-access-all.jsonl.gz": {
+      "entries": 24,
+      "packages": 1
+    },
+    "rows/office-2016-excel-all.jsonl.gz": {
+      "entries": 307,
+      "packages": 1
+    },
+    "rows/office-2016-onenote-all.jsonl.gz": {
+      "entries": 3,
+      "packages": 1
+    },
+    "rows/office-2016-outlook-all.jsonl.gz": {
+      "entries": 56,
+      "packages": 1
+    },
+    "rows/office-2016-powerpoint-all.jsonl.gz": {
+      "entries": 28,
+      "packages": 1
+    },
+    "rows/office-2016-project-all.jsonl.gz": {
+      "entries": 6,
+      "packages": 1
+    },
+    "rows/office-2016-publisher-all.jsonl.gz": {
+      "entries": 8,
+      "packages": 1
+    },
+    "rows/office-2016-visio-all.jsonl.gz": {
+      "entries": 15,
+      "packages": 1
+    },
+    "rows/office-2016-word-all.jsonl.gz": {
+      "entries": 172,
+      "packages": 1
+    },
+    "rows/office-2019-all.jsonl.gz": {
+      "entries": 786,
+      "packages": 1
+    },
+    "rows/office-ltsc-2021-all.jsonl.gz": {
+      "entries": 1172,
+      "packages": 1
+    },
+    "rows/office-ltsc-2024-all.jsonl.gz": {
+      "entries": 1064,
+      "packages": 1
     },
     "rows/opensuse-leap-15.6.jsonl.gz": {
       "entries": 174555,
@@ -85,6 +373,26 @@
     "rows/opensuse-tumbleweed-all.jsonl.gz": {
       "entries": 366979,
       "packages": 21648
+    },
+    "rows/panos-all.jsonl.gz": {
+      "entries": 294,
+      "packages": 1
+    },
+    "rows/programs-all.jsonl.gz": {
+      "entries": 9359,
+      "packages": 68
+    },
+    "rows/pypi-all.jsonl.gz": {
+      "entries": 21,
+      "packages": 11
+    },
+    "rows/qts-all.jsonl.gz": {
+      "entries": 267,
+      "packages": 1
+    },
+    "rows/quts-hero-all.jsonl.gz": {
+      "entries": 234,
+      "packages": 1
     },
     "rows/rhel-10.jsonl.gz": {
       "entries": 38150,
@@ -109,6 +417,34 @@
     "rows/rocky-9.jsonl.gz": {
       "entries": 12002,
       "packages": 687
+    },
+    "rows/routeros-all.jsonl.gz": {
+      "entries": 24,
+      "packages": 1
+    },
+    "rows/sdwan-controller-all.jsonl.gz": {
+      "entries": 8,
+      "packages": 1
+    },
+    "rows/sdwan-manager-all.jsonl.gz": {
+      "entries": 112,
+      "packages": 1
+    },
+    "rows/sfos-all.jsonl.gz": {
+      "entries": 23,
+      "packages": 1
+    },
+    "rows/sharepoint-2016-all.jsonl.gz": {
+      "entries": 485,
+      "packages": 1
+    },
+    "rows/sharepoint-2019-all.jsonl.gz": {
+      "entries": 429,
+      "packages": 1
+    },
+    "rows/sharepoint-se-all.jsonl.gz": {
+      "entries": 347,
+      "packages": 1
     },
     "rows/sl-micro-6.0.jsonl.gz": {
       "entries": 154895,
@@ -178,6 +514,18 @@
       "entries": 278673,
       "packages": 6404
     },
+    "rows/sma100-all.jsonl.gz": {
+      "entries": 46,
+      "packages": 1
+    },
+    "rows/sma1000-all.jsonl.gz": {
+      "entries": 24,
+      "packages": 1
+    },
+    "rows/sonicos-all.jsonl.gz": {
+      "entries": 76,
+      "packages": 1
+    },
     "rows/ubuntu-22.04.jsonl.gz": {
       "entries": 1104783,
       "packages": 2936
@@ -194,9 +542,81 @@
       "entries": 53068,
       "packages": 2498
     },
-    "meta": {
-      "entries": 84209,
-      "packages": 0
+    "rows/vcenter-all.jsonl.gz": {
+      "entries": 77,
+      "packages": 1
+    },
+    "rows/visual-studio-all.jsonl.gz": {
+      "entries": 1263,
+      "packages": 32
+    },
+    "rows/windows-client-10-1607.jsonl.gz": {
+      "entries": 14729,
+      "packages": 3
+    },
+    "rows/windows-client-10-1809.jsonl.gz": {
+      "entries": 18244,
+      "packages": 3
+    },
+    "rows/windows-client-10-21h2.jsonl.gz": {
+      "entries": 17356,
+      "packages": 3
+    },
+    "rows/windows-client-10-22h2.jsonl.gz": {
+      "entries": 15871,
+      "packages": 3
+    },
+    "rows/windows-client-11-21h2.jsonl.gz": {
+      "entries": 3153,
+      "packages": 2
+    },
+    "rows/windows-client-11-22h2.jsonl.gz": {
+      "entries": 3594,
+      "packages": 2
+    },
+    "rows/windows-client-11-23h2.jsonl.gz": {
+      "entries": 8230,
+      "packages": 2
+    },
+    "rows/windows-client-11-24h2.jsonl.gz": {
+      "entries": 9997,
+      "packages": 2
+    },
+    "rows/windows-client-11-25h2.jsonl.gz": {
+      "entries": 8516,
+      "packages": 2
+    },
+    "rows/windows-client-11-26h1.jsonl.gz": {
+      "entries": 7963,
+      "packages": 2
+    },
+    "rows/windows-client-11-26h2.jsonl.gz": {
+      "entries": 4791,
+      "packages": 2
+    },
+    "rows/windows-programs-all.jsonl.gz": {
+      "entries": 11040,
+      "packages": 50
+    },
+    "rows/windows-server-2016.jsonl.gz": {
+      "entries": 14911,
+      "packages": 2
+    },
+    "rows/windows-server-2019.jsonl.gz": {
+      "entries": 15888,
+      "packages": 2
+    },
+    "rows/windows-server-2022-23h2.jsonl.gz": {
+      "entries": 1758,
+      "packages": 1
+    },
+    "rows/windows-server-2022.jsonl.gz": {
+      "entries": 13068,
+      "packages": 2
+    },
+    "rows/windows-server-2025.jsonl.gz": {
+      "entries": 10266,
+      "packages": 2
     },
     "signals.json.gz": {
       "entries": 1867,

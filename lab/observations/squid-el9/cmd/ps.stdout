@@ -1,0 +1,6 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           /usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep infinity
+      7       1 root     squid           /usr/sbin/squid -sYC
+     14       7 squid    squid           (squid-1) --kid squid-1 -sYC
+     15      14 squid    log_file_daemon (logfile-daemon) /var/log/squid/access.log
+    216       0 root     ps              ps -e -o pid,ppid,user,comm,args

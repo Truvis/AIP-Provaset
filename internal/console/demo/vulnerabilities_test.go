@@ -21,8 +21,8 @@ func TestAnswersAgree(t *testing.T) {
 				continue
 			}
 			x := w.is(f)
-			conditions, alone := core.ConditionsOf(x, f.result, load().detections[x.DetectionID], "provaset")
-			got := core.Judge(conditions, alone)
+			conditions := core.ConditionsOf(x, f.result, load().detections[x.DetectionID], "provaset", core.Taken(w.conditionsOf(f.machine), x.Applies))
+			got := core.AnswerOfLines(conditions)
 			if seen[got.Answer]++; got.Answer != x.Answer() {
 				t.Errorf("%s on %s (%s, %s, %s): the conditions say %s, the list says %s: %+v", x.DetectionID, f.machine.Name, x.Shown(), x.Tier, x.Basis, got.Answer, x.Answer(), got.Conditions)
 			}

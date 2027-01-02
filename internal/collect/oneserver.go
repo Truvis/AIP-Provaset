@@ -104,14 +104,16 @@ func (c *collector) otherServer(ctx context.Context, programs []string, file str
 
 // otherBuild returns why the version of one program file is not the version of
 // every build of the program on the target, "" when it is. asked is the file,
-// or the name of a command.
-func (c *collector) otherBuild(ctx context.Context, name, asked string) string {
+// or the name of a command. known holds further program files whose version was
+// asked for as well: they are no reason. idle is true when the reason is a
+// program file that lies there, and nothing says that it runs.
+func (c *collector) otherBuild(ctx context.Context, name, asked string, known map[string]bool) (why string, idle bool) {
 	defer func(spent spending) { c.spent = spent }(c.spent)
 	s := servers[name]
 	d := c.discoverProcesses(ctx)
 	own := d.program(asked)
 	if own == "" {
-		return ""
+		return "", false
 	}
 	files := d.programFiles(s)
 	ids := d.c.identify(ctx, []string{own})
@@ -121,26 +123,26 @@ func (c *collector) otherBuild(ctx context.Context, name, asked string) string {
 	}
 	for _, file := range sortedKeys(files.paths) {
 		real := d.program(file)
-		if real == "" || real == own || path.Base(file) != path.Base(own) && path.Base(real) != path.Base(own) {
+		if real == "" || real == own || known[real] || path.Base(file) != path.Base(own) && path.Base(real) != path.Base(own) {
 			continue // a debug build of the same package has another name
 		}
 		if id, ok := d.c.identify(ctx, []string{real})[real]; !ok || !d.has(same, real, id) {
-			return "there is more than one build of " + name + ", " + printable(own, 100) + " and " + printable(real, 100)
+			return "there is more than one build of " + name + ", " + printable(own, 100) + " and " + printable(real, 100), true
 		}
 	}
 	if d.table == nil {
 		if c.live && !isNotExist(d.tableErr) {
-			return d.tableWhy
+			return d.tableWhy, false
 		}
-		return ""
+		return "", false
 	}
 	mine, _, why := d.processesOf(s, files)
 	if why != "" {
-		return why
+		return why, false
 	}
 	for _, p := range mine {
 		if p.deleted {
-			return "the running " + name + " is an older build: its program file was replaced after it started"
+			return "the running " + name + " is an older build: its program file was replaced after it started", false
 		}
 		file := p.exe
 		if file == "" { // this account is not told
@@ -149,10 +151,10 @@ func (c *collector) otherBuild(ctx context.Context, name, asked string) string {
 				word = firstField(m)
 			}
 			if file = d.program(word); file == "" {
-				return "this account is not told which build of " + name + " runs"
+				return "this account is not told which build of " + name + " runs", false
 			}
 		}
-		if file == own {
+		if file == own || known[file] {
 			continue
 		}
 		at := file
@@ -163,10 +165,10 @@ func (c *collector) otherBuild(ctx context.Context, name, asked string) string {
 			id = d.c.identify(ctx, []string{file})[file]
 		}
 		if !d.has(same, at, id) {
-			return "another build of " + name + " runs, " + printable(file, 100)
+			return "another build of " + name + " runs, " + printable(file, 100), false
 		}
 	}
-	return ""
+	return "", false
 }
 
 // titleOf returns the command line in the title of a process, "" when it has
