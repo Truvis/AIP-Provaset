@@ -119,10 +119,11 @@ func (c *collector) askServer(ctx context.Context, name string, keys []string) m
 	}
 	there := false
 	for _, sp := range list {
-		if d.idle(sp) || shownByProcess(sp, list) {
+		if d.idle(sp) || d.shownByProcess(sp, list) {
 			continue
 		}
 		there = true
+		sp.handed = slices.ContainsFunc(list, func(o *startPoint) bool { return o.unit == sp.unit && o.unit != "" && d.opensSockets(o) })
 		answers := d.askInstance(s, sp, keys)
 		for _, key := range keys {
 			a, g := answers[key], got[key]
@@ -161,11 +162,31 @@ func (d *discovery) idle(sp *startPoint) bool {
 	return sp.enabled != nil && !*sp.enabled && !d.isAsked(sp) && sp.running != nil && !*sp.running
 }
 
-// shownByProcess reports whether a unit that this engine cannot follow has a process, which then
-// shows how the unit starts the server. The unit of MariaDB asks another program for an option.
-func shownByProcess(sp *startPoint, list []*startPoint) bool {
-	return sp.argsWhy != "" && len(sp.procs) == 0 && sp.unit != "" && sp.kind == model.StartSystemd &&
-		slices.ContainsFunc(list, func(o *startPoint) bool { return o.process && len(o.procs) > 0 && o.unit == sp.unit && o.argsWhy == "" })
+// shownByProcess reports whether another entry has the process of the unit that this one starts. A
+// service and its socket are two entries for one start. And when this engine cannot follow what the
+// unit does, the process shows it: the unit of MariaDB asks another program for an option.
+func (d *discovery) shownByProcess(sp *startPoint, list []*startPoint) bool {
+	if len(sp.procs) > 0 || sp.unit == "" {
+		return false
+	}
+	// A unit with several commands can start two servers, and one of them may have ended.
+	one := d.sd != nil && d.sd.units[sp.unit] != nil && len(d.sd.units[sp.unit].values("Service", "ExecStart")) == 1
+	return slices.ContainsFunc(list, func(o *startPoint) bool {
+		return len(o.procs) > 0 && o.unit == sp.unit && o.argsWhy == "" && (sp.argsWhy == "" && slices.Equal(sp.args, o.args) || sp.argsWhy != "" && one)
+	})
+}
+
+// opensSockets reports whether a start point is a socket unit that is in use, or may be.
+func (d *discovery) opensSockets(sp *startPoint) bool {
+	if sp.kind != model.StartSocket {
+		return false
+	}
+	for _, p := range d.places { // what was known before a process was tied to it
+		if p.kind == sp.kind && p.name == sp.name {
+			return p.enabled == nil || *p.enabled || p.running == nil || *p.running
+		}
+	}
+	return true
 }
 
 // askInstance puts together what the files say and what the process shows.
@@ -173,6 +194,9 @@ func (d *discovery) askInstance(s *server, sp *startPoint, keys []string) map[st
 	reader := askReaders[s.Name]
 	files, why := d.askFiles(reader, sp)
 	view := d.view(sp)
+	if view != nil {
+		view.files = files
+	}
 	out := map[string]told{}
 	for _, key := range keys {
 		a := unread(why)
@@ -349,6 +373,8 @@ type processView struct {
 	libraries map[string]bool
 	// listeners are its sockets, nil when this account may not see them.
 	listeners []model.Listener
+	// files is what the files say, nil when they do not count.
+	files func(key string) told
 }
 
 // has reports whether a library is loaded, by the name of its file.

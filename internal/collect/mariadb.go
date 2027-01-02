@@ -239,7 +239,7 @@ func (d *discovery) readMariaDB(sp *startPoint) (func(string) told, error) {
 			m.options = append(m.options, o)
 		}
 	}
-	return mariaAnswers(m.options, maria, sp.kind == model.StartSocket, len(sp.procs) > 0), nil
+	return mariaAnswers(m.options, maria, sp.handed), nil
 }
 
 // usual reads the files that a packaged server looks for.
@@ -513,7 +513,7 @@ func (m *mariaFiles) include(from, directive string, depth int) error {
 }
 
 // mariaAnswers is what follows from the options.
-func mariaAnswers(options []option, maria, bySocket, running bool) func(string) told {
+func mariaAnswers(options []option, maria, handed bool) func(string) told {
 	last := func(name string) (string, bool) {
 		for _, o := range slices.Backward(options) {
 			if o.name == name {
@@ -527,7 +527,7 @@ func mariaAnswers(options []option, maria, bySocket, running bool) func(string) 
 		return ok && !mariaOff(v)
 	}
 	listens := func() told {
-		if bySocket {
+		if handed {
 			return unread("systemd opens its sockets, and where they listen was not read")
 		}
 		if on("skip-networking") {

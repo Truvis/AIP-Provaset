@@ -5,7 +5,7 @@ FROM ${BASE}
 COPY rhel.Dockerfile proxy.cr[t] /etc/pki/ca-trust/source/anchors/
 RUN rm /etc/pki/ca-trust/source/anchors/rhel.Dockerfile && update-ca-trust \
  && dnf -q -y --setopt=install_weak_deps=False install systemd dbus-broker iproute procps-ng util-linux openssl \
-      rsyslog rsyslog-gnutls rsyslog-relp dnsmasq avahi avahi-tools mariadb-server mariadb-connect-engine > /dev/null \
+      rsyslog rsyslog-gnutls rsyslog-relp dnsmasq avahi avahi-tools mariadb-server > /dev/null \
  && dnf -q clean all && rm -rf /usr/share/doc /usr/share/man /etc/pki/ca-trust/source/anchors/proxy.crt \
  && systemctl enable rsyslog dnsmasq avahi-daemon mariadb
 STOPSIGNAL SIGRTMIN+3

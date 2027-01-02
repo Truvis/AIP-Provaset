@@ -32,6 +32,10 @@ jobs:
       - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
         with:
           go-version-file: go.mod
+      # The rules of AppArmor on this machine hold inside of a container too, and they keep rsyslog
+      # from files that the cases put elsewhere.
+      - name: Take the rules of AppArmor out
+        run: sudo aa-teardown
       - name: Build the machine and the readers
         env:
           SYSTEM: ${{ matrix.system }}

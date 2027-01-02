@@ -219,6 +219,14 @@ func TestAskRsyslog(t *testing.T) {
 
 func dm(text string) map[string]string { return map[string]string{"/etc/dnsmasq.d/lab.conf": text} }
 
+// udp are the files of a process of dnsmasq that has one more socket, beside those in more.
+func udp(port int, more map[string]string) map[string]string {
+	out := map[string]string{"/proc/51/fd/9": "-> socket:[777]",
+		"/proc/51/net/udp": fmt.Sprintf("  sl  local_address\n   0: 00000000:%04X 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 777 2 0 0\n", port)}
+	maps.Copy(out, more)
+	return out
+}
+
 func TestAskDnsmasq(t *testing.T) {
 	runAskCases(t, applies.ServerDnsmasq, []askCase{
 		{name: "as it comes", want: "dns=network dnssec=not_used dhcp4=not_used dhcp6=not_used tftp=not_used split-dns=not_used log-queries=not_used"},
@@ -254,6 +262,11 @@ func TestAskDnsmasq(t *testing.T) {
 		}, want: "tftp=used+not_used dnssec=used+not_used dns=this_machine+network"},
 		{name: "an option that is cut short", change: func(p *fakeProc) { p.argv, p.unit = []string{"/usr/sbin/dnsmasq", "--enable-tf"}, "" }, want: "tftp=not_used+another_server"},
 		{name: "changed since the start", files: dm("enable-tftp\n"), late: []string{"/etc/dnsmasq.d/lab.conf"}, want: "all=?"},
+		{name: "a socket for DHCP that no file names", files: udp(67, nil), want: "dhcp4=used dhcp6=not_used tftp=not_used"},
+		{name: "a socket for DHCP of IPv6", files: udp(547, nil), want: "dhcp6=used dhcp-relay6=not_used"},
+		{name: "the socket is that of a relay", files: udp(547, dm("dhcp-relay=fd00::1,fd00::2\n")), want: "dhcp6=not_used dhcp-relay6=used"},
+		{name: "a socket for TFTP, and the files have changed", files: udp(69, nil), late: []string{"/etc/dnsmasq.conf"}, want: "tftp=used dns=? dhcp4=?"},
+		{name: "a socket that it asks from", files: udp(40000, nil), want: "dhcp4=not_used dhcp6=not_used tftp=not_used"},
 		{name: "a long line", files: dm("server=" + strings.Repeat("x", 1100) + "\n"), want: "all=?"},
 		{name: "it does not run now", stopped: true, files: dm("enable-tftp\n"), want: "tftp=used dnssec=not_used"},
 	})
@@ -346,6 +359,52 @@ func TestAskMariaDB(t *testing.T) {
 		{name: "it does not run now", stopped: true, files: my("[mysqld]\nbind-address=127.0.0.1\n"), want: "listens=this_machine plugin.connect=?"},
 		{name: "a password", files: my("[mysqld]\npassword=" + marker + "\n" + marker + "\n[" + marker + "]\nx=" + marker + "\n"), libraries: none, want: "listens=network"},
 	})
+}
+
+// A service and its socket are one start. The address of a socket that systemd opens stands in its
+// unit, and not in the files of the server.
+func TestSocketsOfSystemd(t *testing.T) {
+	socket := map[string]string{"/usr/lib/systemd/system/mariadb.socket": "[Socket]\nListenStream=3306\n[Install]\nWantedBy=sockets.target\n", "/etc/mysql/conf.d/lab.cnf": "[mysqld]\nbind-address=127.0.0.1\n"}
+	inUse := maps.Clone(socket)
+	inUse["/etc/systemd/system/sockets.target.wants/mariadb.socket"] = "-> /usr/lib/systemd/system/mariadb.socket"
+	p := askProcs()[applies.ServerMariaDB]
+	for _, c := range []struct {
+		what  string
+		files map[string]string
+		units []string
+		want  string
+	}{
+		{"nobody uses the socket", socket, nil, applies.ThisMachine},
+		{"it starts with the machine", inUse, nil, "?"},
+		{"somebody has started it", socket, []string{"Id=mariadb.socket\nActiveState=active\nUnitFileState=static\n"}, "?"},
+	} {
+		if got := askAll(t, fakeHost(t, withProcs(askHost(c.files), p), booted("", c.units...)), applies.ServerMariaDB); got["listens"] != c.want || got["performance-schema"] != applies.NotUsed {
+			t.Errorf("%s: %v", c.what, got)
+		}
+	}
+}
+
+// The process of a unit shows how the unit starts the server, when nobody can follow its script.
+func TestUnitThatNobodyCanFollow(t *testing.T) {
+	line := "ExecStart=/bin/sh -c 'VAR=$(/opt/ask); exec /usr/sbin/mariadbd $VAR'\n"
+	unit := func(lines string) map[string]string {
+		return map[string]string{"/usr/lib/systemd/system/mariadb.service": "[Service]\n" + lines + "[Install]\nWantedBy=multi-user.target\n"}
+	}
+	p := askProcs()[applies.ServerMariaDB]
+	for _, c := range []struct {
+		what  string
+		files map[string]string
+		procs []fakeProc
+		want  string
+	}{
+		{"it runs", unit(line), []fakeProc{p}, applies.Network},
+		{"it does not run", unit(line), nil, "?"},
+		{"it starts two, and one runs", unit("Type=oneshot\n" + line + line), []fakeProc{p}, applies.Network + "+" + applies.AnotherServer},
+	} {
+		if got := askAll(t, fakeHost(t, withProcs(askHost(c.files), c.procs...), booted("")), applies.ServerMariaDB)["listens"]; got != c.want {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
 }
 
 // A file that everybody may write is left out by MariaDB, but not on a disk that is read only.

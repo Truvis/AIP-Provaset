@@ -433,7 +433,8 @@ func dnsmasqSeen(key string, v *processView) string {
 			return applies.Used
 		}
 	case "dhcp6":
-		if open("udp", 547) {
+		// A relay listens on the same port.
+		if open("udp", 547) && (v.files == nil || v.files("dhcp-relay6").value != applies.Used) {
 			return applies.Used
 		}
 	case "tftp":

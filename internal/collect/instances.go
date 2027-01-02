@@ -50,6 +50,7 @@ type startPoint struct {
 	procs   []*procEntry // the main processes
 	process bool         // it is a process that no place accounts for
 	made    bool         // another program of the catalogue starts it
+	handed  bool         // systemd opens its sockets and hands them over (serverasks.go)
 }
 
 // settingsAnswer is what a reader said about the settings of an instance.
