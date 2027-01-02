@@ -84,7 +84,8 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
     again = packets.build(old, page, what.systems, trees, sights, work, home, kept)
     secret = []
     for k in hidden:
-        secret += packets.build([Flaw(program, k.cve, {k.system: trees[k.system].package})], {k.cve: _only(page[k.cve], what.systems[k.system], trees[k.system].package)}, {k.system: what.systems[k.system]}, {k.system: trees[k.system]}, sights, work, home, kept)
+        one = packets.build([Flaw(program, k.cve, {k.system: trees[k.system].package})], page, what.systems, trees, sights, work, home, kept)
+        secret += [c for c in one if k.system in c.at]  # with all of its systems, so that nothing sets it apart from the others
     made: dict[str, built.Built] = {}
     for system, tree in trees.items():
         if any(path.endswith(built.COMPILED) for path in tree.raw):
@@ -116,7 +117,7 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
         conditions, users = whole.known_conditions(data), whole.packages_of_conditions(data)
         for number, group in enumerate(packets.divide(left, together), 1):
             name = f"{program}-{number}"
-            extra = shelf.pick(name, [program], {c.cve for c in left}, {f"{program}/{c.cve}/{s}" for c in secret for s in c.at}) if shelf else []
+            extra = shelf.pick(name, [program], {c.cve for c in left}, {k.key for k in hidden if any(c.cve == k.cve for c in secret)}) if shelf else []
             mine = [*group, *(c for c in secret if any(c.cve == k.cve and k.system in c.at for k in extra))]
             one = packets.write_up(name, mine, {(program, s): t for s, t in trees.items()}, together, conditions, users)
             packets.write(one, work, {(program, s): t for s, t in trees.items()}, letters, within, guarded=bool(extra))
@@ -128,13 +129,6 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
         shutil.rmtree(repository.place, ignore_errors=True)
     shutil.rmtree(work / "upstream", ignore_errors=True) if not any((work / "upstream").glob("*.git")) else None
     return about
-
-
-def _only(page: pages.Page, where: sources.System, package: str) -> pages.Page:
-    """A page of a flaw with a known answer, without what would show that it is not open any more."""
-    from dataclasses import replace
-
-    return replace(page, debian={}, ubuntu={})
 
 
 def _meta(case: Case, within: dict[str, dict[str, list[str]]]) -> dict[str, Any]:
@@ -198,7 +192,8 @@ def pack(what: Plan, *, data: Path = whole.DATA) -> list[dict[str, Any]]:
     secret: dict[str, dict[str, Any]] = {}
     if shelf:
         for path in sorted(shelf.path.with_suffix(".texts").glob("*.json")):
-            secret |= {f"{path.stem}/{cve}/{one['groups'][0][0]}": one for cve, one in read_json(path).items()}
+            there = read_json(path)
+            secret |= {k.key: there[k.cve] for k in shelf.all if k.package == path.stem and k.cve in there}
     sections.sort(key=lambda one: (_kind([f for cve in one["flaws"] for f in metas[cve]["files"]]), metas[one["flaws"][0]]["program"]))
     groups: list[list[dict[str, Any]]] = []
     for one in sections:

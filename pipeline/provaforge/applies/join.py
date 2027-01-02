@@ -128,7 +128,8 @@ def join(name: str, work: Path, now: datetime, *, dollars: float = 0.0, data: Pa
     clash = [n for a in heard.values() for b in heard.values() for n in a.new.keys() & b.new.keys() if answers.normal([[n]], a.new) != answers.normal([[n]], b.new)]
     if clash:
         raise PipelineError(f"two readers gave the name {', '.join(sorted(set(clash)))} to different conditions. Rename it in one answer.json, and only the name")
-    verdicts = {reader: known.judge([k for k in hidden if f"CVE-{k.cve}" in said.flaws], said.flaws, conditions) for reader, said in heard.items()}
+    where = known.letters(hidden, {cve: one["groups"] for cve, one in about["flaws"].items()}, dict.fromkeys(about["flaws"], _letters(about)))
+    verdicts = {reader: known.judge([k for k in hidden if f"CVE-{k.cve}" in said.flaws], said.flaws, conditions, where) for reader, said in heard.items()}
     if bad := [reader for reader, v in verdicts.items() if v.shut or v.calm > MOST_CALM]:
         away = _throw(place, work, about, verdicts, now)
         say(f"{name} was thrown away: the {' and the '.join(bad)} reader called a known answer calmer than it is. Nothing of it counts. It lies in {away}. Make a packet with another name for its flaws")

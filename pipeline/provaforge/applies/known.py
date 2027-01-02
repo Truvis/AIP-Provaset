@@ -101,12 +101,18 @@ class Verdict:
         return {"right": self.right, "careful": self.careful, "shut": self.shut, "calm": self.calm}
 
 
-def judge(some: list[Known], readings: dict[str, Reading], conditions: Conditions) -> Verdict:
-    """What a reader said about the known ones. Anything in "shut" throws the packet away."""
+def letters(some: list[Known], groups: dict[str, list[list[str]]], names: dict[str, dict[str, str]]) -> dict[str, str]:
+    """A known flaw to the letter under which a reader answers for the system where it was proven. In the folder it stands with all
+    of its systems, as every other flaw does, and the others are nobody's business here."""
+    return {k.cve: names[f"CVE-{k.cve}"][next(g for g in groups[f"CVE-{k.cve}"] if k.system in g)[0]] for k in some}
+
+
+def judge(some: list[Known], readings: dict[str, Reading], conditions: Conditions, where: dict[str, str]) -> Verdict:
+    """What a reader said about the known ones. Anything in "shut" throws the packet away. where: letters()."""
     out = Verdict()
     for one in some:
         reading = readings.get(f"CVE-{one.cve}")
-        said: Any = next(iter(reading.takes.values()), None) if reading else None
+        said: Any = reading.takes.get(where[one.cve]) if reading else None
         if said is None or any(name not in conditions for group in one.takes for name in group):
             out.careful += 1
         elif same(said, one.takes, conditions):
