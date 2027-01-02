@@ -419,7 +419,7 @@ func TestPartsProgram(t *testing.T) {
 	for _, awk := range awks(t) {
 		got := strings.Split(strings.TrimSpace(runAwk(t, awk, append([]string{partsProgram}, names...)...)), "\n")
 		slices.Sort(got)
-		want := []string{"A devname:fuse fuse", "A ip_set_hash:ip ip_set_hash_ip", "A net-pf-2-proto-132 sctp", "D fuse:", "D sctp: udp_tunnel libcrc32c", "S # Soft", "S softdep sctp pre: crc32c"}
+		want := []string{"A devname:fuse fuse", "A ip_set_hash:ip ip_set_hash_ip", "A net-pf-2-proto-132 sctp", "B e1000 pci", "B x usb", "D fuse:", "D sctp: udp_tunnel libcrc32c", "S # Soft", "S softdep sctp pre: crc32c"}
 		if !slices.Equal(got, want) {
 			t.Errorf("%v: %q, want %q", awk, got, want)
 		}

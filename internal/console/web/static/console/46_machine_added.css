@@ -12,6 +12,7 @@ td.ip{font-size:13px} td.last small.of{white-space:nowrap} td.last b{font-weight
 .tabs+.result{margin-bottom:16px} .result .lk{display:inline-block;margin:0 0 0 10px} .result+.let.run-it{margin:0 0 20px} .empty.big{display:grid;justify-items:center;gap:8px;padding:56px 24px 60px;text-align:center} .empty.big svg{width:22px;height:22px;color:var(--ink2);margin-bottom:4px} .empty.big b{font-size:17px;letter-spacing:-.012em} .empty.big span{color:var(--ink2)} .empty.big .btn{margin-top:8px}
 .nm{overflow-wrap:anywhere} .c-use2{width:250px} .c-vu2{width:230px} .sw .use{align-items:flex-start;white-space:normal} .sw .use svg{flex:none;margin-top:3px} .vu .row{display:inline-block} .mark{white-space:nowrap}
 .reach{white-space:normal} td.ct{overflow-wrap:anywhere} td.ct .of{overflow-wrap:anywhere;white-space:normal}
+.open-here{margin-top:22px;padding-bottom:6px} .open-here .conds :is(th,td):first-child{padding-left:22px} .open-here .conds :is(th,td):last-child{padding-right:22px} .open-here details.more{margin:8px 22px 10px} .open-here details.more .conds :is(th,td):first-child{padding-left:0} .open-here details.more .conds :is(th,td):last-child{padding-right:0} .opens .c-read{width:42%} .opens{width:100%} .opens .c-n{width:110px} .opens .n-cve{text-align:right;color:var(--ink2)} .opens .t2 code{font-size:12.5px}
 
 /* the time line */
 .day li:has(>details){align-items:start} .day li>svg{width:16px;height:16px} .day details.more{margin:0;min-width:0} .day details ul{margin-top:6px} .day details li{grid-template-columns:18px minmax(0,1fr) auto;padding:6px 0} .day b{overflow-wrap:anywhere} .hfoot{max-width:860px;margin-inline:max(0px,(100% - 1360px)/2) auto;padding-inline:0}
@@ -26,6 +27,7 @@ td.ip{font-size:13px} td.last small.of{white-space:nowrap} td.last b{font-weight
 
 @media (max-width:860px){.kinds.k3,.kinds.k5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:720px){
+  .open-here .conds,.open-here details.more{margin-inline:16px;width:auto} .open-here details.more .conds{margin-inline:0} .open-here .conds td.n-cve{text-align:left}
   .head:has(.add){flex-wrap:wrap} .head:has(.add) .acts{width:100%;margin:0} .head .acts a.btn.add{display:inline-flex} .head:has(.add) .btn{flex:1}
   table.ml td.last small.of{display:inline;margin-left:8px} table.ml td.last b{font-weight:550;color:var(--ink)} table.ml td.wide .mi{align-items:flex-start} .ml .mi>svg{margin-top:2px}
   .mh .acts form{flex:1} .mh .acts form .btn{width:100%}

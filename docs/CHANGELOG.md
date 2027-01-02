@@ -39,10 +39,15 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **The title of a finding about a device without support** is the same for every model, "This device gets no security fixes any more". The model stands in the finding.
 - **A report begins with the things to fix**, not with the numbers of CVEs. One line is one update, one setting, or one package without an update yet. What is in something that is in use stands first. On a Debian 13 with 8,146 open flaws these are 23 lines. Something that lies in two directories is one line that names both.
 - **"In use" says what a machine does with the thing that a flaw is in:** whether the part of the kernel is loaded or built in, whether a program of the package runs, on which port it listens, whether a job, a connection or a login starts it. What every account of the machine can start with more rights, or have the kernel load, has a state of its own and counts the same. "Not running when we looked" is said only with a proof, and it is never "not affected". No finding closes because of it, and every number stays as it was. What is not proven is "not known" and counts like something in use. An account that may not look into the processes of others gets that answer for most packages.
+- **Each flaw on each machine has an answer to "Does it apply here?"**: Yes, Not checked, Only if, Protected, Not in use. Many flaws need a setting, a device or a program that a machine does not have, and the scan now reads it and says so with the value that it read: "Protected, `kernel.unprivileged_bpf_disabled 2`". Protected and Not in use are said only when the value was read in this scan, and somebody has tried on a real machine that it shuts the door. Every other doubt is Not checked or Only if. No answer closes a flaw or lowers its rating. It decides what stands first, and how severe an entry to fix is.
+- **Steps that help before an update is there** stand below an entry: "kernel.unprivileged_userns_clone=0 shuts out 6".
+- **The history of a machine says when a setting changed** that flaws take, from what to what.
+- **The pages show it.** The page of a vulnerability has every condition with what was read, the setting that has to stay until the update is in, and the steps that help until then. The page of a machine lists what is open there, with the number of flaws that need it. A scan of before this version has not asked, so most flaws are "Not checked" until the next one.
+- **The first page of an approval** names how many flaws a batch can call "Protected" or "Not in use" that it could not before, with the conditions behind them.
 - **The console keeps what runs on a machine and what is installed there**, with versions, and what changed since the scan before. Pages and the API can show it (`/api/v1/to-fix`, `/api/v1/machines/{id}/contents`). Before the first scan with this version everything is "not known".
-- **A report has the version 1.4**, and the content has a new file about the parts of the kernel, 0.3 MB (index version 1.5). Content without the file works: the flaws of a kernel are then "not known".
+- **A report has the version 1.5**, and the content has two new kinds of files: one about the parts of the kernel, 0.3 MB, and one for each release about what its flaws take, 0.1 MB (index version 1.6). Content without them works: the flaws are then "Not checked" or "Only if". Debian 13 is the first release that has the second one.
 - **A scan sends more short commands** to a machine: 79 in place of 63 to a small one, and about 50 more for what runs, for what starts programs and for the parts of the kernel. On a Debian 13 with 364 packages and a kernel with open flaws that was 323 commands and 3.9 MB for the whole scan.
-- **The database** gets the migration 11. It grows by about 8 in 100.
+- **The database** gets the migrations 11 and 12. It grows by about 8 in 100.
 
 ### What changes for you after this update
 
@@ -54,8 +59,8 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 
 ### Before you update
 
-- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, and both need engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
-- **The database of version 1** is brought to the new version at the first start (migrations 2 to 6 and 10, 7 to 9 are free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. All of them need engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
+- **The database of version 1** is brought to the new version at the first start (migrations 2 to 7 and 10 to 12, 8 and 9 are free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
 - **A database from a development build** of before version 1 is refused, as by 0.4.0.
 
 ### For programs that read the reports and the API

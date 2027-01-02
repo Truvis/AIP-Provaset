@@ -398,16 +398,24 @@ type TargetReport struct {
     Containers *Containers           // containers that were noticed and not looked into. Nil for rootfs: and http targets
     Incomplete []string              // why the version checks do not cover everything, in sentences
     ToFix []ToFix                    // what somebody does about the findings, in this order (SPEC 5.5)
+    Conditions []ConditionRead       // what the flaws take and what this machine says about it (SPEC 5.6)
     Inventory *Inventory             // what runs, what listens, the kernel and every package. Nil when nothing was read
 }
 type Use struct { State UseState; How UseHow; Part string }     // StateOf works on nil: UseNotKnown
 type UseState string                 // UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt: UseStates()
 type UseCounts struct { InUse, NotKnown, OnDisk, Blocked, NotInstalled, NotBuilt int }   // Add, Get, Set, Merge, Total, Counting
-func CountsNow(u *Use, attacked bool) bool                      // in use, not known, can be started by every account, or attacked and on the disk
+type Applies struct { Answer Answer; Why string; Takes [][]string; Needs string }   // Finding.Applies. AnswerOf works on nil: AnswerNotChecked
+type Answer string                   // AnswerYes, AnswerNotChecked, AnswerOnlyIf, AnswerProtected, AnswerNotInUse: Answers(). Counts, Rank, Word, Or
+type AnswerCounts struct { Yes, NotChecked, OnlyIf, Protected, NotInUse int }   // Add, Get, Set, Merge, Total, Counting
+type ConditionRead struct { ID, Shape, Asks, Read string; State ConditionState; Means string; Proven bool; ShutBy, Keep string; Flaws int }   // Setting
+type ConditionState string           // ConditionThere, ConditionNotThere, ConditionNotRead, ConditionPerson. Mark
+type Reading struct { Values []string; Unread, Shown string }   // Facts.Readings, by applies.Ask.Reading
+type ShutBy struct { Do, Condition string; Flaws int }          // a step that shuts flaws out
 type ToFix struct {
     Kind ToFixKind; Possible bool; Package, Module, Installed, Place string; Kernel bool; Version, FixedVersion string; FixedVersions []string
     Subscription string; InstalledIsHigher bool; Title string
-    Severity, Highest Level; InUseNow bool; Flaws int; Use UseCounts; Attacked int; AttackedUse UseCounts; AttackedIDs, First []string
+    Severity, Highest Level; Counts bool; Answer Answer; Why string; Flaws int; Applies AnswerCounts; Use UseCounts
+    Attacked int; AttackedApplies AnswerCounts; AttackedUse UseCounts; AttackedIDs, First []string; ShutBy []ShutBy
     Programs []string; Reach Reach; Restart ToFixStart
 }
 type Inventory struct { Complete bool; Programs []RunningProgram; Ports []OpenPort; Kernel *KernelPartsFact; Packages []InventoryPackage; NotKnown []string }
@@ -801,7 +809,29 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 func SortToFix(list []model.ToFix)
 ```
 
-`scan` looks after every verdict stands (`scan/inuse.go`). A look that fails or takes too long leaves the findings "not known" and the scan good. A connection that is lost during the look fails the target, as at every other moment.
+### 8.4 Does it apply here: `internal/applies`
+
+```go
+func Parse(entry model.Bundle, raw []byte) (*File, error)              // applies/<distro>-<release>.jsonl (SPEC 7.6). One bad line: the whole file
+func (*File) Of(pkg, id string) (l *Flaws, ok bool)
+func (*rows.Data) Applies(os *model.OSFact) *File                      // nil without a file for this release
+func (*rows.Data) Needs(distro, release, source, id string) string     // one sentence about the flaw, for a page that has no scan
+type Ask struct { Fact, Key, Name string; Names, Files []string }      // one question of the closed list. Check, Reading, OfKernel, OfPrograms
+type Parts func(id string) (names []string, ok bool)                   // the parts of the kernel that a flaw is in: inuse.Judge.Parts
+func Wants(file *File, findings []model.Finding, parts Parts) []Ask    // what the machine has to be asked for these findings, each once
+func New(file *File, facts *model.Facts, parts Parts) *Judge
+func (*Judge) Open(condition, seen string)                             // a real test went through this door. Before Mark
+func (*Judge) Mark(findings []model.Finding) []model.ConditionRead     // writes Applies into each
+func (*Judge) Of(f *model.Finding) *model.Applies
+func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model.ShutBy
+
+// collect
+func Readings(ctx context.Context, t Transport, facts *model.Facts, running *model.RunningFact, kernel *kernelparts.Machine, asks []applies.Ask) map[string]model.Reading
+```
+
+`Mark` of `inuse` comes first: a flaw that nobody has read gets its answer from there. A real test that gets in calls `Open` with the name of the condition. Nothing calls anything when it does not get in.
+
+`scan` looks after every verdict stands (`scan/inuse.go`). Conditions are asked before the programs that run, because that look is the long one. A look that fails or takes too long leaves the findings "not known" and the scan good. A connection that is lost during the look fails the target, as at every other moment.
 
 ## 9. `internal/probe`
 

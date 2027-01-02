@@ -533,6 +533,25 @@ func (t *deskTx) Finding(ctx context.Context, id string) (core.Finding, error) {
 	}
 	return w.is(f), nil
 }
+func (t *deskTx) ContentsOfMachine(ctx context.Context, id string) (*core.MachineContents, error) {
+	w, done := t.open(ctx)
+	defer done()
+	m, err := w.machine(id)
+	if err != nil {
+		return nil, err
+	}
+	c := w.contentsOf(m)
+	return &c, nil
+}
+func (t *deskTx) ConditionsOfMachine(ctx context.Context, id string) ([]model.ConditionRead, error) {
+	w, done := t.open(ctx)
+	defer done()
+	m, err := w.machine(id)
+	if err != nil {
+		return nil, err
+	}
+	return w.conditionsOf(m), nil
+}
 func (t *deskTx) FindingResult(ctx context.Context, id string) (*model.Finding, error) {
 	w, done := t.open(ctx)
 	defer done()

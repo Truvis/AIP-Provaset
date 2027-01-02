@@ -179,8 +179,8 @@ func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cve
 		if err != nil && !errors.Is(err, core.ErrNotFound) {
 			return row, err
 		}
-		conditions, alone := core.ConditionsOf(d.Finding, d.Result, d.Detection, "")
-		if a := core.Judge(conditions, alone); err == nil && a.Answer == m.Applies && a.Why != "" {
+		conditions := core.ConditionsOf(d.Finding, d.Result, d.Detection, "", d.Conditions)
+		if a := core.Explain(d.Finding, conditions); err == nil && a.Answer == m.Applies && a.Why != "" {
 			row.Why = core.Visible(a.Why, 200)
 			if slices.ContainsFunc(conditions, func(c core.AppliesCondition) bool { return c.Code && c.Read == a.Why }) {
 				if row.Code, row.Why = row.Why, ""; m.Applies == core.AnswerProtected {

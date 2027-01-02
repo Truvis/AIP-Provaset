@@ -55,7 +55,7 @@ func ShapeOf(f *model.Finding) model.Finding {
 	s := *f
 	s.Normalize()
 	// Whether the thing is in use is of the machine and of the flaw. It is kept beside both.
-	s.ID, s.Title, s.Severity, s.Priority, s.KEV, s.Exploited, s.ThreatReports, s.InUse = "", "", model.Severity{}, "", false, nil, nil, nil
+	s.ID, s.Title, s.Severity, s.Priority, s.KEV, s.Exploited, s.ThreatReports, s.InUse, s.Applies = "", "", model.Severity{}, "", false, nil, nil, nil, nil
 	first := f.References[0]
 	first.URL = strings.ReplaceAll(first.URL, f.ID, flawID)
 	s.References = []model.Reference{first}
@@ -125,25 +125,31 @@ type storedTarget struct {
 	Shapes []model.Finding     `json:"shapes,omitempty"`
 	Rows   []storedRow         `json:"rows,omitempty"`
 	Uses   []model.Use         `json:"uses,omitempty"`
+	// Answers are the different answers to whether a flaw applies.
+	Answers []model.Applies `json:"answers,omitempty"`
 }
 
-// storedRow is an id, the place of its shape, and one more than the place of its use. 0 is
-// a finding that says nothing about its use.
+// storedRow is an id, the place of its shape, and one more than the places of its use and of
+// its answer. 0 is a finding that says nothing about it.
 type storedRow struct {
-	id    string
-	shape int
-	use   int
+	id     string
+	shape  int
+	use    int
+	answer int
 }
 
 func (r storedRow) MarshalJSON() ([]byte, error) {
-	if r.use == 0 {
-		return json.Marshal([]any{r.id, r.shape})
+	switch {
+	case r.answer != 0:
+		return json.Marshal([]any{r.id, r.shape, r.use, r.answer})
+	case r.use != 0:
+		return json.Marshal([]any{r.id, r.shape, r.use})
 	}
-	return json.Marshal([]any{r.id, r.shape, r.use})
+	return json.Marshal([]any{r.id, r.shape})
 }
 
 func (r *storedRow) UnmarshalJSON(data []byte) error {
-	return json.Unmarshal(data, &[]any{&r.id, &r.shape, &r.use})
+	return json.Unmarshal(data, &[]any{&r.id, &r.shape, &r.use, &r.answer})
 }
 
 type storedEnd struct {
@@ -173,7 +179,7 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 	tr = one.Targets[0]
 	stored := storedTarget{Target: &tr}
 	whole := []model.Finding{}
-	keys, digests, uses := map[ShapeKey]int{}, map[string]int{}, map[model.Use]int{}
+	keys, digests, uses, answers := map[ShapeKey]int{}, map[string]int{}, map[model.Use]int{}, map[string]int{}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.texts == nil {
@@ -220,6 +226,14 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 				uses[*u] = row.use
 			}
 		}
+		if a := f.Applies; a != nil {
+			key := AppliesKey(a)
+			if row.answer = answers[key]; row.answer == 0 {
+				stored.Answers = append(stored.Answers, *a)
+				row.answer = len(stored.Answers)
+				answers[key] = row.answer
+			}
+		}
 		stored.Rows = append(stored.Rows, row)
 	}
 	tr.Findings = whole
@@ -237,6 +251,29 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 	}
 	p.targets[position] = packedTarget{b.Bytes(), tr.Error, tr.Counts}
 	return nil
+}
+
+// AppliesKey is the same for two equal answers.
+func AppliesKey(a *model.Applies) string {
+	return string(a.Answer) + "\n" + a.Why + "\n" + a.Needs + "\n" + PackTakes(a.Takes)
+}
+
+// PackTakes writes the ids of conditions in one line: a space between two that are both
+// needed, and a bar between two of which one is enough. No id has either of them.
+func PackTakes(takes [][]string) string {
+	out := make([]string, len(takes))
+	for i, names := range takes {
+		out[i] = strings.Join(names, "|")
+	}
+	return strings.Join(out, " ")
+}
+
+// UnpackTakes reads what PackTakes has written.
+func UnpackTakes(s string) (takes [][]string) {
+	for _, names := range strings.Fields(s) {
+		takes = append(takes, strings.Split(names, "|"))
+	}
+	return takes
 }
 
 func sameText(t ResultText, f *model.Finding) bool {
@@ -349,12 +386,15 @@ func WriteScanReport(w io.Writer, packed []byte) error {
 		}
 		for _, r := range x.Rows {
 			text, known := texts[r.id]
-			if !known || r.shape < 0 || r.shape >= len(x.Shapes) || r.use < 0 || r.use > len(x.Uses) {
+			if !known || r.shape < 0 || r.shape >= len(x.Shapes) || r.use < 0 || r.use > len(x.Uses) || r.answer < 0 || r.answer > len(x.Answers) {
 				return damaged(fmt.Errorf("a part of %s is missing", r.id))
 			}
 			f := JoinResult(r.id, text.Title, text.KEV, x.Shapes[r.shape], text.Text)
 			if r.use > 0 {
 				f.InUse = &x.Uses[r.use-1]
+			}
+			if r.answer > 0 {
+				f.Applies = &x.Answers[r.answer-1]
 			}
 			x.Target.Findings = append(x.Target.Findings, *f)
 		}

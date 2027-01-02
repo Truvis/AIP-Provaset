@@ -843,6 +843,19 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 				d.RuleDueAt = places[0].RuleDueAt
 			}
 		}
+		if t.Machines == 1 && len(d.Hosts) == 1 { // what shuts flaws out is a setting of one machine
+			c, err := r.ContentsOfMachine(ctx, d.Hosts[0].Machine.ID)
+			if err != nil {
+				return d, err
+			}
+			if c != nil && t.fix.Package != "" {
+				for _, u := range c.Users {
+					if u.Package == t.fix.Package {
+						d.ShutBy = u.ShutBy
+					}
+				}
+			}
+		}
 		if d.Kind == VulnUpdate && d.Status != VulnFixed {
 			if d.Installed, err = r.InstalledPackages(ctx, t.fix, ""); err != nil {
 				return d, err
@@ -981,8 +994,13 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if err != nil {
 		return err
 	}
-	conditions, alone := ConditionsOf(f, result, det, m.Account())
-	h.Applies = Judge(conditions, alone)
+	if h.taken, err = r.ConditionsOfMachine(ctx, h.Machine.ID); err != nil {
+		return err
+	}
+	h.Applies = Explain(f, ConditionsOf(f, result, det, m.Account(), Taken(h.taken, f.Applies)))
+	if reader, ok := s.content.(FlawReader); ok {
+		h.Applies.Needs = Visible(reader.Needs(f.Fix.Distro, f.Fix.Release, f.Fix.Package, f.DetectionID), 300)
+	}
 	if det == nil || f.Origin != OriginDetection {
 		return nil
 	}
@@ -1047,8 +1065,8 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 			if err != nil {
 				return err
 			}
-			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
-			x.Why = Judge(conditions, alone).Why
+			conditions := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", Taken(h.taken, one.Applies))
+			x.Why = Explain(one, conditions).Why
 			for _, c := range conditions {
 				if c.State == ConditionNotThere {
 					x.Keep = cmp.Or(x.Keep, c.Keep)
@@ -1136,8 +1154,7 @@ func (s *VulnService) flaws(ctx context.Context, r Reader, f FindingFilter, t *t
 					return err
 				}
 			}
-			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
-			x.Why = Judge(conditions, alone).Why
+			x.Why = Explain(one, ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "", nil)).Why
 		}
 	}
 	return nil

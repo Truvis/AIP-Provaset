@@ -388,6 +388,9 @@ var commands = map[string]bool{
 	"find":       true, // names below a directory. It hands them to stat, and in running.go to cat, awk and grep
 	"getcap":     true, // which programs have rights of their own
 	"tail":       true, // the end of an archive, where the names of its files stand
+	"cut":        true, // the first column of the list of the parts of the kernel
+	"dumpe2fs":   true, // with -h alone: the features of a disk with ext4
+	"ip":         true, // "xfrm state count" and "xfrm policy count" alone
 	// Fixed install locations of source builds, tried when the name is not
 	// in the command path.
 	"/usr/local/nginx/sbin/nginx":  true,

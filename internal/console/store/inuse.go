@@ -35,17 +35,26 @@ func usesOf(states []model.UseState) []int {
 	return out
 }
 
-// countsNow is model.CountsNow, and levelNow the rank of the priority of a finding: a flaw
+// numbersOfAnswers are the answers as findings.answer has them: their places in model.Answers.
+func numbersOfAnswers(answers []model.Answer) []int {
+	out := make([]int, len(answers))
+	for i, a := range answers {
+		out[i] = a.Place()
+	}
+	return out
+}
+
+// countsNow is model.Answer.Counts, and levelNow the rank of the priority of a finding: a flaw
 // that is attacked and that nobody has rated counts as critical, as in a report.
 var (
-	countsNow = fmt.Sprintf("(f.use <= %d OR f.use = %d AND %s)", useNumber(model.UseCanStart), useNumber(model.UseOnDisk), kevOfFacet)
+	countsNow = fmt.Sprintf("(f.answer <= %d)", model.AnswerOnlyIf.Place())
 	levelNow  = fmt.Sprintf("CASE WHEN %s AND %s = 0 THEN %d ELSE %[2]s END", kevOfFacet, rankOfFacet, model.LevelCritical.Rank())
 )
 
-// toDoNumbers are the open findings of a filter by update, use and facet.
+// toDoNumbers are the open findings of a filter by update, use, answer and facet.
 func (t *tx) toDoNumbers(ctx context.Context, f core.FindingFilter) (n numbers, quick bool, err error) {
-	if n, quick, err = t.openNumbers(ctx, f, byUse, byFix); err == nil && !quick {
-		n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.use, f.facet, f.urgency, 1 AS n", "", "findings_open_fix")
+	if n, quick, err = t.openNumbers(ctx, f, byUse, byAnswer, byFix); err == nil && !quick {
+		n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.use, f.answer, f.facet, f.urgency, 1 AS n", "", "findings_open_fix")
 	}
 	return n, quick, err
 }
@@ -64,8 +73,9 @@ func (t *tx) FixesToDo(ctx context.Context, f core.FindingFilter, page core.Page
 			"max(" + countsNow + ")",
 			"max(" + kevOfFacet + " AND " + countsNow + ")",
 			"coalesce(max(" + levelNow + ") FILTER (WHERE " + countsNow + "), max(" + levelNow + "))",
+			"-min(f.answer)",
 			"(SELECT fix NOT LIKE '" + string(core.FixNone) + "|%' FROM fixes WHERE seq = f.fix)",
-			fmt.Sprintf("coalesce(sum(f.n) FILTER (WHERE f.use <= %d), 0)", useNumber(model.UseCanStart)),
+			"coalesce(sum(f.n) FILTER (WHERE " + countsNow + "), 0)",
 			"sum(f.n)",
 			"-f.fix",
 		},
@@ -89,7 +99,7 @@ func (t *tx) FixesToDo(ctx context.Context, f core.FindingFilter, page core.Page
 	return out, err
 }
 
-// fixUses fills in what some groups say about use.
+// fixUses fills in what some groups say about use and about what applies.
 func (t *tx) fixUses(ctx context.Context, f core.FindingFilter, n numbers, seqs []int64) (map[int64]*core.FixUse, error) {
 	out := map[int64]*core.FixUse{}
 	for _, seq := range seqs {
@@ -115,31 +125,36 @@ func (t *tx) fixUses(ctx context.Context, f core.FindingFilter, n numbers, seqs 
 		return nil, err
 	}
 
-	// Each flaw once, in its most urgent state on any machine.
-	flaws, some, err := t.openNumbers(ctx, f, byUse, byFix, byDetection)
+	// Each flaw once, in its most urgent state and with its most urgent answer on any machine.
+	flaws, some, err := t.openNumbers(ctx, f, byUse, byAnswer, byFix, byDetection)
 	if err != nil {
 		return nil, err
 	}
 	if some {
 		flaws.from += " WHERE" + in
-	} else if flaws.from, flaws.args, err = t.findingRows(ctx, f, "f.fix, f.detection, f.use, f.facet", " AND"+in, "findings_open_fix"); err != nil {
+	} else if flaws.from, flaws.args, err = t.findingRows(ctx, f, "f.fix, f.detection, f.use, f.answer, f.facet", " AND"+in, "findings_open_fix"); err != nil {
 		return nil, err
 	}
-	each := "SELECT f.fix AS fix, f.detection AS detection, min(f.use) AS use, max(" + kevOfFacet + ") AS kev, max(f.facet / 12 % 6) AS level FROM " + flaws.from + " GROUP BY f.fix, f.detection"
+	each := "SELECT f.fix AS fix, f.detection AS detection, min(f.use) AS use, min(f.answer) AS answer, max(" + kevOfFacet + ") AS kev, max(f.facet / 12 % 6) AS level FROM " + flaws.from + " GROUP BY f.fix, f.detection"
 	err = rows(func(row scanner) error {
 		var fix int64
-		var use, flaws, attacked int
-		if err := row.Scan(&fix, &use, &flaws, &attacked); err != nil {
+		var use, answer, flaws, attacked int
+		if err := row.Scan(&fix, &use, &answer, &flaws, &attacked); err != nil {
 			return err
 		}
-		u, s := out[fix], stateOfUse(use)
-		u.Flaws.Set(s, flaws)
-		u.AttackedUse.Set(s, attacked)
+		u, s, a := out[fix], stateOfUse(use), model.AnswerAt(answer)
+		u.Flaws.Set(s, u.Flaws.Get(s)+flaws)
+		u.AttackedUse.Set(s, u.AttackedUse.Get(s)+attacked)
+		u.Applies.Set(a, u.Applies.Get(a)+flaws)
+		u.AttackedApplies.Set(a, u.AttackedApplies.Get(a)+attacked)
 		u.Attacked += attacked
 		return nil
-	}, "SELECT fix, use, count(*), sum(kev) FROM ("+each+") GROUP BY fix, use", flaws.args)
+	}, "SELECT fix, use, answer, count(*), sum(kev) FROM ("+each+") GROUP BY fix, use, answer", flaws.args)
 	if err != nil {
 		return nil, err
+	}
+	for _, u := range out {
+		u.Answer = u.Applies.Answer()
 	}
 	var attacked []int64
 	for seq, u := range out {
@@ -157,7 +172,7 @@ func (t *tx) fixUses(ctx context.Context, f core.FindingFilter, n numbers, seqs 
 			}
 			out[fix].AttackedIDs = append(out[fix].AttackedIDs, id)
 			return nil
-		}, "SELECT fix, id FROM (SELECT x.fix, d.id, row_number() OVER (PARTITION BY x.fix ORDER BY x.use, x.level DESC, d.id) AS place FROM ("+each+") x JOIN detections d ON d.seq = x.detection WHERE x.kev = 1) WHERE place <= "+
+		}, "SELECT fix, id FROM (SELECT x.fix, d.id, row_number() OVER (PARTITION BY x.fix ORDER BY x.answer, x.level DESC, d.id) AS place FROM ("+each+") x JOIN detections d ON d.seq = x.detection WHERE x.kev = 1) WHERE place <= "+
 			fmt.Sprint(model.MaxNamedFlaws)+" ORDER BY fix, place", flaws.args)
 		if err != nil {
 			return nil, err
@@ -165,12 +180,12 @@ func (t *tx) fixUses(ctx context.Context, f core.FindingFilter, n numbers, seqs 
 	}
 
 	// On how many machines something counts.
-	machines, some, err := t.openNumbers(ctx, f, byUse, byFix, byMachine)
+	machines, some, err := t.openNumbers(ctx, f, byAnswer, byFix, byMachine)
 	if err != nil {
 		return nil, err
 	}
 	if !some {
-		if machines.from, machines.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.use, f.facet", " AND"+in, "findings_open_fix"); err != nil {
+		if machines.from, machines.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.answer, f.facet", " AND"+in, "findings_open_fix"); err != nil {
 			return nil, err
 		}
 	}
@@ -243,14 +258,17 @@ func (t *tx) CountToDo(ctx context.Context, f core.FindingFilter) (core.ToFixCou
 		return out, err
 	}
 	_, err = all(ctx, t, func(row scanner) (x struct{}, err error) {
-		var use, findings, attacked int
-		if err := row.Scan(&use, &findings, &attacked); err != nil {
+		var use, answer, findings, attacked int
+		if err := row.Scan(&use, &answer, &findings, &attacked); err != nil {
 			return x, err
 		}
-		out.Findings.Set(stateOfUse(use), findings)
-		out.Attacked.Set(stateOfUse(use), attacked)
+		s, a := stateOfUse(use), model.AnswerAt(answer)
+		out.Findings.Set(s, out.Findings.Get(s)+findings)
+		out.Attacked.Set(s, out.Attacked.Get(s)+attacked)
+		out.Applies.Set(a, out.Applies.Get(a)+findings)
+		out.AttackedApplies.Set(a, out.AttackedApplies.Get(a)+attacked)
 		return x, nil
-	}, "SELECT f.use, sum(f.n), sum(f.n * ("+kevOfFacet+")) FROM "+n.from+" GROUP BY f.use", n.args...)
+	}, "SELECT f.use, f.answer, sum(f.n), sum(f.n * ("+kevOfFacet+")) FROM "+n.from+" GROUP BY f.use, f.answer", n.args...)
 	if err != nil {
 		return out, err
 	}
@@ -265,33 +283,38 @@ func (t *tx) CountToDo(ctx context.Context, f core.FindingFilter) (core.ToFixCou
 
 // SaveUse writes only what is different. Many changes at once, such as those of a first scan,
 // are added up once, as SaveFindings does it.
-func (t *tx) SaveUse(ctx context.Context, machineID string, uses map[string]model.Use) error {
+func (t *tx) SaveUse(ctx context.Context, machineID string, uses map[string]core.SeenUse) error {
 	machine, err := t.liveMachine(ctx, machineID)
 	if err != nil {
 		return err
 	}
 	type stored struct {
-		seq       int64
-		detection string
-		use       int
-		how, part string
+		seq        int64
+		detection  string
+		use        int
+		how, part  string
+		answer     int
+		why, takes string
 	}
 	list, err := all(ctx, t, func(row scanner) (s stored, err error) {
-		return s, row.Scan(&s.seq, &s.detection, &s.use, &s.how, &s.part)
+		return s, row.Scan(&s.seq, &s.detection, &s.use, &s.how, &s.part, &s.answer, &s.why, &s.takes)
 	},
-		"SELECT f.seq, d.id, f.use, f.use_how, f.use_part FROM findings f JOIN detections d ON d.seq = f.detection WHERE f.machine = ? AND f.state = 'open'", machine)
+		"SELECT f.seq, d.id, f.use, f.use_how, f.use_part, f.answer, f.answer_why, f.answer_takes FROM findings f JOIN detections d ON d.seq = f.detection WHERE f.machine = ? AND f.state = 'open'", machine)
 	if err != nil {
 		return err
 	}
 	var rows jsonRows
 	var seqs []int64
 	for _, s := range list {
-		want := stored{seq: s.seq, detection: s.detection, use: useNumber(model.UseNotKnown)}
-		if u, known := uses[s.detection]; known {
+		want := stored{seq: s.seq, detection: s.detection, use: useNumber(model.UseNotKnown), answer: model.AnswerNotChecked.Place()}
+		if u := uses[s.detection].Use; u != nil {
 			want.use, want.how, want.part = useNumber(u.StateOf()), string(u.How), u.Part
 		}
+		if a := uses[s.detection].Applies; a != nil {
+			want.answer, want.why, want.takes = a.AnswerOf().Place(), a.Why, core.PackTakes(a.Takes)
+		}
 		if s != want {
-			rows.add(want.seq, want.use, want.how, want.part)
+			rows.add(want.seq, want.use, want.how, want.part, want.answer, want.why, want.takes)
 			seqs = append(seqs, s.seq)
 		}
 	}
@@ -319,7 +342,7 @@ func (t *tx) SaveUse(ctx context.Context, machineID string, uses map[string]mode
 			return err
 		}
 	}
-	if err := t.updateJSON(ctx, "findings", "use, use_how, use_part", 3, &rows, ""); err != nil {
+	if err := t.updateJSON(ctx, "findings", "use, use_how, use_part, answer, answer_why, answer_takes", 6, &rows, ""); err != nil {
 		return err
 	}
 	if bulk {
@@ -344,6 +367,26 @@ func (t *tx) bulk(ctx context.Context, on bool) error {
 func (t *tx) ContentsOfMachine(ctx context.Context, machineID string) (*core.MachineContents, error) {
 	c, _, err := t.contentsOf(ctx, "machine = (SELECT seq FROM machines WHERE id = ?)", machineID)
 	return c, err
+}
+
+func (t *tx) ConditionsOfMachine(ctx context.Context, machineID string) ([]model.ConditionRead, error) {
+	var packed []byte
+	err := t.db.QueryRowContext(ctx, "SELECT contents FROM machine_contents WHERE machine = (SELECT seq FROM machines WHERE id = ?)", machineID).Scan(&packed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	data, err := unpack(packed)
+	if err != nil {
+		return nil, err
+	}
+	var c struct {
+		Conditions []model.ConditionRead `json:"conditions"`
+	}
+	err = json.Unmarshal(data, &c)
+	return c.Conditions, err
 }
 
 func (t *tx) contentsOf(ctx context.Context, where string, arg any) (c *core.MachineContents, digest string, err error) {

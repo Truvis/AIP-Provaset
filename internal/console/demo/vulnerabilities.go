@@ -353,7 +353,7 @@ func (t *deskTx) VulnHosts(ctx context.Context, q core.FindingFilter, thing core
 		best := slices.MinFunc(list, func(a, b *finding) int {
 			return cmp.Or(a.Answer().Place()-b.Answer().Place(), btoi(b.KEV)-btoi(a.KEV), b.Severity.Rank()-a.Severity.Rank(), strings.Compare(b.DetectionID, a.DetectionID))
 		})
-		h := core.VulnMachine{Machine: m.Ref(), OS: m.OS, Owner: m.Owner, Kind: m.Kind, CVEs: len(list), Applies: core.Applies{Answer: best.Answer()}, Flaw: best.DetectionID, FindingID: best.ID,
+		h := core.VulnMachine{Machine: m.Ref(), OS: m.OS, Owner: m.Owner, Kind: m.Kind, CVEs: len(list), Applies: core.AppliesHere{Answer: best.Answer()}, Flaw: best.DetectionID, FindingID: best.ID,
 			Installed: best.InstalledVersion, ReadAt: m.LastGoodScanAt, Paused: !m.Enabled, Mixed: slices.ContainsFunc(list, func(f *finding) bool { return f.Answer() != best.Answer() })}
 		if issue, bad := m.Issue(m.waiting); bad {
 			h.Trouble = issue.Trouble

@@ -45,6 +45,7 @@ var (
 		"detection: the id of a detection, for example a CVE",
 		"fix: the key of a group of /fixes",
 		"fix_kind: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several",
+		"ans: whether the flaw applies on the machine: " + strings.Join(strs(model.Answers()), ", ") + ". Repeat it for several",
 		"use: what the machine does with the thing that the flaw is in: " + strings.Join(strs(model.UseStates()), ", ") + ". Repeat it for several",
 		"exception: accepted_risk or false_alarm. Repeat it for several",
 		"platform: the release that the update is for, such as debian 12. Repeat it for several",

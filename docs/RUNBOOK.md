@@ -346,7 +346,7 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 **Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
 
-An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first.
+An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first. The same holds for an index with version data: with the parts of the kernel it has the version 1.5, and with what flaws take (`provaforge bundle --with-applies`) the version 1.6.
 
 **Switching the links off in a console** is a setting of an admin and needs no release.
 

@@ -58,6 +58,8 @@ const (
 	IndexSchema14 = "1.4"
 	// IndexSchema15 adds the bundle of the kind kernel.
 	IndexSchema15 = "1.5"
+	// IndexSchema16 is the version that can list files that say what flaws take.
+	IndexSchema16 = "1.6"
 	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
 	// name: the first engine that reads bundles.
 	IndexMinEngine11 = "0.2.0"
@@ -73,11 +75,14 @@ const (
 	// IndexMinEngine15 is the same for version 1.5: the first engine that knows in which part
 	// of the kernel a flaw is.
 	IndexMinEngine15 = "0.5.0"
+	// IndexMinEngine16 is the same for version 1.6: the first engine that knows what a flaw
+	// takes.
+	IndexMinEngine16 = "0.5.0"
 )
 
 // HasAtLeast reports whether the index is of a schema version or a later one.
 func (x *Index) HasAtLeast(version string) bool {
-	all := []string{IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14, IndexSchema15}
+	all := []string{IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14, IndexSchema15, IndexSchema16}
 	return slices.Index(all, x.SchemaVersion) >= slices.Index(all, version)
 }
 
@@ -96,6 +101,9 @@ const (
 	BundleAttacks BundleKind = "attacks"
 	// BundleKernel says in which part of the kernel each flaw is (SPEC section 7.5).
 	BundleKernel BundleKind = "kernel"
+	// BundleApplies says for the flaws of one release what each of them takes, so that a scan
+	// can say whether it applies on a machine (SPEC section 7.6).
+	BundleApplies BundleKind = "applies"
 )
 
 // Bundle describes one bundle file in the index.
@@ -142,6 +150,8 @@ func BundlePath(b Bundle) string {
 		return "attacks/" + b.Feed + ".jsonl.gz"
 	case BundleKernel:
 		return "kernel.jsonl.gz"
+	case BundleApplies:
+		return "applies/" + b.Distro + "-" + b.Release + ".jsonl.gz"
 	}
 	return ""
 }

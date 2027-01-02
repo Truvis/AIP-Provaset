@@ -16,41 +16,54 @@ import (
 // the list of things to fix (docs/SPEC.md sections 5.4 and 5.5). The rules are those of the
 // scanner, so a page, the API and a report of the scanner say the same about one machine.
 //
-// "Not in use" is an order and a word. It closes no finding, and no number of findings gets
-// smaller by it.
+// An answer to "does it apply here?" is an order and a word (docs/SPEC.md section 5.6). It
+// closes no finding, lowers no rating, and no number of findings gets smaller by it.
 
-// FixUse is what a thing to fix says about use. Findings.ToFix fills it.
+// SeenUse is what a scan said about a finding beside its result: what the machine does with
+// the thing that the flaw is in, and whether the flaw applies. Both are of the moment.
+type SeenUse struct {
+	Use     *model.Use
+	Applies *model.Applies
+}
+
+// FixUse is what a thing to fix says about use and about what applies. Findings.ToFix fills it.
 type FixUse struct {
-	// Now is true when something in it counts now: a flaw in something that is in use, in
-	// something that every account can start, one of which nobody knows, or an attacked one on
-	// the disk.
-	Now bool `json:"now"`
-	// Severity is the highest one among the flaws that count now, and among all of them when
+	// Now is true when something in it counts: a flaw with the answer yes, not checked or only
+	// if. Answer is the most urgent one, and Applies how many of the flaws have which.
+	Now     bool               `json:"now"`
+	Answer  model.Answer       `json:"answer"`
+	Applies model.AnswerCounts `json:"applies"`
+	// Severity is the highest one among the flaws that count, and among all of them when
 	// none does. Highest is the highest one of all.
 	Severity model.Level `json:"severity"`
 	Highest  model.Level `json:"highest"`
-	// Flaws counts the different flaws. A flaw on several machines counts in its most urgent
-	// state, so the sum is the number of flaws and not of findings.
+	// Flaws counts the different flaws by their use. A flaw on several machines counts in its
+	// most urgent state, so the sum is the number of flaws and not of findings. Applies counts
+	// in the same way.
 	Flaws model.UseCounts `json:"flaws"`
 	// Machines is on how many machines something of it counts now.
 	Machines int `json:"machines"`
-	// Attacked is how many of the flaws are used in attacks, AttackedUse their states and
-	// AttackedIDs their names, at most model.MaxNamedFlaws, those that count first.
-	Attacked    int             `json:"attacked"`
-	AttackedUse model.UseCounts `json:"attacked_use"`
-	AttackedIDs []string        `json:"attacked_ids,omitempty"`
+	// Attacked is how many of the flaws are used in attacks, AttackedApplies their answers,
+	// AttackedUse their states, and AttackedIDs their names, at most model.MaxNamedFlaws, those
+	// that count first.
+	Attacked        int                `json:"attacked"`
+	AttackedApplies model.AnswerCounts `json:"attacked_applies"`
+	AttackedUse     model.UseCounts    `json:"attacked_use"`
+	AttackedIDs     []string           `json:"attacked_ids,omitempty"`
 	// Since is when the first of its open findings was found.
 	Since time.Time `json:"since,omitzero"`
 	// How and Part say how the machine uses it, or why nobody knows, as model.Use.Words writes
 	// it. Places are where something lies that no package brought: each has to be updated.
 	// Programs use it now, and Reach is from where the widest of them can be reached. Restart
-	// is what has to start again after the update. They are set for one machine only.
+	// is what has to start again after the update. ShutBy are the steps that shut flaws out
+	// before an update is there. They are set for one machine only.
 	How      model.UseHow     `json:"how,omitempty"`
 	Part     string           `json:"part,omitempty"`
 	Places   []string         `json:"places,omitempty"`
 	Programs []string         `json:"programs,omitempty"`
 	Reach    model.Reach      `json:"reach,omitempty"`
 	Restart  model.ToFixStart `json:"restart,omitempty"`
+	ShutBy   []model.ShutBy   `json:"shut_by,omitempty"`
 }
 
 // ToFixCounts are the numbers above the list.
@@ -60,10 +73,12 @@ type ToFixCounts struct {
 	Things   int `json:"things"`
 	Now      int `json:"now"`
 	NoUpdate int `json:"no_update"`
-	// Findings are the open findings behind them by state, and Attacked those of them that
-	// are used in attacks.
-	Findings model.UseCounts `json:"findings"`
-	Attacked model.UseCounts `json:"attacked"`
+	// Findings are the open findings behind them by state of use, and Attacked those of them
+	// that are used in attacks. Applies and AttackedApplies are the same by answer.
+	Findings        model.UseCounts    `json:"findings"`
+	Attacked        model.UseCounts    `json:"attacked"`
+	Applies         model.AnswerCounts `json:"applies"`
+	AttackedApplies model.AnswerCounts `json:"attacked_applies"`
 	// Undecided is how many open findings are in no thing to fix, because nobody can say
 	// whether the machine has the flaw. There is nothing to install for them.
 	Undecided int `json:"undecided"`
@@ -71,8 +86,8 @@ type ToFixCounts struct {
 
 // MachineContents is what the last good scan saw of a machine.
 type MachineContents struct {
-	// Measured is false for a machine that no scan has read since the console keeps this, and
-	// for a web address. The rest is then empty and says nothing.
+	// Measured is false for a machine that no scan has read since the console keeps this, for a
+	// device and for a web address. The rest is then empty and says nothing, but for Conditions.
 	Measured bool      `json:"measured"`
 	At       time.Time `json:"at,omitzero"`
 	ScanID   string    `json:"scan_id,omitempty"`
@@ -80,6 +95,40 @@ type MachineContents struct {
 	Inventory *model.Inventory `json:"inventory,omitempty"`
 	// Users are the programs behind each source package with findings.
 	Users []PackageUsers `json:"users,omitempty"`
+	// Conditions are what the flaws of the machine take, each once, with what was read.
+	Conditions []model.ConditionRead `json:"conditions,omitempty"`
+}
+
+// Condition returns one of them.
+func (c *MachineContents) Condition(id string) (model.ConditionRead, bool) {
+	if c != nil {
+		for _, x := range c.Conditions {
+			if x.ID == id {
+				return x, true
+			}
+		}
+	}
+	return model.ConditionRead{}, false
+}
+
+// Taken are the conditions of an answer, in its order, out of those of the machine. Where
+// several stand together, one of them is enough.
+func Taken(conditions []model.ConditionRead, a *model.Applies) (out [][]model.ConditionRead) {
+	if a == nil {
+		return nil
+	}
+	for _, names := range a.Takes {
+		var list []model.ConditionRead
+		for _, name := range names {
+			if i := slices.IndexFunc(conditions, func(c model.ConditionRead) bool { return c.ID == name }); i >= 0 {
+				list = append(list, conditions[i])
+			}
+		}
+		if len(list) > 0 {
+			out = append(out, list)
+		}
+	}
+	return out
 }
 
 // PackageUsers says how what is built from a source package is used, and by which programs.
@@ -91,17 +140,18 @@ type PackageUsers struct {
 	Programs []string         `json:"programs,omitempty"`
 	Reach    model.Reach      `json:"reach,omitempty"`
 	Restart  model.ToFixStart `json:"restart,omitempty"`
+	ShutBy   []model.ShutBy   `json:"shut_by,omitempty"`
 }
 
 // ContentsOf takes them from the entry of a machine in the report of a scan.
 func ContentsOf(tr *model.TargetReport, scanID string, at time.Time) *MachineContents {
-	if tr == nil || tr.Inventory == nil {
+	if tr == nil || tr.Inventory == nil && len(tr.Conditions) == 0 {
 		return nil
 	}
-	c := &MachineContents{Measured: true, At: at, ScanID: scanID, Inventory: tr.Inventory}
+	c := &MachineContents{Measured: tr.Inventory != nil, At: at, ScanID: scanID, Inventory: tr.Inventory, Conditions: tr.Conditions}
 	for _, t := range tr.ToFix {
-		u := PackageUsers{t.Package, t.How, t.Part, t.Places, t.Programs, t.Reach, t.Restart}
-		if t.Package != "" && (u.How != "" || len(u.Places) > 0 || len(u.Programs) > 0 || u.Reach != "" || u.Restart != "") && !slices.ContainsFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package }) {
+		u := PackageUsers{t.Package, t.How, t.Part, t.Places, t.Programs, t.Reach, t.Restart, t.ShutBy}
+		if t.Package != "" && (u.How != "" || len(u.Places) > 0 || len(u.Programs) > 0 || u.Reach != "" || u.Restart != "" || len(u.ShutBy) > 0) && !slices.ContainsFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package }) {
 			c.Users = append(c.Users, u)
 		}
 	}
@@ -118,11 +168,13 @@ const (
 	ContentsPort    ContentsKind = "port"
 	// ContentsPart is a loaded part of the kernel.
 	ContentsPart ContentsKind = "kernel_part"
+	// ContentsSetting is a condition of flaws that was read otherwise than before.
+	ContentsSetting ContentsKind = "setting"
 )
 
 // ContentsKinds returns every kind in the order of a page.
 func ContentsKinds() []ContentsKind {
-	return []ContentsKind{ContentsKernel, ContentsPort, ContentsProgram, ContentsPackage, ContentsPart}
+	return []ContentsKind{ContentsKernel, ContentsSetting, ContentsPort, ContentsProgram, ContentsPackage, ContentsPart}
 }
 
 // ContentsStep says what became of a thing.
@@ -144,8 +196,8 @@ type ContentsChange struct {
 	Kind ContentsKind `json:"kind"`
 	Step ContentsStep `json:"step"`
 	Name string       `json:"name"`
-	// From and To are the versions. A port has the program there, and a program has the
-	// account in Account.
+	// From and To are the versions. A port has the program there, a setting what was read, and
+	// a program has the account in Account.
 	From    string `json:"from,omitempty"`
 	To      string `json:"to,omitempty"`
 	Account string `json:"account,omitempty"`
@@ -171,10 +223,13 @@ const (
 // CompareContents says what changed between two scans. What one of them could not see is no
 // change: the programs of two scans are compared only when both saw equally much of them.
 func CompareContents(before, now *MachineContents) *ContentsChanges {
-	if before == nil || now == nil || before.Inventory == nil || now.Inventory == nil {
+	if before == nil || now == nil {
 		return nil
 	}
 	a, b := before.Inventory, now.Inventory
+	if a == nil || b == nil {
+		a, b = &model.Inventory{}, &model.Inventory{}
+	}
 	out := &ContentsChanges{At: now.At, ScanID: now.ScanID, Before: before.At, Changes: []ContentsChange{}}
 	add := func(c ContentsChange) { out.Changes = append(out.Changes, c) }
 
@@ -250,6 +305,15 @@ func CompareContents(before, now *MachineContents) *ContentsChanges {
 		}
 	}
 
+	// Only a condition that both scans could read. One that came with new content, or that no
+	// flaw takes any more, is no change of the machine.
+	for _, x := range now.Conditions {
+		old, known := before.Condition(x.ID)
+		if known && x.ChangedFrom(old) {
+			add(ContentsChange{Kind: ContentsSetting, Step: ContentsVersion, Name: x.Asks, From: model.PlainRead(old.Read), To: model.PlainRead(x.Read)})
+		}
+	}
+
 	if out.N = len(out.Changes); out.N == 0 {
 		return nil
 	}
@@ -321,27 +385,30 @@ type InUseReader interface {
 	CountToDo(ctx context.Context, f FindingFilter) (ToFixCounts, error)
 	// ContentsOfMachine returns nil when nothing was read yet.
 	ContentsOfMachine(ctx context.Context, machineID string) (*MachineContents, error)
+	// ConditionsOfMachine are MachineContents.Conditions alone, for a page with many machines.
+	ConditionsOfMachine(ctx context.Context, machineID string) ([]model.ConditionRead, error)
 	ContentsChanges(ctx context.Context, machineID string, page Page) (List[ContentsChanges], error)
 }
 
 // InUseWriter keeps what a scan saw.
 type InUseWriter interface {
 	// SaveUse keeps what the scan said about each open finding of a machine, by detection. One
-	// that is not named was not looked at in this scan, and counts as not known. It comes after
-	// SaveFindings.
-	SaveUse(ctx context.Context, machineID string, uses map[string]model.Use) error
+	// that is not named was not looked at in this scan, and is not known and not checked. It
+	// comes after SaveFindings.
+	SaveUse(ctx context.Context, machineID string, uses map[string]SeenUse) error
 	// SaveContents replaces what is known about a machine and keeps the changes. Nil says that
 	// nobody could read it.
 	SaveContents(ctx context.Context, machineID string, c *MachineContents) error
 }
 
-// UseOfFindings is what the open findings of one group say about use. The store counts in SQL
-// and gives the same answer.
+// UseOfFindings is what the open findings of one group say about use and about what applies.
+// The store counts in SQL and gives the same answer.
 func UseOfFindings(list []Finding) *FixUse {
 	out := &FixUse{Severity: model.LevelUnknown, Highest: model.LevelUnknown}
 	type flaw struct {
 		id       string
 		state    model.UseState
+		answer   model.Answer
 		attacked bool
 		level    int
 	}
@@ -352,7 +419,8 @@ func UseOfFindings(list []Finding) *FixUse {
 		if f.KEV && level.Rank() <= 0 {
 			level = model.LevelCritical // attacked, and nobody has rated it
 		}
-		if model.CountsNow(f.InUse, f.KEV) {
+		answer := f.Applies.AnswerOf()
+		if answer.Counts() {
 			out.Now, out.Severity, machines[f.Machine.ID] = true, worseLevel(out.Severity, level), true
 		} else {
 			rest = worseLevel(rest, level)
@@ -362,11 +430,14 @@ func UseOfFindings(list []Finding) *FixUse {
 		}
 		x := flaws[f.DetectionID]
 		if x == nil {
-			x = &flaw{id: f.DetectionID, state: f.InUse.StateOf()}
+			x = &flaw{id: f.DetectionID, state: f.InUse.StateOf(), answer: answer}
 			flaws[f.DetectionID] = x
 		}
 		if s := f.InUse.StateOf(); s.Rank() > x.state.Rank() {
 			x.state = s
+		}
+		if answer.Rank() > x.answer.Rank() {
+			x.answer = answer
 		}
 		x.attacked, x.level = x.attacked || f.KEV, max(x.level, f.Priority.Rank())
 	}
@@ -378,14 +449,17 @@ func UseOfFindings(list []Finding) *FixUse {
 	for _, x := range flaws {
 		u := &model.Use{State: x.state}
 		out.Flaws.Add(u)
+		out.Applies.Add(x.answer, 1)
 		if x.attacked {
 			out.Attacked++
 			out.AttackedUse.Add(u)
+			out.AttackedApplies.Add(x.answer, 1)
 			attacked = append(attacked, x)
 		}
 	}
+	out.Answer = out.Applies.Answer()
 	slices.SortFunc(attacked, func(a, b *flaw) int {
-		return cmp.Or(b.state.Rank()-a.state.Rank(), b.level-a.level, strings.Compare(a.id, b.id))
+		return cmp.Or(b.answer.Rank()-a.answer.Rank(), b.level-a.level, strings.Compare(a.id, b.id))
 	})
 	for _, x := range attacked[:min(len(attacked), model.MaxNamedFlaws)] {
 		out.AttackedIDs = append(out.AttackedIDs, x.id)
@@ -403,9 +477,9 @@ func SortToDo(list []FixGroup) {
 	}
 	slices.SortStableFunc(list, func(a, b FixGroup) int {
 		x, y := a.InUse, b.InUse
-		attacked := func(u *FixUse) bool { return u.AttackedUse.Counting()+u.AttackedUse.OnDisk > 0 }
-		return cmp.Or(yes(y.Now)-yes(x.Now), yes(attacked(y))-yes(attacked(x)), y.Severity.Rank()-x.Severity.Rank(), yes(a.Kind == FixNone)-yes(b.Kind == FixNone),
-			y.Flaws.Counting()-x.Flaws.Counting(), b.Findings-a.Findings)
+		attacked := func(u *FixUse) bool { return u.AttackedApplies.Counting() > 0 }
+		return cmp.Or(yes(y.Now)-yes(x.Now), yes(attacked(y))-yes(attacked(x)), y.Severity.Rank()-x.Severity.Rank(), y.Answer.Rank()-x.Answer.Rank(), yes(a.Kind == FixNone)-yes(b.Kind == FixNone),
+			y.Applies.Counting()-x.Applies.Counting(), b.Findings-a.Findings)
 	})
 }
 
@@ -459,7 +533,7 @@ func (s *InUseService) ToFix(ctx context.Context, p Principal, f FindingFilter, 
 			if g := &list.Items[i]; g.InUse != nil {
 				for _, u := range c.Users {
 					if u.Package == g.Package {
-						g.InUse.How, g.InUse.Part, g.InUse.Places, g.InUse.Programs, g.InUse.Reach, g.InUse.Restart = u.How, u.Part, u.Places, u.Programs, u.Reach, u.Restart
+						g.InUse.How, g.InUse.Part, g.InUse.Places, g.InUse.Programs, g.InUse.Reach, g.InUse.Restart, g.InUse.ShutBy = u.How, u.Part, u.Places, u.Programs, u.Reach, u.Restart, u.ShutBy
 					}
 				}
 			}

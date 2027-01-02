@@ -87,6 +87,9 @@ type Facts struct {
 	// of. No detection can ask for them. See inuse.go.
 	Running     *RunningFact     `json:"running,omitempty"`
 	KernelParts *KernelPartsFact `json:"kernel_parts,omitempty"`
+	// Readings are the answers to what the conditions of flaws ask, by the name of the
+	// question. No detection can ask for them. See readings.go.
+	Readings map[string]Reading `json:"readings,omitempty"`
 	// Advisories is what the package manager of the target says. See advisories.go.
 	Advisories *AdvisoriesFact `json:"advisories,omitempty"`
 	// Device is what a network system or another appliance says about itself, and Parts

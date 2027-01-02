@@ -265,6 +265,8 @@ func changesOf(at time.Time, c core.ContentsChanges) []historyLine {
 		l := historyLine{at: at, order: 300 - len(out), Icon: "box"}
 		name, from, to := core.Visible(x.Name, 100), core.Visible(x.From, 80), core.Visible(x.To, 80)
 		switch x.Kind {
+		case core.ContentsSetting: // "Accounts may load BPF programs", from "kernel.unprivileged_bpf_disabled 2"
+			l.Text, l.Sub, l.Icon = "Changed: "+name, strings.TrimPrefix(from+" to "+to, " to "), "settings"
 		case core.ContentsKernel:
 			l.Text, l.Sub, l.Icon = "Another kernel runs", from+" to "+to, "restart"
 		case core.ContentsPort:

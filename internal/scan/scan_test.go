@@ -273,7 +273,10 @@ func TestStagedCollectionChangesNoVerdict(t *testing.T) {
 				if got.InUse == nil && got.Package != "" {
 					t.Errorf("%s %s: nothing says whether it is in use", target, det.ID)
 				}
-				got.InUse = nil // the evaluation of one detection does not know it
+				if got.Applies == nil {
+					t.Errorf("%s %s: nothing says whether it applies", target, det.ID)
+				}
+				got.InUse, got.Applies = nil, nil // the evaluation of one detection knows neither
 			}
 			switch {
 			case !full.Verdict.Listed():

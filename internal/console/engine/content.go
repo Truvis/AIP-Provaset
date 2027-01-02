@@ -270,6 +270,14 @@ func (c *Content) ActiveDetection(id string) *model.Detection {
 	return nil
 }
 
+// Needs implements core.FlawReader.
+func (c *Content) Needs(distro, release, source, id string) string {
+	if a := c.active.Load(); a != nil && a.set != nil {
+		return a.set.Rows.Needs(distro, release, source, id)
+	}
+	return ""
+}
+
 // Name implements core.Worker.
 func (c *Content) Name() string { return "content" }
 

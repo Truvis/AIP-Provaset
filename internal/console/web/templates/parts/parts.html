@@ -49,6 +49,7 @@ the parts shows every one of them in every state, for who builds a page (parts_p
 {{/* A condition of "Does it apply here?" on one machine: Conditions. */}}
 {{define "conditions"}}<table class="conds"><thead><tr><th scope="col">What it takes</th><th scope="col">Read on {{.On}}</th></tr></thead><tbody>{{range .Rows}}<tr class="{{.Class}}"><td>{{template "icon" (mark "" .Icon "")}}<span class="sr">{{.Said}}: </span><span>{{.Needs}}</span></td><td>{{if .Code}}<code>{{.Read}}</code>{{else}}{{.Read}}{{end}}</td></tr>{{end}}</tbody></table>
 {{- with .Keep}}<p class="keep">{{template "i-lock"}}<span>Keep <code>{{.}}</code> until the update is in.</span></p>{{end}}
+{{- with .ShutBy}}<p class="keep">{{template "i-lock"}}<span>{{with .Code}}<code>{{.}}</code>{{end}}{{.Rest}} shuts it out until the update is in.</span></p>{{end}}
 {{- with .Command}}<div class="let"><b>Let the scanner read it</b>{{template "cmd" .}}</div>{{end}}{{end}}
 
 {{/* How many of each answer, as a bar and as links that filter the list below: Split. */}}

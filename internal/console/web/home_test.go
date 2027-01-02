@@ -66,7 +66,7 @@ func TestFirstDays(t *testing.T) {
 	if l.Numbers.ToFix != 0 || !l.WaitsOnly || l.Numbers.Waiting != 9 {
 		t.Fatalf("%+v", l.Numbers)
 	}
-	a = v.get("/").has(t, 200, "0to fix", "9 packages wait for an update from Debian", "194 CVEs wait for an update", "149 not checked", "All 9", "log-01", "4, not scanned", "Runs now", "sshd")
+	a = v.get("/").has(t, 200, "0to fix", "9 packages wait for an update from Debian", "2 CVEs apply here", "of 194 that wait, 151 not checked", "All 9", "log-01", "4, not scanned", "Runs now", "sshd")
 	a.hasNot(t, "Nothing to fix", "0 CVEs apply", "Trend")
 	if !strings.Contains(a.Body, `class="five wait"`) {
 		t.Error("what waits looks like something to fix")
@@ -135,6 +135,25 @@ func TestWayOutOfATrouble(t *testing.T) {
 		to, do := wayOut(m)
 		if do != want || !s.mayOpen(admin, to) || troubleWords(trouble) == "" {
 			t.Errorf("%s: %q leads to %s, want %q", trouble, do, to, want)
+		}
+	}
+}
+
+// Nobody reads "0 CVEs apply here" when nobody has looked.
+func TestWhatWaitsAndApplies(t *testing.T) {
+	for _, c := range []struct {
+		n          core.AnswerCounts
+		head, text string
+	}{
+		{core.AnswerCounts{NotChecked: 149, OnlyIf: 45}, "194 CVEs wait for an update", "149 not checked"},
+		{core.AnswerCounts{NotChecked: 3}, "3 CVEs wait for an update", "Not checked whether they apply here"},
+		{core.AnswerCounts{Yes: 2, NotChecked: 151, NotInUse: 41}, "2 CVEs apply here", "of 194 that wait, 151 not checked"},
+		{core.AnswerCounts{NotInUse: 4}, "0 CVEs apply here", "of 4 that wait"},
+	} {
+		p := &homePage{Calm: true, Scan: &homeScan{}, Home: core.Home{Waiting: c.n}}
+		p.lead(demo.Now)
+		if p.Lead.Head != c.head || p.Lead.Text != c.text {
+			t.Errorf("%+v: %q, %q", c.n, p.Lead.Head, p.Lead.Text)
 		}
 	}
 }

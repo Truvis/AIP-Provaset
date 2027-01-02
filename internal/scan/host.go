@@ -87,7 +87,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
 		return
 	}
-	tr.ToFix = report.ToFix(tr.Findings, s.setting, users)
+	tr.ToFix = report.ToFix(tr.Findings, s.setting, users, shuts(tr.Conditions))
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
@@ -272,6 +272,13 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 			break
 		}
 		rest = union(rest)
+		for _, r := range rest {
+			if r.Fact == model.FactInstances {
+				if keys := s.data.Applies(facts.OS).SettingsOf(r.Name); len(keys) > 0 {
+					rest = append(rest, model.FactRequest{Fact: r.Fact, Name: r.Name, Keys: model.Keys(keys...)})
+				}
+			}
+		}
 		if err := collect.Extend(ctx, t, facts, rest); err != nil {
 			return nil, nil, err
 		}

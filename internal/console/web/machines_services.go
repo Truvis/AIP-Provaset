@@ -26,6 +26,8 @@ type machineServicesPage struct {
 	Restart *Result
 	Command *Command
 	Holes   string
+	// Open is what flaws need and is there, and Shut the rest of what was asked.
+	Open, Shut []openRow
 }
 
 func (machineServicesPage) Place() string { return "/machines" }
@@ -164,6 +166,7 @@ func (s *Server) machineServices(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	page := &machineServicesPage{machineTop: top}
+	page.Open, page.Shut = openHere(top.have.Conditions)
 	title := top.Name + ", services"
 	inv := top.have.Inventory
 	if !top.have.Measured || inv == nil {

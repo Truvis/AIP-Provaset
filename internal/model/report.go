@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -60,9 +61,12 @@ type Finding struct {
 	// above. Empty for verdicts that are not Affected and for products that
 	// were not installed from a package.
 	Affected []AffectedPackage `json:"affected,omitempty"`
-	// InUse says what the machine does with the thing that the flaw is in. It changes
-	// neither the verdict nor the priority: what is not in use has the flaw all the same.
-	// Nil when nobody looked, and that counts like something in use.
+	// Applies says whether somebody can get at the flaw on this machine, and what decides it.
+	// It changes neither the verdict nor the priority: only the repaired version ends a flaw.
+	// Nil in a report of before version 1.5.
+	Applies *Applies `json:"applies,omitempty"`
+	// InUse is what the scan saw of the thing that the flaw is in. It is one of the conditions
+	// behind Applies, and decides nothing alone. Nil when nobody looked.
 	InUse *Use `json:"in_use,omitempty"`
 	// Unless names repairs that leave the version as it was, when nobody could look
 	// whether one of them is in place: "affected, unless patch X is in place".
@@ -120,6 +124,36 @@ func (f *Finding) MitigationUndecided(id string) (missing []string, undecided bo
 		}
 	}
 	return nil, undecided
+}
+
+// NotRead are the facts that keep a question about a result open: those of its verdict, and
+// those of a setting that could have prevented an exposure. The scanner calls a flaw exposed
+// when it could not read such a setting, and says so in a note.
+func (f *Finding) NotRead() []string {
+	var out []string
+	if len(f.MissingFacts) > 0 {
+		out = slices.Clone(f.MissingFacts)
+	}
+	if f.Verdict != VerdictExposed {
+		return out
+	}
+	for _, note := range f.Notes {
+		rest, ok := strings.CutPrefix(note, "mitigation ")
+		id, _, unread := strings.Cut(rest, " could not be evaluated")
+		if !ok || !unread {
+			continue
+		}
+		missing, _ := f.MitigationUndecided(id)
+		if len(missing) == 0 {
+			missing = []string{id}
+		}
+		for _, path := range missing {
+			if !slices.Contains(out, path) {
+				out = append(out, path)
+			}
+		}
+	}
+	return out
 }
 
 // ConditionResult is how one condition of a detection came out on a target.
@@ -541,6 +575,9 @@ type TargetReport struct {
 	// package without one, and for each setting. Every finding that somebody can end is in
 	// one of them. See tofix.go.
 	ToFix []ToFix `json:"to_fix,omitempty"`
+	// Conditions are what the flaws of this machine take, each once, with what was read. The
+	// findings name them in applies.
+	Conditions []ConditionRead `json:"conditions,omitempty"`
 	// Inventory is what the machine has and runs. Nil for a target without packages.
 	Inventory *Inventory `json:"inventory,omitempty"`
 	// Findings holds the listed results: every verdict except not_affected
@@ -593,9 +630,10 @@ type Summary struct {
 // Version 1.2 added threat_reports to findings. Version 1.3 added unless to findings,
 // place to affected packages, not_compared to targets, and device and parts to the
 // summary of the facts. Version 1.4 added in_use to findings, and to_fix and inventory to
-// targets. A report of a lower version has none of what a higher one added and is still
-// valid.
-const ReportSchemaVersion = "1.4"
+// targets. Version 1.5 added applies to findings and conditions to targets, and to_fix says
+// how many flaws apply: counts stands in the place of in_use_now. A report of a lower version
+// has none of what a higher one added and is still valid.
+const ReportSchemaVersion = "1.5"
 
 // reportSchema10 is the first version, without kinds.
 const reportSchema10 = "1.0"

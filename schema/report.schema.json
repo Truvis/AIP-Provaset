@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 added threat_reports to findings and bundles of kind intel to content. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 added in_use to findings, and to_fix and inventory to targets. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 added threat_reports to findings and bundles of kind intel to content. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 added in_use to findings, and to_fix and inventory to targets. 1.5 added applies to findings and conditions to targets, and the severity and the order of to_fix follow the answers. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -55,6 +55,17 @@
     {
       "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2", "1.3"]}}},
       "then": {"properties": {"targets": {"items": {"properties": {"to_fix": false, "inventory": false, "findings": {"items": {"properties": {"in_use": false}}}}}}}}
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2", "1.3", "1.4"]}}},
+      "then": {"properties": {"targets": {"items": {"properties": {
+        "conditions": false,
+        "findings": {"items": {"properties": {"applies": false}}},
+        "to_fix": {"items": {"properties": {"applies": false, "attacked_applies": false, "answer": false, "counts": false, "shut_by": false, "why": false}}}
+      }}}}},
+      "else": {"properties": {"targets": {"items": {"properties": {
+        "to_fix": {"items": {"required": ["applies", "attacked_applies", "answer", "counts"]}}
+      }}}}}
     }
   ],
   "$defs": {
@@ -95,7 +106,7 @@
       "required": ["path", "kind", "status", "feed", "feed_time", "url", "licence", "records"],
       "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 256},
-        "kind": {"enum": ["rows", "meta", "signals", "intel", "attacks", "kernel"]},
+        "kind": {"enum": ["rows", "meta", "signals", "intel", "attacks", "kernel", "applies"]},
         "status": {"enum": ["current", "last_good", "missing"]},
         "reason": {"type": "string", "maxLength": 2000},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
@@ -216,8 +227,20 @@
           "type": "array",
           "items": {"$ref": "#/$defs/affected_package"}
         },
+        "applies": {
+          "description": "Whether somebody can get at the flaw on this machine (SPEC section 5.6). It changes no verdict, no priority and no count: only the repaired version ends a flaw.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["answer", "why"],
+          "properties": {
+            "answer": {"$ref": "#/$defs/answer"},
+            "why": {"description": "One short reason.", "type": "string", "maxLength": 100},
+            "takes": {"description": "The conditions by their id in conditions of the target. All have to be there. In an entry with several names one is enough.", "type": "array", "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/condition_id"}}},
+            "needs": {"description": "What somebody needs to use the flaw, in the words of its reader. It is about the flaw and not about the machine.", "type": "string", "maxLength": 300}
+          }
+        },
         "in_use": {
-          "description": "What the machine does with the thing that the flaw is in (SPEC section 5.4). It changes no verdict and no count. Absent when nobody looked, which counts like in_use.",
+          "description": "What the machine does with the thing that the flaw is in. It changes no verdict and no count. Absent when nobody looked. It is one of the conditions behind applies.",
           "type": "object",
           "additionalProperties": false,
           "required": ["state", "how"],
@@ -294,9 +317,38 @@
         "newer_branch": {"description": "True when nobody names a repaired version for the branch of the installed one: fixed_version is then the first one of a newer branch.", "type": "boolean"}
       }
     },
+    "answer": {"description": "yes: everything that the flaw takes is there. not_checked: something could not be read, or nobody has read the flaw. only_if: something more has to happen, or what shuts it out is not proven. protected and not_in_use: what shuts it out was read on this machine and is proven.", "enum": ["yes", "not_checked", "only_if", "protected", "not_in_use"]},
+    "answer_counts": {
+      "description": "How many flaws have which answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["yes", "not_checked", "only_if", "protected", "not_in_use"],
+      "properties": {
+        "yes": {"$ref": "#/$defs/count"}, "not_checked": {"$ref": "#/$defs/count"}, "only_if": {"$ref": "#/$defs/count"}, "protected": {"$ref": "#/$defs/count"}, "not_in_use": {"$ref": "#/$defs/count"}
+      }
+    },
+    "condition_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,199}$"},
+    "condition": {
+      "description": "One thing that flaws of this machine take, and what was read.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "shape", "asks", "state", "proven", "flaws"],
+      "properties": {
+        "id": {"$ref": "#/$defs/condition_id"},
+        "shape": {"type": "string", "maxLength": 40},
+        "asks": {"type": "string", "minLength": 1, "maxLength": 200},
+        "read": {"description": "What was read, or why nothing was.", "type": "string", "maxLength": 300},
+        "state": {"description": "person: somebody has to do something, and no reading of a machine can show it.", "enum": ["there", "not_there", "not_read", "person"]},
+        "means": {"type": "string", "maxLength": 200},
+        "proven": {"description": "Somebody has shown, in a lab or by code, that the flaw is shut out without the condition.", "type": "boolean"},
+        "shut_by": {"description": "What shuts it.", "type": "string", "maxLength": 200},
+        "keep": {"description": "What has to stay as it is.", "type": "string", "maxLength": 300},
+        "flaws": {"description": "How many findings of the machine take it.", "$ref": "#/$defs/count"}
+      }
+    },
     "use_state": {"enum": ["in_use", "not_known", "can_start", "on_disk", "blocked", "not_installed", "not_built"]},
     "use_counts": {
-      "description": "How many flaws are in each state.",
+      "description": "How many flaws are in each state of use.",
       "type": "object",
       "additionalProperties": false,
       "required": ["in_use", "not_known", "can_start", "on_disk", "blocked", "not_installed", "not_built"],
@@ -309,7 +361,7 @@
       "description": "One thing to fix: an update, a package without one, or a setting (SPEC section 5.5).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "severity", "highest", "in_use_now", "flaws", "use", "attacked", "attacked_use", "first"],
+      "required": ["kind", "severity", "highest", "flaws", "use", "attacked", "attacked_use", "first"],
       "properties": {
         "kind": {"enum": ["update", "restart", "setting", "subscription", "newer_branch", "release", "none", "other"]},
         "possible": {"type": "boolean"},
@@ -324,9 +376,24 @@
         "subscription": {"type": "string", "maxLength": 64},
         "installed_is_higher": {"description": "The installed build has a higher number than the one with the fix, and not the fix.", "type": "boolean"},
         "title": {"type": "string", "maxLength": 200},
-        "severity": {"description": "The highest severity of the flaws that count: in use, not known, one that every account can start, or attacked and on the disk. Without one of these, that of the rest.", "$ref": "detection.schema.json#/$defs/level"},
+        "severity": {"description": "The highest severity of the flaws that count: the answer is yes, not_checked or only_if. Without one of these, that of the rest.", "$ref": "detection.schema.json#/$defs/level"},
         "highest": {"description": "The highest severity of all flaws of the entry.", "$ref": "detection.schema.json#/$defs/level"},
-        "in_use_now": {"type": "boolean"},
+        "counts": {"description": "At least one flaw counts.", "type": "boolean"},
+        "answer": {"description": "The most urgent answer of a flaw of the entry.", "$ref": "#/$defs/answer"},
+        "applies": {"$ref": "#/$defs/answer_counts"},
+        "why": {"description": "The reason, for an entry with one flaw.", "type": "string", "maxLength": 100},
+        "shut_by": {
+          "description": "Steps that shut flaws out before an update is there.",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do", "condition", "flaws"],
+            "properties": {"do": {"type": "string", "minLength": 1, "maxLength": 200}, "condition": {"$ref": "#/$defs/condition_id"}, "flaws": {"$ref": "#/$defs/count"}}
+          }
+        },
+        "attacked_applies": {"$ref": "#/$defs/answer_counts"},
         "flaws": {"$ref": "#/$defs/count"},
         "use": {"$ref": "#/$defs/use_counts"},
         "attacked": {"$ref": "#/$defs/count"},
@@ -430,6 +497,7 @@
         "error": {"description": "Set when the target could not be scanned at all.", "type": "string", "maxLength": 2000},
         "facts_summary": {"$ref": "#/$defs/facts_summary"},
         "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},
+        "conditions": {"description": "What the flaws of this machine take, each once, with what was read.", "type": "array", "items": {"$ref": "#/$defs/condition"}},
         "to_fix": {"description": "What there is to do, the most urgent first.", "type": "array", "items": {"$ref": "#/$defs/to_fix"}},
         "inventory": {"$ref": "#/$defs/inventory"},
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},

@@ -175,8 +175,8 @@ func feedScan(tx core.Tx, scanID string, m core.Machine, h feedHost, policy *cor
 }
 
 // feedUses says what the machine uses: a quarter of the kernel and a third of the packages.
-func feedUses(h feedHost, results []core.DetectionResult) map[string]model.Use {
-	out := map[string]model.Use{}
+func feedUses(h feedHost, results []core.DetectionResult) map[string]core.SeenUse {
+	out := map[string]core.SeenUse{}
 	for _, r := range results {
 		if r.Finding == nil || r.Finding.MatchedRow == nil {
 			continue
@@ -188,7 +188,8 @@ func feedUses(h feedHost, results []core.DetectionResult) map[string]model.Use {
 		} else if (len(source)+int(source[len(source)-1])+h.index)%3 == 0 {
 			u = model.Use{State: model.UseNow, How: model.HowRuns, Part: "daemon"}
 		}
-		out[r.DetectionID] = u
+		answer := map[model.UseState]model.Answer{model.UseNow: model.AnswerNotChecked, model.UseOnDisk: model.AnswerOnlyIf, model.UseNotBuilt: model.AnswerNotInUse}[u.State]
+		out[r.DetectionID] = core.SeenUse{Use: &u, Applies: &model.Applies{Answer: answer, Why: "Not running when we looked", Takes: [][]string{{"use-not-running"}}}}
 	}
 	return out
 }

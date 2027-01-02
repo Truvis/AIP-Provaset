@@ -14,88 +14,26 @@ import (
 
 // The queries of the area Vulnerabilities. One large estate has millions of open findings,
 // and a page has 300 ms, so nearly everything comes from the tables of numbers
-// (numbers.go). They have the shown verdict in the facet and beside it what the scan saw in
-// use, and the answer to "does it apply here?" follows from both. Two verdicts need more. What a setting prevents is "Protected",
-// "Not in use" or "Only if" by the tier and the basis, and its severity can be lower than
-// its rating. What is exposed is "Yes" or "Not checked", by what could not be read. Only
-// detections give these, so there are few, and they are read row by row.
+// (numbers.go). They have the shown verdict in the facet and beside it the answer to "does
+// it apply here?", which the last scan gave (core/applies.go). One verdict needs more: the
+// priority of what a setting prevents can be lower than its rating, and only the row has the
+// rating. Only detections give this verdict, so there are few, and they are read row by row.
 //
 // The three that go over a whole estate are kept until something is written (groups_kept.go).
-//
-// When the content has the conditions of a flaw (branch applies), the answer gets a column of
-// its own. Then answerOfFacet and answerOfRow read that one, and nothing else in this file
-// changes.
 
-const rowFacets = "f.facet BETWEEN 72 AND 143 OR f.facet >= 360" // rowVerdicts, by their places in facetVerdicts
+const rowFacets = "f.facet BETWEEN 72 AND 143" // rowVerdicts, by their place in facetVerdicts
 
-var rowVerdicts = []model.Verdict{model.VerdictAffectedNotExposed, model.VerdictExposed}
+var rowVerdicts = []model.Verdict{model.VerdictAffectedNotExposed}
 
-// answerOfFacet is the place of the answer, from 1, for every facet but rowFacets and the use
-// beside it. answerOfRow is the same for a row of findings, whatever its verdict is. Both are
-// written by core.AnswerOf, so that there is one rule. levelOfRow is the rating of a row as
-// model.Level.Rank.
-var (
-	answerOfFacet = answerSQL(func(v model.Verdict, use model.UseState) string {
-		return fmt.Sprint(core.AnswerOf(v, false, "", true, use).Place())
-	})
-	answerOfRow = answerSQL(func(v model.Verdict, use model.UseState) string {
-		if !slices.Contains(rowVerdicts, v) {
-			return fmt.Sprint(core.AnswerOf(v, false, "", true, use).Place())
-		}
-		out := ""
-		for _, b := range []model.Basis{model.BasisPreconditionFalse, model.BasisUnconditional, model.BasisMitigationApplied} {
-			at := func(proven, read bool) string { return fmt.Sprint(core.AnswerOf(v, proven, b, read, use).Place()) }
-			one := either("f.missing_json = ''", either(provenRow, at(true, true), at(false, true)), either(provenRow, at(true, false), at(false, false)))
-			if out == "" { // every other basis
-				out = one
-				continue
-			}
-			out = either("f.basis = '"+string(b)+"'", one, out)
-		}
-		return out
-	})
-	levelOfRow = func() string {
-		var b strings.Builder
-		b.WriteString("CASE f.severity")
-		for _, l := range model.Levels() {
-			fmt.Fprintf(&b, " WHEN '%s' THEN %d", l, l.Rank())
-		}
-		return b.String() + " ELSE 0 END"
-	}()
-)
-
-// provenRow is core.ProvenBy.
-const provenRow = "f.tier = '" + string(model.TierT1) + "' AND f.reviewed = 1"
-
-func either(cond, yes, no string) string {
-	if yes == no {
-		return yes
-	}
-	return "CASE WHEN " + cond + " THEN " + yes + " ELSE " + no + " END"
-}
-
-// answerSQL asks for the answer for each verdict and use, and leaves out what makes no
-// difference. f.use is the place in model.UseStates, from 1.
-func answerSQL(answer func(v model.Verdict, use model.UseState) string) string {
+// levelOfRow is the rating of a row as model.Level.Rank.
+var levelOfRow = func() string {
 	var b strings.Builder
-	b.WriteString("CASE f.facet / 72")
-	for i, v := range facetVerdicts {
-		usual := answer(v, model.UseNotKnown)
-		one := "CASE f.use"
-		for _, u := range model.UseStates() {
-			if x := answer(v, u); x != usual {
-				one += fmt.Sprintf(" WHEN %d THEN %s", useNumber(u), x)
-			}
-		}
-		if one == "CASE f.use" {
-			one = usual
-		} else {
-			one += " ELSE " + usual + " END"
-		}
-		fmt.Fprintf(&b, " WHEN %d THEN %s", i, one)
+	b.WriteString("CASE f.severity")
+	for _, l := range model.Levels() {
+		fmt.Fprintf(&b, " WHEN '%s' THEN %d", l, l.Rank())
 	}
-	return b.String() + " END"
-}
+	return b.String() + " ELSE 0 END"
+}()
 
 // notClosed makes the states of a filter explicit: without one, a list has closed ones too.
 func notClosed(f core.FindingFilter) core.FindingFilter {
@@ -177,7 +115,7 @@ func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]
 		column = "0 AS detection, f.machine AS machine"
 	}
 	in := " AND f.fix IN " + fixesIn(rows)
-	n, quick, err := t.openNumbers(ctx, f, byFix, byUse, by)
+	n, quick, err := t.openNumbers(ctx, f, byFix, byAnswer, by)
 	if err != nil {
 		return "", nil, err
 	}
@@ -188,15 +126,15 @@ func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]
 		}
 	}
 	if !quick {
-		if n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.detection, f.machine, f.facet, f.use, 1 AS n", in, "findings_open_fix"); err != nil {
+		if n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.detection, f.machine, f.facet, f.answer, 1 AS n", in, "findings_open_fix"); err != nil {
 			return "", nil, err
 		}
 	}
-	shut, args, err := t.rowsOf(ctx, f, "f.fix, f.detection, f.machine, f.facet, "+answerOfRow+" AS answer, "+levelOfRow+" AS level", in)
+	shut, args, err := t.rowsOf(ctx, f, "f.fix, f.detection, f.machine, f.facet, f.answer, "+levelOfRow+" AS level", in)
 	if err != nil {
 		return "", nil, err
 	}
-	return "SELECT things.thing AS thing, " + column + ", " + answerOfFacet + " AS answer, " + rankOfFacet + " AS level, " + kevOfFacet + " AS kev, f.n AS n FROM " + n.from + " JOIN things ON things.fix = f.fix WHERE NOT (" + rowFacets + ")" + in + some +
+	return "SELECT things.thing AS thing, " + column + ", f.answer AS answer, " + rankOfFacet + " AS level, " + kevOfFacet + " AS kev, f.n AS n FROM " + n.from + " JOIN things ON things.fix = f.fix WHERE NOT (" + rowFacets + ")" + in + some +
 		" UNION ALL SELECT things.thing, " + column + ", f.answer, f.level, " + kevOfFacet + ", 1 FROM " + shut + " JOIN things ON things.fix = f.fix", append(n.args, args...), nil
 }
 
@@ -218,11 +156,11 @@ func (t *tx) flawsOnSome(ctx context.Context, f core.FindingFilter) (n numbers, 
 			return n, "", false, err
 		}
 	}
-	if n, ok, err = t.openNumbers(ctx, core.FindingFilter{States: f.States}, byFix, byUse, byDetection); err != nil || !ok {
+	if n, ok, err = t.openNumbers(ctx, core.FindingFilter{States: f.States}, byFix, byAnswer, byDetection); err != nil || !ok {
 		return n, "", false, err
 	}
 	n.args = append(n.args, here.args...)
-	return n, " AND EXISTS (SELECT 1 FROM findings e INDEXED BY findings_machine WHERE e.machine IN (SELECT m.seq FROM machines m" + here.where() + ") AND e.detection = f.detection AND e.fix = f.fix AND e.facet = f.facet AND e.use = f.use AND e.state = 'open')", true, nil
+	return n, " AND EXISTS (SELECT 1 FROM findings e INDEXED BY findings_machine WHERE e.machine IN (SELECT m.seq FROM machines m" + here.where() + ") AND e.detection = f.detection AND e.fix = f.fix AND e.facet = f.facet AND e.answer = f.answer AND e.state = 'open')", true, nil
 }
 
 func statusOfKind(kind int) core.FindingState {
@@ -235,12 +173,12 @@ func (t *tx) VulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCe
 
 func (t *tx) vulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCell, error) {
 	f = notClosed(f)
-	n, quick, err := t.openNumbers(ctx, f, byFix, byUse)
+	n, quick, err := t.openNumbers(ctx, f, byFix, byAnswer)
 	if err != nil {
 		return nil, err
 	}
 	if !quick {
-		if n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.facet, f.use, 1 AS n", "", "findings_open_fix"); err != nil {
+		if n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.facet, f.answer, 1 AS n", "", "findings_open_fix"); err != nil {
 			return nil, err
 		}
 	}
@@ -252,11 +190,11 @@ func (t *tx) vulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCe
 		err = row.Scan(&fix, &x, &answer, &c.N)
 		c.Fix, c.Status, c.Answer, c.Severity, c.Attacked = fixOf(fix), statusOfKind(x.exception()), core.AnswerAt(answer), x.priority(), x.kev()
 		return c, err
-	}, "SELECT (SELECT fix FROM fixes WHERE seq = f.fix), f.facet, "+answerOfFacet+" AS answer, sum(f.n) FROM "+n.from+" WHERE NOT ("+rowFacets+") GROUP BY f.fix, f.facet, answer", n.args...)
+	}, "SELECT (SELECT fix FROM fixes WHERE seq = f.fix), f.facet, f.answer AS answer, sum(f.n) FROM "+n.from+" WHERE NOT ("+rowFacets+") GROUP BY f.fix, f.facet, answer", n.args...)
 	if err != nil {
 		return nil, err
 	}
-	shut, args, err := t.rowsOf(ctx, f, "f.fix, f.facet, f.accepted_until, "+answerOfRow+" AS answer, "+levelOfRow+" AS level", "")
+	shut, args, err := t.rowsOf(ctx, f, "f.fix, f.facet, f.accepted_until, f.answer, "+levelOfRow+" AS level", "")
 	if err != nil {
 		return nil, err
 	}
@@ -476,16 +414,16 @@ func (t *tx) VulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.V
 }
 
 func (t *tx) vulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.VulnOnMachine, error) {
-	n, quick, err := t.openNumbers(ctx, f, byMachine, byFix, byUse)
+	n, quick, err := t.openNumbers(ctx, f, byMachine, byFix, byAnswer)
 	if err != nil {
 		return nil, err
 	}
 	if !quick {
-		if n.from, n.args, err = t.findingRows(ctx, f, "f.machine, f.fix, f.facet, f.use, 1 AS n", "", "findings_open_fix"); err != nil {
+		if n.from, n.args, err = t.findingRows(ctx, f, "f.machine, f.fix, f.facet, f.answer, 1 AS n", "", "findings_open_fix"); err != nil {
 			return nil, err
 		}
 	}
-	shut, args, err := t.rowsOf(ctx, f, "f.machine, f.fix, f.facet, "+answerOfRow+" AS answer, "+levelOfRow+" AS level", "")
+	shut, args, err := t.rowsOf(ctx, f, "f.machine, f.fix, f.facet, f.answer, "+levelOfRow+" AS level", "")
 	if err != nil {
 		return nil, err
 	}
@@ -520,7 +458,7 @@ func (t *tx) vulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.V
 		}
 		return x, err
 	}, "WITH things(fix, thing, work) AS MATERIALIZED (SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)) SELECT m.id, h.work = 0, CASE h.work WHEN 0 THEN 0 ELSE h.level END AS level, count(*), sum(h.kev) FROM (SELECT g.machine, max(things.work) AS work, coalesce(max(g.counting), max(g.level))"+
-		" AS level, max(g.kev) AS kev FROM (SELECT f.machine AS machine, f.fix AS fix, max("+rankOfFacet+") FILTER (WHERE "+answerOfFacet+counts+") AS counting, max("+rankOfFacet+") AS level, max("+kevOfFacet+") AS kev FROM "+n.from+" WHERE NOT ("+rowFacets+") GROUP BY f.machine, f.fix UNION ALL SELECT f.machine, f.fix, CASE WHEN f.answer"+counts+" THEN f.level END, f.level, "+kevOfFacet+" FROM "+shut+
+		" AS level, max(g.kev) AS kev FROM (SELECT f.machine AS machine, f.fix AS fix, max("+rankOfFacet+") FILTER (WHERE f.answer"+counts+") AS counting, max("+rankOfFacet+") AS level, max("+kevOfFacet+") AS kev FROM "+n.from+" WHERE NOT ("+rowFacets+") GROUP BY f.machine, f.fix UNION ALL SELECT f.machine, f.fix, CASE WHEN f.answer"+counts+" THEN f.level END, f.level, "+kevOfFacet+" FROM "+shut+
 		") g JOIN things ON things.fix = g.fix GROUP BY g.machine, things.thing) h JOIN machines m ON m.seq = h.machine GROUP BY 1, 2, 3", append(append([]any{asJSON{of}}, n.args...), args...)...)
 }
 
@@ -604,8 +542,8 @@ func (t *tx) VulnHosts(ctx context.Context, f core.FindingFilter, thing core.Fix
 		}
 		var fix string
 		// The finding that the answer is about: the worst one with the most urgent answer.
-		err := t.db.QueryRowContext(ctx, withThings+"SELECT f.id, d.id, f.installed_version, x.fix FROM things JOIN findings f INDEXED BY findings_open_fix ON f.fix = things.fix JOIN detections d ON d.seq = f.detection JOIN fixes x ON x.seq = f.fix WHERE f.state = 'open' AND f.machine = ? AND "+
-			answerOfRow+" = ?"+strings.Replace(states.where(), " WHERE ", " AND ", 1)+" ORDER BY "+kevOfFacet+" DESC, "+rankOfFacet+" DESC, f.urgency DESC, d.id DESC LIMIT 1",
+		err := t.db.QueryRowContext(ctx, withThings+"SELECT f.id, d.id, f.installed_version, x.fix FROM things JOIN findings f INDEXED BY findings_open_fix ON f.fix = things.fix JOIN detections d ON d.seq = f.detection JOIN fixes x ON x.seq = f.fix WHERE f.state = 'open' AND f.machine = ? AND f.answer = ?"+
+			strings.Replace(states.where(), " WHERE ", " AND ", 1)+" ORDER BY "+kevOfFacet+" DESC, "+rankOfFacet+" DESC, f.urgency DESC, d.id DESC LIMIT 1",
 			append([]any{asJSON{rows}, h.seq, h.answer}, states.args...)...).Scan(&out[i].FindingID, &out[i].Flaw, &out[i].Installed, &fix)
 		if err != nil {
 			return nil, err
@@ -739,16 +677,16 @@ func (t *tx) VulnHistory(ctx context.Context, days []core.Day) ([]core.SeverityC
 	_, err := all(ctx, t, func(row scanner) (x struct{}, err error) {
 		var stored string
 		var f facet
-		var use int
+		var answerThen int
 		var from, to int64
-		if err = row.Scan(&stored, &f, &use, &from, &to); err != nil {
+		if err = row.Scan(&stored, &f, &answerThen, &from, &to); err != nil {
 			return x, err
 		}
 		fix, _ := core.FixFromStored(stored)
 		if fix.Kind.Waits() {
 			return x, nil
 		}
-		thing, answer := fix.Thing(), core.AnswerOf(f.shown(), false, "", true, stateOfUse(use))
+		thing, answer := fix.Thing(), core.AnswerAt(answerThen)
 		for i, d := range days {
 			if n := number(d); from > n || to <= n {
 				continue
@@ -763,8 +701,8 @@ func (t *tx) VulnHistory(ctx context.Context, days []core.Day) ([]core.SeverityC
 			}
 		}
 		return x, nil
-	}, `SELECT (SELECT fix FROM fixes WHERE seq = g.fix), g.facet, g.use, g.start_day, g.end_day FROM (
-			SELECT DISTINCT f.fix AS fix, s.facet AS facet, f.use AS use, s.start_day AS start_day, s.end_day AS end_day FROM finding_spans s JOIN findings f ON f.seq = s.finding
+	}, `SELECT (SELECT fix FROM fixes WHERE seq = g.fix), g.facet, g.answer, g.start_day, g.end_day FROM (
+			SELECT DISTINCT f.fix AS fix, s.facet AS facet, f.answer AS answer, s.start_day AS start_day, s.end_day AS end_day FROM finding_spans s JOIN findings f ON f.seq = s.finding
 			WHERE s.accepted = 0 AND s.end_day > ?) g`, number(days[0]))
 	if err != nil {
 		return out, err

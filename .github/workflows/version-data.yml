@@ -143,7 +143,7 @@ jobs:
             set -- "$@" --accept-move "$group"
           done
           code=0
-          python -m provaforge.cli bundle --content content --gathered work/gather --out "$RUNNER_TEMP/batch" --downloads "$RUNNER_TEMP/lists" "$@" || code=$?
+          python -m provaforge.cli bundle --content content --gathered work/gather --with-kernel-parts --with-applies --out "$RUNNER_TEMP/batch" --downloads "$RUNNER_TEMP/lists" "$@" || code=$?
           if [ "$code" -gt 1 ]; then exit "$code"; fi
           echo "made=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

@@ -1089,6 +1089,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -1620,6 +1628,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -2004,6 +2020,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -2342,6 +2366,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -4421,6 +4453,14 @@ paths:
             items:
               type: string
           explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
         - name: use
           in: query
           description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
@@ -4759,6 +4799,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -5727,6 +5775,14 @@ paths:
         - name: fix_kind
           in: query
           description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether the flaw applies on the machine: yes, not_checked, only_if, protected, not_in_use. Repeat it for several'
           schema:
             type: array
             items:
@@ -10121,15 +10177,20 @@ components:
       type: object
       required:
         - answer
+        - why
       properties:
         answer:
           type: string
         why:
           type: string
-        conditions:
+        takes:
           type: array
           items:
-            $ref: '#/components/schemas/AppliesCondition'
+            type: array
+            items:
+              type: string
+        needs:
+          type: string
     AppliesCondition:
       type: object
       required:
@@ -10148,8 +10209,23 @@ components:
           type: boolean
         keep:
           type: string
+        shut_by:
+          type: string
         command:
           type: string
+    AppliesHere:
+      type: object
+      required:
+        - answer
+      properties:
+        answer:
+          type: string
+        why:
+          type: string
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppliesCondition'
     Assignable:
       type: object
       required:
@@ -11773,6 +11849,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ConditionRead:
+      type: object
+      required:
+        - id
+        - shape
+        - asks
+        - state
+        - proven
+        - flaws
+      properties:
+        id:
+          type: string
+        shape:
+          type: string
+        asks:
+          type: string
+        read:
+          type: string
+        state:
+          type: string
+        means:
+          type: string
+        proven:
+          type: boolean
+        shut_by:
+          type: string
+        keep:
+          type: string
+        flaws:
+          type: integer
     ConsoleAbout:
       type: object
       required:
@@ -12102,6 +12208,7 @@ components:
           type: string
           enum:
             - kernel
+            - setting
             - port
             - program
             - package
@@ -13775,6 +13882,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/KernelPartsFact'
             - type: "null"
+        readings:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Reading'
         advisories:
           anyOf:
             - $ref: '#/components/schemas/AdvisoriesFact'
@@ -14108,6 +14219,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Use'
             - type: "null"
+        applies:
+          anyOf:
+            - $ref: '#/components/schemas/Applies'
+            - type: "null"
         missing_facts:
           type: array
           items:
@@ -14240,6 +14355,12 @@ components:
           anyOf:
             - $ref: '#/components/schemas/ScannerFinding'
             - type: "null"
+        conditions:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/ConditionRead'
         chain:
           $ref: '#/components/schemas/Chain'
         exception:
@@ -14607,15 +14728,22 @@ components:
       type: object
       required:
         - now
+        - answer
+        - applies
         - severity
         - highest
         - flaws
         - machines
         - attacked
+        - attacked_applies
         - attacked_use
       properties:
         now:
           type: boolean
+        answer:
+          type: string
+        applies:
+          $ref: '#/components/schemas/AnswerCounts'
         severity:
           type: string
           enum:
@@ -14640,6 +14768,8 @@ components:
           type: integer
         attacked:
           type: integer
+        attacked_applies:
+          $ref: '#/components/schemas/AnswerCounts'
         attacked_use:
           $ref: '#/components/schemas/UseCounts'
         attacked_ids:
@@ -14702,6 +14832,10 @@ components:
           enum:
             - machine
             - programs
+        shut_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShutBy'
     FlawStatement:
       type: object
       required:
@@ -16323,6 +16457,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PackageUsers'
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConditionRead'
     MachineIDsBody:
       type: object
       required:
@@ -17521,6 +17659,10 @@ components:
           enum:
             - machine
             - programs
+        shut_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShutBy'
     PackedFile:
       type: object
       required:
@@ -17964,6 +18106,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MachineRef'
+    Reading:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+        shown:
+          type: string
+        unread:
+          type: string
     Reference:
       type: object
       required:
@@ -19592,6 +19745,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AffectedPackage'
+        applies:
+          anyOf:
+            - $ref: '#/components/schemas/Applies'
+            - type: "null"
         in_use:
           anyOf:
             - $ref: '#/components/schemas/Use'
@@ -19892,6 +20049,19 @@ components:
         info:
           type: integer
         not_rated:
+          type: integer
+    ShutBy:
+      type: object
+      required:
+        - do
+        - condition
+        - flaws
+      properties:
+        do:
+          type: string
+        condition:
+          type: string
+        flaws:
           type: integer
     SkippedDetection:
       type: object
@@ -20927,6 +21097,8 @@ components:
         - no_update
         - findings
         - attacked
+        - applies
+        - attacked_applies
         - undecided
       properties:
         things:
@@ -20939,6 +21111,10 @@ components:
           $ref: '#/components/schemas/UseCounts'
         attacked:
           $ref: '#/components/schemas/UseCounts'
+        applies:
+          $ref: '#/components/schemas/AnswerCounts'
+        attacked_applies:
+          $ref: '#/components/schemas/AnswerCounts'
         undecided:
           type: integer
     TraceEvent:
@@ -21725,7 +21901,7 @@ components:
         cves:
           type: integer
         applies:
-          $ref: '#/components/schemas/Applies'
+          $ref: '#/components/schemas/AppliesHere'
         flaw:
           type: string
         finding_id:

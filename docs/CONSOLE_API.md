@@ -742,11 +742,12 @@ type InUseReader interface {
 	FixesToDo(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
 	CountToDo(ctx context.Context, f FindingFilter) (ToFixCounts, error)
 	ContentsOfMachine(ctx context.Context, machineID string) (*MachineContents, error)
+	ConditionsOfMachine(ctx context.Context, machineID string) ([]model.ConditionRead, error)
 	ContentsChanges(ctx context.Context, machineID string, page Page) (List[ContentsChanges], error)
 }
 
 type InUseWriter interface {
-	SaveUse(ctx context.Context, machineID string, uses map[string]model.Use) error
+	SaveUse(ctx context.Context, machineID string, uses map[string]SeenUse) error
 	SaveContents(ctx context.Context, machineID string, c *MachineContents) error
 }
 ```
@@ -1228,6 +1229,10 @@ type WaitingReviews interface {
 type ActiveContent interface {
 	ActiveDetection(id string) *model.Detection
 	Asking(fact string) []string
+}
+
+type FlawReader interface {
+	Needs(distro, release, source, id string) string
 }
 ```
 

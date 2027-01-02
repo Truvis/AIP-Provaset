@@ -3,12 +3,15 @@ package demo
 import (
 	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
 	"hash/fnv"
 	"io"
 	"slices"
 	"strings"
 	"time"
 
+	"provaset/internal/applies"
 	"provaset/internal/console/core"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
@@ -86,6 +89,95 @@ func sampleUse(r model.Finding) *model.Use {
 	return &model.Use{State: model.UseNotKnown, How: model.HowNotTold}
 }
 
+// What some flaws of the sample take, in the form of the content (internal/applies). Nobody has
+// read these flaws: which of them takes what follows from its number. The judge is the one of
+// the scanner, so a page of the sample says what a page about a real machine would.
+const (
+	sampleHead = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"sample","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Sample","conditions":%d}`
+	sampleBy   = `"sources":[{"url":"https://example.com/","says":"a sample"}],"read_by":["reader"],"checked_by":["checker"],"approved_by":null`
+	sampleLab  = `"proven":{"how":"lab","where":"a virtual machine","on":"2026-12-26","states":["open: an account gets in","shut: refused"]}`
+)
+
+var sampleConditions = map[string]string{
+	"account-here": `{"condition":"account-here","shape":"accounts","fact":{"fact":"accounts"},"open":["some"],"shut":["none"],"asks":"Somebody here is not root","shown":"{value}","true":"An account or a program without root is enough.","false":"Only root is here.","unread":"The accounts could not be read.","word":"only_if","proven":null,` + sampleBy + `}`,
+	"bpf-for-accounts": `{"condition":"bpf-for-accounts","shape":"kernel-setting","fact":{"fact":"sysctl","key":"kernel.unprivileged_bpf_disabled"},"open":["0"],"shut":["1","2"],"asks":"Accounts may load BPF programs","shown":"` + "`kernel.unprivileged_bpf_disabled {value}`" +
+		`","true":"Every account can load BPF programs.","false":"Only root can load BPF programs.","unread":"The setting could not be read.","word":"protected","keep":"Keep ` + "`kernel.unprivileged_bpf_disabled {value}`" + `.",` + sampleLab + "," + sampleBy + `}`,
+	"own-networks-for-accounts": `{"condition":"own-networks-for-accounts","shape":"kernel-setting","fact":{"fact":"sysctl","key":"kernel.unprivileged_userns_clone"},"open":["1"],"shut":["0"],"asks":"Accounts may make a network of their own","shown":"` + "`kernel.unprivileged_userns_clone {value}`" +
+		`","true":"Every account can be administrator of a network of its own.","false":"Only root can make one.","unread":"The setting could not be read.","word":"protected","shut_by":"kernel.unprivileged_userns_clone=0",` + sampleLab + "," + sampleBy + `}`,
+	"strange-file": `{"condition":"strange-file","shape":"person","asks":"Somebody opens a strange file","true":"Somebody does.","false":"Nobody can know.","unread":"The machine cannot show it.","word":"only_if","proven":null,` + sampleBy + `}`,
+}
+
+// sampleLine has the line about a flaw of the kernel, nil for most of them.
+func sampleLine(id, version string, u *model.Use) *applies.File {
+	if u.State != model.UseNow {
+		return nil
+	}
+	var takes []string
+	switch numberOf(id) % 40 {
+	case 10, 30:
+		takes = []string{"account-here", "bpf-for-accounts"}
+	case 5:
+		takes = []string{"account-here", "own-networks-for-accounts"}
+	case 15:
+		takes = []string{"strange-file"}
+	default:
+		return nil
+	}
+	lines := []string{fmt.Sprintf(sampleHead, len(takes))}
+	for _, name := range takes {
+		lines = append(lines, sampleConditions[name])
+	}
+	all, _ := json.Marshal(takes)
+	lines = append(lines, fmt.Sprintf(`{"package":"linux","versions":[%q],"ids":[%q],"all":%s,"read_by":["reader"],"checked_by":["checker"]}`, version, strings.TrimPrefix(id, "CVE-"), all))
+	entry := model.Bundle{Kind: model.BundleApplies, Distro: "debian", Release: "13", Feed: "sample", FeedTime: time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), URL: "https://example.com/", Licence: "LicenseRef-Sample", Records: len(lines) - 1}
+	f, err := applies.Parse(entry, []byte(strings.Join(lines, "\n")+"\n"))
+	if err != nil {
+		panic(err) // the sample is part of the program, and a test reads it
+	}
+	return f
+}
+
+// answer asks the judge of the scanner whether a flaw applies, and keeps the conditions.
+func (m *machine) answer(r model.Finding) *model.Applies {
+	facts := &model.Facts{Pkg: map[string]model.PkgFact{}, KernelParts: &model.KernelPartsFact{Proven: true},
+		Readings: map[string]model.Reading{"accounts": model.ReadValue(model.ReadSome, "3 accounts"), "sysctl:kernel.unprivileged_bpf_disabled": model.ReadValue("2", ""), "sysctl:kernel.unprivileged_userns_clone": model.ReadValue("1", "")}}
+	var file *applies.File
+	if row := r.MatchedRow; row != nil && kernels.IsSource(row.Ecosystem, row.Package) {
+		file = sampleLine(r.ID, r.InstalledVersion, r.InUse)
+		r.Affected = []model.AffectedPackage{{Ecosystem: row.Ecosystem, Source: "linux", Package: r.Package, InstalledVersion: r.InstalledVersion}}
+		facts.Pkg[r.Package] = model.PkgFact{Version: r.InstalledVersion, Arch: "amd64", Source: "linux"}
+	}
+	list := []model.Finding{r}
+	for _, c := range applies.New(file, facts, nil).Mark(list) {
+		if m.conditions == nil {
+			m.conditions = map[string]model.ConditionRead{}
+		}
+		m.conditions[c.ID] = c
+	}
+	return list[0].Applies
+}
+
+// conditionsOf are those that the open findings of a machine take.
+func (w *World) conditionsOf(m *machine) (out []model.ConditionRead) {
+	flaws := map[string]int{}
+	for _, f := range w.findings {
+		if f.machine == m && f.Applies != nil && f.State == core.FindingOpen {
+			for _, names := range f.Applies.Takes {
+				for _, name := range names {
+					flaws[name]++
+				}
+			}
+		}
+	}
+	for id, c := range m.conditions {
+		if c.Flaws = flaws[id]; c.Flaws > 0 {
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b model.ConditionRead) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
 // contentsOf is what a machine of the sample has. A web address has nothing.
 func (w *World) contentsOf(m *machine) core.MachineContents {
 	if m.LastGoodScanAt.IsZero() || len(m.packages) == 0 {
@@ -97,7 +189,7 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 	if strings.HasPrefix(m.platform, "rhel") {
 		maker = "Red Hat, Inc."
 	}
-	c := core.MachineContents{Measured: true, At: m.LastGoodScanAt, Inventory: inv}
+	c := core.MachineContents{Measured: true, At: m.LastGoodScanAt, Inventory: inv, Conditions: w.conditionsOf(m)}
 	for name, p := range m.packages {
 		x := model.InventoryPackage{Name: name, Version: p[0], Arch: "amd64", Maker: maker}
 		if p[1] != name {
@@ -113,7 +205,13 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 		if name != "linux-image-amd64" && strings.HasPrefix(name, "linux-image-") || name == "kernel-core" { // the one without a number only names the newest
 			inv.Kernel = &model.KernelPartsFact{Release: strings.TrimPrefix(name, "linux-image-"), Loaded: slices.Sorted(slices.Values(sampleParts[:len(sampleParts)/2])), BuiltIn: 190, OnDisk: 4213, Tree: "6.1", Proven: true}
 			x.InUse = model.HowLoaded
-			c.Users = append(c.Users, core.PackageUsers{Package: p[1], Restart: model.StartMachine})
+			u := core.PackageUsers{Package: p[1], Restart: model.StartMachine}
+			for _, x := range c.Conditions {
+				if x.ShutBy != "" && x.State == model.ConditionThere {
+					u.ShutBy = append(u.ShutBy, model.ShutBy{Do: x.ShutBy, Condition: x.ID, Flaws: x.Flaws})
+				}
+			}
+			c.Users = append(c.Users, u)
 		}
 		inv.Packages = append(inv.Packages, x)
 	}
@@ -192,8 +290,10 @@ func (s inUse) CountToFix(ctx context.Context, p core.Principal, f core.FindingF
 	}
 	for _, x := range found {
 		out.Findings.Add(x.InUse)
+		out.Applies.Add(x.Applies.AnswerOf(), 1)
 		if x.KEV {
 			out.Attacked.Add(x.InUse)
+			out.AttackedApplies.Add(x.Applies.AnswerOf(), 1)
 		}
 	}
 	if len(f.Verdicts) == 0 {

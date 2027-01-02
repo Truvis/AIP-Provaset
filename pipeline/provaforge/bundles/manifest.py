@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, register, signing
+from ..applies import write as applies
 from ..kernelparts import write as kernelparts
 from ..util import parse_json, sha256_hex
 from . import build, files, makers, meta, report
@@ -33,10 +34,12 @@ _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _ADDRESS = re.compile(r"https://[!-~]{1,500}")
-_GROUP = re.compile(r"rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz|meta|signals\.json\.gz|kernel\.jsonl\.gz")
+_GROUP = re.compile(r"rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz|meta|signals\.json\.gz|kernel\.jsonl\.gz|applies/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz")
 _LABEL = re.compile(r"[a-z][a-z0-9-]{1,39}(?: [a-z0-9][a-z0-9._-]{0,39})?")
 # One file of these feeds after the other is asked for, and each has a state of its own.
-_IN_PARTS = {build.ALPINE, build.ALMALINUX, build.ROCKY, build.AMAZON, build.SUSE}
+_IN_PARTS = {build.ALPINE, build.ALMALINUX, build.ROCKY, build.AMAZON, build.SUSE, build.APPLIES}
+# These are made by this program itself, and no publisher stands behind them.
+_OWN = {build.KERNEL: kernelparts.FEED, build.APPLIES: applies.FEED}
 
 _FORM: dict[str, Any] = {
     "format": lambda v: v == build.MANIFEST_FORMAT,
@@ -48,7 +51,7 @@ _FORM: dict[str, Any] = {
     "bundles": lambda v: _objects(v) and len(v) > 0,
 }
 _FEED: dict[str, Any] = {
-    "name": lambda v: v in (*build.FEEDS, "meta", build.KERNEL) or _maker(v),
+    "name": lambda v: v in (*build.FEEDS, "meta", *_OWN) or _maker(v),
     "label": lambda v: _is(_LABEL, v),
     "feed": lambda v: isinstance(v, str),
     "status": lambda v: v in (NEW, KEPT, MISSING),
@@ -142,8 +145,10 @@ def _previous(manifest: dict[str, Any], index: bytes | None, same_release: bool)
 
 def _belongs(entry: dict[str, Any], name: str, part: str) -> bool:
     """Whether a file is one of a feed, or of the part of it that is asked for on its own."""
-    if name in ("meta", build.KERNEL):
-        return entry["kind"] == name
+    if name in ("meta", *_OWN):
+        return entry["kind"] == name and (not part or part == f"{entry['distro']}-{entry['release']}")
+    if entry["kind"] in _OWN:
+        return False
     if entry["kind"] == "meta" or entry["feed"] not in (build.feeds_of(name) if name in build.FEEDS else (name,)):
         return False
     if name == build.SUSE and part:
@@ -156,8 +161,10 @@ def _held(manifest: dict[str, Any]) -> set[str]:
     return {text.partition(": ")[0] for text in manifest["held_back"]}
 
 
-def _group_of(name: str, group: str) -> bool:
+def _group_of(name: str, part: str, group: str) -> bool:
     """Whether a held group is one of a feed. Its file can be missing, so only its name tells."""
+    if name == build.APPLIES:
+        return group == f"{name}/{part}.jsonl.gz"
     if name == "meta" or group == "meta" or name == build.KERNEL:
         return name == group
     if name not in build.FEEDS:
@@ -179,13 +186,13 @@ def _feeds(manifest: dict[str, Any]) -> list[str]:
         if label in seen or first != ("titles" if name == "meta" else name) or part and name not in _IN_PARTS:
             out.append(f"the list {label} has another name or stands twice")
         seen.add(label)
-        of_maker = name not in (*build.FEEDS, "meta", build.KERNEL)
-        if state["feed"] not in ((*meta.FEEDS.values(), makers.CVE_LIST) if name == "meta" else (kernelparts.FEED,) if name == build.KERNEL else build.feeds_of(name) if not of_maker else (state["feed"] if _has_feed(register.load(), state["feed"]) else name,)):
+        of_maker = name not in (*build.FEEDS, "meta", *_OWN)
+        if state["feed"] not in ((*meta.FEEDS.values(), makers.CVE_LIST) if name == "meta" else (_OWN[name],) if name in _OWN else build.feeds_of(name) if not of_maker else (state["feed"] if _has_feed(register.load(), state["feed"]) else name,)):
             out.append(f"the list {label} has another feed")
         mine = [e for e in left.values() if _belongs(e, name, part)]
         for entry in mine:
             del left[entry["path"]]
-        is_held = any(_group_of(name, group) for group in held)
+        is_held = any(_group_of(name, part, group) for group in held)
         mine = [e for e in mine if report.group_of(e["path"]) not in held]
         times = {e["feed_time"] for e in mine}
         if (state["status"] == NEW) != (state["message"] == ""):

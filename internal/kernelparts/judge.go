@@ -19,6 +19,11 @@ type Machine struct {
 	Built map[string]bool
 	// Blocked says whether modprobe is told not to load a part. Nil when that is not known.
 	Blocked func(part string) bool
+	// Listed says whether a "blacklist" line names a part. It takes the names away by which a
+	// device or a protocol asks for the part, and no other way to load it.
+	Listed func(part string) bool
+	// Buses are the kinds of buses on which a part waits for a device: "pci", "usb".
+	Buses map[string][]string
 	// LoadingOff is kernel.modules_disabled.
 	LoadingOff bool
 	// Settings are those that the configuration of the build names: 'y' or 'm' for one that is
@@ -189,7 +194,7 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 		// The part is there. When its own settings say that it cannot be, the rules are not
 		// those of this build, and only the lists count.
 		if own != off && piece == off && proven {
-			return use(model.UseNotBuilt, model.HowNoSetting)
+			return model.Use{State: model.UseNotBuilt, How: model.HowNoSetting} // one file of it, so its name would mislead
 		}
 		switch {
 		case k.Loaded[r.Part]:
@@ -206,7 +211,7 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 			return use(model.UseNow, model.HowBuiltIn)
 		case v == unclear && !slices.ContainsFunc(r.Needs, func(s string) bool { return k.Settings[s] == 'm' }):
 			return use(model.UseNotKnown, model.HowNoData) // no setting makes it a part here, so the one on the disk can be another one with this name
-		case k.Blocked != nil && k.Blocked(r.Part):
+		case k.Stopped(r.Part):
 			return use(model.UseBlocked, model.HowBlocked)
 		case k.LoadingOff:
 			return use(model.UseBlocked, model.HowLoadingOff)

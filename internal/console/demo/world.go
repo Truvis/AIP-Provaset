@@ -131,6 +131,8 @@ type machine struct {
 	raw      string // the error text of the last scan
 	waiting  time.Time
 	result   core.AccessResult
+	// conditions are what the scan read for its answers, by their ids.
+	conditions map[string]model.ConditionRead
 }
 
 type finding struct {

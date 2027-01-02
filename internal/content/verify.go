@@ -332,6 +332,8 @@ func checkBundles(idx *model.Index) error {
 		least = model.IndexMinEngine14
 	case model.IndexSchema15:
 		least = model.IndexMinEngine15
+	case model.IndexSchema16:
+		least = model.IndexMinEngine16
 	}
 	if cmp, err := model.CompareEngineVersions(idx.MinEngine, least); err != nil || cmp < 0 {
 		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), clip(idx.SchemaVersion, 10), least)
@@ -357,6 +359,9 @@ func checkBundles(idx *model.Index) error {
 		}
 		if b.Kind == model.BundleKernel && !idx.HasAtLeast(model.IndexSchema15) {
 			return fmt.Errorf("%w: bundle %d: the parts of the kernel need schema_version %s", ErrInvalidIndex, i, model.IndexSchema15)
+		}
+		if b.Kind == model.BundleApplies && !idx.HasAtLeast(model.IndexSchema16) {
+			return fmt.Errorf("%w: bundle %d: what the flaws of a release take needs schema_version %s", ErrInvalidIndex, i, model.IndexSchema16)
 		}
 		if b.Kind == model.BundleIntel {
 			if b.Size != b.RawSize || b.Size > model.MaxIntelBytes {

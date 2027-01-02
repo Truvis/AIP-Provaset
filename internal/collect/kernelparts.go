@@ -38,7 +38,7 @@ var buildSettingRE = regexp.MustCompile(`(?m)^(?:CONFIG_([A-Za-z0-9_]+)=(.*)|# C
 
 // partsProgram prints the names of modules.dep without their directories, which are four fifths
 // of 0.7 MB, and those lines of modules.alias that are no device on a bus.
-const partsProgram = `FILENAME~/\.alias$/{if($1=="alias"&&($2!~/:/||$2~/^(devname|ip_set_[a-z]+):/))print "A",$2,$3;next}FILENAME~/\.softdep$/{print "S",$0;next}{gsub(/[^ :]*\//,"");gsub(/\.ko[.a-z0-9]*/,"");print "D",$0}`
+const partsProgram = `FILENAME~/\.alias$/{if($1=="alias"&&($2!~/:/||$2~/^(devname|ip_set_[a-z]+):/))print "A",$2,$3;else if($1=="alias"){sub(/:.*/,"",$2);b[$3" "$2]}next}FILENAME~/\.softdep$/{print "S",$0;next}{gsub(/[^ :]*\//,"");gsub(/\.ko[.a-z0-9]*/,"");print "D",$0}END{for(i in b)print "B",i}`
 
 // KernelParts reads what a machine says about the parts of the kernel that runs. missing
 // is asked with what is known so far whether a part is looked for that was built and is
@@ -92,8 +92,8 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	for _, name := range configs {
 		if text, ok := whole(name); ok && m.Settings == nil {
 			found := buildSettingRE.FindAllStringSubmatch(text, -1)
-			if len(found) < 100 {
-				continue // a file that says something else
+			if len(found) < 100 || !configOf(text, release) {
+				continue // a file that says something else, or about another kernel
 			}
 			m.Settings = make(map[string]byte, len(found))
 			for _, x := range found {
@@ -129,7 +129,7 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	}
 	c.blockedParts(ctx, facts, m, unknown)
 	for name := range m.OnDisk {
-		if !m.Loaded[name] && m.Blocked != nil && m.Blocked(name) {
+		if !m.Loaded[name] && m.Stopped(name) {
 			out.Blocked++
 		}
 	}
@@ -143,6 +143,22 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	return m, out
 }
 
+var (
+	configHeadRE = regexp.MustCompile(`(?m)^# Linux/\S+ ([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
+	releaseRE    = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
+)
+
+// configOf reports whether the head of a list of settings names the kernel that runs. The name
+// of the file says so too, and a link or a copy can have any name. Ubuntu writes the last
+// number of its sources into the head and always 0 into the name of the release.
+func configOf(text, release string) bool {
+	head, mine := configHeadRE.FindStringSubmatch(text[:min(len(text), 4096)]), releaseRE.FindStringSubmatch(release)
+	if head == nil || mine == nil {
+		return true
+	}
+	return head[1] == mine[1] && head[2] == mine[2] && (mine[3] == "" || mine[3] == "0" || head[3] == mine[3])
+}
+
 // partLists reads which parts lie on the disk, what is loaded with each of them, and the
 // names under which the kernel asks for them.
 func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Machine) {
@@ -150,8 +166,8 @@ func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Ma
 	if err != nil || res.ExitCode != 0 {
 		return
 	}
-	asks := &kernelparts.Asks{Needs: map[string][]string{}}
-	disk := map[string]bool{}
+	asks := &kernelparts.Asks{Needs: map[string][]string{}, Hard: map[string][]string{}}
+	disk, buses := map[string]bool{}, map[string][]string{}
 	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
 		f := strings.Fields(moduleName(line))
 		switch {
@@ -159,8 +175,11 @@ func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Ma
 			part := strings.TrimSuffix(f[1], ":")
 			disk[part] = true
 			asks.Needs[part] = append(asks.Needs[part], f[2:]...)
+			asks.Hard[part] = f[2:]
 		case len(f) == 3 && f[0] == "A":
 			asks.Names = append(asks.Names, kernelparts.Ask{Name: strings.Fields(line)[1], Part: f[2]})
+		case len(f) == 3 && f[0] == "B":
+			buses[f[1]] = append(buses[f[1]], f[2])
 		case len(f) > 3 && f[0] == "S" && f[1] == "softdep":
 			for _, word := range f[3:] {
 				if !strings.HasSuffix(word, ":") {
@@ -170,7 +189,7 @@ func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Ma
 		}
 	}
 	if len(disk) > 0 {
-		m.OnDisk = disk
+		m.OnDisk, m.Buses = disk, buses
 	}
 	if len(disk) > 0 && len(asks.Names) > 0 {
 		m.Asks = asks
@@ -267,6 +286,7 @@ func (c *collector) blockedParts(ctx context.Context, facts *model.Facts, m *ker
 			}
 		}
 	}
+	m.Listed = func(part string) bool { return config.blacklist[part] && other.blacklist[part] }
 	boot := facts.Kernel.Args["module_blacklist"]
 	m.Blocked = func(part string) bool {
 		return slices.ContainsFunc(boot, func(b string) bool { return moduleName(b) == part }) || config.blocks(part) && other.blocks(part)

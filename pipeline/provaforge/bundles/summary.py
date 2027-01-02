@@ -229,6 +229,9 @@ class Counted:
     not_exploited: list[str] = field(default_factory=list)
     no_ransomware: list[str] = field(default_factory=list)
     less_about_attacks: int = 0  # lines of the lists about attacks that say less than before
+    # Flaws that a proven condition can call Protected or Not in use now, in another way than before, and the conditions behind them.
+    calmer: int = 0
+    calming: list[str] = field(default_factory=list)
     held_back: list[tuple[str, str]] = field(default_factory=list)  # (group, why) of what keeps its older files, because too much moved
     moves: list[Move] = field(default_factory=list)
     drawn: list[tuple[str, str, str, str, str, str]] = field(default_factory=list)  # path, url, package, module, cve, what the row says
@@ -437,6 +440,8 @@ def lines(counted: Counted) -> list[str]:
                 out.append(f"- **{_many(in_others, 'change of a row', 'changes of rows')} about Windows, devices and programs could hide a flaw.** Up to {sum(_most(c, kind, OTHER) for kind in KINDS.values()):,} in a week are usual.")
         else:
             out.append("- No row was taken away, none says less than before, and every new fix is in a new version.")
+    if c.calmer:
+        out.append(f'- **{_many(c.calmer, "flaw", "flaws")} can be called "Protected" or "Not in use" now** where a machine does not have what the flaw takes{"" if c.first else ", and could not before"}. Look at the conditions under "What flaws take".')
     to_open = _to_open(c)
     out += [f"- Open the {_many(len(to_open), 'row', 'rows')} at the end of this part before you approve.", ""]
 
@@ -488,6 +493,8 @@ def lines(counted: Counted) -> list[str]:
         table.append(("Flaws that are no longer called exploited, or used by ransomware", lost, "", f"The mark goes away: {_named([*c.not_exploited, *c.no_ransomware])}"))
     if c.less_about_attacks:
         table.append(("Lines about attacks that say less than before", c.less_about_attacks, "", 'The finding stays and looks less urgent. Each one stands by name under "Lists about attacks"'))
+    if c.calmer:
+        table.append(("Flaws that a setting or a missing part can put behind the others now", c.calmer, "", f"The finding stays open and goes to the end of the list on a machine without one of these conditions: {', '.join(c.calming[:NAMED_AT_MOST])}{f' and {len(c.calming) - NAMED_AT_MOST:,} more' if len(c.calming) > NAMED_AT_MOST else ''}"))
     if c.first:
         out.append("There is no older data, so nothing can be seen to vanish. A row that is wrong from the start shows only in the rows that you open.")
     elif table:

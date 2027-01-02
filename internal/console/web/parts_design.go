@@ -98,13 +98,30 @@ type ConditionRow struct {
 type Conditions struct {
 	On   string
 	Rows []ConditionRow
-	// Keep is a setting that stands in the way now, Command lets the scanner read what it
-	// could not.
+	// Keep is a setting that stands in the way now, ShutBy one that would, and Command lets the
+	// scanner read what it could not.
 	Keep    string
+	ShutBy  *ShutStep
 	Command *Command
 }
 
-func newConditions(machine string, a core.Applies) Conditions {
+// ShutStep is a step that shuts flaws out: what to set, and where.
+type ShutStep struct {
+	Code, Rest string
+	N          int
+}
+
+func newShutStep(do string, n int) *ShutStep {
+	do = core.Visible(do, 200)
+	if parts := strings.Split(do, "`"); len(parts) == 3 && parts[0] == "" {
+		return &ShutStep{Code: parts[1], Rest: parts[2], N: n}
+	} else if len(parts) > 1 {
+		return &ShutStep{Rest: model.PlainRead(do), N: n}
+	}
+	return &ShutStep{Code: do, N: n}
+}
+
+func newConditions(machine string, a core.AppliesHere) Conditions {
 	c := Conditions{On: machine}
 	for _, x := range a.Conditions {
 		row := ConditionRow{Class: "y", Icon: "c-y", Said: "There", Needs: core.Visible(x.Needs, 200), Read: core.Visible(x.Read, 200), Code: x.Code && x.Read != ""}
@@ -123,6 +140,9 @@ func newConditions(machine string, a core.Applies) Conditions {
 		row.Read = cmp.Or(row.Read, map[core.ConditionState]string{core.ConditionThere: "Yes", core.ConditionNotThere: "No", core.ConditionNotRead: "Could not be read"}[x.State])
 		if x.State == core.ConditionNotThere {
 			c.Keep = cmp.Or(c.Keep, core.Visible(x.Keep, 200))
+		}
+		if x.ShutBy != "" && c.ShutBy == nil && a.Answer.Counts() {
+			c.ShutBy = newShutStep(x.ShutBy, 1)
 		}
 		if x.Command != "" && c.Command == nil {
 			cmd := newCommand(x.Command)

@@ -35,6 +35,7 @@ type vulnPage struct {
 	Notes   []Point
 	Steps   []vulnStep
 	Interim *core.VulnSettingHelp // what helps until the update is in
+	Shut    []*ShutStep           // the same, from what the flaws take
 	Left    string                // what stays open after the fix
 
 	Applies *vulnApplies
@@ -100,6 +101,7 @@ type vulnHost struct {
 	Open                  bool
 	Not                   string // why what stands here is not from today
 	Flaw                  string
+	Needs                 string // what somebody needs to use this flaw
 	Others                []vulnOther
 }
 
@@ -537,6 +539,9 @@ func (p *vulnPage) steps() {
 	if p.Kind == core.VulnUpdate && p.Setting != nil {
 		p.Interim = p.Setting
 	}
+	for _, x := range p.ShutBy[:min(len(p.ShutBy), 5)] {
+		p.Shut = append(p.Shut, newShutStep(x.Do, x.Flaws))
+	}
 	if p.MayWork && p.VulnDetail.Status != core.VulnAccepted && p.VulnDetail.Status != core.VulnFalseAlarm {
 		add(vulnStep{Again: true})
 	}
@@ -675,6 +680,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		if total > 1 && h.Flaw != "" {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
+		x.Needs = h.Applies.Needs
 		for _, y := range h.Others {
 			z := vulnOther{Answer: y.Answer, Text: core.Visible(y.ID, 60), Why: y.Why, Keep: core.Visible(y.Keep, 200)}
 			if y.ID == "" {

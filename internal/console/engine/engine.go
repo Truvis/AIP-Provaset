@@ -526,9 +526,10 @@ type outcome struct {
 	results []core.DetectionResult
 	// inventory is nil when the list of packages could not be read.
 	inventory *core.Inventory
-	// uses says for each finding whether the machine uses what the flaw is in, by detection.
+	// uses says for each finding whether the machine uses what the flaw is in, and whether it
+	// applies, by detection.
 	// contents is nil when nothing could be read.
-	uses     map[string]model.Use
+	uses     map[string]core.SeenUse
 	contents *core.MachineContents
 	old      []core.OldProgram
 	services *core.MachineServices // nil for a web address
@@ -613,7 +614,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	var old []core.OldProgram
 	var services *core.MachineServices
 	var took map[string]time.Duration
-	uses := map[string]model.Use{}
+	uses := map[string]core.SeenUse{}
 	read := newAccessResult(set)
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
@@ -637,12 +638,12 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
-		if r.Finding != nil && r.Finding.InUse != nil {
-			// It is of the moment, and is kept beside the result: a part that was loaded
-			// does not make another finding.
-			uses[r.DetectionID] = *r.Finding.InUse
+		if r.Finding != nil && (r.Finding.InUse != nil || r.Finding.Applies != nil) {
+			// Both are of the moment, and are kept beside the result: a part that was loaded or a
+			// setting that was changed does not make another finding.
+			uses[r.DetectionID] = core.SeenUse{Use: r.Finding.InUse, Applies: r.Finding.Applies}
 			f := *r.Finding
-			f.InUse = nil
+			f.InUse, f.Applies = nil, nil
 			r.Finding = &f
 		}
 		results = append(results, core.NewDetectionResult(r.DetectionID, r.Finding, r.Reason, r.Gone))

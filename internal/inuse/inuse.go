@@ -86,6 +86,25 @@ func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelpa
 // Place is the tree of build rules for the kernel that runs. ok is false without one.
 func (j *Judge) Place() (kernelparts.Place, bool) { return j.place, j.placed }
 
+// Parts names the parts of the kernel that a flaw is in, for the kernel that runs. ok is
+// false when the content does not say it, and when a file with the flaw is in no part: it is
+// in the kernel itself, or nobody knows where.
+func (j *Judge) Parts(id string) (names []string, ok bool) {
+	if !j.placed || j.parts == nil {
+		return nil, false
+	}
+	rules, ok := j.parts.Rules(id, j.place.Index)
+	for _, r := range rules {
+		if r.Part == "" {
+			return nil, false
+		}
+		if !slices.Contains(names, r.Part) {
+			names = append(names, r.Part)
+		}
+	}
+	return names, ok && len(names) > 0
+}
+
 // Mark writes into each finding what is in use of it. A finding that is not about
 // something installed gets nothing.
 func (j *Judge) Mark(findings []model.Finding) {
