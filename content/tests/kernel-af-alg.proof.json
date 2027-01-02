@@ -3,8 +3,8 @@
   "test": "kernel-af-alg",
   "test_version": 1,
   "test_sha256": "10d94e888996800aa185dbf2ee06c46cef9c842aaeb7eacf95d4a60aecf37cd2",
-  "made_on": "2027-01-01",
-  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "made_on": "2027-01-02",
+  "engine": "provaset 0.5.0, commit f15e53cfc77d",
   "states": [
     {
       "kind": "open",
@@ -161,12 +161,39 @@
       ],
       "lines": [
         {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: kauditd_printk_skb: N callbacks suppressed",
+          "count": 1
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N subj=unconfined old-auid=N auid=N tty=(none) old-ses=N ses=N res=N",
+          "count": 1
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): proctitle=NANFNFNBND",
+          "count": 1
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_ACQ pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: SYSCALL arch=cNe syscall=N success=yes exit=N aN=N aN=X aN=N aN=X items=N ppid=N pid=N auid=N uid=N gid=N euid=N suid=N fsuid=N egid=N sgid=N fsgid=N tty=(none) ses=N comm=\"sshd\" exe=\"/usr/sbin/sshd\" subj=unconfined key=(null)",
+          "count": 2,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): deprecated reading of user environment enabled",
           "count": 2,
           "from_login": true
         },
         {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
           "count": 2,
           "from_login": true
         },
@@ -186,7 +213,27 @@
           "from_login": true
         },
         {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_END pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_close grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_DISP pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_ACCT pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:accounting grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit: PROCTITLE proctitle=NANENBND",
           "count": 1,
           "from_login": true
         },
@@ -196,7 +243,37 @@
           "from_login": true
         },
         {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_START pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_open grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ss",
+          "count": 1,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user scan",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_END pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_close grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_DISP pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_close grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADD",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_ACCT pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:accounting grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
           "count": 1,
           "from_login": true
         },
@@ -206,7 +283,42 @@
           "from_login": true
         },
         {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:accounting grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_ACQ pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit: PROCTITLE proctitle=NANFNFNBND",
+          "count": 1,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user root(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): arch=cNe syscall=N success=yes exit=N aN=N aN=X aN=N aN=X items=N ppid=N pid=N auid=N uid=N gid=N euid=N suid=N fsuid=N egid=N sgid=N fsgid=N tty=(none) ses=N comm=\"sshd\" exe=\"/usr/sbin/sshd\" subj=unconfined key=(null)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_START pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_open grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ss",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_open grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDR",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_REFR pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
           "count": 1,
           "from_login": true
         }
@@ -222,12 +334,39 @@
       ],
       "lines": [
         {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: kauditd_printk_skb: N callbacks suppressed",
+          "count": 1
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N subj=unconfined old-auid=N auid=N tty=(none) old-ses=N ses=N res=N",
+          "count": 1
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): proctitle=NANFNFNBND",
+          "count": 1
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_ACQ pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: SYSCALL arch=cNe syscall=N success=yes exit=N aN=N aN=X aN=N aN=X items=N ppid=N pid=N auid=N uid=N gid=N euid=N suid=N fsuid=N egid=N sgid=N fsgid=N tty=(none) ses=N comm=\"sshd\" exe=\"/usr/sbin/sshd\" subj=unconfined key=(null)",
+          "count": 2,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): deprecated reading of user environment enabled",
           "count": 2,
           "from_login": true
         },
         {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
           "count": 2,
           "from_login": true
         },
@@ -247,7 +386,27 @@
           "from_login": true
         },
         {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_END pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_close grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_DISP pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_ACCT pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:accounting grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit: PROCTITLE proctitle=NANENBND",
           "count": 1,
           "from_login": true
         },
@@ -257,26 +416,7 @@
           "from_login": true
         },
         {
-          "text": "N-N-NTN:N:N+N rt-debianN kernel: hrtimer: interrupt took N ns",
-          "count": 1
-        },
-        {
-          "text": "N-N-NTN:N:N+N rt-debianN systemd[N]: Starting systemd-tmpfiles-clean.service - Cleanup of Temporary Directories...",
-          "count": 1,
-          "from_login": true
-        },
-        {
-          "text": "N-N-NTN:N:N+N rt-debianN systemd[N]: systemd-tmpfiles-clean.service: Deactivated successfully.",
-          "count": 1,
-          "from_login": true
-        },
-        {
-          "text": "N-N-NTN:N:N+N rt-debianN systemd[N]: Finished systemd-tmpfiles-clean.service - Cleanup of Temporary Directories.",
-          "count": 1,
-          "from_login": true
-        },
-        {
-          "text": "N-N-NTN:N:N+N rt-debianN systemd[N]: run-credentials-systemd\\xNdtmpfiles\\xNdclean.service.mount: Deactivated successfully.",
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_START pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_open grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ss",
           "count": 1,
           "from_login": true
         },
@@ -286,12 +426,72 @@
           "from_login": true
         },
         {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_END pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_close grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_DISP pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_close grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADD",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"scan\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_ACCT pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:accounting grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for root from ADDRESS port N sshN: EDN SHAN:KEY",
           "count": 1,
           "from_login": true
         },
         {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_ACQ pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit: PROCTITLE proctitle=NANFNFNBND",
+          "count": 1,
+          "from_login": true
+        },
+        {
           "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user root(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:accounting grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): arch=cNe syscall=N success=yes exit=N aN=N aN=X aN=N aN=X items=N ppid=N pid=N auid=N uid=N gid=N euid=N suid=N fsuid=N egid=N sgid=N fsgid=N tty=(none) ses=N comm=\"sshd\" exe=\"/usr/sbin/sshd\" subj=unconfined key=(null)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: USER_START pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_open grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ss",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN kernel: audit: type=N audit(N.N:N): pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:session_open grantors=pam_selinux,pam_loginuid,pam_keyinit,pam_permit,pam_unix,pam_mail,pam_limits,pam_env,pam_env,pam_selinux acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDR",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN audit[N]: CRED_REFR pid=N uid=N auid=N ses=N subj=unconfined msg='op=PAM:setcred grantors=pam_permit acct=\"root\" exe=\"/usr/sbin/sshd\" hostname=ADDRESS addr=ADDRESS terminal=ssh res=success'",
           "count": 1,
           "from_login": true
         }
@@ -301,10 +501,10 @@
   ],
   "cost": {
     "connections": 0,
-    "commands": 3,
-    "sent_bytes": 734,
-    "received_bytes": 1397,
-    "median_ms": 2081.93,
+    "commands": 4,
+    "sent_bytes": 1100,
+    "received_bytes": 2666,
+    "median_ms": 30.27,
     "target_cpu_ms": null,
     "how": "median of 200 runs in an emulated virtual machine, where processor time says nothing"
   },

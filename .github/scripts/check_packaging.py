@@ -626,6 +626,7 @@ WRITE_SCOPES_ALLOWED = {
     "content-deliver.yml": {"contents"},
     "version-data.yml": {"contents", "pull-requests"},
     "image.yml": {"packages", "id-token", "attestations"},
+    "lab-proof.yml": set(),
     "content-added.yml": {"contents"},
     "only-adds.yml": set(),
 }
@@ -637,6 +638,7 @@ SECRETS_ALLOWED = {
     "content-deliver.yml": set(),
     "version-data.yml": set(),
     "image.yml": set(),
+    "lab-proof.yml": set(),
     "content-added.yml": {"PROVAFORGE_ADDING_KEY"},
     "only-adds.yml": set(),
 }
