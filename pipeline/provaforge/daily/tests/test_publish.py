@@ -209,6 +209,8 @@ def test_the_rule_for_main(origin):
     assert made["pull_request"]["required_approving_review_count"] == 0, "nobody may approve his own request, and run and owner are one account"
     made["pull_request"]["required_approving_review_count"] = 1
     assert "approval of a second person" in asked.rule_problems()[0]
+    made["required_status_checks"]["strict_required_status_checks_policy"] = False
+    assert any("lacks something of main" in text for text in asked.rule_problems())
 
 
 def test_the_wanted_checks_are_those_of_the_workflows():
@@ -254,6 +256,29 @@ def test_two_runs_at_once_do_not_stop_each_other(origin, clone):
     code, said = go(hub, daily)
     assert code == 0 and "with main taken in" in said, said
     assert [json.loads(line)["id"] for line in main_of(origin).splitlines()] == ["CVE-2026-0002", "CVE-2026-0001"]
+
+
+def test_main_that_moves_on_while_the_checks_run(origin, clone):
+    """GitHub merges only a branch that has everything of main, so that nobody's name ends up on what the run has changed meanwhile."""
+    hub, here = StandIn(origin), clone("one", "daily/2027-01-06")
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    other = clone("other")
+    (other / "README.md").write_text("Another line.\n")
+    git(other, "add", "-A")
+    git(other, "commit", "--quiet", "-m", "a person")
+    real, moved = hub.answer, []
+
+    def meanwhile(method, path, body):
+        if "check-runs" in path and not moved:
+            moved.append(git(other, "push", "--quiet", "origin", "HEAD:main"))
+        return real(method, path, body)
+
+    hub.answer = meanwhile
+    tree.CLONE = here
+    code, said = go(hub, here)
+    assert code == 3 and "out of date" in said and "CVE-2026-0001" not in main_of(origin), said
+    code, said = go(hub, here)
+    assert code == 0 and "with main taken in" in said and "CVE-2026-0001" in main_of(origin) and main_of(origin, "README.md") == "Another line.", said
 
 
 def test_a_run_that_was_cut_off_is_found_by_the_next_one(origin, clone):

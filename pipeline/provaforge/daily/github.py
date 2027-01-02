@@ -168,6 +168,8 @@ class GitHub:
             out.append("it wants the approval of a second person, and the run works as the owner, whom GitHub does not let approve")
         if absent := [name for name in wanted if name not in needed]:
             out.append(f"these checks are not needed for a merge: {', '.join(absent)}")
+        if needed and not any((rule.get("parameters") or {}).get("strict_required_status_checks_policy") for rule in rules if rule["type"] == "required_status_checks"):
+            out.append("a branch may be merged that lacks something of main, so a test could change that a person has read meanwhile")
         if "non_fast_forward" not in by:
             out.append("main can be overwritten by force")
         return out
@@ -180,7 +182,7 @@ class GitHub:
             "rules": [
                 {"type": "deletion"}, {"type": "non_fast_forward"},
                 {"type": "pull_request", "parameters": {"required_approving_review_count": 0, "dismiss_stale_reviews_on_push": False, "require_code_owner_review": False, "require_last_push_approval": False, "required_review_thread_resolution": False}},
-                {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": False, "required_status_checks": [{"context": name, "integration_id": APP} for name in wanted]}},
+                {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True, "required_status_checks": [{"context": name, "integration_id": APP} for name in wanted]}},
             ]})  # fmt: skip
         return str(made.get("name", ""))
 

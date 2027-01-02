@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import unquote
 
 NAMES = ("A run without a person only adds", "Go build, vet, test", "Python tests (3.11)", "Python tests (3.12)", "Python tests (3.13)", "Lint content and packaging", "Docker build")
-RULES = [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}, {"type": "non_fast_forward"}, {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": n} for n in NAMES]}}]
+RULES = [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}, {"type": "non_fast_forward"}, {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True, "required_status_checks": [{"context": n} for n in NAMES]}}]
 
 
 class StandIn:
@@ -72,6 +72,8 @@ class StandIn:
                 return 409, "Head branch was modified. Review and try the merge again."
             if self.state.get("only_squash") and body["merge_method"] != "squash":
                 return 405, "Merge commits are not allowed on this repository."
+            if self.git("merge-base", base, head) != base:
+                return 405, "Head branch is out of date"
             tree = self.git("merge-tree", "--write-tree", base, head)
             if not tree:
                 return 405, "Pull Request is not mergeable"

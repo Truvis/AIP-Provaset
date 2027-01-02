@@ -77,12 +77,13 @@ def fetch(at: Path | None = None) -> None:
 
 
 def join(at: Path | None = None) -> bool:
-    """Takes main in when it has other content by now. The lines of main come first in the ledger, those of this branch behind them. True when something was done."""
+    """Takes main in when it has moved on, because GitHub merges only what has everything of main. The lines of main come first in the
+    ledger, those of this branch behind them. True when something was done."""
     here = at or CLONE
     start = _said("merge-base", MAIN, "HEAD", at=here)
     if not start:
         raise PipelineError(f"this branch has nothing in common with {MAIN}")
-    if start == _said("rev-parse", MAIN, at=here) or not git("diff", "--name-only", start, MAIN, "--", "content", at=here).strip():
+    if start == _said("rev-parse", MAIN, at=here):
         return False
     if start == _said("rev-parse", "HEAD", at=here):
         git("merge", "-q", "--ff-only", MAIN, at=here)
