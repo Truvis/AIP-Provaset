@@ -99,3 +99,20 @@ func TestReportFiles(t *testing.T) {
 		})
 	}
 }
+
+// BenchmarkShow is the preview of a report with 500 machines, as the page Reports asks for it.
+func BenchmarkShow(b *testing.B) {
+	w := New(Options{Size: Large})
+	ctx := With(context.Background(), w)
+	s := Services(w).Reports
+	for _, typ := range []core.ReportType{core.ReportManagement, core.ReportWork, core.ReportLists} {
+		b.Run(string(typ), func(b *testing.B) {
+			def := core.ReportDefinition{Type: typ, Title: "x", Formats: core.ReportFormats(typ)[:1], Sections: core.ReportUsual(typ)}
+			for b.Loop() {
+				if _, err := s.Show(ctx, boss, def, def.Formats[0]); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

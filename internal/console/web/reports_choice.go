@@ -110,6 +110,10 @@ func (s *Server) readChoice(r *Request, v url.Values) (c reportChoice, err error
 				return c, err
 			}
 			c.Def, c.Name = x.Definition, x.Definition.Title
+			c.Def.Title = cutTitle(c.Def.Title)
+			if len(c.Def.Formats) > 1 { // rows for a program do not hold somebody back who makes it here
+				c.Def.Formats = slices.DeleteFunc(slices.Clone(c.Def.Formats), func(f core.ReportFormat) bool { return f == core.FormatJSON })
+			}
 		case basePlan:
 			x, err := reports.Plan(ctx, p, id)
 			if err != nil {

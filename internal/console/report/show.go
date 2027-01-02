@@ -121,6 +121,25 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 	return s.picture(ctx, x.doc, format)
 }
 
+// Picture draws a report as it would be now, without asking whether somebody may have it. The
+// sample console has nothing else of a report that was made.
+func (s *Service) Picture(ctx context.Context, r core.Report, format core.ReportFormat) (core.ReportPreview, error) {
+	x, err := s.freeze(ctx, r, s.time(), 0)
+	if err != nil {
+		return core.ReportPreview{}, err
+	}
+	return s.picture(ctx, x.doc, format)
+}
+
+// Outline is what a report says in short, as it would be now, for the sample console.
+func (s *Service) Outline(ctx context.Context, r core.Report) (*core.ReportOutline, error) {
+	x, err := s.freeze(ctx, r, s.time(), 0)
+	if err != nil {
+		return nil, err
+	}
+	return outlineOf(x.doc)
+}
+
 // ShowMade shows a report that was made.
 func (s *Service) ShowMade(ctx context.Context, p core.Principal, id string) (core.ReportPreview, error) {
 	var out core.ReportPreview

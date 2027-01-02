@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -57,6 +58,7 @@ type reportMaker struct {
 	Keep      string // where "Keep as template" leads
 	Template  *templateActs
 	Preview   *previewPart
+	Large     bool // there is too much to show while somebody waits
 	Single    bool
 }
 
@@ -268,7 +270,13 @@ func (s *Server) reportMaker(r *Request, refused *Form) (*reportMaker, error) {
 	if form.Refused {
 		return m, nil
 	}
-	shown, err := s.opts.Services.Reports.Show(r.Context(), r.Principal, d, file)
+	ctx, cancel := context.WithTimeout(r.Context(), s.opts.PreviewLimit) // nobody waits long for a form
+	defer cancel()
+	shown, err := s.opts.Services.Reports.Show(ctx, r.Principal, d, file)
+	if ctx.Err() != nil && r.Context().Err() == nil {
+		m.Large = true
+		return m, nil
+	}
 	if form.Refuse(err) {
 		form.Lead = "There is no preview."
 		return m, nil
@@ -626,7 +634,12 @@ func (s *Server) madeBefore(r *Request, page *reportsPage) error {
 	if total > limit || q.Get("before") != "" {
 		first := number(q.Get("at"), 0, 1_000_000)
 		page.Foot = PageOf{From: first + 1, To: first + len(list.Items), Total: max(total, first+len(list.Items))}
-		keep := with(q, "before", "", "at", "", "type", "", "part", "")
+		keep := url.Values{} // the choice above the list does not go along
+		for _, name := range []string{"made-by", "run", "q"} {
+			if x := q.Get(name); x != "" {
+				keep.Set(name, x)
+			}
+		}
 		if list.Next != "" {
 			page.Foot.Next = address("/reports", with(keep, "before", list.Next, "at", strconv.Itoa(first+len(list.Items)))) + "#made"
 		}

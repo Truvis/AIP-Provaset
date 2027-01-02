@@ -45,7 +45,15 @@ func (s reports) ShowMade(ctx context.Context, p core.Principal, id string) (cor
 	if only := r.Definition.Formats; r.Definition.Type.Counted() && len(only) > 0 && !slices.Contains(only, core.FormatPDF) {
 		format = only[0]
 	}
-	return s.real().Show(ctx, boss, r.Definition, format)
+	w := s.world(ctx)
+	if known, ok := w.drawn.Load("shows " + r.ID); ok {
+		return known.(core.ReportPreview), nil
+	}
+	shown, err := s.real().Picture(ctx, r, format)
+	if err == nil {
+		w.drawn.Store("shows "+r.ID, shown)
+	}
+	return shown, err
 }
 
 // makeFile writes a file of a report of these types. ok is false for an older type.
@@ -63,10 +71,17 @@ func (s reports) makeFile(ctx context.Context, r core.Report, format core.Report
 
 // said fills in the answer of a report of these types.
 func (s reports) said(ctx context.Context, r core.Report) core.Report {
-	if r.Definition.Type.Counted() && r.State == core.ReportReady && r.Outline == nil {
-		if _, outline, err := s.real().Render(ctx, r, core.FormatPDF); err == nil {
-			r.Outline = outline
-		}
+	if !r.Definition.Type.Counted() || r.State != core.ReportReady || r.Outline != nil {
+		return r
+	}
+	w := s.world(ctx)
+	if known, ok := w.drawn.Load("says " + r.ID); ok {
+		r.Outline = known.(*core.ReportOutline)
+		return r
+	}
+	if outline, err := s.real().Outline(ctx, r); err == nil {
+		r.Outline = outline
+		w.drawn.Store("says "+r.ID, outline)
 	}
 	return r
 }
@@ -155,4 +170,44 @@ func (t *deskTx) FindingChanges(ctx context.Context, f core.ChangeFilter, _ core
 	}
 	slices.SortStableFunc(out.Items, func(a, b core.FindingChangeRow) int { return a.Event.At.Compare(b.Event.At) })
 	return out, nil
+}
+
+// TargetPolicies, Discoveries and DiscoveredHosts are for the reports that version 1 had.
+func (t *deskTx) TargetPolicies(ctx context.Context, pg core.Page) (core.List[core.TargetPolicy], error) {
+	w, done := t.open(ctx)
+	defer done()
+	return page("policies", w.policies, pg)
+}
+
+func (t *deskTx) Discoveries(ctx context.Context, pg core.Page) (core.List[core.Discovery], error) {
+	w, done := t.open(ctx)
+	defer done()
+	return page("discoveries", w.discoveries, pg)
+}
+
+func (t *deskTx) DiscoveredHosts(ctx context.Context, id string, pg core.Page) (core.List[core.DiscoveredHost], error) {
+	w, done := t.open(ctx)
+	defer done()
+	return page("hosts", w.hosts[id], pg)
+}
+
+// CoveredFindings are the findings under an accepted risk.
+func (t *deskTx) CoveredFindings(ctx context.Context, id string, pg core.Page) (core.List[core.CoveredFinding], error) {
+	w, done := t.open(ctx)
+	defer done()
+	var out []core.CoveredFinding
+	for _, f := range w.findings {
+		if f.ExceptionID == id {
+			out = append(out, core.CoveredFinding{ExceptionID: id, FindingID: f.ID, Machine: f.machine.Ref(), Since: f.FirstSeenAt})
+		}
+	}
+	return page("covered", out, pg)
+}
+
+// world is the estate of a request, without its lock.
+func (s services) world(ctx context.Context) *World {
+	if w, _ := ctx.Value(worldKey{}).(*World); w != nil {
+		return w
+	}
+	return s.usual
 }

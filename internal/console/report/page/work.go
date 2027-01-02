@@ -1575,7 +1575,7 @@ func (b *builder) source2() []Span {
 			add(attend("The content is old: what became known since then is not in this report."))
 		}
 		if c.Feeds > 0 && len(c.ApprovedBy) == 0 {
-			add(plain("Nobody has approved its version data yet."))
+			add(plain("No person has looked at its version data yet."))
 		}
 	}
 	made := "Report " + Number(d.ID)
