@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import re
 from collections.abc import Iterable
 from typing import Any
@@ -95,7 +96,7 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
             elif before and versions.highest(kind, before) == versions.highest(kind, [*before, *line["versions"]]):
                 out.append(f"line {number}: {cve} was read for a newer version of {line['package']} in an earlier line")
             before += line["versions"]
-        out += [f"line {number}: {why}" for why in _versions(line)]
+        out += [f"line {number}: {why}" for why in _versions(line, kind)]
     if len(body) <= n:
         out.append("the file names no flaw")
     builds = [(b["package"], b["version"]) for b in head.get("builds", ())]
@@ -104,9 +105,11 @@ def errors(lines: list[dict[str, Any]]) -> list[str]:
     return out
 
 
-def _versions(line: dict[str, Any]) -> Iterable[str]:
+def _versions(line: dict[str, Any], kind: str) -> Iterable[str]:
     """carried are versions that no reader has looked at, and not those for which somebody has taken the line back."""
     versions_, carried, gone = set(line["versions"]), set(line.get("carried", ())), set(line.get("not", ()))
+    if any(versions.compare(kind, a, b) >= 0 for a, b in itertools.pairwise(line["versions"])):
+        yield "the versions do not stand in their order, and the last one has to be the newest"
     if carried - versions_:
         yield f"{', '.join(sorted(carried - versions_))} was carried, and is none of the versions"
     if carried == versions_:

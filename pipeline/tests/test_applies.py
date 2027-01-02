@@ -252,6 +252,7 @@ def test_what_somebody_took_back_is_not_carried_by_hand(tmp_path):
 @pytest.mark.parametrize(("more", "why"), [
     ({"versions": ["1", "2"], "carried": ["3"]}, "3 was carried, and is none of the versions"),
     ({"versions": ["1", "2"], "carried": ["1", "2"]}, "somebody has to have read one"),
+    ({"versions": ["2", "1"]}, "do not stand in their order"),
     ({"versions": ["1", "2"], "not": ["2"]}, "2 is one of the versions, and the line says that it does not hold there"),
 ])
 def test_who_has_read_a_version(more, why):
