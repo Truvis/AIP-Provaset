@@ -547,9 +547,6 @@ var (
 	plainAlias = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 	tableAlias = regexp.MustCompile(`^(ipt|ip6t|ebt|arpt|xt|tcp|ip_set|ip_conntrack|nf|ip|ip6|iptable|ip6table|arptable|ebtable)_`)
 	nodeAlias  = regexp.MustCompile(`^(devname:|char-major-|block-major-)`)
-	// diagAlias loads the part that tells about sockets, and only for a family that is there
-	// already (sock_load_diag_module in net/core/sock_diag.c).
-	diagAlias = regexp.MustCompile(`^net-pf-16-proto-4-type-`)
 	// rootAlias are names that only a program of root can make the kernel ask for: levels of a
 	// RAID, kinds of the NVMe server, codecs that a sound card names.
 	rootAlias = regexp.MustCompile(`^(md-|dm-raid|nvmet-transport-|snd-hda-codec-|tcp-ulp-|rpc-auth-gss-|scsi_dh)`)
@@ -577,7 +574,7 @@ func (r *reader) way(alias string) bool {
 			}
 		}
 		return r.nodes == nil // nobody knows which nodes there are
-	case diagAlias.MatchString(alias), rootAlias.MatchString(alias):
+	case kernelparts.DiagName(alias), rootAlias.MatchString(alias):
 		return false
 	case plainAlias.MatchString(alias) && !tableAlias.MatchString(alias):
 		return false
@@ -654,7 +651,16 @@ func (r *reader) loadable(k *kernelparts.Machine, ignore bool) map[string]bool {
 		}
 	}
 	rds := k.Loaded["rds"] || k.BuiltIn["rds"] || asked["rds"]
-	return r.opened(k, func(part string) bool { return asked[part] || k.ByName(part) || rds && strings.HasPrefix(part, "rds_") })
+	out := r.opened(k, func(part string) bool { return asked[part] || k.ByName(part) || rds && strings.HasPrefix(part, "rds_") })
+	there := func(part string) bool { return out[part] || k.Loaded[part] || k.BuiltIn[part] }
+	diag := map[string]bool{}
+	for _, x := range k.Asks.Names {
+		if kernelparts.DiagName(x.Name) && (ignore || k.Listed == nil || !k.Listed(x.Part)) && k.Diag(x.Part, there) {
+			diag[x.Part] = true
+		}
+	}
+	maps.Copy(out, r.opened(k, func(part string) bool { return diag[part] }))
+	return out
 }
 
 // opened are the parts on the disk that a rule names, with all that are loaded with them.

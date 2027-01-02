@@ -561,6 +561,13 @@ func TestReadPartsOfARealKernel(t *testing.T) {
 			t.Errorf("%s waits for a card, and it is %q here", part, v)
 		}
 	}
+	// Who asks about sockets of TIPC gets no TIPC, and who asks about those of TCP gets the part
+	// that tells.
+	for part, want := range map[string]string{"tipc": model.ModuleDevice, "tipc_diag": model.ModuleDevice, "rds": model.ModuleDevice, "tcp_diag": model.ModuleAccounts, "unix_diag": model.ModuleAccounts, "sctp_diag": model.ModuleAccounts} {
+		if v := one(got["kmod:"+part]); v != want {
+			t.Errorf("%s is %q here, want %q", part, v, want)
+		}
+	}
 	for _, part := range []string{"usb_storage", "mt7921u", "ath9k_htc", "btusb", "snd_usb_audio"} {
 		if v := one(got["kmod:"+part]); v != model.ModulePlug {
 			t.Errorf("%s waits for a plug, and it is %q here", part, v)

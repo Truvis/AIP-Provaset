@@ -71,6 +71,16 @@ func begins(name string, with []string) bool {
 	return slices.ContainsFunc(with, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
+// DiagName reports whether a name loads the part that tells about the sockets of a family.
+func DiagName(name string) bool { return strings.HasPrefix(name, "net-pf-16-proto-4-type-") }
+
+// Diag reports whether the kernel loads such a part. It does so for a family that is there
+// already (sock_load_diag_module in net/core/sock_diag.c), so what the part needs has to be
+// there, and the part never brings its family along.
+func (k *Machine) Diag(part string, there func(part string) bool) bool {
+	return !slices.ContainsFunc(k.Asks.Needs[part], func(n string) bool { return !strings.HasSuffix(n, "_diag") && !there(n) })
+}
+
 // canLoad reports whether an ordinary account can have a part loaded.
 func (k *Machine) canLoad(part string) sure {
 	a := k.Asks
@@ -85,7 +95,12 @@ func (k *Machine) canLoad(part string) sure {
 			}
 		}
 		for _, x := range a.Names {
-			if a.asked(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) {
+			if !DiagName(x.Name) && a.asked(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) {
+				k.opens(x.Part)
+			}
+		}
+		for _, x := range a.Names {
+			if DiagName(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) && k.Diag(x.Part, k.there) {
 				k.opens(x.Part)
 			}
 		}
