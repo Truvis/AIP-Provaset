@@ -122,6 +122,15 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 	return c
 }
 
+// hiddenPorts is how many open ports of a machine have a program that its account may not see.
+func (w *World) hiddenPorts(m *machine) int {
+	c := w.contentsOf(m)
+	if c.Inventory == nil {
+		return 0
+	}
+	return len(c.Inventory.Ports)
+}
+
 type inUse struct {
 	core.UnimplementedInUse
 	services

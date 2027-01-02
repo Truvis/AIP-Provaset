@@ -72,6 +72,9 @@ type AccessSource struct {
 	// example the name of the system. It is text from the machine.
 	N     int    `json:"n"`
 	Value string `json:"value,omitempty"`
+	// Hidden is how many of N this account is told only in part: open ports of which it may not
+	// see the program.
+	Hidden int `json:"hidden,omitempty"`
 	// Reason says why it could not be read.
 	Reason string `json:"reason,omitempty"`
 	// Detections are the ids of those that ask for it. All is true when every

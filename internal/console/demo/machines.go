@@ -544,6 +544,10 @@ func (w *World) access(m *machine) core.AccessResult {
 	if m.HostKey == core.HostKeyApproved && m.LastError == "" && m.Access.ErrorKind != core.ErrorLogin {
 		r.Error, r.ErrorKind = "", ""
 	}
+	if !m.LastGoodScanAt.IsZero() && m.LastError != "" && !m.AccessCheckedAt.After(m.LastScanAt) {
+		// A scan that fails stores no result: the one of the last good scan is still there.
+		r.Error, r.ErrorKind, r.CheckedAt = "", "", m.LastGoodScanAt
+	}
 	if r.Error != "" && m.LastGoodScanAt.IsZero() {
 		return r
 	}
@@ -586,7 +590,7 @@ func (w *World) sources(m *machine) []core.AccessSource {
 	}
 	n := len(m.packages)
 	out := []core.AccessSource{{Fact: "os", Read: true, Value: m.OS, All: true}, {Fact: "pkg", Read: true, N: 412 + n, All: true}, {Fact: "unit", Read: true, N: 3 + n, Detections: asking("unit[")},
-		{Fact: "proc", Read: true, Value: "sshd is running", N: 1, Detections: asking("proc[")}, {Fact: "listeners", Read: true, N: max(len(w.servicesOf(m).Ports), 1), Detections: asking("listening(")},
+		{Fact: "proc", Read: true, Value: "sshd is running", N: 1, Detections: asking("proc[")}, {Fact: "listeners", Read: true, N: max(len(w.servicesOf(m).Ports), 1), Hidden: w.hiddenPorts(m), Detections: asking("listening(")},
 		{Fact: "sshd", Read: true, N: 4, Detections: asking("sshd[")}, {Fact: "kv./etc/ssh/ssh_config", Read: true, N: 3, Detections: asking("/etc/ssh/ssh_config")}}
 	if _, ok := m.packages["cups-browsed"]; ok || strings.HasPrefix(m.Name, "print-gw") {
 		out = append(out, core.AccessSource{Fact: "kv./etc/cups/cups-browsed.conf", Read: true, N: 6, Detections: asking("cups-browsed.conf")})

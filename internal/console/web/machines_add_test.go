@@ -95,7 +95,7 @@ func TestAddMachineRefused(t *testing.T) {
 	// A machine that does not answer: what to look at, and the command for it.
 	silent := v.post("/machines", url.Values{"kind": {"linux"}, "addr": {demo.Silent}, "mname": {"edge-lb-09"}})
 	id := idIn(t, silent)
-	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, demo.Silent, "ss -lntp", "Try again", "Change the port", "A firewall stands between them", "10.5.0.8")
+	no := v.post("/machines/"+id+"/host-key/fetch", fieldsOn(silent, "/machines/"+id+"/host-key/fetch")).has(t, 200, demo.Silent, "ss -lntp", "Try again", "Change the address", "A firewall stands between them", "10.5.0.8")
 	v.checkPage(no)
 }
 
@@ -158,7 +158,9 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	v.post("/machines", url.Values{"kind": {"linux"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "Run this on db-replica-04", "sudo useradd")
 
 	v, id = add(demo.Refusing)
-	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "The login was refused", "This puts the key on the machine again", "authorized_keys", "journalctl", "Use another login", "Check again").has(t, 200, "It still does not work"))
+	no := v.get("/machines/new?machine="+id).has(t, 200, "The login was refused", "sudo useradd", "authorized_keys", "journalctl", "Use another login", "Check again", "It still does not work")
+	v.checkPage(no)
+	no.hasNot(t, "This puts the key on the machine again")
 }
 
 // Each thing that can go wrong has a clear sentence, and what repairs it.

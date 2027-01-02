@@ -424,6 +424,9 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 	}
 	if change.CredentialID != nil && n > 0 { // the new login has to be on them
 		scan, err := services.Machines.CheckAccessMany(ctx, p, sel)
+		if e := core.AsError(err); errors.Is(err, core.ErrConflict) { // everything is stopped. The login is stored all the same
+			return s.Done(w, r, "/machines", Flash{Lead: f.Lead + ". The new login was not tried", Text: core.Visible(e.Message, 300)})
+		}
 		if err != nil {
 			return err
 		}
@@ -492,12 +495,19 @@ func (s *Server) machineCheck(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, "/scans/"+scan.ID)
 		return nil
 	}
-	scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}})
+	running, _, err := s.runningOf(r, id, core.KindScan)
 	if err != nil {
 		return err
 	}
+	if running == nil { // who presses twice gets the scan that runs, and not a second one
+		scan, err := services.Scans.Start(ctx, p, core.NewScan{MachineIDs: []string{id}})
+		if err != nil {
+			return err
+		}
+		running = &scan
+	}
 	if form.Get("then") == "scan" {
-		SeeOther(w, r, "/scans/"+scan.ID)
+		SeeOther(w, r, "/scans/"+running.ID)
 		return nil
 	}
 	SeeOther(w, r, machineHref(id))

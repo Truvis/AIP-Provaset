@@ -204,6 +204,9 @@ func (t *machineTop) trouble(now time.Time, line core.MachineLine, operator bool
 		}
 	} else if line.Trouble != core.TroubleNone {
 		words := machineTroubles[line.Trouble]
+		if line.Trouble == core.TroubleKeyWaits && !m.LetIn() { // the key is one of the steps, and not the first one
+			words = machineTroubles[core.TroubleNotSetUp]
+		}
 		if keyDecided(m, line.Trouble) {
 			words = [2]string{"Somebody has decided about its host key since the last scan", ""}
 			older = strings.TrimSpace("The next scan tries the login again. " + older)
@@ -212,15 +215,19 @@ func (t *machineTop) trouble(now time.Time, line core.MachineLine, operator bool
 			words[0] = "Nobody knows how old the last scan is. Its time is still to come, so the clock of this server was wrong"
 		}
 		t.Trouble = &Result{Icon: "alert", Lead: words[0], Text: older}
-		if line.Trouble == core.TroubleOther || line.Trouble == core.TroublePlatform {
+		switch {
+		case m.Kind == core.AccessWeb && m.LastError != "":
+			x := webProblem(m.LastError)
+			t.Trouble.Lead, words[1] = x.Lead, "See what to do"
+		case line.Trouble == core.TroubleOther || line.Trouble == core.TroublePlatform:
 			t.Trouble.Text = strings.TrimSpace(core.Visible(m.LastError, 200) + " " + older)
 		}
-		if words[1] != "" && operator && m.Kind == core.AccessSSH {
+		if words[1] != "" && operator && m.Kind != core.AccessRootfs {
 			step := ""
 			switch line.Trouble {
 			case core.TroubleKeyChanged:
 				t.Trouble.Href = "/settings/logins/host-keys/" + m.ID
-			case core.TroubleLogin, core.TroubleNoAnswer, core.TroubleRefused, core.TroubleNoFacts:
+			case core.TroubleLogin, core.TroubleNoAnswer, core.TroubleRefused, core.TroubleNoFacts, core.TroubleOther, core.TroubleTimeout:
 				step = stepAccess
 			}
 			t.Trouble.Href, t.Trouble.Link = cmp.Or(t.Trouble.Href, wizardHref(m.ID, step)), words[1]

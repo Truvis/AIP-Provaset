@@ -113,8 +113,10 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 	ready := m.Kind != core.AccessSSH || m.HostKey == core.HostKeyApproved
 	if ready && m.Kind == core.AccessSSH && !w.logIn(m) {
 		t.State, t.Access, t.ErrorKind, t.Error = core.TargetFailed, core.AccessNone, m.Access.ErrorKind, m.raw
-		if m.AccessCheckedAt = at; x.Kind == core.KindScan {
+		if x.Kind == core.KindScan {
 			m.LastScanAt, m.LastError = at, m.raw
+		} else {
+			m.AccessCheckedAt = at
 		}
 		return
 	}
@@ -227,6 +229,10 @@ func (w *World) pastScan(name string, started time.Time, took time.Duration, tri
 		t := &x.targets[i]
 		m := w.machineAt[t.Machine.ID]
 		t.StartedAt, t.FinishedAt = started, started.Add(min(took, 40*time.Second+time.Duration(i)*time.Second))
+		if end := m.LastScanAt; end.Sub(started) >= time.Minute && end.Sub(started) <= took {
+			// It was the last scan of the machine, and every page names the same time for it.
+			t.StartedAt, t.FinishedAt = end.Add(-time.Minute), end
+		}
 		if slices.Contains(failed, m) {
 			t.State, t.Access, t.Error, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.raw, notReady(m)), cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
 			w.measure(t, m)

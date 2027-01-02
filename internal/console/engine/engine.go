@@ -822,6 +822,7 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 	}
 	j.record(c, &opts)
 	opts.TargetTimeout, opts.OnStep = limit, j.follow(opts.OnStep)
+	opts.Also = []model.FactRequest{{Fact: model.FactListeners}} // as a scan does
 	if m.Kind == core.AccessWeb {
 		return e.accessWeb(ctx, set, c, opts, m, r)
 	}

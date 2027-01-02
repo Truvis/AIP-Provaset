@@ -148,6 +148,12 @@ func (m Machine) NextStep() SetupStep {
 	return StepScan
 }
 
+// LetIn reports whether a login to the machine has ever worked. Until then nobody knows whether
+// the commands that let Provaset in have run there.
+func (m Machine) LetIn() bool {
+	return !m.LastGoodScanAt.IsZero() || m.Access.Level == AccessFull || m.Access.Level == AccessReduced || len(m.Access.Facts) > 0
+}
+
 // NewMachine is the input for a new machine. For SSH: Address, Port and User.
 // For a web address: URL. For an offline mount: Mount, the name of a rootfs
 // entry of the configuration.
