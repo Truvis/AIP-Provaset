@@ -243,7 +243,7 @@ func TestNewKeyOfTheWizard(t *testing.T) {
 func TestDiscovery(t *testing.T) {
 	const page = "/settings/discovery"
 	v := visit(t, demo.Options{}, "j.hale")
-	a := v.get(page).has(t, 200, "New addresses 12", "10.20.0.0/16", "Only 19:00 to 06:00", "Left out 2", "Searches of before", "At most a /20 at a time", "build-07.example.internal")
+	a := v.get(page).has(t, 200, "New addresses 40", "10.20.0.0/16", "Only 19:00 to 06:00", "Left out 2", "Searches of before", "At most a /20 at a time", "web-canary-01.example.internal")
 	v.checkPage(a)
 	v.post(page, url.Values{"net": {"192.168.8.0/24"}, "ports": {"99999, x"}}).has(t, 400, "99999 is no port.")
 	v.post(page, url.Values{"net": {"10.20.0.0/16"}, "part0": {"8.8.8.0/24"}}).has(t, 400, "that the configuration allows")
@@ -271,7 +271,10 @@ func TestDiscovery(t *testing.T) {
 	v.post(search+"/add", form).has(t, 200, "2 machines were added")
 
 	// An address that nobody wants there is left out of every later search, and can come back.
-	left := regexp.MustCompile(`action="(` + page + `/` + aID + `)/add"[^>]*><input type="hidden" name="addr" value="10\.50\.3\.(4|11)"`).FindStringSubmatch(v.get(page).Body)
+	var left []string
+	for n := 1; n < 6 && left == nil; n++ {
+		left = regexp.MustCompile(`action="(` + page + `/` + aID + `)/add"[^>]*><input type="hidden" name="addr" value="10\.50\.3\.(11)"`).FindStringSubmatch(v.get(page + "?page=" + num(n)).Body)
+	}
 	if left == nil {
 		t.Fatal("no address of 10.50.3.0/24 can be added")
 	}
@@ -474,4 +477,145 @@ func TestMarkOfHostKeys(t *testing.T) {
 	v.post("/settings/logins/host-keys", url.Values{"silent": {m[1]}}).has(t, 200, "1 shows a new key")
 	v.get("/settings/users").has(t, 200, "Logins and keys1 host key to confirm")
 	v.get("/settings/logins").has(t, 200, "Host keys to confirm 1")
+}
+
+// TestSearchAll: "Search now" leaves out the networks that only lists are read of, goes on when one
+// cannot be searched, and says what was started and what was not.
+func TestSearchAll(t *testing.T) {
+	const page = "/settings/discovery"
+	v := visit(t, demo.Options{}, "j.hale")
+	a := v.get(page).has(t, 200, "Plant 2", "Only from lists, never searched")
+	if strings.Contains(a.Body, `name="net" value="10.90.0.0/16"`) || strings.Contains(a.Body, `<option value="10.90.0.0/16"`) {
+		t.Error("a network that nobody may search has a button")
+	}
+	a = v.post(page, url.Values{"net": {"all"}}).has(t, 200, "Searching 10.50.3.0/24", "Searching 192.168.8.0/24")
+	a.hasNot(t, "The search was not started", "Plant 2, which")
+	v.checkPage(a)
+
+	v = visit(t, demo.Options{}, "j.hale")
+	s := v.s.opts.Services.Discoveries
+	v.s.opts.Services.Discoveries = noSearchOf{s, "10.50.3.0/24"}
+	a = v.post(page, url.Values{"net": {"all"}}).has(t, 200, "1 network is searched", "Not started: Office floor: Every address of this network is left out of the searches.", "Searching 192.168.8.0/24")
+	a.hasNot(t, "The search was not started")
+	v.s.opts.Services.Discoveries = noSearchOf{s, ""}
+	v.post(page, url.Values{"net": {"all"}}).has(t, 200, "The search was not started", "Office floor: Every address", "192.168.8.0/24: Every address")
+}
+
+// noSearchOf cannot search one network, or none at all.
+type noSearchOf struct {
+	core.Discoveries
+	network string
+}
+
+func (s noSearchOf) Start(ctx context.Context, p core.Principal, in core.NewDiscovery) (core.Discovery, error) {
+	if s.network == "" || in.Network == s.network {
+		return core.Discovery{}, core.Invalidf("network", "Every address of this network is left out of the searches.")
+	}
+	return s.Discoveries.Start(ctx, p, in)
+}
+
+// TestAddWhatWasFound: only what speaks SSH becomes a machine over SSH. Everything else has the way
+// that fits, and the control of a machine has none.
+func TestAddWhatWasFound(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	ports := func(open ...int) core.DiscoveredHost {
+		return core.DiscoveredHost{Address: "10.50.3.9", OpenPorts: open}
+	}
+	greets := ports(80, 2200)
+	greets.Answers = []core.DeviceAnswer{{Port: 2200, Service: "ssh"}}
+	control := ports(2222, 502)
+	control.Ending = "industrial"
+	for name, x := range map[string]struct {
+		host core.DiscoveredHost
+		port int
+		way  string
+	}{
+		"a Linux machine":          {ports(22, 80), 22, ""},
+		"SSH at another port":      {greets, 2200, ""},
+		"the second usual port":    {ports(443, 2222), 2222, ""},
+		"a printer":                {ports(631), 0, "/machines/new?addr=10.50.3.9"},
+		"a Windows computer":       {ports(135, 445, 3389), 0, "/machines/new?addr=10.50.3.9"},
+		"a web server":             {ports(80, 443), 0, "/machines/new?addr=10.50.3.9&kind=web&url=https%3A%2F%2F10.50.3.9%2F"},
+		"the control of a machine": {control, 0, ""},
+		"no open port":             {ports(), 0, "/machines/new?addr=10.50.3.9"},
+	} {
+		port, answers := sshPort(x.host)
+		if port != x.port || answers != (x.port != 0) {
+			t.Errorf("%s: SSH at port %d, %v", name, port, answers)
+		}
+		if got := newFoundRow(&Request{Request: httptestRequest(), Now: demo.Now}, x.host).Add; got != x.way {
+			t.Errorf("%s leads to %q, want %q", name, got, x.way)
+		}
+	}
+
+	// On the page: the printer leads to the steps with its address, and the control has no button.
+	const page = "/settings/discovery"
+	var list answer
+	row := func(address string) string {
+		for _, path := range []string{page, page + "?page=2", page + "?page=3", page + "?page=4", page + "?page=5"} {
+			list = v.get(path)
+			if _, after, ok := strings.Cut(list.Body, `<b class="mono">`+address+`</b>`); ok {
+				cell, _, _ := strings.Cut(after, "</tr>")
+				return cell
+			}
+		}
+		t.Fatalf("%s is on no page", address)
+		return ""
+	}
+	if got := row("10.50.3.31"); strings.Contains(got, ">Add<") || strings.Contains(got, "<form") || !strings.Contains(got, "Machine control") {
+		t.Errorf("the control of a machine: %s", got)
+	}
+	if got := row("10.50.3.20"); !strings.Contains(got, `href="/machines/new?addr=10.50.3.20&amp;mname=printer-3"`) {
+		t.Errorf("the printer: %s", got)
+	}
+	add := regexp.MustCompile(`action="(` + page + `/` + aID + `/add)" method="post"><input type="hidden" name="addr" value="10\.50\.3\.11"`).FindStringSubmatch(func() string { row("10.50.3.11"); return list.Body }())
+	if add == nil {
+		t.Fatal("the server with SSH cannot be added")
+	}
+	v.checkPage(v.post(add[1], url.Values{"addr": {"10.50.3.11"}}).has(t, 200, "Add 10.50.3.11", "Linux over SSH, port 22"))
+	// Somebody who sends the address of the control all the same makes no machine of it.
+	v.post(add[1], url.Values{"addr": {"10.50.3.31"}, "do": {"store"}}).has(t, 200, "It does not answer on SSH")
+	a := v.send("POST", add[1], strings.NewReader(url.Values{"addr": {"10.50.3.20"}}.Encode()), ownForm)
+	if a.Status != 303 || a.Header.Get("Location") != "/machines/new?addr=10.50.3.20&mname=printer-3" {
+		t.Errorf("the printer leads to %d %s", a.Status, a.Header.Get("Location"))
+	}
+	v.get("/machines/new?addr=10.50.3.20&kind=web&url=https%3A%2F%2F10.50.3.20%2F").has(t, 200)
+	// Several at once: those without SSH are named and left out.
+	a = v.post(add[1], url.Values{"do": {"all"}}).has(t, 200, "Do not answer on SSH", "10.50.3.31", "10.50.3.20", "Linux over SSH, port 22")
+	v.checkPage(a)
+	if n := len(formOn(a, add[1])["addr"]); n != 2 {
+		t.Errorf("%d addresses become machines, want the two with SSH", n)
+	}
+}
+
+// TestNetworkGetsItsName: a network that gets a name in the configuration keeps what was found in it
+// before, and two named networks do not take the searches of each other.
+func TestNetworkGetsItsName(t *testing.T) {
+	rows := []networkRow{{Value: "172.30.0.0/16", named: "Office"}, {Value: "10.0.0.0/8", named: "Plant 1"}, {Value: "10.0.0.0/8", named: "Plant 2"}, {Value: "10.1.0.0/16"}}
+	for name, x := range map[string]struct {
+		d    core.Discovery
+		want string
+	}{
+		"searched without a name":  {core.Discovery{Network: "172.30.99.0/28", DiscoveryDetails: core.DiscoveryDetails{Name: "172.30.99.0/28"}}, "Office"},
+		"of the second plant":      {core.Discovery{Network: "10.9.0.0/24", DiscoveryDetails: core.DiscoveryDetails{Name: "Plant 2"}}, "Plant 2"},
+		"of a name that is gone":   {core.Discovery{Network: "172.30.99.0/28", DiscoveryDetails: core.DiscoveryDetails{Name: "Warehouse"}}, "-"},
+		"the smallest one counts":  {core.Discovery{Network: "10.1.2.0/24", DiscoveryDetails: core.DiscoveryDetails{Name: "10.1.2.0/24"}}, ""},
+		"outside of every network": {core.Discovery{Network: "192.0.2.0/24", DiscoveryDetails: core.DiscoveryDetails{Name: "192.0.2.0/24"}}, "-"},
+	} {
+		got := "-"
+		if row := rowOfSearch(rows, x.d); row != nil {
+			got = row.named
+		}
+		if got != x.want {
+			t.Errorf("a search %s belongs to %q, want %q", name, got, x.want)
+		}
+	}
+	v := visit(t, demo.Options{}, "j.hale")
+	a := v.get("/settings/discovery")
+	_, first, _ := strings.Cut(a.Body, `<b class="mono">10.20.0.0/16</b>`)
+	first, _, _ = strings.Cut(first, `<div class="nrow">`)
+	text := strings.Join(strings.Fields(tagsOf.ReplaceAllString(first, " ")), " ")
+	if !strings.Contains(text, "Data centre. Today, 07:31") || strings.Contains(text, "Not searched yet") || !regexp.MustCompile(`\b\d+ new\b`).MatchString(text) {
+		t.Errorf("the first network says %q", text)
+	}
 }

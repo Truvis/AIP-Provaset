@@ -178,7 +178,7 @@ func (s *Server) machineNew(w http.ResponseWriter, r *Request) error {
 				return err
 			}
 		}
-		for _, name := range []string{"addr", "mname", "mtags", "kind"} { // from a search or a page that leads here
+		for _, name := range []string{"addr", "url", "mname", "mtags", "kind"} { // from a search or a page that leads here
 			if v := q.Get(name); v != "" {
 				form.Set(name, core.Visible(v, 253))
 			}
