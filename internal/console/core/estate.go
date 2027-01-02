@@ -32,6 +32,13 @@ type DataState struct {
 	ContentVersion int64     `json:"content_version"`
 	ContentAt      time.Time `json:"content_at,omitzero"`
 	ContentStale   bool      `json:"content_stale"`
+	// ContentLoading is true while the stored content is read after a start: there is content,
+	// and nobody has to get it. ContentBadFiles is ContentStatus.BadFiles. ContentFailed is true
+	// when the last update did not work, ContentRefused when content came and was refused.
+	ContentLoading  bool `json:"content_loading"`
+	ContentBadFiles int  `json:"content_bad_files"`
+	ContentFailed   bool `json:"content_failed"`
+	ContentRefused  bool `json:"content_refused"`
 	// Review is true when the review workspace is switched on, ReviewsWaiting
 	// the number of files that wait. It is 0 for a user who is no reviewer.
 	Review         bool `json:"review"`

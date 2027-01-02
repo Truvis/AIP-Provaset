@@ -24,10 +24,10 @@ import (
 // contentPage is the data of settings-content.html.
 type contentPage struct {
 	Operator, Active bool
-	// State is "Up to date", or why it is not: Good says which.
-	Version, Made, State string
-	Good                 bool
-	Rows                 []contentRow
+	// State is "Up to date", or why it is not: Good says which. StateHref leads to the reason.
+	Version, Made, State, StateHref string
+	Good, Loading                   bool
+	Rows                            []contentRow
 	// Problem is what the last attempt said, Try a command that tells whether the server gets
 	// out.
 	Problem *Result
@@ -45,8 +45,10 @@ type contentPage struct {
 	Links      []linkRow
 	LinksTotal int
 	Versions   []versionRow
-	// Files names the files that are not in use as they were signed, and why.
+	// Files names the files that are not in use as they were signed, and why. Bad is how many
+	// there are.
 	Files []contentFile
+	Bad   int
 	Keys  []Pair
 }
 
@@ -98,7 +100,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	now, i := r.Now, status.Info
+	now, i, bad := r.Now, status.Info, status.BadFiles()
 	page := contentPage{Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Active: status.Active, Version: "No content yet", State: "Missing", Reports: attacks.Settings.ThreatReports,
 		Seen: NewForm(nil).Stored(attackValues(attacks.Settings), attackShared).Seen()}
 	if status.Active {
@@ -110,6 +112,8 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 			page.State = sentence(age(now, i.GeneratedAt)) + " old"
 		case status.LastError != "":
 			page.State = "Not updated"
+		case bad > 0:
+			page.State, page.StateHref = badFiles(bad), "#files"
 		default:
 			page.State, page.Good = "Up to date", true
 		}
@@ -120,6 +124,12 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 			page.Kinds = append(page.Kinds, newKindRow(now, k))
 		}
 	}
+	if status.Loading && !status.Active {
+		page.Version, page.State, page.Loading = "Loading the stored content", "", true
+		if i.ContentVersion > 0 {
+			page.Version = "Loading version " + strconv.FormatInt(i.ContentVersion, 10)
+		}
+	}
 	source := cmp.Or(status.Source, i.Source)
 	from := core.Visible(source, 300)
 	if _, url := core.SafeLink(source); !url && !page.Operator { // where things lie on the server is for who works on it
@@ -127,8 +137,17 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	}
 	page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: from})
 	if status.LastError != "" {
-		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + moment(now, status.LastAttemptAt)}
-		if strings.HasPrefix(status.LastError, core.ContentTooNew) {
+		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + momentUTC(now, status.LastAttemptAt)}
+		if strings.HasPrefix(status.LastError, core.ContentRefused) {
+			page.Problem.Lead = "The new content was refused"
+			if strings.HasPrefix(status.LastError, core.ContentUnsigned) {
+				page.Problem.Lead = "The new content was refused: its signature does not fit"
+				page.Problem.Text = "Somebody may have changed it. " + page.Problem.Text
+			}
+			if status.Active {
+				page.Problem.Text += ". " + page.Version + " stays in use"
+			}
+		} else if strings.HasPrefix(status.LastError, core.ContentTooNew) {
 			page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The newest content needs a newer version of Provaset", Text: "Update the console, and it takes the content by itself."}
 		} else if link, ok := core.SafeLink(strings.TrimSuffix(source, "/") + "/index.json"); ok && !strings.ContainsAny(link, "'\"`$\\;|&<>()") {
 			c := newCommand("curl -I " + link)
@@ -228,6 +247,34 @@ func approvedBy(status core.ContentStatus) (by []string, files int) {
 	return by, files
 }
 
+// badFiles are the words for files that are not in use as they were signed. About and the list of
+// the settings say the same.
+func badFiles(n int) string { return count(n, "file has a problem", "files have a problem") }
+
+// feedGives says what a feed is good for, by what its files hold. It is "" for a list about
+// attacks: those have rows of their own, with the day of each.
+func feedGives(f core.FeedStatus) string {
+	switch {
+	case slices.Contains(f.Kinds, model.BundleRows):
+		return "Fixed versions"
+	case slices.Contains(f.Kinds, model.BundleKernel):
+		return "Parts of the kernel"
+	case slices.Contains(f.Kinds, model.BundleMeta):
+		return "Titles and severity"
+	}
+	return ""
+}
+
+// feedHome is the place of a publisher, out of the address of one flaw there.
+func feedHome(address string) string {
+	if before, _, one := strings.Cut(address, "{id}"); one {
+		before, _, _ = strings.Cut(before, "?")
+		address = before[:strings.LastIndexByte(before, '/')+1]
+	}
+	link, _ := core.SafeLink(address)
+	return link
+}
+
 // feedTitle is the name of a feed for people.
 func feedTitle(feed string) string { return sentence(feeds[feed]) }
 
@@ -249,8 +296,16 @@ func attackListName(y model.AttackSource) string {
 // with their files.
 func (s *Server) contentSources(now time.Time, status core.ContentStatus, x core.AttackOverview, page *contentPage) {
 	for _, f := range status.Feeds {
-		row := sourceRow{Name: cmp.Or(feedTitle(f.Feed), core.Visible(f.Feed, 60)), Gives: "Fixed versions", Read: dueDay(now, f.Newest)}
-		row.Href, _ = core.SafeLink(f.URL)
+		// What is wrong with a file comes first among the texts of a feed. The others are about
+		// the feed as a whole, and no file is called by them.
+		for _, text := range f.Problems[:min(f.Missing+f.Old, len(f.Problems))] {
+			what, why, _ := strings.Cut(text, " ")
+			page.Files = append(page.Files, contentFile{core.Visible(strings.TrimSuffix(what, ":"), 200), core.Visible(sentence(why), 500)})
+		}
+		row := sourceRow{Name: cmp.Or(feedTitle(f.Feed), core.Visible(f.Feed, 60)), Gives: feedGives(f), Read: dueDay(now, f.Newest), Href: feedHome(f.URL)}
+		if row.Gives == "" {
+			continue
+		}
 		switch {
 		case f.Missing > 0:
 			row.Bad, row.Note = true, count(f.Missing, "file cannot be used", "files cannot be used")
@@ -258,16 +313,14 @@ func (s *Server) contentSources(now time.Time, status core.ContentStatus, x core
 			row.Bad, row.Note = true, count(f.Old, "file is an older copy", "files are older copies")
 		}
 		page.Sources = append(page.Sources, row)
-		for _, text := range f.Problems {
-			what, why, _ := strings.Cut(text, " ")
-			page.Files = append(page.Files, contentFile{core.Visible(strings.TrimSuffix(what, ":"), 200), core.Visible(sentence(why), 500)})
-		}
 	}
 	for _, d := range status.Info.DetectionsSkipped {
 		page.Files = append(page.Files, contentFile{core.Visible(d.ID, 60), core.Visible("Left out: "+d.Reason, 500)})
 	}
-	if rest := len(page.Files) - maxContentFiles; rest > 0 {
-		page.Files = append(page.Files[:maxContentFiles], contentFile{"And " + num(rest) + " more", "The log of the console names them."})
+	page.Bad = status.BadFiles()
+	page.Files = page.Files[:min(len(page.Files), maxContentFiles)]
+	if rest := page.Bad - len(page.Files); rest > 0 && len(page.Files) > 0 {
+		page.Files = append(page.Files, contentFile{"And " + num(rest) + " more", "The log of the console names them"})
 	}
 	for _, y := range x.Sources {
 		row := sourceRow{Name: attackListName(y), Gives: cmp.Or(attackGives[y.Feed][1], "Attacks"), Read: dueDay(now, dayOfText(cmp.Or(y.ReadOn, y.AsOf)))}
@@ -324,7 +377,10 @@ func (s *Server) contentPull(w http.ResponseWriter, r *Request) error {
 	case e != nil && (e.Code == core.CodeInternal || e.Code == core.CodeForbidden || e.Code == core.CodeNotImplemented):
 		return err
 	case e != nil: // the reason stands on the page
-		f = Flash{Lead: "The update did not work", Text: e.Message, Stop: true}
+		f = Flash{Lead: "Nothing was updated", Stop: true}
+		if e.Code == core.CodeConflict { // somebody else is at it, which no page says
+			f.Text = e.Message
+		}
 	case after.Info.ContentVersion == before.Info.ContentVersion && before.Active:
 		f = Flash{Lead: "Version " + version + " is the newest"}
 	}
@@ -381,6 +437,8 @@ type gapsPage struct {
 	Foot     PageOf
 	NotAsked int
 	File     string
+	// None says what an empty list means: nobody reads "every package" before one was compared.
+	None string
 }
 
 type gapRow struct {
@@ -413,6 +471,20 @@ func (s *Server) contentGaps(w http.ResponseWriter, r *Request) error {
 			}
 		}
 		page.Rows = append(page.Rows, x)
+	}
+	if n == 0 {
+		state, err := s.opts.Services.Dashboard.State(r.Context(), r.Principal)
+		if err != nil {
+			return err
+		}
+		switch {
+		case state.ContentVersion == 0 || state.LastScanAt.IsZero() || gaps.NotAsked > 0 && gaps.NotAsked >= state.Machines+state.Paused:
+			page.None = "No package was compared yet"
+		case gaps.NotAsked > 0 || state.Paused+state.NotChecked+state.NotCompared > 0:
+			page.None = "No package without data on the machines that were compared"
+		default:
+			page.None = "Every package has data"
+		}
 	}
 	page.Foot = listQuery{path: "/settings/content/gaps", q: r.URL.Query()}.pageOf(at, size, len(page.Rows), n)
 	return s.Render(w, r, http.StatusOK, "settings-gaps", "Packages without data", page)

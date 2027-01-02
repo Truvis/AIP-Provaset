@@ -56,6 +56,7 @@ var dropped = map[string]string{
 	"POST /discovery/{id}/leave-out":       "POST /settings/discovery/{id}/leave-out",
 	"POST /credentials/import":             "POST /settings/logins/new",
 	"POST /credentials/{id}/delete":        "POST /settings/logins/{id}/delete",
+	"GET /wall/data":                       "GET /wall",
 	"POST /access/ask":                     "GET /settings/logins/refused",
 	"POST /access/acknowledge":             "POST /settings/logins/refused/fine",
 	"POST /host-keys/{id}/compare":         "POST /machines/{id}/host-key",

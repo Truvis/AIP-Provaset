@@ -93,21 +93,21 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	}
 	version := "Version " + strconv.FormatInt(content.Info.ContentVersion, 10)
 	switch i := content.Info; {
+	case content.Loading && !content.Active:
+		add("Detection content", "Loading", "", "/settings/content", true)
 	case !content.Active:
 		add("Detection content", "None yet", "", "/settings/content", false)
 	case strings.HasPrefix(content.LastError, core.ContentTooNew):
 		add("Detection content", "Needs a newer "+brand.Name, version+" stays in use", "/settings/content", false)
+	case strings.HasPrefix(content.LastError, core.ContentRefused):
+		add("Detection content", "The new one was refused", version+" stays in use", "/settings/content", false)
 	case content.LastError != "":
 		add("Detection content", "Could not be fetched", version+" stays in use", "/settings/content", false)
 	case i.Stale:
 		add("Detection content", "Too old", version, "/settings/content", false)
 	default:
-		bad := 0
-		for _, f := range content.Feeds {
-			bad += f.Old + f.Missing
-		}
-		if bad > 0 {
-			add("Detection content", count(bad, "file has a problem", "files have a problem"), version, "/settings/content#files", false)
+		if bad := content.BadFiles(); bad > 0 {
+			add("Detection content", badFiles(bad), version, "/settings/content#files", false)
 			break
 		}
 		add("Detection content", version, "good until "+longDay(i.ExpiresAt), "/settings/content", true)
@@ -145,9 +145,9 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		page.Measured = "Measured " + moment(r.Now, self.Data.At)
 	}
 	for _, f := range content.Feeds {
-		x := sourceLicence{Name: cmp.Or(feedTitle(f.Feed), core.Visible(f.Feed, 60)), Licence: core.Visible(f.Licence, 200)}
-		x.Href, _ = core.SafeLink(f.URL)
-		page.Sources = append(page.Sources, x)
+		if feedGives(f) != "" { // the lists about attacks follow, with what their licences ask to show
+			page.Sources = append(page.Sources, sourceLicence{Name: cmp.Or(feedTitle(f.Feed), core.Visible(f.Feed, 60)), Licence: core.Visible(f.Licence, 200), Href: feedHome(f.URL)})
+		}
 	}
 	attacks, err := s.opts.Services.Attacks.Overview(ctx, p)
 	if err != nil {

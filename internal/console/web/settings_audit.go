@@ -85,7 +85,9 @@ func (s *Server) auditRow(r *Request, e core.AuditEntry) auditRow {
 	}
 	switch e.Object.Kind {
 	case "content":
-		x.Href = "/settings/content"
+		if x.Href = "/settings/content"; x.Object == "" && e.Object.ID != "" { // from before the name was written down
+			x.Object = "Version " + core.Visible(e.Object.ID, 20)
+		}
 	case "target_policy":
 		x.Href, x.Object = "/settings/due-dates", "Version "+core.Visible(e.Object.ID, 20)
 	}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -25,8 +26,9 @@ type wallPage struct {
 	Only string
 	// Doubts are what makes the numbers doubtful: an old scan, old content, a wrong clock.
 	Doubts []string
-	// Unseen is set before the first scan: a zero would look like good news.
-	Unseen   bool
+	// Unseen stands in place of every number while nobody has scanned anything: a zero would
+	// look like good news.
+	Unseen   string
 	ToFix    int
 	Waiting  string
 	Five     Scale
@@ -49,6 +51,7 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 		page.Doubts = append(page.Doubts, "The clock is wrong, or it was: something here is from "+longDay(c.Other))
 	}
 	switch {
+	case x.State.ContentLoading:
 	case x.State.ContentVersion == 0:
 		page.Doubts = append(page.Doubts, "There is no detection content yet")
 	case x.State.ContentStale:
@@ -56,14 +59,14 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 	}
 	if f := x.Figures; f != nil {
 		page.All, page.Read, page.Paused = f.Machines, f.Machines-f.NotChecked.Now, f.Paused
-		page.Unseen = page.Read == 0
+		page.unseen(now, f, x.ToFix)
 	}
 	if page.Last = "no scan yet"; !x.State.LastScanAt.IsZero() {
 		page.Last = "last scan " + clockOrDay(now, x.State.LastScanAt)
 	}
 	n := x.ToFix
 	if n == nil {
-		page.Unseen = true
+		page.Unseen = cmp.Or(page.Unseen, "No machine was scanned yet")
 		return page
 	}
 	page.ToFix, page.Five, page.Attacked = n.ToFix, newScale(n.Severities, ""), num(n.Attacked)
@@ -81,6 +84,27 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 		page.First = append(page.First, newVulnRow(now, v))
 	}
 	return page
+}
+
+// unseen says that nobody has looked, and only when that is so. One login that is refused or a
+// scan of ten days ago hides nothing that was found before: the numbers stay, with what is
+// doubtful about them above.
+func (p *wallPage) unseen(now time.Time, f *core.FiguresBlock, n *core.WallToFix) {
+	found := n != nil && n.ToFix+n.Waiting+n.Accepted > 0
+	switch {
+	case f.Machines+f.Paused == 0:
+		p.Unseen = "No machine yet"
+	case f.Machines == 0 && !found:
+		p.Unseen = "All machines are paused"
+	case f.Machines == 0:
+		p.Doubts = append(p.Doubts, "All machines are paused. The numbers are from their last scans")
+	case p.Read == 0 && f.LastReadAt.IsZero() && !found:
+		p.Unseen = "No machine was scanned yet"
+	case p.Read == 0 && f.LastReadAt.IsZero():
+		p.Doubts = append(p.Doubts, "No machine has a current scan")
+	case p.Read == 0:
+		p.Doubts = append(p.Doubts, "No machine has a current scan. The last good one was "+momentUTC(now, f.LastReadAt))
+	}
 }
 
 // clockOrDay is the time of today, and the day of everything before.

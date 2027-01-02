@@ -251,7 +251,7 @@ func stoppedBand(stop *core.Stop, now time.Time, lift bool) Band {
 // missing, and a clock that is wrong.
 func stateBands(state *core.DataState, now time.Time) (out []Band) {
 	switch {
-	case state.Machines == 0:
+	case state.Machines == 0 || state.ContentLoading:
 	case state.ContentVersion == 0:
 		out = append(out, Band{Icon: "alert", Lead: "There is no detection content yet", Text: "No scan starts without it.", Href: "/settings/content", Link: "Get it"})
 	case state.ContentStale:

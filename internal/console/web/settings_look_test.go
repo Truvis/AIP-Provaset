@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -77,6 +78,36 @@ func TestWallSaysWhatIsNotDecided(t *testing.T) {
 	}
 	if got := newWallPage(fix(core.VulnNumbers{ToFix: 4}, ""), demo.Now); got.Attacked != "0" {
 		t.Errorf("with the lists it says %q", got.Attacked)
+	}
+}
+
+// TestWallAfterARefusedLogin: a scan that fails, or one of ten days ago, hides nothing that was
+// found before. The screen says "No machine was scanned yet" only when that is so.
+func TestWallAfterARefusedLogin(t *testing.T) {
+	now := demo.Now
+	screen := func(f core.FiguresBlock, n core.VulnNumbers) wallPage {
+		return newWallPage(core.WallScreen{State: core.DataState{ContentVersion: 42, LastScanAt: f.LastReadAt}, Figures: &f, ToFix: &core.WallToFix{VulnNumbers: n}}, now)
+	}
+	found := core.VulnNumbers{ToFix: 22}
+	for name, x := range map[string]struct {
+		page   wallPage
+		unseen string
+		doubt  string
+	}{
+		"a refused login":    {screen(core.FiguresBlock{Machines: 1, NotChecked: core.Figure{Now: 1}, LastReadAt: now.Add(-time.Hour)}, found), "", "No machine has a current scan. The last good one was today, 06:40 UTC"},
+		"ten days ago":       {screen(core.FiguresBlock{Machines: 1, NotChecked: core.Figure{Now: 1}, LastReadAt: now.AddDate(0, 0, -10)}, found), "", "No machine has a current scan. The last good one was 15 Dec, 07:40 UTC"},
+		"all are paused":     {screen(core.FiguresBlock{Paused: 1}, found), "", "All machines are paused. The numbers are from their last scans"},
+		"paused and unseen":  {screen(core.FiguresBlock{Paused: 1}, core.VulnNumbers{}), "All machines are paused", ""},
+		"nobody has scanned": {screen(core.FiguresBlock{Machines: 2, NotChecked: core.Figure{Now: 2}}, core.VulnNumbers{}), "No machine was scanned yet", ""},
+		"no machine":         {screen(core.FiguresBlock{}, core.VulnNumbers{}), "No machine yet", ""},
+		"all is well":        {screen(core.FiguresBlock{Machines: 2, LastReadAt: now}, found), "", ""},
+	} {
+		if got := strings.Join(x.page.Doubts, "|"); x.page.Unseen != x.unseen || got != x.doubt {
+			t.Errorf("%s: %q and %q, want %q and %q", name, x.page.Unseen, got, x.unseen, x.doubt)
+		}
+		if x.unseen == "" && x.page.ToFix != 22 {
+			t.Errorf("%s hides what was found", name)
+		}
 	}
 }
 

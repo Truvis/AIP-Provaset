@@ -2430,7 +2430,7 @@ The scanner gives the times and the extra facts through `scan.Options.OnTimes` a
 
 ### 12.9 Wall screens and own reports
 
-- `Walls.Create` needs an admin with a fresh proof and returns the key once. The screen opens `/wall/open?key=...`, gets the cookie `__Host-wall` and goes to `/wall`. The page `/wall` calls `Server.WallScreenOf(r)`, and its script reads `/wall/data`, which answers 401 in JSON when the key is over. The key opens nothing else and is no role. It is in no log and in the database only as a hash.
+- `Walls.Create` needs an admin with a fresh proof and returns the key once. The screen opens `/wall/open?key=...`, gets the cookie `__Host-wall` and goes to `/wall`. The page `/wall` calls `Server.WallScreenOf(r)`, and its script asks for the same page again each minute. It answers 401 when the key is over. No other address gives out what the screen shows. The key opens nothing else and is no role. It is in no log and in the database only as a hash.
 - Without `Settings.Names` a screen has groups and numbers, and no name of a machine, a person or a package. Anybody can walk past it.
 - `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` are for the flaw or the product and stand on the page. `Folded` are for a tag: put them behind "More" with their number. `Linked.Why` is the reason, and `Old` says that the day for a review has passed.
 - `Handling` is the label of the Traffic Light Protocol. TLP:RED is refused, because a scanner cannot keep a text to named readers. A report asks `LinkedReports.UpTo(highest)` and prints how many it has left out, never their names.

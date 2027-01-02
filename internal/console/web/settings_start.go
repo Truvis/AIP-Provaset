@@ -64,11 +64,17 @@ func (s *Server) settingMarks(ctx context.Context, r *Request, state *core.DataS
 		}
 	}
 	switch {
-	case state == nil:
+	case state == nil || state.ContentLoading:
 	case state.ContentVersion == 0:
 		mark("/settings/content", "Nothing loaded yet")
+	case state.ContentRefused:
+		mark("/settings/content", "New content was refused")
 	case state.ContentStale:
 		mark("/settings/content", age(r.Now, state.ContentAt)+" old")
+	case state.ContentFailed:
+		mark("/settings/content", "Not updated")
+	case state.ContentBadFiles > 0:
+		mark("/settings/content", badFiles(state.ContentBadFiles))
 	}
 	if s.mayOpen(p, "/settings/notifications") {
 		names, since, err := s.failingTargets(r)

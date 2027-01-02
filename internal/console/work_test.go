@@ -186,14 +186,18 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 401 {
+	if a := nobody.send("GET", "/wall", "", nil); a.status != 401 {
 		t.Errorf("a screen without a key: %d", a.status)
 	}
 	if a := nobody.send("GET", "/wall/open?key="+url.QueryEscape(key), "", nil); a.status != 303 || a.header.Get("Location") != "/wall" || !strings.Contains(a.header.Get("Set-Cookie"), "HttpOnly; Secure; SameSite=Strict") {
 		t.Errorf("opening a screen: %d %v", a.status, a.header)
 	}
-	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 200 || at(a.data, "board.groups.0") == nil || strings.Contains(string(a.body), "build-01") {
+	if a := nobody.send("GET", "/wall", "", nil); a.status != 200 || !strings.Contains(string(a.body), "Office") || strings.Contains(string(a.body), "build-01") || strings.Contains(string(a.body), "Platform") {
 		t.Errorf("the screen: %d %.600s", a.status, a.body)
+	}
+	// Nothing else answers to its key: what a page without names leaves out is nowhere.
+	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 404 {
+		t.Errorf("the numbers behind the screen: %d %.300s", a.status, a.body)
 	}
 	if a := nobody.send("GET", "/api/v1/board", "", nil); a.status != 401 {
 		t.Errorf("the key of a screen opens the API: %d", a.status)
@@ -204,7 +208,7 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	if err := c.r.parts.services.Walls.Revoke(t.Context(), admin, wall.ID); err != nil {
 		t.Error(err)
 	}
-	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 401 {
+	if a := nobody.send("GET", "/wall", "", nil); a.status != 401 {
 		t.Errorf("a screen that was revoked: %d", a.status)
 	}
 }

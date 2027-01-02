@@ -67,6 +67,150 @@ func TestContentPage(t *testing.T) {
 	v.get("/settings/audit").has(t, 200, "M. Okafor")
 }
 
+// TestSourcesOfContent: with the files of a real release each publisher stands there once, by its
+// name and with what it gives. The lists about attacks are feeds of the same content, and were a
+// second row of "Fixed versions" each.
+func TestSourcesOfContent(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
+	status, err := v.s.opts.Services.Content.Status(demo.With(t.Context(), v.w), v.who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(status.Feeds); n < 12 {
+		t.Fatalf("the sample has %d feeds, so this test proves nothing", n)
+	}
+	a := v.get("/settings/content").has(t, 200, "Sources 12", "Ubuntu security notices", "Microsoft security updates", "SOFA, updates of macOS", "SUSE updates of openSUSE", "MITRE ATT&CK")
+	_, list, _ := strings.Cut(a.Body, `id="sources"`)
+	list, _, _ = strings.Cut(list, "</section>")
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?s)<td class="wide"><b>(.*?)</b>.*?</td><td>(.*?)</td>`).FindAllStringSubmatch(list, -1) {
+		name := strings.TrimSpace(tagsOf.ReplaceAllString(m[1], ""))
+		if seen[name] {
+			t.Errorf("%s stands there twice", name)
+		}
+		seen[name] = true
+		if m[2] == "" {
+			t.Errorf("%s gives nothing", name)
+		}
+	}
+	for _, f := range status.Feeds {
+		if seen[f.Feed] || strings.Contains(list, ">"+f.Feed) {
+			t.Errorf("the page shows the code %q of a feed", f.Feed)
+		}
+	}
+	if strings.Contains(a.Body, "{id}") || strings.Contains(a.Body, "%7bid%7d") || strings.Contains(a.Body, "%7Bid%7D") {
+		t.Error("a link has the place of a CVE in it")
+	}
+	a.hasNot(t, "Files with a problem", "An update repairs") // a text about a whole feed is no file
+	about := v.get("/settings/about").has(t, 200, "Whose work is in it 12", "Microsoft security updates")
+	about.hasNot(t, "msrc-cvrf", "cisa-ssvc", "CISA list of exploited flaws")
+	v.checkPage(a)
+	v.checkPage(about)
+}
+
+// changedContent answers with a state of the content that the sample does not have. setContent puts it
+// behind every page.
+type changedContent struct {
+	core.Content
+	change func(*core.ContentStatus)
+}
+
+func (v *visitor) setContent(change func(*core.ContentStatus)) {
+	services := &v.s.opts.Services
+	if old, ok := services.Content.(changedContent); ok {
+		services.Content = old.Content
+	}
+	services.Content = changedContent{services.Content, change}
+	if old, ok := services.Dashboard.(stateOf); ok {
+		services.Dashboard = old.Dashboard
+	}
+	services.Dashboard = stateOf{services.Dashboard, services.Content}
+}
+
+type stateOf struct {
+	core.Dashboard
+	content core.Content
+}
+
+func (s stateOf) State(ctx context.Context, p core.Principal) (core.DataState, error) {
+	x, err := s.Dashboard.State(ctx, p)
+	status, _ := s.content.Status(ctx, p)
+	x.SetContent(status)
+	return x, err
+}
+
+func (c changedContent) Status(ctx context.Context, p core.Principal) (core.ContentStatus, error) {
+	s, err := c.Content.Status(ctx, p)
+	c.change(&s)
+	return s, err
+}
+
+// TestBadFilesOfContent: "Up to date" is not said while files cannot be used, and every page says
+// the same number. A list that is cut names its total.
+func TestBadFilesOfContent(t *testing.T) {
+	v := visit(t, demo.Options{Gaps: true}, "m.okafor")
+	a := v.get("/settings/content").has(t, 200, "2 files have a problem", "Files with a problem 2", "rows/debian-11.jsonl.gz")
+	a.hasNot(t, "Up to date")
+	if !strings.Contains(a.Body, `<a href="#files">2 files have a problem</a>`) {
+		t.Error("the state does not lead to the files")
+	}
+	v.get("/settings/users").has(t, 200, "Detection content2 files have a problem")
+	v.get("/settings/about").has(t, 200, "2 files have a problem")
+
+	feeds := []core.FeedStatus{}
+	for _, name := range []string{"cve-list", "msrc-cvrf", "ubuntu-osv", "maker-curl", "suse-oval"} {
+		f := core.FeedStatus{Feed: name, Kinds: []model.BundleKind{model.BundleRows}, Files: 21, Missing: 21}
+		for i := range core.MaxFeedProblems {
+			f.Problems = append(f.Problems, "rows/"+name+"-"+num(i)+".jsonl.gz cannot be used, and there is no older copy: a newer form")
+		}
+		feeds = append(feeds, f)
+	}
+	feeds[4].Missing, feeds[4].Problems = 0, []string{"it names only flaws that an update repairs. A machine can have flaws without an update, and no list here has them"}
+	v.setContent(func(s *core.ContentStatus) { s.Feeds = feeds })
+	a = v.get("/settings/content").has(t, 200, "84 files have a problem", "Files with a problem 84", "And 44 more")
+	a.hasNot(t, "Names only flaws")
+	if strings.Contains(a.Body, `<td class="wide mono">it</td>`) {
+		t.Error("a sentence about a feed stands there as the file \"it\"")
+	}
+	v.get("/settings/about").has(t, 200, "84 files have a problem")
+}
+
+// TestContentThatIsRefused: content that came and was refused is not a line that is broken.
+func TestContentThatIsRefused(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.setContent(func(s *core.ContentStatus) {
+		s.LastError = core.ContentUnsigned + " What the check said: index signature does not verify: key id provaset-2026"
+	})
+	a := v.get("/settings/content").has(t, 200, "The new content was refused: its signature does not fit", "Somebody may have changed it.", "Version 42 stays in use", "Not updated")
+	a.hasNot(t, "The last update did not work", "Up to date")
+	v.checkPage(a)
+	v.get("/settings/users").has(t, 200, "Detection contentNew content was refused")
+	v.get("/settings/about").has(t, 200, "The new one was refused")
+	v.setContent(func(s *core.ContentStatus) { s.LastError = "The content source did not deliver: no such host" })
+	v.get("/settings/content").has(t, 200, "The last update did not work").hasNot(t, "was refused")
+	v.get("/settings/users").has(t, 200, "Detection contentNot updated")
+	if got := runResult(core.RunLog{Kind: core.LogContent, Result: core.LogFailed, What: core.ContentRefused + " The one in use stays"}).Text; got != "Refused" {
+		t.Errorf("the log says %q", got)
+	}
+}
+
+// TestContentThatLoads: after a start the stored content is read for a while. No page says then
+// that there is none.
+func TestContentThatLoads(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.setContent(func(s *core.ContentStatus) {
+		*s = core.ContentStatus{Loading: true, Source: s.Source, Info: model.ContentInfo{ContentVersion: 6}}
+	})
+	a := v.get("/settings/content").has(t, 200, "Loading version 6")
+	a.hasNot(t, "No content yet", "Missing", "There is no detection content yet", "Nothing loaded yet")
+	v.checkPage(a)
+	v.get("/settings/about").has(t, 200, "Detection contentLoading").hasNot(t, "None yet")
+	v.get("/").has(t, 200).hasNot(t, "There is no detection content yet")
+	if got := newWallPage(core.WallScreen{State: core.DataState{ContentLoading: true}}, demo.Now).Doubts; len(got) != 0 {
+		t.Errorf("the screen on the wall says %q", got)
+	}
+}
+
 type newerContent struct{ core.Content }
 
 func (c newerContent) Status(ctx context.Context, p core.Principal) (core.ContentStatus, error) {

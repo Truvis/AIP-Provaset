@@ -133,6 +133,9 @@ func runResult(x core.RunLog) Mark {
 	case x.Result == core.LogCancelled:
 		return Mark{Text: "Cancelled", Icon: "more", Kind: "quiet"}
 	case x.Result == core.LogFailed && x.Kind == core.LogContent:
+		if strings.HasPrefix(x.What, core.ContentRefused) {
+			return Mark{Text: "Refused", Icon: "alert", Kind: "attend"}
+		}
 		return Mark{Text: "No content came", Icon: "alert", Kind: "attend"}
 	case x.Result == core.LogFailed:
 		title, _ := core.LogCauseTitle(x.Cause)
