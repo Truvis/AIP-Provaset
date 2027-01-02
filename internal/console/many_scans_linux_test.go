@@ -131,7 +131,7 @@ func TestScansOfManyMachines(t *testing.T) {
 	}
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	c.page("/scans/"+first, "New ", "Fixed 0", "Show all", "490 of 500 machines")
 	time.Sleep(3 * time.Second) // the keeper computes the past weeks
 	running := ""
